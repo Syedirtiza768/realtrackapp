@@ -531,3 +531,22 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
 - The same-item title check is conservative. A translated copy whose title shares only the brand (e.g. a German "Kapuzenpulli" for an English "Zip Hoodie" with no size in the German title) is skipped with reason `unrelated_title` and stays live.
 - The listing mirror is refreshed weekly in production (`PUBLISHED_LISTINGS_SYNC_CRON=0 3 * * 0`; most accounts' `last_successful_sync_at` is null or from October). Since 2026-11-24 the sync also asks each active store on eBay for live listings of the SKU, so this no longer hides targets on connected stores. It still hides them on disconnected stores, and anything else that reads the mirror (catalog published states, listing pages) can be up to a week stale.
 - Matching needs a SKU on both listings. Listings without a SKU, or with a SKU shorter than 3 characters, are never synced.
+
+## Fashion Publish Studio risks (2026-11-29)
+
+- **AI approval replaces a human authenticity check** for Studio live runs (operator decision
+  2026-11-29). The gate requires high confidence and low authenticity risk, always holds counterfeit
+  signs, the wrong item in photos and placeholder-only photos, and marks approvals `ai_auto`. Photos
+  can show a contradiction but never prove an item genuine, so a fake with clean photos can still
+  publish. Only `fashion_admin` can start live runs.
+- **Not yet exercised against production APIs.** Verified locally without Anthropic, S3 or eBay
+  credentials. Run a check-only canary first.
+- **"Update live listing" re-sends the offer** through the normal revise path: price and policies
+  come from store overrides, then catalogue and account defaults. A price change is held
+  (`LIVE_PRICE_DIFFERS`) until a person accepts it; a policy change is not detected. A listing in a
+  markdown sale fails with eBay 25019 and is reported as failed (no retry without the price).
+- **Store title/description overrides win** over the enriched canonical on that store
+  (`STORE_OVERRIDE_TEXT`, info only).
+- **Expired store token** makes every row stop at `LIVE_CHECK_FAILED` (safe, but nothing runs).
+- **Cost**: about $0.024 per new check with two web searches; a reused result costs nothing. HTTP 402
+  or credit errors pause the rows (`PAUSED`) instead of failing them.

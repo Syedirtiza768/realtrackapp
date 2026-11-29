@@ -115,3 +115,14 @@ use Parts Search" true for every role. `/parts-search/login` calls login with
 - Some routes (e.g. `/settings/client`, `/settings/users` in `App.tsx`) lack an
   explicit `permissions` prop on the route element — verify the page-level guard
   covers them.
+
+## Fashion Publish Studio permission (2026-11-29)
+
+New permission `fashion.publish.ai_auto` ("Start Publish Studio runs that publish AI-checked Fashion
+listings without a human approval"). Default role: `fashion_admin` only (`FASHION_ADMIN_ONLY` in
+`backend/src/rbac/permission-registry.ts`). It is checked in `FashionBatchPublishService.createBatch`
+for live Studio runs; check-only runs need only `fashion.publish`. Report fixes need
+`fashion.listings.update`. The RBAC sync on boot adds the permission to `fashion_admin` unless that
+role has `is_customized = true`, in which case grant it by hand. AI approvals are written to
+`fashion_reviews` with `approval_source = 'ai_auto'` and notes starting `[ai_auto_approved]`. See
+[FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).

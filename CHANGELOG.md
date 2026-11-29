@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 — Fashion Publish Studio (not deployed)
+
+- New page `/fashion/publish-studio`. Pick SKUs by pasting them, uploading a CSV/Excel file, or searching and multi-selecting, then pick one eBay store. Claude (`claude-haiku-5-5`, medium effort, web search) checks the photos and listing of each canonical and enriches the title, item specifics (eBay-allowed values only) and description once. Live runs by a Fashion admin publish everything that passes the gate with no approval step. The rest come back in a report grouped by issue, with apply-fix, mark-as-checked, hold, inline edit and re-check. Rows already live on the store are skipped unless "Update live listing" is ticked; updates keep a rollback copy and hold price changes.
+- Backend: `AnthropicService` (official SDK `@anthropic-ai/sdk@1.6.0`), `FashionEnrichmentService`, `FashionPublishStudioService` / controller `/api/fashion/publish-studio`, Studio worker path in `FashionBatchPublishService` (states `ENRICHING`, `SKIPPED`, `PAUSED`). New permission `fashion.publish.ai_auto` (fashion_admin). Migration `1792200000000-FashionPublishStudio` (table `fashion_enrichments`; columns on `fashion_publish_batches`, `fashion_listing_pipeline`, `fashion_reviews`). Compose maps `ANTHROPIC_API_KEY` and `FASHION_STUDIO_WEB_SEARCH` into the backend.
+- `GET /api/fashion/batch-publish/batches` now lists only "Publish next N" batches; Studio runs have their own page.
+- Verified locally: all migrations on an empty database, backend boot, RBAC sync, UI flow (paste, CSV, search, resolve, run, grouped report, fix, re-check), 20 new unit tests. Not yet run against the Anthropic API, S3 or eBay. Spec: `docs/architecture/FASHION_PUBLISH_STUDIO.md`.
+
 ## 2026-11-28 — Released: origin/main `286f89a9` is live (backend `main-286f89a9-20261128`, frontend `main-286f89a9-20261128`)
 
 - Production now runs origin/main `286f89a9`. Both images are overlays on the previous live images, with the same compose file list plus one image override. Rollback images are kept: `realtrackapp-backend:token-keepalive-20261127` and `realtrackapp-frontend:pipeline-fix-20261126`. Details and verification: `docs/context/CURRENT_STATE.md`.

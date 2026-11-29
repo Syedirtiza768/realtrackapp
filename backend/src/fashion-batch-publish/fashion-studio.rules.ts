@@ -1,0 +1,377 @@
+import type { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
+import type { PipelineImage } from './entities/fashion-publish.entities.js';
+import type { ComplianceIssue } from './fashion-compliance.rules.js';
+import type {
+  EnrichmentOutput,
+  ImageKind,
+  StudioIssue,
+} from './fashion-enrichment.service.js';
+
+/** Photo kinds that never belong on the eBay listing. */
+const DROP_KINDS: Partial<Record<ImageKind, { code: string; label: string }>> =
+  {
+    branded_card: { code: 'BRANDED_CARD_PHOTO', label: 'store branded card' },
+    banner: { code: 'BRANDED_CARD_PHOTO', label: 'store banner' },
+    size_chart: { code: 'BRANDED_CARD_PHOTO', label: 'store size chart' },
+    watermark: {
+      code: 'IMAGE_WATERMARK',
+      label: "watermark or another seller's branding",
+    },
+    placeholder: {
+      code: 'PLACEHOLDER_ONLY',
+      label: 'eBay "no image" placeholder',
+    },
+    different_item: {
+      code: 'WRONG_ITEM_IN_PHOTOS',
+      label: 'shows a different item',
+    },
+    collage: { code: 'IMAGE_COLLAGE', label: 'collage of several photos' },
+    stock_or_model: {
+      code: 'STOCK_OR_MODEL_LEAD_PHOTO',
+      label: 'stock, retailer or model shot',
+    },
+  };
+
+/**
+ * Photos the AI marked keep=false are removed from the eBay set as long as a
+ * real photo of the item remains. When nothing real would remain, nothing is
+ * removed and the row goes to the report instead.
+ */
+export function studioImageDecisions(
+  output: EnrichmentOutput,
+  images: PipelineImage[],
+): {
+  issues: StudioIssue[];
+  drops: Map<number, { code: string; reason: string }>;
+} {
+  const issues: StudioIssue[] = [];
+  const drops = new Map<number, { code: string; reason: string }>();
+  const usable = images.filter((i) => !i.excluded && !i.error);
+  const byHash = new Map(usable.filter((i) => i.hash).map((i) => [i.hash!, i]));
+  const findings = output.imageFindings.filter((f) => byHash.has(f.hash));
+
+  for (const f of findings) {
+    const rule = DROP_KINDS[f.kind];
+    if (!rule && f.keep) continue;
+    if (!rule && !f.keep && f.kind !== 'blurry') continue;
+    const img = byHash.get(f.hash)!;
+    drops.set(img.index, {
+      code: rule?.code ?? 'IMAGE_BLURRY',
+      reason: `Photo ${img.index + 1}: ${rule?.label ?? 'blurry'}${f.note ? ` (${f.note})` : ''}`,
+    });
+  }
+
+  const remaining = usable.filter((i) => !drops.has(i.index));
+  const realRemaining = remaining.filter((i) => {
+    const kind = findings.find((f) => f.hash === i.hash)?.kind ?? 'ok';
+    return kind === 'ok' || kind === 'label_or_tag' || kind === 'blurry';
+  });
+
+  if (!realRemaining.length) {
+    const kinds = new Set(findings.map((f) => f.kind));
+    const onlyPlaceholders =
+      usable.length > 0 &&
+      findings.length > 0 &&
+      [...kinds].every((k) => k === 'placeholder');
+    const code = onlyPlaceholders
+      ? 'PLACEHOLDER_ONLY'
+      : kinds.has('different_item')
+        ? 'WRONG_ITEM_IN_PHOTOS'
+        : 'STOCK_OR_MODEL_LEAD_PHOTO';
+    issues.push({
+      code,
+      severity: code === 'STOCK_OR_MODEL_LEAD_PHOTO' ? 'review' : 'block',
+      field: 'images',
+      source: 'vision',
+      message:
+        code === 'PLACEHOLDER_ONLY'
+          ? 'Every photo is an eBay "no image" placeholder; real photos are needed'
+          : code === 'WRONG_ITEM_IN_PHOTOS'
+            ? 'No photo shows this item'
+            : 'No real photo of this item: only stock, model or store graphics. Add photos of the item',
+    });
+    drops.clear();
+    return { issues, drops };
+  }
+
+  for (const [index, d] of drops)
+    issues.push({
+      code: d.code,
+      severity: 'warn',
+      field: 'images',
+      source: 'vision',
+      imageIndex: index,
+      autoFixed: true,
+      message: `${d.reason}; removed from the eBay photo set`,
+    });
+  if (realRemaining.length === 1)
+    issues.push({
+      code: 'TOO_FEW_PHOTOS',
+      severity: 'info',
+      field: 'images',
+      source: 'vision',
+      message: 'Only one real photo of the item remains',
+    });
+  return { issues, drops };
+}
+
+/** Claude's own issues as compliance issues with one-click fixes. */
+export function studioModelIssues(
+  output: EnrichmentOutput,
+  product: CatalogProduct,
+  images: PipelineImage[],
+): StudioIssue[] {
+  const indexOf = (hash: string | null) =>
+    hash ? images.find((i) => i.hash === hash)?.index : undefined;
+  return output.issues.map((i) => {
+    const severity =
+      i.severity === 'block'
+        ? 'block'
+        : i.severity === 'fix'
+          ? 'review'
+          : 'info';
+    let fix: StudioIssue['fix'] = null;
+    if (i.fixField && i.fixValue) {
+      const from =
+        i.fixField === 'title'
+          ? product.title
+          : i.fixField === 'brand'
+            ? product.brand
+            : i.fixField === 'categoryId'
+              ? product.categoryId
+              : null;
+      fix = {
+        field: i.fixField,
+        from,
+        to: i.fixValue,
+        label: /Photo$/.test(i.fixField)
+          ? `${i.fixField === 'leadPhoto' ? 'Make lead' : 'Remove'} photo ${(indexOf(i.fixValue) ?? 0) + 1}`
+          : `Set ${i.fixField.replace(/^aspect:/, '')} to ${i.fixValue}`,
+      };
+    }
+    return {
+      code: i.code,
+      severity,
+      source: 'vision',
+      imageIndex: indexOf(i.photoHash),
+      message: i.message,
+      fix,
+    } as StudioIssue;
+  });
+}
+
+/**
+ * The auto-publish gate (docs/operations/FASHION_SKU_PUBLISH_STUDIO_AGENT_PROMPT_2026-11-29.md
+ * section 3 item 5). Adds the issues that keep a row out of auto-publish; the
+ * row publishes without a human only when `decide()` then says PASS/AUTO_FIXED.
+ */
+export function studioGateIssues(
+  output: EnrichmentOutput,
+  product: CatalogProduct,
+  existing: ComplianceIssue[],
+): StudioIssue[] {
+  const issues: StudioIssue[] = [];
+  const open = existing.filter((i) => !i.autoFixed);
+  if (output.verdict === 'BLOCK' && !open.some((i) => i.severity === 'block'))
+    issues.push({
+      code: 'AI_BLOCKED',
+      severity: 'block',
+      source: 'vision',
+      message: 'The AI check says this listing must not go live',
+    });
+  if (
+    output.verdict === 'FIXABLE' &&
+    !output.issues.length &&
+    !open.some((i) => i.severity === 'review' || i.severity === 'block')
+  )
+    issues.push({
+      code: 'AI_FIXABLE',
+      severity: 'review',
+      source: 'vision',
+      message: 'The AI check reported issues that need a fix',
+    });
+  if (output.overallConfidence !== 'high')
+    issues.push({
+      code: 'LOW_CONFIDENCE',
+      severity: 'review',
+      source: 'vision',
+      message: `AI confidence is ${output.overallConfidence}; a person should check brand, type, department and size`,
+    });
+  if (output.authenticity.risk === 'high')
+    issues.push({
+      code: 'COUNTERFEIT_SIGNAL',
+      severity: 'block',
+      source: 'vision',
+      field: 'images',
+      evidence: output.authenticity.signals.join('; ') || undefined,
+      message: `Counterfeit signs: ${output.authenticity.note || output.authenticity.signals.join('; ') || 'see photos'}`,
+    });
+  else if (output.authenticity.risk === 'medium')
+    issues.push({
+      code: 'AUTHENTICITY_RISK',
+      severity: 'review',
+      source: 'vision',
+      field: 'images',
+      message: `Authenticity risk is medium: ${output.authenticity.note || output.authenticity.signals.join('; ') || 'high-risk group'}`,
+    });
+  if (
+    output.logoMatchesDeclaredBrand === false &&
+    !open.some((i) => i.code === 'LOGO_BRAND_MISMATCH')
+  )
+    issues.push({
+      code: 'LOGO_BRAND_MISMATCH',
+      severity: 'block',
+      source: 'vision',
+      field: 'images',
+      message: `Visible logo/label (${output.visibleBrands.map((b) => b.brand).join(', ') || 'see photo'}) does not match the listing brand`,
+    });
+  if (product.price == null || Number(product.price) <= 0)
+    issues.push({
+      code: 'PRICE_MISSING',
+      severity: 'review',
+      field: 'price',
+      message: 'No price is set',
+    });
+  if (product.quantity == null || product.quantity <= 0)
+    issues.push({
+      code: 'QUANTITY_ZERO',
+      severity: 'review',
+      message: 'Quantity is 0',
+      fix: {
+        field: 'quantity',
+        from: String(product.quantity ?? 0),
+        to: '1',
+        label: 'Set quantity to 1',
+      },
+    });
+  return issues;
+}
+
+export interface IssueGroupRow {
+  productId: string;
+  sku: string | null;
+  title: string;
+  thumbnail: string | null;
+  state: string;
+  message: string;
+  severity: string;
+  fix: StudioIssue['fix'] | null;
+}
+
+export interface IssueGroup {
+  code: string;
+  severity: string;
+  count: number;
+  fixable: number;
+  rows: IssueGroupRow[];
+}
+
+const SEVERITY_ORDER: Record<string, number> = {
+  block: 0,
+  review: 1,
+  warn: 2,
+  info: 3,
+};
+
+/**
+ * Leave out issues a person fixed or accepted in the report. Block issues
+ * always stay.
+ */
+export function withoutResolved(
+  issues: StudioIssue[],
+  resolved: string[] | undefined,
+): StudioIssue[] {
+  if (!resolved?.length) return issues;
+  return issues.filter(
+    (i) => i.severity === 'block' || !resolved.includes(i.code),
+  );
+}
+
+/** Group open issues of the run's rows by code, most severe first. */
+export function groupIssues(
+  rows: Array<{
+    productId: string;
+    sku: string | null;
+    title: string;
+    thumbnail: string | null;
+    state: string;
+    issues: StudioIssue[];
+  }>,
+): IssueGroup[] {
+  const groups = new Map<string, IssueGroup>();
+  for (const row of rows) {
+    if (row.state === 'PUBLISHED' || row.state === 'SKIPPED') continue;
+    for (const issue of row.issues) {
+      if (
+        issue.autoFixed ||
+        issue.severity === 'info' ||
+        issue.severity === 'warn'
+      )
+        continue;
+      const g = groups.get(issue.code) ?? {
+        code: issue.code,
+        severity: issue.severity,
+        count: 0,
+        fixable: 0,
+        rows: [],
+      };
+      if (
+        (SEVERITY_ORDER[issue.severity] ?? 9) <
+        (SEVERITY_ORDER[g.severity] ?? 9)
+      )
+        g.severity = issue.severity;
+      g.count += 1;
+      if (issue.fix) g.fixable += 1;
+      g.rows.push({
+        productId: row.productId,
+        sku: row.sku,
+        title: row.title,
+        thumbnail: row.thumbnail,
+        state: row.state,
+        message: issue.message,
+        severity: issue.severity,
+        fix: issue.fix ?? null,
+      });
+      groups.set(issue.code, g);
+    }
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9) ||
+      b.count - a.count,
+  );
+}
+
+/**
+ * Split pasted text into SKUs. Commas, semicolons and tabs always separate.
+ * Several lines with no separator = one SKU per line (SKUs with spaces, such
+ * as "AV18 -4809", survive). A single line with no separator splits on spaces.
+ */
+export function parseSkuInput(text: string): string[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const hasSeparators = lines.some((l) => /[,;\t]/.test(l));
+  const parts = hasSeparators
+    ? lines.flatMap((l) => l.split(/[,;\t]+/))
+    : lines.length === 1
+      ? lines[0].split(/\s+/)
+      : lines;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of parts) {
+    const sku = raw.trim().replace(/^["']|["']$/g, '');
+    if (!sku) continue;
+    const key = sku.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(sku);
+  }
+  return out;
+}
+
+/** Alias inventory SKUs (`<sku>-RT…`) map to their base SKU. */
+export function baseSku(sku: string): string {
+  return sku.replace(/-RT[0-9A-Z]*$/i, '');
+}

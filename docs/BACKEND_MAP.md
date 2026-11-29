@@ -552,6 +552,17 @@ actions, CSV); BullMQ processor on queue `fashion-batch-publish`; `FashionImageP
 `FashionListingsService.review`, and `EbayMediaApiService` (via the resolver hook in
 `catalog-publish-resolver.service.ts`). See [FASHION_BATCH_PUBLISH.md](architecture/FASHION_BATCH_PUBLISH.md).
 
+## Fashion Publish Studio (2026-11-29)
+
+Part of `FashionBatchPublishModule`, which now imports `AnthropicModule`
+(`backend/src/common/anthropic/`). Controller `/fashion/publish-studio`
+(`FashionPublishStudioController`). `FashionPublishStudioService` handles resolve, search, starting
+runs, the report, fixes and re-checks. `FashionEnrichmentService` runs the Claude call with Taxonomy
+aspects, the strict JSON schema and fingerprint reuse; `buildEnrichmentPatch` holds the patch rules.
+Studio runs are `fashion_publish_batches` rows with `mode = 'studio'`, handled by
+`FashionBatchPublishService.processStudio` (live check, photos, `ENRICHING`, gate, AI approval,
+publish or revise). See [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
+
 ## Global Guards
 
 Applied in order in `app.module.ts`:

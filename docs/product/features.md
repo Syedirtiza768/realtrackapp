@@ -117,6 +117,21 @@ rule: fixes make a listing accurate and never hide a possible counterfeit. Repli
 mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 [FASHION_BATCH_PUBLISH.md](../architecture/FASHION_BATCH_PUBLISH.md).
 
+## Fashion Publish Studio (2026-11-29)
+
+`/fashion/publish-studio`: paste SKUs, upload a CSV/Excel file, or search and multi-select, then pick
+**one** eBay store. Claude (Haiku 5.5, with web search) checks each item's photos and listing and
+enriches the title, item specifics (only eBay-allowed values) and description **once per canonical**.
+The stored result is reused for the next store, and nothing is paid again unless the photos or data
+change. A Fashion admin's live run publishes every listing that passes the AI gate **with no approval
+step**; listings already live on the store are left alone unless "Update live listing" is ticked. The
+rest come back in a report grouped by issue (size not allowed, stock photos only, low confidence,
+authenticity risk...), with **Apply fix** (to the whole group or the selected rows), **Mark as checked**,
+**Hold** and inline edits; **Re-check** publishes what now passes. Business rules: the label in the
+photos beats seller data; nothing web-only is written; counterfeit signs, the wrong item in the
+photos and placeholder-only photos always block; AI approvals are marked `ai_auto`. Spec:
+[FASHION_PUBLISH_STUDIO.md](../architecture/FASHION_PUBLISH_STUDIO.md).
+
 ## For each major module — quick reference
 
 For purpose, key files, data flow, DB tables, permissions, and extension notes

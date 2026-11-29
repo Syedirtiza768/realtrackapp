@@ -102,6 +102,18 @@ Migration `1791700000000-CreateFashionBatchPublish` adds `fashion_listing_pipeli
 `catalog_products.vertical_attributes._ebayMasterUrls` and `_ebayMasterSourceUrls` (flat string arrays; see the 2026-11-09 correction in [FASHION_BATCH_PUBLISH.md](FASHION_BATCH_PUBLISH.md)). See
 [FASHION_BATCH_PUBLISH.md](FASHION_BATCH_PUBLISH.md).
 
+### Fashion Publish Studio (2026-11-29)
+
+Migration `1792200000000-FashionPublishStudio` adds `fashion_enrichments` (one row per Claude check of
+a Fashion canonical: fingerprint / applied fingerprint, validated output, web citations, usage,
+applied fields and before-values for rollback). It also adds `fashion_publish_batches.mode`
+(`next_n` | `studio`), `update_live_product_ids`, `parent_batch_id`;
+`fashion_listing_pipeline.enrichment_id`, `live_snapshot` (live inventory item + offer saved before
+a revise); `fashion_reviews.approval_source` (`human` | `ai_auto`). New pipeline states `ENRICHING`,
+`SKIPPED`, `PAUSED` (varchar, no constraint). Additive only. The Studio also writes
+`vertical_attributes._studioFixedFields` and `_studioRemovedImageUrls`. See
+[FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).
+
 ## Seed data
 
 - `listingpro.dump` (repo root) is restored into a fresh Postgres volume by

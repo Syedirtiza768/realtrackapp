@@ -1,0 +1,258 @@
+import { fetchWithAuth } from '../../../lib/authApi';
+import { withOrg } from '../batch/batchApi';
+
+/** Client for /api/fashion/publish-studio (Fashion Publish Studio). */
+export const STUDIO_API = '/api/fashion/publish-studio';
+
+export type StudioCapabilities = {
+  aiConfigured: boolean;
+  canAutoPublish: boolean;
+  maxSkus: number;
+  maxPerRun: number;
+  model: string;
+  promptVersion: string;
+  approxUsdPerCheck: number;
+};
+
+export type StudioFlag =
+  | 'duplicate_input' | 'not_found' | 'several_rows' | 'quarantined' | 'deleted' | 'rejected'
+  | 'manual_hold' | 'no_photos' | 'in_active_run' | 'live_on_store';
+
+export type ResolvedRow = {
+  input: string;
+  productId: string | null;
+  sku: string | null;
+  title: string | null;
+  brand: string | null;
+  price: string | null;
+  quantity: number | null;
+  status: string | null;
+  photoCount: number;
+  thumbnail: string | null;
+  live: { listingId: string | null; offerId: string | null } | null;
+  enrichedAt: string | null;
+  enrichedModel: string | null;
+  runnable: boolean;
+  flags: StudioFlag[];
+};
+
+export type ResolveResult = {
+  rows: ResolvedRow[];
+  counts: Record<string, number> & { total: number; runnable: number };
+  estimate: { newChecks: number; approxUsd: number; note: string };
+};
+
+export type SearchHit = {
+  id: string;
+  sku: string | null;
+  title: string;
+  brand: string | null;
+  price: string | null;
+  quantity: number | null;
+  status: string;
+  imageUrl: string | null;
+  thumbUrl: string | null;
+};
+
+export type RecommendedFix = { field: string; from: string | null; to: string; label: string };
+
+export type StudioIssue = {
+  code: string;
+  severity: 'info' | 'warn' | 'review' | 'block';
+  message: string;
+  field?: string;
+  imageIndex?: number;
+  autoFixed?: boolean;
+  fix?: RecommendedFix | null;
+};
+
+export type StudioState =
+  | 'UNPUBLISHED' | 'IMAGES_PROCESSING' | 'IMAGES_READY' | 'ENRICHING' | 'COMPLIANCE_CHECK'
+  | 'NEEDS_REVIEW' | 'BLOCKED' | 'READY' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'SKIPPED' | 'PAUSED';
+
+export type ReportRow = {
+  productId: string;
+  sku: string | null;
+  title: string;
+  brand: string | null;
+  price: string | null;
+  quantity: number | null;
+  state: StudioState;
+  ebayItemId: string | null;
+  error: string | null;
+  thumbnail: string | null;
+  photos: Array<{ index: number; hash: string | null; thumb: string | null; excluded: { code: string; reason: string } | null }>;
+  issues: StudioIssue[];
+  enrichment: {
+    id: string;
+    title: string | null;
+    confidence: string | null;
+    verdict: string | null;
+    citations: Array<{ url: string; title: string | null }>;
+    appliedFields: string[];
+    createdAt: string;
+  } | null;
+  hasLiveSnapshot: boolean;
+};
+
+export type IssueGroup = {
+  code: string;
+  severity: string;
+  count: number;
+  fixable: number;
+  rows: Array<{
+    productId: string;
+    sku: string | null;
+    title: string;
+    thumbnail: string | null;
+    state: string;
+    message: string;
+    severity: string;
+    fix: RecommendedFix | null;
+  }>;
+};
+
+export type RunReport = {
+  batch: {
+    id: string;
+    dryRun: boolean;
+    status: 'queued' | 'running' | 'completed' | 'cancelled';
+    ebayAccountId: string | null;
+    marketplaceId: string | null;
+    createdAt: string;
+    completedAt: string | null;
+    parentBatchId: string | null;
+    updateLiveProductIds: string[];
+  };
+  totals: Partial<Record<StudioState, number>>;
+  rows: ReportRow[];
+  groups: IssueGroup[];
+};
+
+export type RunSummary = {
+  id: string;
+  dryRun: boolean;
+  status: string;
+  ebayAccountId: string | null;
+  marketplaceId: string | null;
+  createdAt: string;
+  parentBatchId: string | null;
+  counts: Partial<Record<StudioState, number>>;
+};
+
+export type FixAction = 'apply' | 'accept' | 'hold' | 'remove';
+
+export const studioApi = {
+  capabilities: (org?: string | null) => fetchWithAuth<StudioCapabilities>(withOrg(`${STUDIO_API}/capabilities`, org)),
+  search: (q: string, org?: string | null) =>
+    fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
+  resolve: (body: { skus: string[]; ebayAccountId: string; marketplaceId?: string; organizationId?: string }) =>
+    fetchWithAuth<ResolveResult>(`${STUDIO_API}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
+  start: (body: { catalogProductIds: string[]; ebayAccountId: string; marketplaceId?: string; dryRun: boolean; updateLiveProductIds?: string[]; organizationId?: string }) =>
+    fetchWithAuth<{ runs: Array<{ batchId: string; picked: number; notPicked: string[] }>; picked: number; notPicked: string[] }>(
+      `${STUDIO_API}/runs`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  runs: (org?: string | null) => fetchWithAuth<RunSummary[]>(withOrg(`${STUDIO_API}/runs`, org)),
+  report: (id: string, org?: string | null) => fetchWithAuth<RunReport>(withOrg(`${STUDIO_API}/runs/${id}`, org)),
+  fix: (id: string, body: { code: string; action: FixAction; items: Array<{ productId: string; field?: string; value?: string }>; organizationId?: string }) =>
+    fetchWithAuth<{ applied: number; failed: number; results: Array<{ productId: string; ok: boolean; message: string }> }>(
+      `${STUDIO_API}/runs/${id}/fixes`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; organizationId?: string }) =>
+    fetchWithAuth<{ runs: Array<{ batchId: string; picked: number }>; picked: number; notPicked: string[] }>(
+      `${STUDIO_API}/runs/${id}/recheck`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+};
+
+export const STUDIO_STATE_LABEL: Record<StudioState, string> = {
+  UNPUBLISHED: 'Queued',
+  IMAGES_PROCESSING: 'Processing photos',
+  IMAGES_READY: 'Photos ready',
+  ENRICHING: 'AI check',
+  COMPLIANCE_CHECK: 'Checking',
+  NEEDS_REVIEW: 'Needs fix',
+  BLOCKED: 'Blocked',
+  READY: 'Ready',
+  PUBLISHING: 'Publishing',
+  PUBLISHED: 'Published',
+  FAILED: 'Failed',
+  SKIPPED: 'Skipped (live)',
+  PAUSED: 'Paused (AI billing)',
+};
+
+export const STUDIO_STATE_TONE: Record<StudioState, string> = {
+  UNPUBLISHED: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  IMAGES_PROCESSING: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  IMAGES_READY: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  ENRICHING: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  COMPLIANCE_CHECK: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  NEEDS_REVIEW: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+  BLOCKED: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
+  READY: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  PUBLISHING: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200',
+  PUBLISHED: 'bg-emerald-600 text-white',
+  FAILED: 'bg-red-600 text-white',
+  SKIPPED: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  PAUSED: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+};
+
+export const FLAG_LABEL: Record<StudioFlag, string> = {
+  duplicate_input: 'Duplicate in list',
+  not_found: 'Not in catalogue',
+  several_rows: 'Several catalogue rows',
+  quarantined: 'Quarantined',
+  deleted: 'Deleted',
+  rejected: 'Rejected',
+  manual_hold: 'On manual hold',
+  no_photos: 'No photos',
+  in_active_run: 'In another run',
+  live_on_store: 'Live on this store',
+};
+
+/** Plain-language names for issue codes in the grouped report. */
+export const ISSUE_LABEL: Record<string, string> = {
+  SIZE_NOT_ALLOWED: 'Size not on eBay’s list',
+  SIZE_TYPE_MISMATCH: 'Size Type does not pair with Size',
+  MISSING_REQUIRED_ASPECT: 'Required item specific missing',
+  ASPECT_VALUE_NOT_ALLOWED: 'Item specific value not allowed',
+  ASPECT_DIFFERS: 'Item specific differs from AI reading',
+  BRAND_LABEL_MISMATCH: 'Brand differs from the label',
+  DEPARTMENT_MISMATCH: 'Department mismatch',
+  CATEGORY_MISMATCH: 'Category mismatch',
+  CONDITION_WORDING: 'Condition wording',
+  STOCK_OR_MODEL_LEAD_PHOTO: 'Stock or model photos only',
+  BRANDED_CARD_PHOTO: 'Store graphics in photos',
+  PLACEHOLDER_ONLY: 'Placeholder photos only',
+  TOO_FEW_PHOTOS: 'Too few photos',
+  MEASUREMENT_UNIT_UNCLEAR: 'Measurement unit unclear',
+  MEASUREMENT_UNITS: 'Measurement units to confirm',
+  COUNTERFEIT_SIGNAL: 'Counterfeit signs',
+  AUTHENTICITY_RISK: 'Authenticity risk',
+  LOGO_BRAND_MISMATCH: 'Logo does not match brand',
+  WRONG_ITEM_IN_PHOTOS: 'Wrong item in photos',
+  CONTENT_RISK: 'Content risk',
+  LOW_CONFIDENCE: 'Low AI confidence',
+  AI_BLOCKED: 'AI says do not list',
+  AI_FIXABLE: 'AI reported issues',
+  AI_CHECK_FAILED: 'AI check failed',
+  AI_BILLING: 'AI billing / credit',
+  PRICE_MISSING: 'No price',
+  QUANTITY_ZERO: 'Quantity 0',
+  LIVE_NOT_LINKED: 'Live but not linked in Omni',
+  LIVE_CHECK_FAILED: 'eBay live check failed',
+  LIVE_SNAPSHOT_FAILED: 'Could not back up live listing',
+  LIVE_PRICE_DIFFERS: 'Update would change the live price',
+  STORE_OVERRIDE_TEXT: 'Store has its own title/description',
+  NO_USABLE_IMAGES: 'No usable photos',
+  POLICY_MISSING: 'Store policy missing',
+  RETURN_POLICY: 'Return policy',
+  MERCHANT_LOCATION: 'Item location',
+  CONDITION_MISSING: 'Condition missing',
+  LISTING_BUILD: 'Listing build error',
+  OTHER: 'Other',
+};
+
+export const issueLabel = (code: string) => ISSUE_LABEL[code] ?? code.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());

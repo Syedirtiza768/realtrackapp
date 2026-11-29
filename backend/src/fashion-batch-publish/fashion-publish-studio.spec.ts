@@ -1,0 +1,549 @@
+import type { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
+import type { EbayAspect } from '../channels/ebay/ebay-api.types.js';
+import type { PipelineImage } from './entities/fashion-publish.entities.js';
+import { decide } from './fashion-compliance.rules.js';
+import {
+  applyPatchToProduct,
+  buildEnrichmentPatch,
+  parseEnrichmentOutput,
+  sizeTypesForSize,
+  type EnrichmentOutput,
+} from './fashion-enrichment.service.js';
+import {
+  baseSku,
+  groupIssues,
+  parseSkuInput,
+  studioGateIssues,
+  studioImageDecisions,
+  studioModelIssues,
+  withoutResolved,
+} from './fashion-studio.rules.js';
+
+const img = (
+  index: number,
+  extra: Partial<PipelineImage> = {},
+): PipelineImage => ({
+  index,
+  sourceUrl: `https://img/${index}.jpg`,
+  hash: `h${index}`,
+  width: 1600,
+  height: 1200,
+  bytes: 1,
+  format: 'jpeg',
+  keys: {},
+  urls: { ebay_master: `m${index}` },
+  flags: [],
+  excluded: null,
+  error: null,
+  ...extra,
+});
+
+const product = (patch: Partial<CatalogProduct> = {}): CatalogProduct =>
+  ({
+    id: 'p1',
+    organizationId: 'o1',
+    sku: 'AV1-001',
+    title: 'Ralph Lauren shirt',
+    brand: 'Ralph Lauren',
+    description: 'Short text',
+    price: 30,
+    quantity: 1,
+    conditionId: '3000',
+    conditionLabel: 'Pre-owned - Good',
+    categoryId: '57990',
+    categoryName: 'Casual Button-Down Shirts',
+    imageUrls: ['https://img/0.jpg', 'https://img/1.jpg', 'https://img/2.jpg'],
+    verticalAttributes: { categoryFamily: 'clothing' },
+    ...patch,
+  }) as unknown as CatalogProduct;
+
+const output = (patch: Partial<EnrichmentOutput> = {}): EnrichmentOutput => ({
+  verdict: 'PASS',
+  overallConfidence: 'high',
+  imageFindings: [
+    { hash: 'h0', kind: 'ok', keep: true, note: '' },
+    { hash: 'h1', kind: 'label_or_tag', keep: true, note: '' },
+    { hash: 'h2', kind: 'ok', keep: true, note: '' },
+  ],
+  leadPhotoHash: 'h0',
+  labelReadings: {
+    brand: 'Polo Ralph Lauren',
+    size: 'L',
+    material: null,
+    countryOfManufacture: null,
+    other: null,
+  },
+  authenticity: { risk: 'low', signals: [], note: '' },
+  visibleBrands: [],
+  logoMatchesDeclaredBrand: true,
+  title: 'Polo Ralph Lauren Mens Oxford Button-Down Shirt Blue Large',
+  titleConfidence: 'high',
+  brand: 'Polo Ralph Lauren',
+  itemSpecifics: [],
+  descriptionHtml: '<p>Blue oxford shirt.</p><script>x()</script>',
+  descriptionConfidence: 'high',
+  issues: [],
+  ...patch,
+});
+
+const aspect = (
+  name: string,
+  mode: 'FREE_TEXT' | 'SELECTION_ONLY',
+  required: boolean,
+  values: Array<string | [string, string[]]> = [],
+): EbayAspect => ({
+  localizedAspectName: name,
+  aspectConstraint: {
+    aspectDataType: 'STRING',
+    aspectMode: mode,
+    aspectRequired: required,
+    aspectUsage: 'RECOMMENDED',
+  },
+  aspectValues: values.map((v) =>
+    Array.isArray(v)
+      ? {
+          localizedValue: v[0],
+          valueConstraints: [
+            {
+              applicableForLocalizedAspectName: 'Size Type',
+              applicableForLocalizedAspectValues: v[1],
+            },
+          ],
+        }
+      : { localizedValue: v },
+  ),
+});
+
+describe('parseSkuInput', () => {
+  it('splits on commas, tabs and semicolons and drops duplicates', () => {
+    expect(parseSkuInput('A1, A2;A3\tA1')).toEqual(['A1', 'A2', 'A3']);
+  });
+  it('keeps one SKU per line when lines have no separators (SKUs with spaces survive)', () => {
+    expect(parseSkuInput('AV18 -4809\nFA1-2\n\n')).toEqual([
+      'AV18 -4809',
+      'FA1-2',
+    ]);
+  });
+  it('splits a single line on spaces', () => {
+    expect(parseSkuInput('A1 A2  A3')).toEqual(['A1', 'A2', 'A3']);
+  });
+  it('maps alias SKUs to the base SKU', () => {
+    expect(baseSku('FA15-2108-RT3K9')).toBe('FA15-2108');
+    expect(baseSku('FA15-2108')).toBe('FA15-2108');
+  });
+});
+
+describe('parseEnrichmentOutput', () => {
+  it('maps photo numbers to hashes and validates enums', () => {
+    const sent = [img(4), img(7)];
+    const out = parseEnrichmentOutput(
+      {
+        verdict: 'FIXABLE',
+        overallConfidence: 'weird',
+        imageFindings: [
+          { photo: 1, kind: 'branded_card', keep: false, note: 'card' },
+          { photo: 9, kind: 'ok', keep: true },
+        ],
+        leadPhoto: 0,
+        labelReadings: {},
+        authenticity: { risk: 'low', signals: [], note: '' },
+        title: 'T',
+        itemSpecifics: [
+          { name: 'Size', values: ['L'], confidence: 'high', source: 'label' },
+          { name: '', values: ['x'] },
+        ],
+        issues: [
+          {
+            code: 'NOPE',
+            severity: 'fix',
+            message: 'm',
+            photo: 1,
+            fixField: 'dropPhoto',
+            fixValue: '1',
+          },
+        ],
+      },
+      sent,
+    );
+    expect(out.verdict).toBe('FIXABLE');
+    expect(out.overallConfidence).toBe('low');
+    expect(out.imageFindings).toEqual([
+      { hash: 'h7', kind: 'branded_card', keep: false, note: 'card' },
+    ]);
+    expect(out.leadPhotoHash).toBe('h4');
+    expect(out.itemSpecifics).toHaveLength(1);
+    expect(out.issues[0]).toMatchObject({
+      code: 'OTHER',
+      photoHash: 'h7',
+      fixField: 'dropPhoto',
+      fixValue: 'h7',
+    });
+  });
+  it('rejects a reply without verdict or title', () => {
+    expect(() => parseEnrichmentOutput({ title: 'x' }, [])).toThrow(/verdict/);
+    expect(() => parseEnrichmentOutput({ verdict: 'PASS' }, [])).toThrow(
+      /title/,
+    );
+  });
+  it('treats an unknown authenticity risk as high', () => {
+    const out = parseEnrichmentOutput(
+      { verdict: 'PASS', title: 'x', authenticity: {} },
+      [],
+    );
+    expect(out.authenticity.risk).toBe('high');
+  });
+});
+
+describe('buildEnrichmentPatch', () => {
+  const aspects = [
+    aspect('Size', 'SELECTION_ONLY', true, [
+      ['L', ['Regular', 'Big & Tall']],
+      ['54', ['Big & Tall']],
+    ]),
+    aspect('Size Type', 'SELECTION_ONLY', true, ['Regular', 'Big & Tall']),
+    aspect('Department', 'SELECTION_ONLY', true, ['Men', 'Women']),
+    aspect('Color', 'FREE_TEXT', false),
+  ];
+  const images = [img(0), img(1), img(2)];
+
+  it('writes high-confidence fields, sanitizes HTML and adds the condition line in code', () => {
+    const patch = buildEnrichmentPatch(
+      product(),
+      output({
+        itemSpecifics: [
+          { name: 'size', values: ['l'], confidence: 'high', source: 'label' },
+          {
+            name: 'Size Type',
+            values: ['Regular'],
+            confidence: 'high',
+            source: 'label',
+          },
+          {
+            name: 'Department',
+            values: ['Men'],
+            confidence: 'high',
+            source: 'photo',
+          },
+          {
+            name: 'Color',
+            values: ['Blue'],
+            confidence: 'medium',
+            source: 'photo',
+          },
+        ],
+      }),
+      aspects,
+      images,
+    );
+    expect(patch.title).toBe(
+      'Polo Ralph Lauren Mens Oxford Button-Down Shirt Blue Large',
+    );
+    expect(patch.attributes.size).toBe('L');
+    expect(patch.attributes.department).toBe('Men');
+    expect(patch.attributes.color).toBeUndefined();
+    expect(
+      patch.issues.find((i) => i.code === 'LOW_CONFIDENCE')?.fix,
+    ).toMatchObject({ field: 'aspect:Color', to: 'Blue' });
+    expect(patch.description).toContain('<p>Blue oxford shirt.</p>');
+    expect(patch.description).not.toContain('script');
+    expect(patch.description).toContain(
+      '<strong>Condition:</strong> Pre-owned - Good',
+    );
+    // Brand: label confirms, so it replaces the stored brand.
+    expect(patch.brand).toBe('Polo Ralph Lauren');
+  });
+
+  it('refuses values off eBay list and flags Size Type pairing and missing required aspects', () => {
+    const patch = buildEnrichmentPatch(
+      product(),
+      output({
+        itemSpecifics: [
+          {
+            name: 'Size',
+            values: ['XLT'],
+            confidence: 'high',
+            source: 'label',
+          },
+        ],
+      }),
+      aspects,
+      images,
+    );
+    expect(patch.attributes.size).toBeUndefined();
+    expect(patch.issues.map((i) => i.code)).toEqual(
+      expect.arrayContaining(['SIZE_NOT_ALLOWED', 'MISSING_REQUIRED_ASPECT']),
+    );
+
+    const pairing = buildEnrichmentPatch(
+      product({
+        verticalAttributes: {
+          categoryFamily: 'clothing',
+          size: '54',
+          sizeType: 'Regular',
+          department: 'Men',
+        } as never,
+      }),
+      output(),
+      aspects,
+      images,
+    );
+    const mismatch = pairing.issues.find(
+      (i) => i.code === 'SIZE_TYPE_MISMATCH',
+    );
+    expect(mismatch?.fix).toMatchObject({
+      field: 'aspect:Size Type',
+      to: 'Big & Tall',
+    });
+  });
+
+  it('never overwrites a stored value unless the label says so, and never writes web-only facts', () => {
+    const patch = buildEnrichmentPatch(
+      product({
+        verticalAttributes: {
+          categoryFamily: 'clothing',
+          department: 'Women',
+        } as never,
+      }),
+      output({
+        itemSpecifics: [
+          {
+            name: 'Department',
+            values: ['Men'],
+            confidence: 'high',
+            source: 'photo',
+          },
+          {
+            name: 'Color',
+            values: ['Navy'],
+            confidence: 'high',
+            source: 'web',
+          },
+        ],
+      }),
+      aspects,
+      images,
+    );
+    expect(patch.attributes.department).toBeUndefined();
+    expect(patch.attributes.color).toBeUndefined();
+    expect(patch.issues.find((i) => i.code === 'ASPECT_DIFFERS')?.fix?.to).toBe(
+      'Men',
+    );
+  });
+
+  it('keeps fields a person fixed in the report', () => {
+    const patch = buildEnrichmentPatch(
+      product({
+        verticalAttributes: {
+          categoryFamily: 'clothing',
+          _studioFixedFields: ['title', 'aspect:Size'],
+        } as never,
+      }),
+      output({
+        itemSpecifics: [
+          { name: 'Size', values: ['L'], confidence: 'high', source: 'label' },
+        ],
+      }),
+      aspects,
+      images,
+    );
+    expect(patch.title).toBeUndefined();
+    expect(patch.attributes.size).toBeUndefined();
+  });
+
+  it('moves the lead photo by hash', () => {
+    const p = product();
+    const patch = buildEnrichmentPatch(
+      p,
+      output({ leadPhotoHash: 'h2' }),
+      aspects,
+      images,
+    );
+    expect(patch.leadPhotoUrl).toBe('https://img/2.jpg');
+    applyPatchToProduct(p, patch);
+    expect(p.imageUrls[0]).toBe('https://img/2.jpg');
+    expect(p.imageUrls).toHaveLength(3);
+  });
+
+  it('reads Size Type constraints', () => {
+    expect(sizeTypesForSize(aspects, 'l')).toEqual(['Regular', 'Big & Tall']);
+    expect(sizeTypesForSize(aspects, 'M')).toEqual([]);
+  });
+});
+
+describe('studio image decisions', () => {
+  it('drops store graphics and stock shots while a real photo remains', () => {
+    const r = studioImageDecisions(
+      output({
+        imageFindings: [
+          { hash: 'h0', kind: 'ok', keep: true, note: '' },
+          { hash: 'h1', kind: 'branded_card', keep: false, note: '' },
+          { hash: 'h2', kind: 'stock_or_model', keep: false, note: '' },
+        ],
+      }),
+      [img(0), img(1), img(2)],
+    );
+    expect([...r.drops.keys()]).toEqual([1, 2]);
+    expect(r.issues.every((i) => i.autoFixed || i.severity === 'info')).toBe(
+      true,
+    );
+  });
+  it('removes nothing and asks for photos when only stock shots exist', () => {
+    const r = studioImageDecisions(
+      output({
+        imageFindings: [
+          { hash: 'h0', kind: 'stock_or_model', keep: false, note: '' },
+        ],
+      }),
+      [img(0)],
+    );
+    expect(r.drops.size).toBe(0);
+    expect(r.issues[0]).toMatchObject({
+      code: 'STOCK_OR_MODEL_LEAD_PHOTO',
+      severity: 'review',
+    });
+  });
+  it('blocks placeholder-only listings', () => {
+    const r = studioImageDecisions(
+      output({
+        imageFindings: [
+          { hash: 'h0', kind: 'placeholder', keep: false, note: '' },
+        ],
+      }),
+      [img(0)],
+    );
+    expect(r.issues[0]).toMatchObject({
+      code: 'PLACEHOLDER_ONLY',
+      severity: 'block',
+    });
+  });
+});
+
+describe('auto-publish gate', () => {
+  it('passes a clean, high-confidence, low-risk result', () => {
+    const issues = studioGateIssues(output(), product(), []);
+    expect(decide(issues)).toBe('PASS');
+  });
+  it('holds medium confidence, medium authenticity risk, zero quantity', () => {
+    const issues = studioGateIssues(
+      output({
+        overallConfidence: 'medium',
+        authenticity: { risk: 'medium', signals: ['team jersey'], note: '' },
+      }),
+      product({ quantity: 0 }),
+      [],
+    );
+    expect(issues.map((i) => i.code)).toEqual([
+      'LOW_CONFIDENCE',
+      'AUTHENTICITY_RISK',
+      'QUANTITY_ZERO',
+    ]);
+    expect(decide(issues)).toBe('NEEDS_REVIEW');
+  });
+  it('blocks counterfeit signs and AI BLOCK verdicts', () => {
+    expect(
+      decide(
+        studioGateIssues(
+          output({
+            authenticity: { risk: 'high', signals: ['logo'], note: '' },
+          }),
+          product(),
+          [],
+        ),
+      ),
+    ).toBe('BLOCKED');
+    expect(
+      decide(studioGateIssues(output({ verdict: 'BLOCK' }), product(), [])),
+    ).toBe('BLOCKED');
+  });
+  it('accepted codes drop out, block issues never do', () => {
+    const issues = studioGateIssues(
+      output({
+        overallConfidence: 'low',
+        authenticity: { risk: 'high', signals: [], note: '' },
+      }),
+      product(),
+      [],
+    );
+    const left = withoutResolved(issues, [
+      'LOW_CONFIDENCE',
+      'COUNTERFEIT_SIGNAL',
+    ]);
+    expect(left.map((i) => i.code)).toEqual(['COUNTERFEIT_SIGNAL']);
+  });
+  it('turns model issues into fixes with the current photo position', () => {
+    const issues = studioModelIssues(
+      output({
+        issues: [
+          {
+            code: 'BRANDED_CARD_PHOTO',
+            severity: 'fix',
+            message: 'card',
+            photoHash: 'h2',
+            fixField: 'dropPhoto',
+            fixValue: 'h2',
+          },
+        ],
+      }),
+      product(),
+      [img(0), img(1), img(2)],
+    );
+    expect(issues[0]).toMatchObject({
+      severity: 'review',
+      imageIndex: 2,
+      fix: { field: 'dropPhoto', to: 'h2', label: 'Remove photo 3' },
+    });
+  });
+});
+
+describe('groupIssues', () => {
+  it('groups open issues by code, most severe first, ignoring published and skipped rows', () => {
+    const groups = groupIssues([
+      {
+        productId: 'a',
+        sku: 'A',
+        title: 'a',
+        thumbnail: null,
+        state: 'NEEDS_REVIEW',
+        issues: [
+          { code: 'SIZE_NOT_ALLOWED', severity: 'review', message: 'm' },
+          { code: 'X', severity: 'info', message: 'i' },
+        ],
+      },
+      {
+        productId: 'b',
+        sku: 'B',
+        title: 'b',
+        thumbnail: null,
+        state: 'BLOCKED',
+        issues: [
+          { code: 'COUNTERFEIT_SIGNAL', severity: 'block', message: 'm' },
+          {
+            code: 'SIZE_NOT_ALLOWED',
+            severity: 'review',
+            message: 'm',
+            fix: {
+              field: 'aspect:Size',
+              from: null,
+              to: 'L',
+              label: 'Set Size',
+            },
+          },
+        ],
+      },
+      {
+        productId: 'c',
+        sku: 'C',
+        title: 'c',
+        thumbnail: null,
+        state: 'PUBLISHED',
+        issues: [
+          { code: 'SIZE_NOT_ALLOWED', severity: 'review', message: 'm' },
+        ],
+      },
+    ]);
+    expect(groups.map((g) => [g.code, g.count, g.fixable])).toEqual([
+      ['COUNTERFEIT_SIGNAL', 1, 0],
+      ['SIZE_NOT_ALLOWED', 2, 1],
+    ]);
+  });
+});

@@ -520,6 +520,12 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     FASHION_ADMIN_ONLY,
   ),
   p(
+    'fashion.publish.ai_auto',
+    'Start Publish Studio runs that publish AI-checked Fashion listings without a human approval',
+    'fashion',
+    FASHION_ADMIN_ONLY,
+  ),
+  p(
     'fashion.authenticity.review',
     'Review Fashion authenticity evidence',
     'fashion',

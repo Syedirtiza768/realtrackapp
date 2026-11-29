@@ -441,6 +441,16 @@ export default defineConfig({
 `ListingAuditLog` drawer, `batchApi.ts`. Nav entries "Publish batches" and "Compliance review" in
 `FashionShell`. See [FASHION_BATCH_PUBLISH.md](architecture/FASHION_BATCH_PUBLISH.md).
 
+## Fashion Publish Studio UI (2026-11-29)
+
+`src/components/fashion/studio/`: `FashionPublishStudioPage` (`/fashion/publish-studio`: store,
+paste / CSV-XLSX / search tray, resolve table with flags and "Update live listing", mode, cost
+estimate, recent runs), `FashionStudioRunPage` (`/fashion/publish-studio/runs/:id`: totals, grouped
+issues with apply / mark as checked / hold / inline edit, re-check, row details with photos and AI
+sources, CSV), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
+`batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See
+[FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
+
 ## Related Documentation
 
 - **API Map**: `/docs/API_MAP.md`

@@ -13,6 +13,30 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-29 — Fashion Publish Studio: AI-checked listings publish without a human approval
+
+- **Decision (operator, 2026-11-29):** In the new Publish Studio, a live run started by a Fashion admin
+  (`fashion.publish.ai_auto`) publishes every listing that passes the Claude check and enrichment
+  gate, with **no human authenticity approval**. This supersedes, for Studio runs only, the
+  2026-11-09 rule that a live batch needs a reviewer's authenticity confirmation. "Publish next N"
+  and the other publish paths keep the old rule.
+- **Why:** the operator wants a fast, user-friendly path from a list of SKUs to live listings, with
+  people spending time only on the rows the AI flags.
+- **Guard rails chosen to make that safe enough:** high overall confidence and low authenticity risk
+  are required; counterfeit signs, the wrong item in photos, placeholder-only photos and content risk
+  always block; team/player jerseys, artist tees and luxury brands default to medium risk (held). AI
+  approvals are written as `fashion_reviews.approval_source = 'ai_auto'` with a `[ai_auto_approved]`
+  note, so they stay distinguishable from human ones.
+- **Model:** `claude-haiku-5-5` at effort `medium`, pinned in code. That is the operator's rule for the
+  Anthropic key (2026-11-27); it was not benchmarked or put to Jev. The OpenRouter Gemini vision check
+  stays on "Publish next N".
+- **One enrichment per canonical:** the result is stored in `fashion_enrichments` and reused while the
+  canonical's fingerprint matches its source or applied state, so a second store costs nothing.
+- **Already-live listings:** left alone unless the operator ticks "Update live listing" per row
+  (operator decision 2026-11-29). An update keeps a rollback copy and never silently changes the live
+  price.
+- **Web search:** on (operator decision 2026-11-29). A fact found only on the web is never written.
+
 ## 2026-11-28 — Whole-organisation counts are cached 60 s; the Primemotive cursor is not
 
 Published-listings totals and summaries are full passes over `ebay_published_listings` (1.39M rows; one organisation holds about 90 % of them), and each page view or window focus repeated them. The service now caches those reads for 60 seconds, keyed by the SQL text and its bound parameters. The parameters carry the organisation and store scope, so two scopes never share an entry.

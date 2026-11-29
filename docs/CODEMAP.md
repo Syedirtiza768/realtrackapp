@@ -352,6 +352,15 @@ docker/
 - `backend/src/fashion-batch-publish/`: Publish-next-N pipeline (module, service, processor, image pipeline, vision check, rules, entities)
 - `backend/src/migrations/1791700000000-CreateFashionBatchPublish.ts`
 - `src/components/fashion/batch/`: batch modal, batches page, compliance review page, audit drawer
+
+### Fashion Publish Studio (2026-11-29)
+
+- `backend/src/common/anthropic/`: `AnthropicService` (official SDK; model pinned to `claude-haiku-5-5`, effort `medium`)
+- `backend/src/fashion-batch-publish/fashion-enrichment.service.ts`: Claude check + enrichment, JSON schema, patch rules
+- `backend/src/fashion-batch-publish/fashion-studio.rules.ts`: photo decisions, gate, issue grouping, SKU parsing
+- `backend/src/fashion-batch-publish/fashion-publish-studio.{controller,service,dto}.ts`: `/api/fashion/publish-studio`
+- `backend/src/migrations/1792200000000-FashionPublishStudio.ts`
+- `src/components/fashion/studio/`: Studio page, run report page, API client
 - Spec: `docs/architecture/FASHION_BATCH_PUBLISH.md`
 
 ## Navigation Tips

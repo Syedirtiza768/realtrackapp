@@ -180,6 +180,18 @@ docker compose logs -f postgres redis
 | `OPENAI_CHAT_MODEL` | No | Default: `minimax/minimax-m3` (OpenRouter) |
 | `OPENAI_EMBEDDING_MODEL` | No | Default: `text-embedding-3-small` |
 
+### Anthropic (Fashion Publish Studio, 2026-11-29)
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `ANTHROPIC_API_KEY` | For Publish Studio | Claude key. The model is pinned in code to `claude-haiku-5-5`, effort `medium`. Compose maps `${ANTHROPIC_API_KEY:-}` into the backend; without it the Studio refuses to start runs |
+| `FASHION_STUDIO_WEB_SEARCH` | No | `on` (default) or `off`: web search during enrichment |
+
+Deploying the Studio: backend image with migration `1792200000000-FashionPublishStudio` (additive),
+then recreate the backend so the `ANTHROPIC_API_KEY` mapping takes effect (production keeps the key
+in `/home/ubuntu/realtrackapp/.env`). After boot, check that `fashion_admin` has
+`fashion.publish.ai_auto`. Start with a check-only run on about 10 SKUs.
+
 ### AWS S3 Storage
 
 | Variable | Required | Description |

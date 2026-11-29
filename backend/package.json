@@ -33,6 +33,7 @@
     "migration:show": "nest build && typeorm migration:show -d dist/src/data-source.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.6.0",
     "@aws-sdk/client-s3": "^3.998.0",
     "@aws-sdk/s3-request-presigner": "^3.998.0",
     "@nestjs/bullmq": "^11.0.4",

@@ -137,6 +137,11 @@ services:
       FASHION_AI_FALLBACK_MODEL: ${FASHION_AI_FALLBACK_MODEL:-}
       # B&I image intake uses an explicit multimodal/text model.
       BUSINESS_INDUSTRIAL_AI_MODEL: ${BUSINESS_INDUSTRIAL_AI_MODEL:-openai/gpt-5.6-luna-20260709}
+      # Fashion Publish Studio AI check + enrichment. The model is pinned in code
+      # to claude-haiku-5-5 at medium effort (operator rule 2026-11-27).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # "off" disables the web search Claude runs during enrichment.
+      FASHION_STUDIO_WEB_SEARCH: ${FASHION_STUDIO_WEB_SEARCH:-on}
       # Required only for the public Google Drive folder pilot.
       GOOGLE_DRIVE_API_KEY: ${GOOGLE_DRIVE_API_KEY:-}
       OPENAI_MODEL_FLAGSHIP_MIN_PRICE: ${OPENAI_MODEL_FLAGSHIP_MIN_PRICE:-200}

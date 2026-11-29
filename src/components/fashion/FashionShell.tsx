@@ -15,6 +15,7 @@ import {
   Boxes,
   Rocket,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
@@ -36,6 +37,7 @@ const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: Boxes, label: 'Stock', path: '/fashion/stock', permission: 'stock.view' },
   { icon: Upload, label: 'Bulk import', path: '/fashion/import', permission: 'fashion.import' },
   { icon: ClipboardCheck, label: 'Authenticity review', path: '/fashion/review', permission: 'fashion.review' },
+  { icon: Sparkles, label: 'Publish Studio', path: '/fashion/publish-studio', permission: 'fashion.listings.view' },
   { icon: Rocket, label: 'Publish batches', path: '/fashion/batches', permission: 'fashion.listings.view' },
   { icon: ShieldCheck, label: 'Compliance review', path: '/fashion/compliance-review', permission: 'fashion.authenticity.review' },
   { icon: Store, label: 'Stores', path: '/fashion/stores', permission: 'fashion.stores.view' },
