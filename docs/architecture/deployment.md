@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion Publish Studio release (2026-11-29, main 2bc17792) — current
+## Publish Studio report grouping fix (2026-11-29, main cbadd5c0) — current
+
+Backend `realtrackapp-backend:main-cbadd5c0-20261129` = `FROM realtrackapp-backend:main-2bc17792-20261129`
+with `/app/dist` replaced by main's build. A compiled diff against live showed one changed file,
+`fashion-batch-publish/fashion-studio.rules.js` (PR #17). There were no dependency changes, and the
+frontend was not touched. The `compose config` diff showed only the image line; the
+`ANTHROPIC_API_KEY` mapping is kept, because the new override carries the same env lines.
+Gates: 0 active jobs, 0 processing targets, 0 open batches, no extra processes, no `pg_dump`.
+Healthy in 20 s, the key is present, and `/api/health` returns 200. Verified on the canary run's real
+data with the live code: every report group lists each row once (`LOW_CONFIDENCE`: 7 rows, 7 unique).
+Folder `/home/ubuntu/realtrackapp-main-cbadd5c0-20261129/`. Rollback: `compose-args-backend.rollback.txt`
+(image `main-2bc17792-20261129`).
+
+## Fashion Publish Studio release (2026-11-29, main 2bc17792)
 
 Backend `realtrackapp-backend:main-2bc17792-20261129` = `FROM realtrackapp-backend:main-286f89a9-20261128`
 with `/app/dist` replaced by main's whole build. It also copies the 8 new runtime packages brought by
@@ -55,7 +68,7 @@ about 150 s:
 - **Writes:** 0 catalogue rows changed, 0 reviews changed, 0 eBay listing jobs.
 
 Found: a row with two `LOW_CONFIDENCE` issues was counted twice in its report group. Fixed on branch
-`fix/studio-group-dedupe` (not deployed with this release).
+`fix/studio-group-dedupe`, released the same day as main `cbadd5c0` (see above).
 
 ## Production rebuilt from `main` (2026-11-22, main f33bbcdf) — current
 
