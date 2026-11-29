@@ -40,7 +40,7 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
       - An update whose price would differ from the live offer's stops with `LIVE_PRICE_DIFFERS` unless a person accepted it.
       - When the store has its own title or description override, `STORE_OVERRIDE_TEXT` notes that the enriched text stays on the catalogue only.
 5. **Report** (`/fashion/publish-studio/runs/:id`):
-   - Totals by state, then open issues grouped by code, most severe first.
+   - Totals by state, then open issues grouped by code, most severe first. A row appears once per group, even when it carries the same code more than once: the messages are merged and the first recommended fix is kept.
    - Each group: **Apply fix** (all rows or the selected ones; uses Claude's stored recommendation, no new AI call), **Mark as checked** (not for block issues, nor for issues raised before the AI step), **Hold** (`manual_review = true`), and inline **Edit** of title, brand, description, category, quantity or any item specific.
    - **Re-check** starts a follow-up run (`parent_batch_id`) for the fixed rows. Live runs publish whatever now passes.
 

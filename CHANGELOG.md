@@ -4,6 +4,10 @@
 
 - Backend `main-cbadd5c0-20261129` is live (one compiled file changed; frontend unchanged). Verified on the canary run's data: each report group lists each row once.
 
+## 2026-11-29 — Publish Studio report counts each row once per issue
+
+- Fix: a row with two issues of the same code (for example `LOW_CONFIDENCE` from a field and from the gate) was listed twice in that report group and counted twice. Now it is one entry with both messages, and its fix is kept. Found on the first production check-only run.
+
 ## 2026-11-29 — Released: Fashion Publish Studio, origin/main `2bc17792` is live (backend and frontend `main-2bc17792-20261129`)
 
 - Production runs origin/main `2bc17792`, built as overlays on the 2026-11-28 images. The backend image also adds the Anthropic SDK packages. Migration `1792200000000` ran on boot. `fashion_admin` has `fashion.publish.ai_auto`. The backend override maps `ANTHROPIC_API_KEY` and `FASHION_STUDIO_WEB_SEARCH`. Rollback images: `main-286f89a9-20261128`.
