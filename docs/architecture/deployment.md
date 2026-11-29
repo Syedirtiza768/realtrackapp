@@ -1,5 +1,62 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Fashion Publish Studio release (2026-11-29, main 2bc17792) — current
+
+Backend `realtrackapp-backend:main-2bc17792-20261129` = `FROM realtrackapp-backend:main-286f89a9-20261128`
+with `/app/dist` replaced by main's whole build. It also copies the 8 new runtime packages brought by
+`@anthropic-ai/sdk@1.6.0` (`@anthropic-ai/sdk`, `@babel/runtime`, `@opentelemetry/api`,
+`@stablelib/base64`, `fast-sha256`, `json-schema-to-ts`, `standardwebhooks`, `ts-algebra`; all pure JS,
+none present before) into `/app/node_modules`, and main's `package.json` / `package-lock.json` into
+`/app`. Frontend `realtrackapp-frontend:main-2bc17792-20261129` = `FROM realtrackapp-frontend:main-286f89a9-20261128`
+with the nginx html replaced (entry `index-Db1uyXuf.js`, 330,650 bytes, byte-identical to the local build).
+
+Checks before the switch:
+- A compiled-JS diff of live vs new (line endings normalised) showed exactly the 13 Studio files.
+- An offline smoke test in the image (`--network none`) loaded the SDK and every new module and found
+  the new permission.
+- The `compose config` diff showed only the image line plus `ANTHROPIC_API_KEY` (from the project
+  `.env`) and `FASHION_STUDIO_WEB_SEARCH=on`.
+- Gates: 0 active BullMQ jobs, 0 `processing` publish targets, 0 queued or running Fashion batches,
+  no runner containers or extra node processes, no `pg_dump`.
+
+After the switch:
+- The backend was healthy in 20 s.
+- Migration `1792200000000-FashionPublishStudio` ran on boot, and `fashion_admin` got
+  `fashion.publish.ai_auto`.
+- The key is present in the container, and the `/api/fashion/publish-studio` routes are mapped.
+- `/`, `/fashion/publish-studio` and `/api/health` return 200.
+
+Release folder `/home/ubuntu/realtrackapp-main-2bc17792-20261129/` holds the Dockerfiles,
+`compose-args-{backend,frontend}.txt` and `.rollback.txt`, and the overrides
+`compose-{backend,frontend}-main.yml`. The backend override sets the image plus `ANTHROPIC_API_KEY` /
+`FASHION_STUDIO_WEB_SEARCH`, because the base compose on the server predates the mapping. Any later
+backend recreate must keep that override, or the Studio loses its key.
+
+Rollback: recreate with `compose-args-*.rollback.txt`, which uses the previous images
+`main-286f89a9-20261128`. The migration is additive and can stay.
+
+**Canary (2026-11-29, check-only, Primewardrobeusa EBAY_US, run `6dc287f3-dd5d-4a21-b48f-6dd15f5c20b6`).**
+How it was started: there is no production test login, so a one-off script inside the backend
+container inserted the run rows exactly as `createBatch` writes them (`mode = 'studio'`,
+`dry_run = true`) and queued the jobs for the live worker. The script was removed afterwards.
+
+The run covered 10 SKUs (7 approved, 3 draft, 3+ photos, not live on any store) and finished in
+about 150 s:
+- **AI checks:** 10 of 10 succeeded. Structured output was accepted together with web search, so no
+  fallback was needed. Usage: 529k input tokens, 53k output, 10 web searches, about $0.18 in total
+  (about $0.018 per row).
+- **Results:** 1 READY: `FA7-712-SU`, which would publish on a live run. 9 NEEDS_REVIEW, flagging real
+  problems:
+  - Boys/Men department mismatches from seller data (`AV23-6607`, `AV21-5614`, `AV24-7234`, `AVP-MTH-5201`);
+  - `SIZE_NOT_ALLOWED` (`AV24-7234` "1-6", Mizuno "O");
+  - a stock or model lead photo (`AV21-5614`);
+  - medium authenticity risk on a Derrick Rose Bulls jersey (`FA9-1079-SA`) and on a Lauren Ralph Lauren shirt;
+  - a label size that contradicts the title (`FA28-6943`: AI reads M, title says L).
+- **Writes:** 0 catalogue rows changed, 0 reviews changed, 0 eBay listing jobs.
+
+Found: a row with two `LOW_CONFIDENCE` issues was counted twice in its report group. Fixed on branch
+`fix/studio-group-dedupe` (not deployed with this release).
+
 ## Production rebuilt from `main` (2026-11-22, main f33bbcdf) — current
 
 Production backend `realtrackapp-backend:main-reconcile-20261122-f33bbcdf` and frontend

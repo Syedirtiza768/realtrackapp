@@ -1,6 +1,11 @@
 # Changelog
 
-## 2026-11-29 — Fashion Publish Studio (not deployed)
+## 2026-11-29 — Released: Fashion Publish Studio, origin/main `2bc17792` is live (backend and frontend `main-2bc17792-20261129`)
+
+- Production runs origin/main `2bc17792`, built as overlays on the 2026-11-28 images. The backend image also adds the Anthropic SDK packages. Migration `1792200000000` ran on boot. `fashion_admin` has `fashion.publish.ai_auto`. The backend override maps `ANTHROPIC_API_KEY` and `FASHION_STUDIO_WEB_SEARCH`. Rollback images: `main-286f89a9-20261128`.
+- Check-only canary on 10 Primewardrobeusa SKUs: 10/10 AI checks succeeded, 1 passed the gate, 9 flagged. About $0.018 per row. Nothing was written. Details: `docs/architecture/deployment.md`.
+
+## 2026-11-29 — Fashion Publish Studio (built; released the same day, see above)
 
 - New page `/fashion/publish-studio`. Pick SKUs by pasting them, uploading a CSV/Excel file, or searching and multi-selecting, then pick one eBay store. Claude (`claude-haiku-5-5`, medium effort, web search) checks the photos and listing of each canonical and enriches the title, item specifics (eBay-allowed values only) and description once. Live runs by a Fashion admin publish everything that passes the gate with no approval step. The rest come back in a report grouped by issue, with apply-fix, mark-as-checked, hold, inline edit and re-check. Rows already live on the store are skipped unless "Update live listing" is ticked; updates keep a rollback copy and hold price changes.
 - Backend: `AnthropicService` (official SDK `@anthropic-ai/sdk@1.6.0`), `FashionEnrichmentService`, `FashionPublishStudioService` / controller `/api/fashion/publish-studio`, Studio worker path in `FashionBatchPublishService` (states `ENRICHING`, `SKIPPED`, `PAUSED`). New permission `fashion.publish.ai_auto` (fashion_admin). Migration `1792200000000-FashionPublishStudio` (table `fashion_enrichments`; columns on `fashion_publish_batches`, `fashion_listing_pipeline`, `fashion_reviews`). Compose maps `ANTHROPIC_API_KEY` and `FASHION_STUDIO_WEB_SEARCH` into the backend.
