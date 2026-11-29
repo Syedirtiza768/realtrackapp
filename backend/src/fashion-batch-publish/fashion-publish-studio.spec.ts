@@ -496,6 +496,35 @@ describe('auto-publish gate', () => {
 });
 
 describe('groupIssues', () => {
+  it('counts a row once when it carries the same code twice', () => {
+    const groups = groupIssues([
+      {
+        productId: 'a',
+        sku: 'A',
+        title: 'a',
+        thumbnail: null,
+        state: 'NEEDS_REVIEW',
+        issues: [
+          { code: 'LOW_CONFIDENCE', severity: 'review', message: 'title low' },
+          {
+            code: 'LOW_CONFIDENCE',
+            severity: 'review',
+            message: 'overall low',
+            fix: { field: 'title', from: null, to: 'T', label: 'Use T' },
+          },
+        ],
+      },
+    ]);
+    expect(groups[0]).toMatchObject({
+      code: 'LOW_CONFIDENCE',
+      count: 1,
+      fixable: 1,
+    });
+    expect(groups[0].rows).toHaveLength(1);
+    expect(groups[0].rows[0].message).toBe('title low; overall low');
+    expect(groups[0].rows[0].fix?.to).toBe('T');
+  });
+
   it('groups open issues by code, most severe first, ignoring published and skipped rows', () => {
     const groups = groupIssues([
       {
