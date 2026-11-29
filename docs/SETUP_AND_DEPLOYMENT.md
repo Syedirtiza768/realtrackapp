@@ -192,6 +192,13 @@ then recreate the backend so the `ANTHROPIC_API_KEY` mapping takes effect (produ
 in `/home/ubuntu/realtrackapp/.env`). After boot, check that `fashion_admin` has
 `fashion.publish.ai_auto`. Start with a check-only run on about 10 SKUs.
 
+**New runtime dependency:** `@anthropic-ai/sdk@1.6.0` (plus its dependencies) is added to
+`backend/package.json`. The production release recipe that layers a new `dist/` on the live image and
+keeps its `node_modules` will NOT contain it, and the backend fails at startup on the import. The
+release image must also install backend production dependencies from the new `package-lock.json`
+(`npm ci --omit=dev`) or copy the new `node_modules`. Smoke-check inside the image with
+`node -e "require('@anthropic-ai/sdk')"` before switching.
+
 ### AWS S3 Storage
 
 | Variable | Required | Description |

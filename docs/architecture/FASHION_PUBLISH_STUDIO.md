@@ -125,6 +125,17 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
 - `FASHION_STUDIO_WEB_SEARCH`: `on` (default) or `off`.
 - Rough cost per new check: about $0.004 in tokens plus about $0.02 for two web searches. The UI estimate uses $0.024. A reused result costs nothing.
 
+## Deploy notes
+
+- New backend runtime dependency `@anthropic-ai/sdk@1.6.0`. A release image built by layering `dist/` over the live image keeps the old `node_modules` and would fail to boot. Install production dependencies from the new lockfile, or copy `node_modules`. See [SETUP_AND_DEPLOYMENT.md](../SETUP_AND_DEPLOYMENT.md).
+- Migration `1792200000000-FashionPublishStudio` runs on boot in production (`DB_MIGRATIONS_RUN=true` since 2026-11-24). It is additive only.
+- Production checks on 2026-11-29 (read-only):
+  - `fashion_admin` is not customised, so the RBAC sync grants `fashion.publish.ai_auto`.
+  - `ANTHROPIC_API_KEY` is in the live `.env`.
+  - Live backend `main-286f89a9-20261128` (no drift from this branch's base).
+  - Fashion stores: Artistic Haul, Primewardrobeusa and The Fashion Story are active; Prime Wardrobe De needs reconnect.
+- The frontend changes too, so build a frontend image as well.
+
 ## Known limits (2026-11-29)
 
 - Not yet run against the live Anthropic API or eBay. Verified locally on an empty database with a fake store: migrations, boot, the UI flow, resolve, runs, grouped report, fix/accept/hold, re-check and the RBAC sync. The AI step and the S3 photo step need production credentials. The first production use should be a check-only run on about 10 SKUs.
