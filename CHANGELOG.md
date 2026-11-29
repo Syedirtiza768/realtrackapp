@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — Publish Studio report counts each row once per issue
+
+- Fix: a row with two issues of the same code (for example `LOW_CONFIDENCE` from a field and from the gate) was listed twice in that report group and counted twice. Now it is one entry with both messages, and its fix is kept. Found on the first production check-only run.
+
 ## 2026-11-29 — Fashion Publish Studio (not deployed)
 
 - New page `/fashion/publish-studio`. Pick SKUs by pasting them, uploading a CSV/Excel file, or searching and multi-selecting, then pick one eBay store. Claude (`claude-haiku-5-5`, medium effort, web search) checks the photos and listing of each canonical and enriches the title, item specifics (eBay-allowed values only) and description once. Live runs by a Fashion admin publish everything that passes the gate with no approval step. The rest come back in a report grouped by issue, with apply-fix, mark-as-checked, hold, inline edit and re-check. Rows already live on the store are skipped unless "Update live listing" is ticked; updates keep a rollback copy and hold price changes.

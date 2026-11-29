@@ -320,6 +320,19 @@ export function groupIssues(
         (SEVERITY_ORDER[g.severity] ?? 9)
       )
         g.severity = issue.severity;
+      // One entry per row: a second issue with the same code on the same
+      // row (e.g. LOW_CONFIDENCE from a field and from the gate) is merged.
+      const existing = g.rows.find((r) => r.productId === row.productId);
+      if (existing) {
+        if (!existing.message.includes(issue.message))
+          existing.message = `${existing.message}; ${issue.message}`;
+        if (!existing.fix && issue.fix) {
+          existing.fix = issue.fix;
+          g.fixable += 1;
+        }
+        groups.set(issue.code, g);
+        continue;
+      }
       g.count += 1;
       if (issue.fix) g.fixable += 1;
       g.rows.push({
