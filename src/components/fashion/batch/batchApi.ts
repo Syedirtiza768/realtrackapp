@@ -5,7 +5,9 @@ export const BATCH_API = '/api/fashion/batch-publish';
 
 export type PipelineState =
   | 'UNPUBLISHED' | 'IMAGES_PROCESSING' | 'IMAGES_READY' | 'COMPLIANCE_CHECK'
-  | 'NEEDS_REVIEW' | 'BLOCKED' | 'READY' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED';
+  | 'NEEDS_REVIEW' | 'BLOCKED' | 'READY' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED'
+  // Publish Studio states; a "Publish next N" row can show them after a Studio run.
+  | 'ENRICHING' | 'SKIPPED' | 'PAUSED';
 
 export type ComplianceResult = 'PASS' | 'AUTO_FIXED' | 'NEEDS_REVIEW' | 'BLOCKED';
 
@@ -133,6 +135,9 @@ export const STATE_LABEL: Record<PipelineState, string> = {
   PUBLISHING: 'Publishing',
   PUBLISHED: 'Published',
   FAILED: 'Failed',
+  ENRICHING: 'AI check',
+  SKIPPED: 'Skipped (live)',
+  PAUSED: 'Paused (AI billing)',
 };
 
 export const STATE_TONE: Record<PipelineState, string> = {
@@ -146,6 +151,9 @@ export const STATE_TONE: Record<PipelineState, string> = {
   PUBLISHING: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
   PUBLISHED: 'bg-emerald-600 text-white dark:bg-emerald-700',
   FAILED: 'bg-red-600 text-white dark:bg-red-700',
+  ENRICHING: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  SKIPPED: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  PAUSED: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
 };
 
 export const SEVERITY_TONE: Record<ComplianceIssue['severity'], string> = {

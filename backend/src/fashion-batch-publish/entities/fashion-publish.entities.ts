@@ -15,13 +15,17 @@ import type {
 
 /**
  * Listing state machine:
- * UNPUBLISHED → IMAGES_PROCESSING → IMAGES_READY → COMPLIANCE_CHECK →
- *   (NEEDS_REVIEW | BLOCKED | READY) → PUBLISHING → PUBLISHED | FAILED
+ * UNPUBLISHED → IMAGES_PROCESSING → IMAGES_READY → [ENRICHING, Publish Studio
+ *   only] → COMPLIANCE_CHECK → (NEEDS_REVIEW | BLOCKED | READY) → PUBLISHING →
+ *   PUBLISHED | FAILED. SKIPPED = Publish Studio left the row alone (already
+ *   live on the store and no update asked for). PAUSED = the AI provider
+ *   refused for billing/credit; the row can be run again unchanged.
  */
 export const FASHION_PIPELINE_STATES = [
   'UNPUBLISHED',
   'IMAGES_PROCESSING',
   'IMAGES_READY',
+  'ENRICHING',
   'COMPLIANCE_CHECK',
   'NEEDS_REVIEW',
   'BLOCKED',
@@ -29,6 +33,8 @@ export const FASHION_PIPELINE_STATES = [
   'PUBLISHING',
   'PUBLISHED',
   'FAILED',
+  'SKIPPED',
+  'PAUSED',
 ] as const;
 export type FashionPipelineState = (typeof FASHION_PIPELINE_STATES)[number];
 
@@ -170,12 +176,25 @@ export class FashionListingPipeline {
   @Column({ name: 'last_error', type: 'text', nullable: true })
   lastError!: string | null;
 
+  /** Publish Studio: enrichment used by the last check. */
+  @Column({ name: 'enrichment_id', type: 'uuid', nullable: true })
+  enrichmentId!: string | null;
+
+  /**
+   * Publish Studio "update live listing": the eBay inventory item and offer as
+   * they were before the revise, for rollback.
+   */
+  @Column({ name: 'live_snapshot', type: 'jsonb', nullable: true })
+  liveSnapshot!: Record<string, unknown> | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 }
+
+export type FashionBatchMode = 'next_n' | 'studio';
 
 export type FashionBatchStatus =
   | 'queued'
@@ -213,6 +232,23 @@ export class FashionPublishBatch {
 
   @Column({ type: 'varchar', length: 16, default: 'queued' })
   status!: FashionBatchStatus;
+
+  /** next_n = "Publish next N" picker; studio = Publish Studio explicit SKUs. */
+  @Column({ type: 'varchar', length: 16, default: 'next_n' })
+  mode!: FashionBatchMode;
+
+  /** Studio: rows already live on the store that the operator chose to revise. */
+  @Column({
+    name: 'update_live_product_ids',
+    type: 'uuid',
+    array: true,
+    default: '{}',
+  })
+  updateLiveProductIds!: string[];
+
+  /** Studio: the run that this one re-checks after fixes, if any. */
+  @Column({ name: 'parent_batch_id', type: 'uuid', nullable: true })
+  parentBatchId!: string | null;
 
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null;
@@ -278,6 +314,80 @@ export class FashionPublishBatchItem {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
+}
+
+/**
+ * One Claude check + enrichment of a Fashion canonical (catalog product).
+ * Reused, with no new API call, while the canonical's fingerprint matches
+ * either `fingerprint` (source state it was made from) or `appliedFingerprint`
+ * (state after it was written to the catalog).
+ */
+@Entity('fashion_enrichments')
+@Index('idx_fe_product_created', ['catalogProductId', 'createdAt'])
+export class FashionEnrichment {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'organization_id', type: 'uuid' })
+  organizationId!: string;
+
+  @Column({ name: 'catalog_product_id', type: 'uuid' })
+  catalogProductId!: string;
+
+  @Column({ type: 'varchar', length: 64 })
+  fingerprint!: string;
+
+  @Column({ name: 'applied_fingerprint', type: 'varchar', length: 64, nullable: true })
+  appliedFingerprint!: string | null;
+
+  @Column({ name: 'prompt_version', type: 'varchar', length: 40 })
+  promptVersion!: string;
+
+  @Column({ type: 'varchar', length: 60 })
+  model!: string;
+
+  /** ok = usable result; failed = the call or its JSON failed. */
+  @Column({ type: 'varchar', length: 12 })
+  status!: 'ok' | 'failed';
+
+  @Column({ type: 'varchar', length: 12, nullable: true })
+  verdict!: string | null;
+
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  confidence!: string | null;
+
+  /** Validated model output (see fashion-enrichment.service.ts EnrichmentOutput). */
+  @Column({ type: 'jsonb', nullable: true })
+  output!: Record<string, unknown> | null;
+
+  /** Web pages the model searched, {url, title}. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  citations!: Array<{ url: string; title: string | null }>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  usage!: Record<string, unknown> | null;
+
+  @Column({ type: 'text', nullable: true })
+  error!: string | null;
+
+  @Column({ name: 'applied_fields', type: 'text', array: true, default: '{}' })
+  appliedFields!: string[];
+
+  /** Catalog values before the enrichment was written, for rollback. */
+  @Column({ name: 'before_values', type: 'jsonb', nullable: true })
+  beforeValues!: Record<string, unknown> | null;
+
+  @Column({ name: 'applied_at', type: 'timestamptz', nullable: true })
+  appliedAt!: Date | null;
+
+  @Column({ name: 'batch_id', type: 'uuid', nullable: true })
+  batchId!: string | null;
+
+  @Column({ name: 'created_by_user_id', type: 'uuid', nullable: true })
+  createdByUserId!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 }
 
 /** Per-organization override of the compliance rule lists. */

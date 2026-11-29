@@ -1,0 +1,144 @@
+# Fashion Publish Studio (2026-11-29)
+
+The operator picks SKUs and one eBay store. Claude (`claude-haiku-5-5`, effort `medium`)
+checks each canonical's photos and listing and enriches the title, item specifics and
+description once. Rows that pass the gate publish with **no human approval**. The other rows
+come back in a report, grouped by issue, with one-click fixes.
+
+Request and design brief: [FASHION_SKU_PUBLISH_STUDIO_AGENT_PROMPT_2026-11-29.md](../operations/FASHION_SKU_PUBLISH_STUDIO_AGENT_PROMPT_2026-11-29.md).
+Decision record: [decisions.md](../decisions.md), 2026-11-29.
+
+## Flow
+
+1. **Select** (`/fashion/publish-studio`):
+   - Paste SKUs, separated by newlines, commas, semicolons or tabs. Several lines with no separator are read as one SKU per line, so SKUs with spaces such as `AV18 -4809` survive.
+   - Upload a CSV or XLSX file. It is parsed in the browser, the SKU column is detected automatically, and you can change the column.
+   - Search the catalogue and add results to a tray.
+   - `POST resolve` reports, for each SKU: not in catalogue, several rows, quarantined/deleted/rejected, manual hold, no photos, in another run, live on this store, and when it was last enriched.
+   - Alias SKUs `<sku>-RT…` map to their base SKU.
+2. **Store**: one Fashion eBay account and marketplace per run. Its default location and policy IDs are shown. Per-listing `listing_store_overrides` win over them, exactly as on a normal publish.
+3. **Run**: `POST runs` creates a `fashion_publish_batches` row with `mode = 'studio'` and an explicit item list. Selections over 500 rows become chained runs. Check-only (`dryRun`) never writes to the catalogue or eBay.
+4. **Worker**: `FashionBatchPublishService.processStudio` handles each row in order:
+   1. **Live check.**
+      - Omni's channel record (`ebay_listing_channels` published/active), plus Inventory API `GET /offer?sku=` because the listings mirror is weekly.
+      - Live and "Update live listing" not ticked → `SKIPPED`.
+      - Live on eBay, but no Inventory offer linked in Omni → `LIVE_NOT_LINKED`. A new publish would create a second listing under an alias SKU.
+      - Check error → `LIVE_CHECK_FAILED`.
+   2. **Photos.** `FashionImagePipelineService`: S3 variants, reused by content hash.
+   3. **`ENRICHING`.** `FashionEnrichmentService.enrich`:
+      - Reuses the stored result when the canonical's fingerprint matches.
+      - Otherwise one Messages call: up to 12 photos as `large` WebP, the listing data, and the Taxonomy aspects for the category, with allowed values and the Size → Size Type pairing.
+      - Web search (`web_search_20250305`, at most 2 uses) is on by default; `FASHION_STUDIO_WEB_SEARCH=off` turns it off.
+      - The reply is constrained by a strict JSON schema. If the API refuses the schema together with the tools, the call is repeated without it and validated in code.
+   4. **Patch.** `buildEnrichmentPatch` works out what changes on the canonical (rules below).
+   5. **Checks.** Photo decisions (`studioImageDecisions`), Claude's own issues (`studioModelIssues`), text compliance (`checkListingText`) and the gate (`studioGateIssues`). Then `decide()`.
+   6. **Write (live runs, unless `BLOCKED`).** The patch is written to the canonical, the before-values are kept on the enrichment row, and `applied_fingerprint` is stored, so the next store reuses the result.
+   7. **Store readiness.** `buildPreflight` runs the same listing builder the live publish uses.
+   8. **Publish.**
+      - If the row passes: an AI approval is recorded (below), then `createPublishJob` runs (Inventory API for Fashion).
+      - "Update live listing" rows first save the live inventory item and offer to `fashion_listing_pipeline.live_snapshot`, then go through the normal revise path (`reviseExistingInventoryListing`).
+      - An update whose price would differ from the live offer's stops with `LIVE_PRICE_DIFFERS` unless a person accepted it.
+      - When the store has its own title or description override, `STORE_OVERRIDE_TEXT` notes that the enriched text stays on the catalogue only.
+5. **Report** (`/fashion/publish-studio/runs/:id`):
+   - Totals by state, then open issues grouped by code, most severe first.
+   - Each group: **Apply fix** (all rows or the selected ones; uses Claude's stored recommendation, no new AI call), **Mark as checked** (not for block issues, nor for issues raised before the AI step), **Hold** (`manual_review = true`), and inline **Edit** of title, brand, description, category, quantity or any item specific.
+   - **Re-check** starts a follow-up run (`parent_batch_id`) for the fixed rows. Live runs publish whatever now passes.
+
+## Enrichment rules (`buildEnrichmentPatch`)
+
+- **Selection-only aspects** take only eBay's allowed values, matched case-insensitively and written in eBay's spelling. Anything else becomes `SIZE_NOT_ALLOWED` / `ASPECT_VALUE_NOT_ALLOWED`. Size Type must pair with Size (`SIZE_TYPE_MISMATCH`, with a fix when only one Size Type fits). Every required aspect needs a value (`MISSING_REQUIRED_ASPECT`).
+- **Which values are written:**
+  - A value is written only when Claude has high confidence and the source is not web-only.
+  - A stored value changes only when the label (high confidence) contradicts it.
+  - Otherwise the value becomes a one-click fix (`ASPECT_DIFFERS`, `LOW_CONFIDENCE`).
+- **Brand** replaces the stored brand only when the stored brand is empty or the label reading confirms the new one.
+- **Title and description** are rewritten at high confidence:
+  - The title is cut at a word boundary to 80 characters.
+  - The description HTML is sanitised to `<p> <ul> <ol> <li> <strong> <b> <em> <br>`.
+  - The condition line is built in code from `catalog_products.condition_label`, never by the model (lesson of 2026-11-27).
+- **Lead photo**: Claude's best clean front photo moves to the front of `image_urls`. Photos are referred to by content hash, so reordering never shifts a reference.
+- **Fields a person fixed win.** A fix in the report records the field in `vertical_attributes._studioFixedFields`, and the stored AI result never overwrites those fields.
+- **Aspect storage**: in the family's curated attribute key when the category family has one, otherwise as a custom aspect (`customAspectNames` / `customAspectValues`).
+
+## The auto-publish gate
+
+A row publishes without a person only when `decide()` returns PASS/AUTO_FIXED after all of these:
+
+- **Text compliance**: no review or block issue.
+- **Claude**:
+  - verdict `PASS`;
+  - overall confidence `high`;
+  - authenticity risk `low` (medium → `AUTHENTICITY_RISK` review; high → `COUNTERFEIT_SIGNAL` block);
+  - no logo/brand mismatch.
+- **Photos**: at least one real photo of the item remains after store graphics, placeholders and stock/model shots are removed. When none is left, nothing is removed and the row asks for photos (`STOCK_OR_MODEL_LEAD_PHOTO`, or `PLACEHOLDER_ONLY` / `WRONG_ITEM_IN_PHOTOS` as blocks).
+- **Price and quantity**: price > 0 and quantity > 0.
+- **Store readiness**: the build preflight passes (policies, location, condition, measurement units, required aspects).
+
+"Mark as checked" records the code in `fashion_enrichments.output.resolvedCodes`. The next check that reuses that result leaves those codes out. Block issues never drop out.
+
+## AI approval
+
+`FashionListingsService.review` is called as the user who started the live run:
+
+- `authenticity_confirmed = true`.
+- The notes start with `[ai_auto_approved]` and name the run, the enrichment and the model, and say "no physical inspection".
+- `fashion_reviews.approval_source` is set to `ai_auto`, so AI approvals can be told apart from human ones (`human`, the default).
+- A listing a person already approved keeps its human approval.
+
+Only `fashion.publish.ai_auto` may start a live run. That permission is granted to `fashion_admin` only.
+
+## Data
+
+Migration `1792200000000-FashionPublishStudio`:
+
+- **`fashion_enrichments`** (new table), one row per Claude call:
+  - `fingerprint`, `applied_fingerprint`, `prompt_version`, `model`;
+  - `status` (`ok`/`failed`), `verdict`, `confidence`;
+  - `output` (validated JSON), `citations` (web pages), `usage`, `error`;
+  - `applied_fields`, `before_values` (for rollback), `applied_at`, `batch_id`, `created_by_user_id`.
+- **`fashion_publish_batches`**: `mode` (`next_n` | `studio`), `update_live_product_ids uuid[]`, `parent_batch_id`.
+- **`fashion_listing_pipeline`**: `enrichment_id`, `live_snapshot jsonb`.
+- **`fashion_reviews`**: `approval_source` (`human` | `ai_auto`).
+- **New pipeline states**: `ENRICHING`, `SKIPPED`, `PAUSED` (the AI provider refused for billing or credit; the row is unchanged and can be re-checked).
+
+Rollback of a written enrichment: `fashion_enrichments.before_values` holds the previous title, brand, description, item specifics and `image_urls`.
+
+## API (`/api/fashion/publish-studio`)
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `capabilities` | `fashion.listings.view` | AI key configured, can auto-publish, limits, model |
+| GET | `search?q=` | `fashion.listings.view` | Catalogue search for the tray (50 rows) |
+| POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000) |
+| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s) |
+| GET | `runs` | `fashion.listings.view` | Last 50 studio runs with state counts |
+| GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues |
+| POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `remove` for a code over rows |
+| POST | `runs/:id/recheck` | `fashion.publish` | Follow-up run for chosen rows |
+
+Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches` now lists only `next_n` batches.
+
+## Configuration
+
+- `ANTHROPIC_API_KEY`: the backend reads it from the environment. `docker-compose.yml` maps `${ANTHROPIC_API_KEY:-}`. Prod has it in `/home/ubuntu/realtrackapp/.env` since 2026-11-27, so the next backend recreate with this compose picks it up. Without it the Studio shows a banner and refuses to start runs.
+- The model and effort are constants in `backend/src/common/anthropic/anthropic.service.ts` (operator rule: this key is used only with `claude-haiku-5-5` at medium effort).
+- `FASHION_STUDIO_WEB_SEARCH`: `on` (default) or `off`.
+- Rough cost per new check: about $0.004 in tokens plus about $0.02 for two web searches. The UI estimate uses $0.024. A reused result costs nothing.
+
+## Deploy notes
+
+- New backend runtime dependency `@anthropic-ai/sdk@1.6.0`. A release image built by layering `dist/` over the live image keeps the old `node_modules` and would fail to boot. Install production dependencies from the new lockfile, or copy `node_modules`. See [SETUP_AND_DEPLOYMENT.md](../SETUP_AND_DEPLOYMENT.md).
+- Migration `1792200000000-FashionPublishStudio` runs on boot in production (`DB_MIGRATIONS_RUN=true` since 2026-11-24). It is additive only.
+- Production checks on 2026-11-29 (read-only):
+  - `fashion_admin` is not customised, so the RBAC sync grants `fashion.publish.ai_auto`.
+  - `ANTHROPIC_API_KEY` is in the live `.env`.
+  - Live backend `main-286f89a9-20261128` (no drift from this branch's base).
+  - Fashion stores: Artistic Haul, Primewardrobeusa and The Fashion Story are active; Prime Wardrobe De needs reconnect.
+- The frontend changes too, so build a frontend image as well.
+
+## Known limits (2026-11-29)
+
+- Not yet run against the live Anthropic API or eBay. Verified locally on an empty database with a fake store: migrations, boot, the UI flow, resolve, runs, grouped report, fix/accept/hold, re-check and the RBAC sync. The AI step and the S3 photo step need production credentials. The first production use should be a check-only run on about 10 SKUs.
+- `LIVE_CHECK_FAILED` stops a row whenever eBay's offer lookup errors. That is safe, but an expired store token stops every row.
+- An update re-sends policies resolved the normal way (store override, then account default). It does not keep the live listing's current policies when they differ.
+- When the `fashion_admin` role has been customised in production (`roles.is_customized`), the RBAC sync skips it. Grant `fashion.publish.ai_auto` by hand there.

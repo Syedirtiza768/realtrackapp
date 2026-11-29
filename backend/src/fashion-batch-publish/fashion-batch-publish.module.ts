@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { User } from '../auth/entities/user.entity.js';
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
 import { ChannelsModule } from '../channels/channels.module.js';
+import { AnthropicModule } from '../common/anthropic/anthropic.module.js';
 import { OpenAiModule } from '../common/openai/openai.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 import { EbayHostedImage } from '../integrations/ebay/entities/ebay-hosted-image.entity.js';
@@ -15,6 +16,7 @@ import { StorageModule } from '../storage/storage.module.js';
 import { VerticalsModule } from '../verticals/verticals.module.js';
 import {
   FashionComplianceConfigRow,
+  FashionEnrichment,
   FashionListingPipeline,
   FashionPublishBatch,
   FashionPublishBatchItem,
@@ -27,9 +29,13 @@ import {
 } from './fashion-batch-publish.service.js';
 import { FashionImagePipelineService } from './fashion-image-pipeline.service.js';
 import { FashionVisionCheckService } from './fashion-vision-check.service.js';
+import { FashionEnrichmentService } from './fashion-enrichment.service.js';
+import { FashionPublishStudioController } from './fashion-publish-studio.controller.js';
+import { FashionPublishStudioService } from './fashion-publish-studio.service.js';
 
 @Module({
   imports: [
+    AnthropicModule,
     AuthModule,
     ChannelsModule,
     EbayIntegrationsModule,
@@ -50,6 +56,7 @@ import { FashionVisionCheckService } from './fashion-vision-check.service.js';
       FashionPublishBatch,
       FashionPublishBatchItem,
       FashionComplianceConfigRow,
+      FashionEnrichment,
       CatalogProduct,
       ListingActionLog,
       EbayListingJobTarget,
@@ -57,12 +64,14 @@ import { FashionVisionCheckService } from './fashion-vision-check.service.js';
       User,
     ]),
   ],
-  controllers: [FashionBatchPublishController],
+  controllers: [FashionBatchPublishController, FashionPublishStudioController],
   providers: [
     FashionBatchPublishService,
     FashionBatchPublishProcessor,
     FashionImagePipelineService,
     FashionVisionCheckService,
+    FashionEnrichmentService,
+    FashionPublishStudioService,
   ],
 })
 export class FashionBatchPublishModule {}

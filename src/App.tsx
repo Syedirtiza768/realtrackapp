@@ -76,6 +76,9 @@ const FashionActivityReportPage = lazy(() => import('./components/fashion/Fashio
 // Fashion "Publish next N" pipeline: batch progress + compliance review queue.
 const FashionBatchesPage = lazy(() => import('./components/fashion/batch/FashionBatchesPage'));
 const FashionComplianceReviewPage = lazy(() => import('./components/fashion/batch/FashionComplianceReviewPage'));
+// Fashion Publish Studio: pick SKUs + one store, Claude check/enrichment, auto-publish, grouped fixes.
+const FashionPublishStudioPage = lazy(() => import('./components/fashion/studio/FashionPublishStudioPage'));
+const FashionStudioRunPage = lazy(() => import('./components/fashion/studio/FashionStudioRunPage'));
 const BusinessIndustrialLoginPage = lazy(() => import('./components/business-industrial/BusinessIndustrialLoginPage'));
 const BusinessIndustrialShell = lazy(() => import('./components/business-industrial/BusinessIndustrialShell'));
 const BusinessIndustrialDashboardPage = lazy(() => import('./components/business-industrial/BusinessIndustrialDashboardPage'));
@@ -247,6 +250,8 @@ function App() {
                     <Route path="batches" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionBatchesPage /></ProtectedRoute>} />
                     <Route path="batches/:id" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionBatchesPage /></ProtectedRoute>} />
                     <Route path="compliance-review" element={<ProtectedRoute permissions={['fashion.authenticity.review']} loginPath="/fashion/login"><FashionComplianceReviewPage /></ProtectedRoute>} />
+                    <Route path="publish-studio" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionPublishStudioPage /></ProtectedRoute>} />
+                    <Route path="publish-studio/runs/:id" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionStudioRunPage /></ProtectedRoute>} />
                     <Route path="stores" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><FashionStoresPage /></ProtectedRoute>} />
                     <Route path="users" element={<ProtectedRoute permissions={['fashion.users.manage']} loginPath="/fashion/login"><FashionUsersPage /></ProtectedRoute>} />
                     <Route path="incidents" element={<ProtectedRoute permissions={['fashion.incidents.manage']} loginPath="/fashion/login"><FashionIncidentsPage /></ProtectedRoute>} />

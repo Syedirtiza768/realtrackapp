@@ -45,6 +45,14 @@ export class FashionReview {
   @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
   reviewedAt!: Date | null;
 
+  /**
+   * human = a person confirmed authenticity; ai_auto = Publish Studio approved
+   * it from the Claude check alone (no physical inspection), started by the
+   * user in reviewed_by_user_id. See docs/decisions.md 2026-11-29.
+   */
+  @Column({ name: 'approval_source', type: 'varchar', length: 16, default: 'human' })
+  approvalSource!: 'human' | 'ai_auto';
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

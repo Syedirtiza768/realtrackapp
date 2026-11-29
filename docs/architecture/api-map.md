@@ -131,6 +131,14 @@ A part sold on one eBay store is ended (or its quantity lowered) on every other 
 `POST listings/:id/{apply-suggestion,reject-suggestion,recheck,approve,reject}`,
 `GET|PUT compliance-config`. Full table with permissions: [FASHION_BATCH_PUBLISH.md](FASHION_BATCH_PUBLISH.md).
 
+## Fashion Publish Studio (2026-11-29)
+
+`/api/fashion/publish-studio/*`: `GET capabilities`, `GET search?q=`, `POST resolve` (SKUs → rows,
+max 2,000), `POST runs` (live runs also need `fashion.publish.ai_auto`), `GET runs`, `GET runs/:id`
+(report with grouped issues), `POST runs/:id/fixes` (`apply|accept|hold|remove`), `POST runs/:id/recheck`.
+`GET /api/fashion/batch-publish/batches` now lists only "Publish next N" batches. Full table:
+[FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).
+
 ## Auth endpoints (detail)
 
 | Method | Path | Handler | Auth | Purpose |

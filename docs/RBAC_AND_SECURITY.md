@@ -415,3 +415,19 @@ See `/docs/operations/security-checklist.md` for full checklist.
 ---
 
 *Last updated: 2026-05-29*
+
+## Fashion Publish Studio permission (2026-11-29)
+
+New permission `fashion.publish.ai_auto` ("Start Publish Studio runs that publish AI-checked Fashion
+listings without a human approval"). Default role: `fashion_admin` only (`FASHION_ADMIN_ONLY` in
+`backend/src/rbac/permission-registry.ts`). It is checked in `FashionBatchPublishService.createBatch`
+for live Studio runs; check-only runs need only `fashion.publish`. Report fixes need
+`fashion.listings.update`. The RBAC sync on boot adds the permission to `fashion_admin` unless that
+role has `is_customized = true`, in which case grant it by hand. AI approvals are written to
+`fashion_reviews` with `approval_source = 'ai_auto'` and notes starting `[ai_auto_approved]`. See
+[FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
+
+Security notes: the Anthropic key is read from the backend environment only (compose maps
+`${ANTHROPIC_API_KEY:-}`); the model is pinned in code because an API key cannot be limited to one
+model. Photos go to Anthropic as base64 from the private S3 bucket and are never made public. The
+model's description HTML is sanitised to a small tag list before it is stored.

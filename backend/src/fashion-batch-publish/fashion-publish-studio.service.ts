@@ -1,0 +1,734 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { User } from '../auth/entities/user.entity.js';
+import { UserOrganizationService } from '../auth/user-organization.service.js';
+import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
+import { ListingActionLog } from '../integrations/ebay/entities/listing-action-log.entity.js';
+import { RbacService } from '../rbac/rbac.service.js';
+import {
+  FashionListingPipeline,
+  FashionPublishBatch,
+  FashionPublishBatchItem,
+} from './entities/fashion-publish.entities.js';
+import {
+  AI_AUTO_PUBLISH_PERMISSION,
+  FashionBatchPublishService,
+  MAX_BATCH_SIZE,
+} from './fashion-batch-publish.service.js';
+import { EBAY_TITLE_MAX } from './fashion-compliance.rules.js';
+import {
+  ENRICHMENT_PROMPT_VERSION,
+  attributeKeyForAspect,
+  FashionEnrichmentService,
+  type StudioIssue,
+} from './fashion-enrichment.service.js';
+import { baseSku, groupIssues } from './fashion-studio.rules.js';
+
+export const MAX_RESOLVE_SKUS = 2000;
+/** Rough Haiku 5.5 cost per AI check: tokens (~$0.004) + 2 web searches ($0.01 each). */
+const APPROX_USD_PER_CHECK = 0.024;
+
+/** apply = write the fix; accept = a person checked it, nothing to change; hold; remove. */
+export type StudioFixAction = 'apply' | 'accept' | 'hold' | 'remove';
+
+/** Fields whose change needs a new AI check (the photos or what the item is). */
+const RECHECK_FIELDS = /^(title|brand|categoryId|leadPhoto|dropPhoto)$/;
+
+export interface StudioFixItem {
+  productId: string;
+  /** Override the recommended fix (inline edit): field + value. */
+  field?: string;
+  value?: string;
+}
+
+@Injectable()
+export class FashionPublishStudioService {
+  constructor(
+    private readonly db: DataSource,
+    @InjectRepository(CatalogProduct)
+    private readonly productRepo: Repository<CatalogProduct>,
+    @InjectRepository(FashionListingPipeline)
+    private readonly pipelineRepo: Repository<FashionListingPipeline>,
+    @InjectRepository(FashionPublishBatch)
+    private readonly batchRepo: Repository<FashionPublishBatch>,
+    @InjectRepository(FashionPublishBatchItem)
+    private readonly itemRepo: Repository<FashionPublishBatchItem>,
+    @InjectRepository(ListingActionLog)
+    private readonly auditRepo: Repository<ListingActionLog>,
+    private readonly organizations: UserOrganizationService,
+    private readonly rbac: RbacService,
+    private readonly batches: FashionBatchPublishService,
+    private readonly enrichment: FashionEnrichmentService,
+  ) {}
+
+  private async org(user: User, organizationId?: string) {
+    return (
+      await this.organizations.resolveOrganizationId(user.id, organizationId)
+    ).organizationId;
+  }
+
+  async capabilities(user: User) {
+    return {
+      aiConfigured: this.enrichment.isConfigured(),
+      canAutoPublish: await this.rbac.userHasPermission(
+        user.id,
+        AI_AUTO_PUBLISH_PERMISSION,
+      ),
+      maxSkus: MAX_RESOLVE_SKUS,
+      maxPerRun: MAX_BATCH_SIZE,
+      model: 'claude-haiku-5-5',
+      promptVersion: ENRICHMENT_PROMPT_VERSION,
+      approxUsdPerCheck: APPROX_USD_PER_CHECK,
+    };
+  }
+
+  /** Catalogue search for the multi-select tray. */
+  async search(
+    user: User,
+    q: string,
+    organizationId?: string,
+  ): Promise<Array<Record<string, unknown>>> {
+    const org = await this.org(user, organizationId);
+    const term = q.trim();
+    if (term.length < 2) return [];
+    const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    return this.db.query<Array<Record<string, unknown>>>(
+      `SELECT p.id, p.sku, p.title, p.brand, p.price, p.quantity,
+              p.vertical_validation_status AS "status", p.image_urls[1] AS "imageUrl",
+              f.images->0->'urls'->>'thumb' AS "thumbUrl"
+         FROM catalog_products p
+         LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = p.id
+        WHERE p.organization_id = $1 AND p.vertical = 'fashion'
+          AND COALESCE(p.vertical_validation_status, '') <> 'deleted'
+          AND (p.sku ILIKE $2 OR p.title ILIKE $2 OR p.brand ILIKE $2)
+        ORDER BY (lower(p.sku) = lower($3)) DESC, p."updatedAt" DESC
+        LIMIT 50`,
+      [org, like, term],
+    );
+  }
+
+  /** SKUs → catalogue rows with everything the operator needs before a run. */
+  async resolve(
+    user: User,
+    dto: {
+      skus: string[];
+      ebayAccountId: string;
+      marketplaceId?: string;
+      organizationId?: string;
+    },
+  ) {
+    const org = await this.org(user, dto.organizationId);
+    const inputs = dto.skus.map((s) => s.trim()).filter(Boolean);
+    if (!inputs.length) throw new BadRequestException('Enter at least one SKU');
+    if (inputs.length > MAX_RESOLVE_SKUS)
+      throw new BadRequestException(
+        `At most ${MAX_RESOLVE_SKUS} SKUs at a time`,
+      );
+
+    const seen = new Map<string, number>();
+    const keys = inputs.map((s) => baseSku(s).toLowerCase());
+    const products: Array<Record<string, unknown>> = await this.db.query(
+      `SELECT p.id, p.sku, p.title, p.brand, p.price, p.quantity, p.manual_review AS "manualReview",
+              p.vertical_validation_status AS "status", COALESCE(array_length(p.image_urls, 1), 0) AS "photoCount",
+              p.image_urls[1] AS "imageUrl", f.images->0->'urls'->>'thumb' AS "thumbUrl",
+              f.state AS "pipelineState", f.active_batch_id AS "activeBatchId"
+         FROM catalog_products p
+         LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = p.id
+        WHERE p.organization_id = $1 AND p.vertical = 'fashion'
+          AND lower(p.sku) = ANY($2::text[])`,
+      [org, [...new Set(keys)]],
+    );
+    const bySku = new Map<string, Array<Record<string, unknown>>>();
+    for (const p of products) {
+      const k = (typeof p.sku === 'string' ? p.sku : '').toLowerCase();
+      bySku.set(k, [...(bySku.get(k) ?? []), p]);
+    }
+    const ids = products.map((p) => String(p.id));
+    const live: Array<{
+      productId: string;
+      listingId: string | null;
+      offerId: string | null;
+    }> = ids.length
+      ? await this.db.query(
+          `SELECT DISTINCT ON (catalog_product_id) catalog_product_id AS "productId", listing_id AS "listingId", offer_id AS "offerId"
+             FROM ebay_listing_channels
+            WHERE catalog_product_id = ANY($1::uuid[]) AND ebay_account_id = $2
+              AND ($3::text IS NULL OR marketplace_id = $3)
+              AND listing_status IN ('published', 'active')
+            ORDER BY catalog_product_id, updated_at DESC`,
+          [ids, dto.ebayAccountId, dto.marketplaceId ?? null],
+        )
+      : [];
+    const liveBy = new Map(live.map((l) => [l.productId, l]));
+    const enriched = await this.enrichment.latestForProducts(ids);
+
+    let needCall = 0;
+    const rows = inputs.map((input, i) => {
+      const key = keys[i];
+      const dup = seen.has(key);
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      const matches = bySku.get(key) ?? [];
+      const p = matches[0];
+      const flags: string[] = [];
+      if (dup) flags.push('duplicate_input');
+      if (!p) flags.push('not_found');
+      if (matches.length > 1) flags.push('several_rows');
+      if (p) {
+        if (['quarantined', 'deleted', 'rejected'].includes(String(p.status)))
+          flags.push(String(p.status));
+        if (p.manualReview) flags.push('manual_hold');
+        if (!Number(p.photoCount)) flags.push('no_photos');
+        if (p.activeBatchId) flags.push('in_active_run');
+        if (liveBy.has(String(p.id))) flags.push('live_on_store');
+      }
+      const e = p ? enriched.get(String(p.id)) : undefined;
+      const runnable =
+        !!p &&
+        !dup &&
+        !flags.some((f) =>
+          [
+            'quarantined',
+            'deleted',
+            'rejected',
+            'manual_hold',
+            'in_active_run',
+            'several_rows',
+          ].includes(f),
+        );
+      if (runnable && !(e && e.promptVersion === ENRICHMENT_PROMPT_VERSION))
+        needCall += 1;
+      return {
+        input,
+        productId: p ? String(p.id) : null,
+        sku: p?.sku ?? null,
+        title: p?.title ?? null,
+        brand: p?.brand ?? null,
+        price: p?.price ?? null,
+        quantity: p?.quantity ?? null,
+        status: p?.status ?? null,
+        photoCount: p ? Number(p.photoCount) : 0,
+        thumbnail:
+          (p?.thumbUrl as string | null) ??
+          (p?.imageUrl as string | null) ??
+          null,
+        live: p ? (liveBy.get(String(p.id)) ?? null) : null,
+        enrichedAt: e?.createdAt ?? null,
+        enrichedModel: e?.model ?? null,
+        runnable,
+        flags,
+      };
+    });
+    const counts: Record<string, number> = {};
+    for (const r of rows)
+      for (const f of r.flags) counts[f] = (counts[f] ?? 0) + 1;
+    return {
+      rows,
+      counts: {
+        total: rows.length,
+        runnable: rows.filter((r) => r.runnable).length,
+        ...counts,
+      },
+      estimate: {
+        newChecks: needCall,
+        approxUsd: Math.round(needCall * APPROX_USD_PER_CHECK * 100) / 100,
+        note: 'Stored enrichments are reused only when photos and data have not changed since; the estimate counts rows with no stored result as new checks.',
+      },
+    };
+  }
+
+  /** Start a run; selections over 500 rows become chained runs. */
+  async start(
+    user: User,
+    dto: {
+      catalogProductIds: string[];
+      ebayAccountId: string;
+      marketplaceId?: string;
+      dryRun: boolean;
+      updateLiveProductIds?: string[];
+      organizationId?: string;
+      parentBatchId?: string | null;
+    },
+  ) {
+    const ids = [...new Set(dto.catalogProductIds)];
+    if (!ids.length)
+      throw new BadRequestException('Select at least one listing');
+    if (ids.length > MAX_RESOLVE_SKUS)
+      throw new BadRequestException(
+        `At most ${MAX_RESOLVE_SKUS} listings at a time`,
+      );
+    const runs: Array<{
+      batchId: string;
+      picked: number;
+      notPicked: string[];
+    }> = [];
+    for (let i = 0; i < ids.length; i += MAX_BATCH_SIZE) {
+      const chunk = ids.slice(i, i + MAX_BATCH_SIZE);
+      const r = await this.batches.createBatch(user, {
+        size: chunk.length,
+        dryRun: dto.dryRun,
+        ebayAccountId: dto.ebayAccountId,
+        marketplaceId: dto.marketplaceId,
+        organizationId: dto.organizationId,
+        mode: 'studio',
+        catalogProductIds: chunk,
+        updateLiveProductIds: (dto.updateLiveProductIds ?? []).filter((id) =>
+          chunk.includes(id),
+        ),
+        parentBatchId: dto.parentBatchId ?? null,
+      });
+      runs.push({
+        batchId: r.batchId,
+        picked: r.picked,
+        notPicked: r.notPicked,
+      });
+    }
+    return {
+      runs,
+      picked: runs.reduce((n, r) => n + r.picked, 0),
+      notPicked: runs.flatMap((r) => r.notPicked),
+    };
+  }
+
+  async listRuns(user: User, organizationId?: string) {
+    const org = await this.org(user, organizationId);
+    const runs = await this.batchRepo.find({
+      where: { organizationId: org, mode: 'studio' },
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
+    const counts: Array<{ batchId: string; state: string; n: number }> =
+      runs.length
+        ? await this.db.query(
+            `SELECT batch_id AS "batchId", state, count(*)::int AS n FROM fashion_publish_batch_items
+            WHERE batch_id = ANY($1::uuid[]) GROUP BY 1, 2`,
+            [runs.map((r) => r.id)],
+          )
+        : [];
+    return runs.map((r) => ({
+      ...r,
+      counts: Object.fromEntries(
+        counts.filter((c) => c.batchId === r.id).map((c) => [c.state, c.n]),
+      ),
+    }));
+  }
+
+  /** Run report: totals, rows and issues grouped by code with their fixes. */
+  async report(user: User, id: string, organizationId?: string) {
+    const org = await this.org(user, organizationId);
+    const batch = await this.batchRepo.findOneBy({
+      id,
+      organizationId: org,
+      mode: 'studio',
+    });
+    if (!batch) throw new NotFoundException('Publish Studio run not found');
+    const base = await this.batches.getBatch(user, id, org);
+    const rows: Array<Record<string, unknown>> = await this.db.query(
+      `SELECT i.catalog_product_id AS "productId", i.state, i.ebay_item_id AS "ebayItemId", i.error,
+              p.sku, p.title, p.brand, p.price, p.quantity, p.description,
+              f.issues, f.images, f.enrichment_id AS "enrichmentId", f.live_snapshot IS NOT NULL AS "hasLiveSnapshot",
+              e.output->>'title' AS "aiTitle", e.confidence AS "aiConfidence", e.verdict AS "aiVerdict",
+              e.citations AS "aiCitations", e.applied_fields AS "appliedFields", e.created_at AS "enrichedAt"
+         FROM fashion_publish_batch_items i
+         JOIN catalog_products p ON p.id = i.catalog_product_id
+         LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = i.catalog_product_id
+         LEFT JOIN fashion_enrichments e ON e.id = f.enrichment_id
+        WHERE i.batch_id = $1
+        ORDER BY i.position`,
+      [id],
+    );
+    const shaped = rows.map((r) => {
+      const images =
+        (r.images as Array<{
+          urls?: Record<string, string>;
+          excluded?: unknown;
+          hash?: string;
+          index: number;
+        }>) ?? [];
+      return {
+        productId: String(r.productId),
+        sku: (r.sku as string | null) ?? null,
+        title: typeof r.title === 'string' ? r.title : '',
+        brand: r.brand ?? null,
+        price: r.price ?? null,
+        quantity: r.quantity ?? null,
+        state: String(r.state),
+        ebayItemId: r.ebayItemId ?? null,
+        error: r.error ?? null,
+        thumbnail: images[0]?.urls?.thumb ?? null,
+        photos: images.map((im) => ({
+          index: im.index,
+          hash: im.hash ?? null,
+          thumb: im.urls?.small ?? im.urls?.thumb ?? null,
+          excluded: im.excluded ?? null,
+        })),
+        issues: (r.issues as StudioIssue[]) ?? [],
+        enrichment: r.enrichmentId
+          ? {
+              id: r.enrichmentId,
+              title: r.aiTitle,
+              confidence: r.aiConfidence,
+              verdict: r.aiVerdict,
+              citations: r.aiCitations ?? [],
+              appliedFields: r.appliedFields ?? [],
+              createdAt: r.enrichedAt,
+            }
+          : null,
+        hasLiveSnapshot: !!r.hasLiveSnapshot,
+      };
+    });
+    const totals: Record<string, number> = {};
+    for (const r of shaped) totals[r.state] = (totals[r.state] ?? 0) + 1;
+    return {
+      batch: {
+        id: batch.id,
+        dryRun: batch.dryRun,
+        status: base.status,
+        ebayAccountId: batch.ebayAccountId,
+        marketplaceId: batch.marketplaceId,
+        createdAt: batch.createdAt,
+        completedAt: batch.completedAt,
+        parentBatchId: batch.parentBatchId,
+        updateLiveProductIds: batch.updateLiveProductIds,
+      },
+      totals,
+      rows: shaped,
+      groups: groupIssues(shaped),
+    };
+  }
+
+  /**
+   * Apply fixes on the spot: the recommended fix of `code` (or the inline
+   * override) to each listed row, or hold / remove them. Fixed rows are then
+   * re-checked by `recheck`.
+   */
+  async applyFixes(
+    user: User,
+    runId: string,
+    dto: {
+      code: string;
+      action: StudioFixAction;
+      items: StudioFixItem[];
+      organizationId?: string;
+    },
+  ) {
+    const org = await this.org(user, dto.organizationId);
+    const batch = await this.batchRepo.findOneBy({
+      id: runId,
+      organizationId: org,
+      mode: 'studio',
+    });
+    if (!batch) throw new NotFoundException('Publish Studio run not found');
+    const ids = [...new Set(dto.items.map((i) => i.productId))];
+    const members = await this.itemRepo.find({
+      where: { batchId: runId, catalogProductId: In(ids) },
+    });
+    if (members.length !== ids.length)
+      throw new BadRequestException('Some rows are not part of this run');
+    const results: Array<{ productId: string; ok: boolean; message: string }> =
+      [];
+    for (const it of dto.items) {
+      try {
+        results.push({
+          productId: it.productId,
+          ok: true,
+          message: await this.fixOne(user, org, dto.code, dto.action, it),
+        });
+      } catch (error) {
+        results.push({
+          productId: it.productId,
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return {
+      applied: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      results,
+    };
+  }
+
+  private async fixOne(
+    user: User,
+    org: string,
+    code: string,
+    action: StudioFixAction,
+    it: StudioFixItem,
+  ): Promise<string> {
+    const product = await this.productRepo.findOneBy({
+      id: it.productId,
+      organizationId: org,
+      vertical: 'fashion',
+    });
+    if (!product) throw new NotFoundException('Listing not found');
+    if (product.verticalValidationStatus === 'quarantined')
+      throw new ConflictException('Listing is quarantined');
+    const pipeline = await this.pipelineRepo.findOneBy({
+      catalogProductId: product.id,
+    });
+    if (pipeline?.activeBatchId)
+      throw new ConflictException('Listing is being checked in another run');
+
+    if (action === 'remove') return 'Left out of the re-check';
+    if (action === 'accept') {
+      const issue = (pipeline?.issues as StudioIssue[] | undefined)?.find(
+        (i) => i.code === code,
+      );
+      if (issue?.severity === 'block')
+        throw new ConflictException(
+          `${code} blocks the listing and cannot be accepted`,
+        );
+      if (!pipeline?.enrichmentId)
+        throw new BadRequestException('This row has no AI result to update');
+      await this.enrichment.markResolved(pipeline.enrichmentId, code, null);
+      await this.audit(
+        product,
+        user.id,
+        'fashion.studio.accept',
+        { code },
+        { code, accepted: true },
+      );
+      return 'Marked as checked';
+    }
+    if (action === 'hold') {
+      product.manualReview = true;
+      await this.productRepo.save(product);
+      await this.audit(
+        product,
+        user.id,
+        'fashion.studio.hold',
+        { manualReview: false },
+        { manualReview: true, code },
+      );
+      return 'Held for manual review';
+    }
+
+    let field = it.field;
+    let value = it.value;
+    if (!field || value === undefined) {
+      const issue = (pipeline?.issues as StudioIssue[] | undefined)?.find(
+        (i) => i.code === code && i.fix,
+      );
+      if (!issue?.fix)
+        throw new BadRequestException(
+          `No recommended fix for ${code} on this row; edit it instead`,
+        );
+      field = issue.fix.field;
+      value = issue.fix.to;
+    }
+    const before = this.writeField(product, pipeline, field, value);
+    const fixedAttrs = {
+      ...((product.verticalAttributes ?? {}) as Record<string, unknown>),
+    };
+    const fixedKey = field === 'dropPhoto' ? 'leadPhoto' : field;
+    fixedAttrs._studioFixedFields = [
+      ...new Set([
+        ...((fixedAttrs._studioFixedFields as string[]) ?? []),
+        fixedKey,
+      ]),
+    ];
+    product.verticalAttributes =
+      fixedAttrs as CatalogProduct['verticalAttributes'];
+    await this.productRepo.save(product);
+    // Data-only fixes keep the stored AI result (no new call); fixes to the
+    // photos or to what the item is get a fresh check on re-check.
+    if (pipeline?.enrichmentId)
+      await this.enrichment.markResolved(
+        pipeline.enrichmentId,
+        code,
+        RECHECK_FIELDS.test(field)
+          ? null
+          : this.enrichment.fingerprint(
+              product,
+              pipeline.images.filter(
+                (i) =>
+                  !i.error &&
+                  (!i.excluded || i.excluded.code.startsWith('AI_')),
+              ),
+            ),
+      );
+    await this.audit(
+      product,
+      user.id,
+      'fashion.studio.fix',
+      { code, field, before },
+      { code, field, after: value },
+    );
+    return `${field} updated`;
+  }
+
+  /** Write one field; returns the previous value. */
+  private writeField(
+    product: CatalogProduct,
+    pipeline: FashionListingPipeline | null,
+    field: string,
+    value: string,
+  ): unknown {
+    const v = value.trim();
+    const attrs = {
+      ...((product.verticalAttributes ?? {}) as Record<string, unknown>),
+    };
+    const photoUrl = () => {
+      const img = pipeline?.images.find(
+        (i) => i.hash === v || String(i.index) === v,
+      );
+      if (!img || !(product.imageUrls ?? []).includes(img.sourceUrl))
+        throw new BadRequestException('Photo not found on this listing');
+      return img.sourceUrl;
+    };
+    switch (true) {
+      case field === 'title': {
+        if (!v || v.length > EBAY_TITLE_MAX)
+          throw new BadRequestException(
+            `Title must be 1–${EBAY_TITLE_MAX} characters`,
+          );
+        const b = product.title;
+        product.title = v;
+        return b;
+      }
+      case field === 'description': {
+        const b = product.description;
+        product.description = v || null;
+        return b;
+      }
+      case field === 'brand': {
+        const b = product.brand;
+        product.brand = v || null;
+        attrs.brand = v;
+        product.verticalAttributes =
+          attrs as CatalogProduct['verticalAttributes'];
+        return b;
+      }
+      case field === 'categoryId': {
+        if (!/^\d{1,20}$/.test(v))
+          throw new BadRequestException('Category must be an eBay category ID');
+        const b = product.categoryId;
+        product.categoryId = v;
+        product.categoryName = null;
+        return b;
+      }
+      case field === 'quantity': {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 0 || n > 9999)
+          throw new BadRequestException('Quantity must be a whole number');
+        const b = product.quantity;
+        product.quantity = n;
+        return b;
+      }
+      case field === 'leadPhoto': {
+        const url = photoUrl();
+        const b = [...(product.imageUrls ?? [])];
+        product.imageUrls = [url, ...b.filter((u) => u !== url)];
+        return b;
+      }
+      case field === 'dropPhoto': {
+        const url = photoUrl();
+        const b = [...(product.imageUrls ?? [])];
+        if (b.length <= 1)
+          throw new BadRequestException('Cannot remove the only photo');
+        product.imageUrls = b.filter((u) => u !== url);
+        attrs._studioRemovedImageUrls = [
+          ...new Set([
+            ...((attrs._studioRemovedImageUrls as string[]) ?? []),
+            url,
+          ]),
+        ];
+        product.verticalAttributes =
+          attrs as CatalogProduct['verticalAttributes'];
+        return b;
+      }
+      case field.startsWith('aspect:'): {
+        const name = field.slice('aspect:'.length).trim();
+        if (!name) throw new BadRequestException('Aspect name is missing');
+        const key = attributeKeyForAspect(product, name);
+        if (key) {
+          const b = attrs[key] ?? null;
+          attrs[key] = v;
+          product.verticalAttributes =
+            attrs as CatalogProduct['verticalAttributes'];
+          return b;
+        }
+        const names = [...((attrs.customAspectNames as string[]) ?? [])];
+        const values = [...((attrs.customAspectValues as string[]) ?? [])];
+        const at = names.findIndex(
+          (n) => n.toLowerCase() === name.toLowerCase(),
+        );
+        const b = at >= 0 ? values[at] : null;
+        if (at >= 0) values[at] = v;
+        else {
+          names.push(name);
+          values.push(v);
+        }
+        attrs.customAspectNames = names;
+        attrs.customAspectValues = values;
+        product.verticalAttributes =
+          attrs as CatalogProduct['verticalAttributes'];
+        return b;
+      }
+      default:
+        throw new BadRequestException(
+          `Field ${field} cannot be fixed from the report`,
+        );
+    }
+  }
+
+  /** Re-check (and, for live runs, publish) fixed rows as a follow-up run. */
+  async recheck(
+    user: User,
+    runId: string,
+    dto: { productIds: string[]; dryRun?: boolean; organizationId?: string },
+  ) {
+    const org = await this.org(user, dto.organizationId);
+    const batch = await this.batchRepo.findOneBy({
+      id: runId,
+      organizationId: org,
+      mode: 'studio',
+    });
+    if (!batch) throw new NotFoundException('Publish Studio run not found');
+    const members = await this.itemRepo.find({
+      where: { batchId: runId, catalogProductId: In(dto.productIds) },
+    });
+    const ids = members.map((m) => m.catalogProductId);
+    if (!ids.length)
+      throw new BadRequestException('Select rows of this run to re-check');
+    return this.start(user, {
+      catalogProductIds: ids,
+      ebayAccountId: batch.ebayAccountId!,
+      marketplaceId: batch.marketplaceId ?? undefined,
+      dryRun: dto.dryRun ?? batch.dryRun,
+      updateLiveProductIds: (batch.updateLiveProductIds ?? []).filter((id) =>
+        ids.includes(id),
+      ),
+      organizationId: org,
+      parentBatchId: batch.id,
+    });
+  }
+
+  private async audit(
+    product: CatalogProduct,
+    userId: string,
+    action: string,
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+  ) {
+    await this.auditRepo
+      .save(
+        this.auditRepo.create({
+          organizationId: product.organizationId!,
+          catalogProductId: product.id,
+          userId,
+          action,
+          result: 'success',
+          beforeSnapshot: before,
+          afterSnapshot: after,
+        }),
+      )
+      .catch(() => undefined);
+  }
+}
