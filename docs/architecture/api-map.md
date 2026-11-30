@@ -134,7 +134,9 @@ A part sold on one eBay store is ended (or its quantity lowered) on every other 
 ## Fashion Publish Studio (2026-11-29)
 
 `/api/fashion/publish-studio/*`: `GET capabilities`, `GET search?q=`, `POST resolve` (SKUs → rows,
-max 2,000), `POST runs` (live runs also need `fashion.publish.ai_auto`), `GET runs`, `GET runs/:id`
+max 2,000; `targets[]` since 2026-11-30), `POST runs` (live runs also need `fashion.publish.ai_auto`;
+`targets[]` = store + marketplace + optional shipping/payment/return policy IDs, run one after another),
+`GET runs`, `GET runs/:id` (adds `group[]`)
 (report with grouped issues), `POST runs/:id/fixes` (`apply|accept|hold|remove`), `POST runs/:id/recheck`.
 `GET /api/fashion/batch-publish/batches` now lists only "Publish next N" batches. Full table:
 [FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).

@@ -13,6 +13,13 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-30 — Publish Studio runs several stores in sequence, with policies chosen per store
+
+- **Asked by the operator:** select all stores, all marketplaces, and the payment, return and shipping policy in Publish Studio.
+- **Decision:** one Studio batch per store + marketplace target, chained with `next_batch_id` and run one after another; each target carries its own policy IDs in `policy_overrides`.
+- **Why sequential, not parallel:** a listing has one `fashion_listing_pipeline` row and may be in only one active batch; parallel targets would overwrite each other's state, live snapshot and publish job. The Claude result is per canonical and reused by fingerprint, so later stores cost no new AI call.
+- **Why policy IDs, not names:** the Studio lists the store's synced policies per marketplace, and the builder takes explicit IDs; names can repeat across marketplaces. "Store default" sends nothing, so per-listing store overrides keep working.
+
 ## 2026-11-29 — Fashion Publish Studio: AI-checked listings publish without a human approval
 
 - **Decision (operator, 2026-11-29):** In the new Publish Studio, a live run started by a Fashion admin

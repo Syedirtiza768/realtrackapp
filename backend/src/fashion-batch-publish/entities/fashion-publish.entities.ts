@@ -200,7 +200,16 @@ export type FashionBatchStatus =
   | 'queued'
   | 'running'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  /** Studio multi-store: a later target, started when the previous one completes. */
+  | 'waiting';
+
+/** eBay business policy IDs chosen for a Studio target (empty = store default). */
+export interface StudioPolicyOverrides {
+  fulfillmentPolicyId?: string;
+  paymentPolicyId?: string;
+  returnPolicyId?: string;
+}
 
 @Entity('fashion_publish_batches')
 @Index('idx_fpb_org_created', ['organizationId', 'createdAt'])
@@ -249,6 +258,27 @@ export class FashionPublishBatch {
   /** Studio: the run that this one re-checks after fixes, if any. */
   @Column({ name: 'parent_batch_id', type: 'uuid', nullable: true })
   parentBatchId!: string | null;
+
+  /** Studio: shared by every store/marketplace target started together. */
+  @Column({ name: 'run_group_id', type: 'uuid', nullable: true })
+  runGroupId!: string | null;
+
+  /** Studio: the waiting target that starts when this one completes. */
+  @Column({ name: 'next_batch_id', type: 'uuid', nullable: true })
+  nextBatchId!: string | null;
+
+  /** Studio: shipping/payment/return policy IDs for this target. */
+  @Column({ name: 'policy_overrides', type: 'jsonb', default: () => "'{}'" })
+  policyOverrides!: StudioPolicyOverrides;
+
+  /** Studio waiting target: the listings it will pick when it starts. */
+  @Column({
+    name: 'requested_product_ids',
+    type: 'uuid',
+    array: true,
+    default: '{}',
+  })
+  requestedProductIds!: string[];
 
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null;

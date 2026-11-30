@@ -9,10 +9,22 @@ export type StudioCapabilities = {
   canAutoPublish: boolean;
   maxSkus: number;
   maxPerRun: number;
+  maxTargets?: number;
   model: string;
   promptVersion: string;
   approxUsdPerCheck: number;
 };
+
+/** One store + marketplace of a run; empty policy = store default. */
+export type StudioTarget = {
+  ebayAccountId: string;
+  marketplaceId?: string;
+  fulfillmentPolicyId?: string;
+  paymentPolicyId?: string;
+  returnPolicyId?: string;
+};
+
+export type PolicyChoice = { fulfillmentPolicyId?: string; paymentPolicyId?: string; returnPolicyId?: string };
 
 export type StudioFlag =
   | 'duplicate_input' | 'not_found' | 'several_rows' | 'quarantined' | 'deleted' | 'rejected'
@@ -30,6 +42,7 @@ export type ResolvedRow = {
   photoCount: number;
   thumbnail: string | null;
   live: { listingId: string | null; offerId: string | null } | null;
+  liveOn?: Array<{ ebayAccountId: string; marketplaceId: string; listingId: string | null; offerId: string | null }>;
   enrichedAt: string | null;
   enrichedModel: string | null;
   runnable: boolean;
@@ -112,13 +125,33 @@ export type IssueGroup = {
   }>;
 };
 
+export type RunStatus = 'queued' | 'running' | 'completed' | 'cancelled' | 'waiting';
+
+export type RunGroupMember = {
+  id: string;
+  status: RunStatus;
+  dryRun: boolean;
+  ebayAccountId: string | null;
+  storeName: string | null;
+  marketplaceId: string | null;
+  policyOverrides: PolicyChoice;
+  requestedCount: number;
+  counts: Partial<Record<StudioState, number>>;
+};
+
 export type RunReport = {
+  group: RunGroupMember[];
   batch: {
     id: string;
     dryRun: boolean;
-    status: 'queued' | 'running' | 'completed' | 'cancelled';
+    status: RunStatus;
     ebayAccountId: string | null;
+    storeName: string | null;
     marketplaceId: string | null;
+    policyOverrides: PolicyChoice;
+    runGroupId: string | null;
+    nextBatchId: string | null;
+    requestedCount: number;
     createdAt: string;
     completedAt: string | null;
     parentBatchId: string | null;
@@ -134,9 +167,12 @@ export type RunSummary = {
   dryRun: boolean;
   status: string;
   ebayAccountId: string | null;
+  storeName?: string | null;
   marketplaceId: string | null;
   createdAt: string;
   parentBatchId: string | null;
+  runGroupId?: string | null;
+  requestedProductIds?: string[];
   counts: Partial<Record<StudioState, number>>;
 };
 
@@ -146,10 +182,10 @@ export const studioApi = {
   capabilities: (org?: string | null) => fetchWithAuth<StudioCapabilities>(withOrg(`${STUDIO_API}/capabilities`, org)),
   search: (q: string, org?: string | null) =>
     fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
-  resolve: (body: { skus: string[]; ebayAccountId: string; marketplaceId?: string; organizationId?: string }) =>
+  resolve: (body: { skus: string[]; targets: StudioTarget[]; organizationId?: string }) =>
     fetchWithAuth<ResolveResult>(`${STUDIO_API}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
-  start: (body: { catalogProductIds: string[]; ebayAccountId: string; marketplaceId?: string; dryRun: boolean; updateLiveProductIds?: string[]; organizationId?: string }) =>
-    fetchWithAuth<{ runs: Array<{ batchId: string; picked: number; notPicked: string[] }>; picked: number; notPicked: string[] }>(
+  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; updateLiveProductIds?: string[]; organizationId?: string }) =>
+    fetchWithAuth<{ runGroupId: string; runs: Array<{ batchId: string; picked: number; notPicked: string[]; waiting: boolean; ebayAccountId: string; marketplaceId: string | null }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs`,
       { method: 'POST', body: JSON.stringify(body) },
     ),

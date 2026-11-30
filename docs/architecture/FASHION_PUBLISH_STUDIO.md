@@ -1,6 +1,7 @@
 # Fashion Publish Studio (2026-11-29)
 
-The operator picks SKUs and one eBay store. Claude (`claude-haiku-5-5`, effort `medium`)
+The operator picks SKUs and one or more eBay store + marketplace targets (each with its own
+shipping, payment and return policy; since 2026-11-30). Claude (`claude-haiku-5-5`, effort `medium`)
 checks each canonical's photos and listing and enriches the title, item specifics and
 description once. Rows that pass the gate publish with **no human approval**. The other rows
 come back in a report, grouped by issue, with one-click fixes.
@@ -16,8 +17,19 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
    - Search the catalogue and add results to a tray.
    - `POST resolve` reports, for each SKU: not in catalogue, several rows, quarantined/deleted/rejected, manual hold, no photos, in another run, live on this store, and when it was last enriched.
    - Alias SKUs `<sku>-RT…` map to their base SKU.
-2. **Store**: one Fashion eBay account and marketplace per run. Its default location and policy IDs are shown. Per-listing `listing_store_overrides` win over them, exactly as on a normal publish.
-3. **Run**: `POST runs` creates a `fashion_publish_batches` row with `mode = 'studio'` and an explicit item list. Selections over 500 rows become chained runs. Check-only (`dryRun`) never writes to the catalogue or eBay.
+2. **Stores, marketplaces and policies** (multi-store since 2026-11-30):
+   - Every active Fashion store is listed once per enabled marketplace (`ebay_account_marketplaces.enabled`). "Select all stores and marketplaces" and "Every store, home marketplace only" pick in one click. Stores that need a reconnect are shown but cannot be picked.
+   - Each chosen target has a **Shipping**, **Payment** and **Return** policy select, filled from the store's synced `ebay_business_policies` for that marketplace. Users with `fashion.stores.manage` can sync from eBay right there.
+   - "Store default" sends nothing, so the store's default applies and a per-listing `listing_store_overrides` row still wins. A policy chosen here is sent as an explicit eBay policy ID and wins over the per-listing override for every listing of the run on that store (same precedence as the catalogue publish modal).
+   - The server checks each chosen ID is a synced policy of that store, marketplace and type; otherwise the run is refused before anything is created.
+   - At most 20 targets per run.
+3. **Run**: `POST runs` takes `targets: [{ ebayAccountId, marketplaceId, fulfillmentPolicyId?, paymentPolicyId?, returnPolicyId? }]` (the single `ebayAccountId`/`marketplaceId` form still works).
+   - Each target gets its own `fashion_publish_batches` row (`mode = 'studio'`, `policy_overrides`, shared `run_group_id`).
+   - Targets run **one after another** in the chosen order, because a listing can be in only one active batch (`fashion_listing_pipeline.active_batch_id`) and the pipeline row holds one store at a time. The first target starts at once; the others are saved with status `waiting` and `requested_product_ids`, and `next_batch_id` links each to the next. When a target completes (`refreshBatchStatus`), `activateWaitingBatch` picks the same listings (minus any another run holds by then) and queues them. A target that picks nothing completes at once and starts the next.
+   - The Claude result is stored per canonical and reused by fingerprint, so the second and later stores cost no new AI call unless the listing changed in between (for example a fix written by the first store's live run changes the fingerprint to its `applied_fingerprint`, which is also reused).
+   - If any target fails validation, the waiting rows already made are deleted and the run is refused.
+   - Selections over 500 rows are split into chunks; each chunk has its own chain of targets.
+   - Check-only (`dryRun`) never writes to the catalogue or eBay.
 4. **Worker**: `FashionBatchPublishService.processStudio` handles each row in order:
    1. **Live check.**
       - Omni's channel record (`ebay_listing_channels` published/active), plus Inventory API `GET /offer?sku=` because the listings mirror is weekly.
@@ -33,16 +45,17 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
    4. **Patch.** `buildEnrichmentPatch` works out what changes on the canonical (rules below).
    5. **Checks.** Photo decisions (`studioImageDecisions`), Claude's own issues (`studioModelIssues`), text compliance (`checkListingText`) and the gate (`studioGateIssues`). Then `decide()`.
    6. **Write (live runs, unless `BLOCKED`).** The patch is written to the canonical, the before-values are kept on the enrichment row, and `applied_fingerprint` is stored, so the next store reuses the result.
-   7. **Store readiness.** `buildPreflight` runs the same listing builder the live publish uses.
+   7. **Store readiness.** `buildPreflight` runs the same listing builder the live publish uses, with the target's chosen policies.
    8. **Publish.**
-      - If the row passes: an AI approval is recorded (below), then `createPublishJob` runs (Inventory API for Fashion).
+      - If the row passes: an AI approval is recorded (below), then `createPublishJob` runs (Inventory API for Fashion). The target's chosen policy IDs travel on the job target (`resultPayload.policyOverrides`) to the publish processor and listing builder.
       - "Update live listing" rows first save the live inventory item and offer to `fashion_listing_pipeline.live_snapshot`, then go through the normal revise path (`reviseExistingInventoryListing`).
       - An update whose price would differ from the live offer's stops with `LIVE_PRICE_DIFFERS` unless a person accepted it.
       - When the store has its own title or description override, `STORE_OVERRIDE_TEXT` notes that the enriched text stays on the catalogue only.
 5. **Report** (`/fashion/publish-studio/runs/:id`):
    - Totals by state, then open issues grouped by code, most severe first. A row appears once per group, even when it carries the same code more than once: the messages are merged and the first recommended fix is kept.
    - Each group: **Apply fix** (all rows or the selected ones; uses Claude's stored recommendation, no new AI call), **Mark as checked** (not for block issues, nor for issues raised before the AI step), **Hold** (`manual_review = true`), and inline **Edit** of title, brand, description, category, quantity or any item specific.
-   - **Re-check** starts a follow-up run (`parent_batch_id`) for the fixed rows. Live runs publish whatever now passes.
+   - **Re-check** starts a follow-up run (`parent_batch_id`) for the fixed rows on the same store, marketplace and policies. Live runs publish whatever now passes.
+   - A multi-store run shows "Stores in this run, in order" at the top of each report, with each target's status, counts and whether it uses chosen or default policies. A waiting target's report says it starts after the previous store.
 
 ## Enrichment rules (`buildEnrichmentPatch`)
 
@@ -97,6 +110,7 @@ Migration `1792200000000-FashionPublishStudio`:
   - `output` (validated JSON), `citations` (web pages), `usage`, `error`;
   - `applied_fields`, `before_values` (for rollback), `applied_at`, `batch_id`, `created_by_user_id`.
 - **`fashion_publish_batches`**: `mode` (`next_n` | `studio`), `update_live_product_ids uuid[]`, `parent_batch_id`.
+- Migration `1792300000000-FashionStudioMultiStore` (2026-11-30) adds to `fashion_publish_batches`: `run_group_id` (indexed), `next_batch_id`, `policy_overrides jsonb` (`fulfillmentPolicyId` / `paymentPolicyId` / `returnPolicyId`, eBay IDs; `{}` = store defaults), `requested_product_ids uuid[]`, and batch status `waiting`.
 - **`fashion_listing_pipeline`**: `enrichment_id`, `live_snapshot jsonb`.
 - **`fashion_reviews`**: `approval_source` (`human` | `ai_auto`).
 - **New pipeline states**: `ENRICHING`, `SKIPPED`, `PAUSED` (the AI provider refused for billing or credit; the row is unchanged and can be re-checked).
@@ -107,12 +121,12 @@ Rollback of a written enrichment: `fashion_enrichments.before_values` holds the 
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| GET | `capabilities` | `fashion.listings.view` | AI key configured, can auto-publish, limits, model |
+| GET | `capabilities` | `fashion.listings.view` | AI key configured, can auto-publish, limits (`maxTargets` 20), model |
 | GET | `search?q=` | `fashion.listings.view` | Catalogue search for the tray (50 rows) |
-| POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000) |
-| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s) |
-| GET | `runs` | `fashion.listings.view` | Last 50 studio runs with state counts |
-| GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues |
+| POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000); `targets[]`; `liveOn[]` per row lists the chosen targets it is live on |
+| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]` |
+| GET | `runs` | `fashion.listings.view` | Last 50 studio batches with state counts and store name |
+| GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues, `group[]` (every target of the run in order) |
 | POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `remove` for a code over rows |
 | POST | `runs/:id/recheck` | `fashion.publish` | Follow-up run for chosen rows |
 
@@ -135,6 +149,13 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
   - Live backend `main-286f89a9-20261128` (no drift from this branch's base).
   - Fashion stores: Artistic Haul, Primewardrobeusa and The Fashion Story are active; Prime Wardrobe De needs reconnect.
 - The frontend changes too, so build a frontend image as well.
+
+## Known limits (2026-11-30, multi-store)
+
+- Targets run strictly one after another; a 3-store run takes about three times as long as one store. A target starts only when every listing of the previous target has finished (a live publish waits for eBay's result).
+- If the backend restarts while a target is the last one running, its completion still fires from the next finished item; a target whose items all finished before a crash stays `running`/`waiting` and needs a manual `activateWaitingBatch` (not seen in tests).
+- Publishing to a marketplace other than the store's home one goes through the normal publish processor, which sets the store's `ebay_marketplace_id` to that marketplace (existing behaviour of the multi-store publisher). Pick the home marketplace last, or check the store's marketplace after a non-home run.
+- Chosen policies are checked against the synced copy in `ebay_business_policies`; a policy deleted on eBay since the last sync fails at publish time with eBay's error.
 
 ## Known limits (2026-11-29)
 

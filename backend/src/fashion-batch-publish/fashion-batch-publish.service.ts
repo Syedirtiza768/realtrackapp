@@ -33,6 +33,7 @@ import {
 } from './fashion-enrichment.service.js';
 import {
   studioGateIssues,
+  studioPolicies,
   studioImageDecisions,
   studioModelIssues,
   withoutResolved,
@@ -45,6 +46,7 @@ import {
   type AiSuggestion,
   type FashionPipelineState,
   type PipelineImage,
+  type StudioPolicyOverrides,
 } from './entities/fashion-publish.entities.js';
 import {
   checkListingText,
@@ -183,6 +185,14 @@ export class FashionBatchPublishService {
       mode?: 'next_n' | 'studio';
       updateLiveProductIds?: string[];
       parentBatchId?: string | null;
+      /** Studio: shipping/payment/return policy IDs for this target. */
+      policyOverrides?: StudioPolicyOverrides;
+      /** Studio multi-store: shared by every target started together. */
+      runGroupId?: string | null;
+      /** Studio multi-store: the waiting target to start after this one. */
+      nextBatchId?: string | null;
+      /** Studio multi-store: save as `waiting`; it starts after the previous target. */
+      waiting?: boolean;
     },
   ) {
     const studio = dto.mode === 'studio';
@@ -218,6 +228,9 @@ export class FashionBatchPublishService {
         'Choose the eBay store for every batch: publish readiness is checked against its policies and condition rules',
       );
     const ids = [...new Set(dto.catalogProductIds ?? [])];
+    const policyOverrides = studio
+      ? await this.validatePolicyOverrides(ebayAccountId, marketplaceId!, dto.policyOverrides)
+      : {};
     if (studio) {
       if (!ids.length || ids.length > MAX_BATCH_SIZE)
         throw new BadRequestException(`A Publish Studio run takes 1–${MAX_BATCH_SIZE} listings`);
@@ -245,6 +258,36 @@ export class FashionBatchPublishService {
       confirmedByUserId = user.id;
     }
 
+    if (studio && dto.waiting) {
+      const waiting = await this.batchRepo.save(
+        this.batchRepo.create({
+          organizationId,
+          requestedByUserId: user.id,
+          requestedSize: size,
+          dryRun: dto.dryRun,
+          ebayAccountId,
+          marketplaceId,
+          confirmedByUserId,
+          status: 'waiting',
+          mode: 'studio',
+          updateLiveProductIds: [...new Set(dto.updateLiveProductIds ?? [])].filter((id) => ids.includes(id)),
+          parentBatchId: dto.parentBatchId ?? null,
+          runGroupId: dto.runGroupId ?? null,
+          nextBatchId: dto.nextBatchId ?? null,
+          policyOverrides,
+          requestedProductIds: ids,
+        }),
+      );
+      return {
+        batchId: waiting.id,
+        picked: 0,
+        notPicked: [] as string[],
+        dryRun: dto.dryRun,
+        waiting: true,
+        message: `${ids.length} listing(s) wait for the previous store in this run`,
+      };
+    }
+
     const result = await this.db.transaction(async (manager) => {
       // One picker at a time per organisation: no double-picking.
       await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
@@ -265,6 +308,10 @@ export class FashionBatchPublishService {
             ? [...new Set(dto.updateLiveProductIds ?? [])].filter((id) => ids.includes(id))
             : [],
           parentBatchId: studio ? dto.parentBatchId ?? null : null,
+          runGroupId: studio ? dto.runGroupId ?? null : null,
+          nextBatchId: studio ? dto.nextBatchId ?? null : null,
+          policyOverrides,
+          requestedProductIds: studio ? ids : [],
         }),
       );
       // Live batches also take listings a dry run already marked READY.
@@ -345,6 +392,9 @@ export class FashionBatchPublishService {
         })),
       );
       await this.batchRepo.update(result.batch.id, { status: 'running' });
+    } else if (result.batch.nextBatchId) {
+      // Nothing to pick for this target: go straight to the next one.
+      await this.activateWaitingBatch(result.batch.nextBatchId);
     }
     const picked = new Set(result.pickedIds);
     return {
@@ -352,6 +402,7 @@ export class FashionBatchPublishService {
       picked: result.itemIds.length,
       notPicked: studio ? ids.filter((id) => !picked.has(id)) : [],
       dryRun: dto.dryRun,
+      waiting: false,
       message: result.itemIds.length
         ? `${result.itemIds.length} listing(s) queued`
         : 'No unpublished Fashion listings left to pick',
@@ -760,7 +811,7 @@ export class FashionBatchPublishService {
       organizationId: batch.organizationId,
       requestedByUserId: reviewer.id,
       catalogProductId: product.id,
-      targets: [{ ebayAccountId: batch.ebayAccountId!, marketplaceId: batch.marketplaceId! }],
+      targets: [{ ebayAccountId: batch.ebayAccountId!, marketplaceId: batch.marketplaceId!, ...studioPolicies(batch) }],
       // Same listing + store + attempt → same job: re-running never double-lists.
       idempotencyKey: `fbp:${product.id}:${batch.ebayAccountId}:${batch.marketplaceId}:${pipeline.publishAttempt}`,
     });
@@ -1000,6 +1051,7 @@ export class FashionBatchPublishService {
         storeId: account.primaryStoreId,
         vertical: 'fashion',
         readOnly: true,
+        policyOverrides: { ...studioPolicies(batch) },
       });
       return preflightIssuesFromErrors(built.blockingErrors);
     } catch (error) {
@@ -1072,11 +1124,133 @@ export class FashionBatchPublishService {
       .where('i.batch_id = :batchId', { batchId })
       .andWhere('i.finished_at IS NULL')
       .getCount();
-    if (!open)
-      await this.batchRepo.update(
-        { id: batchId, status: In(['queued', 'running']) },
-        { status: 'completed', completedAt: new Date() },
+    if (open) return;
+    const done = await this.batchRepo.update(
+      { id: batchId, status: In(['queued', 'running']) },
+      { status: 'completed', completedAt: new Date() },
+    );
+    if (!done.affected) return;
+    const batch = await this.batchRepo.findOneBy({ id: batchId });
+    if (batch?.nextBatchId)
+      await this.activateWaitingBatch(batch.nextBatchId).catch((error) =>
+        this.logger.error(
+          `Publish Studio: could not start the next store of run ${batch.runGroupId ?? batch.id}: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       );
+  }
+
+  /**
+   * Studio multi-store: start a waiting target once the previous target has
+   * completed. It takes the same listings, minus any that another run holds
+   * by now. The stored Claude result is reused (same fingerprint), so a
+   * second store costs no new AI call unless the listing changed.
+   */
+  async activateWaitingBatch(batchId: string): Promise<void> {
+    const result = await this.db.transaction(async (manager) => {
+      const repo = manager.getRepository(FashionPublishBatch);
+      const batch = await repo.findOne({ where: { id: batchId }, lock: { mode: 'pessimistic_write' } });
+      if (!batch || batch.status !== 'waiting') return null;
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+        `fashion-batch-publish:${batch.organizationId}`,
+      ]);
+      const ids = batch.requestedProductIds ?? [];
+      const rows: Array<{ id: string }> = ids.length
+        ? await manager.query(
+            `SELECT p.id
+               FROM catalog_products p
+               LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = p.id
+              WHERE p.organization_id = $1
+                AND p.vertical = 'fashion'
+                AND p.id = ANY($2::uuid[])
+                AND p.manual_review = false
+                AND COALESCE(p.vertical_validation_status, '') NOT IN ('deleted', 'quarantined', 'rejected')
+                AND (f.catalog_product_id IS NULL OR f.active_batch_id IS NULL)
+              ORDER BY array_position($2::uuid[], p.id)
+              FOR UPDATE OF p SKIP LOCKED`,
+            [batch.organizationId, ids],
+          )
+        : [];
+      const pickedIds = rows.map((r) => r.id);
+      if (!pickedIds.length) {
+        batch.status = 'completed';
+        batch.completedAt = new Date();
+        await repo.save(batch);
+        return { batch, itemIds: [] as string[] };
+      }
+      await manager.query(
+        `INSERT INTO fashion_listing_pipeline (catalog_product_id, organization_id, state, active_batch_id, last_batch_id)
+         SELECT unnest($1::uuid[]), $2, 'UNPUBLISHED', $3, $3
+         ON CONFLICT (catalog_product_id) DO UPDATE
+           SET active_batch_id = EXCLUDED.active_batch_id,
+               last_batch_id = EXCLUDED.last_batch_id,
+               updated_at = now()`,
+        [pickedIds, batch.organizationId, batch.id],
+      );
+      const items = await manager.getRepository(FashionPublishBatchItem).save(
+        pickedIds.map((catalogProductId, position) =>
+          manager.getRepository(FashionPublishBatchItem).create({
+            batchId: batch.id,
+            organizationId: batch.organizationId,
+            catalogProductId,
+            position,
+            state: 'UNPUBLISHED',
+          }),
+        ),
+      );
+      batch.status = 'queued';
+      await repo.save(batch);
+      return { batch, itemIds: items.map((i) => i.id) };
+    });
+    if (!result) return;
+    if (result.itemIds.length) {
+      await this.queue.addBulk(
+        result.itemIds.map((itemId) => ({
+          name: 'process',
+          data: { kind: 'process' as const, itemId },
+          opts: { jobId: `fbp-process-${itemId}` },
+        })),
+      );
+      await this.batchRepo.update(result.batch.id, { status: 'running' });
+    } else if (result.batch.nextBatchId) {
+      await this.activateWaitingBatch(result.batch.nextBatchId);
+    }
+  }
+
+  /**
+   * Studio: the chosen shipping/payment/return policy IDs must be eBay
+   * business policies of this store on this marketplace (as synced into
+   * ebay_business_policies). Empty values mean "store default".
+   */
+  private async validatePolicyOverrides(
+    ebayAccountId: string,
+    marketplaceId: string,
+    overrides?: StudioPolicyOverrides,
+  ): Promise<StudioPolicyOverrides> {
+    const wanted: Array<[keyof StudioPolicyOverrides, string]> = [
+      ['fulfillmentPolicyId', 'fulfillment'],
+      ['paymentPolicyId', 'payment'],
+      ['returnPolicyId', 'return'],
+    ];
+    const clean: StudioPolicyOverrides = {};
+    for (const [key] of wanted) {
+      const v = overrides?.[key];
+      if (typeof v === 'string' && v.trim()) clean[key] = v.trim();
+    }
+    const values = Object.values(clean);
+    if (!values.length) return clean;
+    const rows: Array<{ type: string; id: string }> = await this.db.query(
+      `SELECT policy_type AS type, ebay_policy_id AS id FROM ebay_business_policies
+        WHERE ebay_account_id = $1 AND marketplace_id = $2 AND ebay_policy_id = ANY($3::text[])`,
+      [ebayAccountId, marketplaceId, values],
+    );
+    for (const [key, type] of wanted) {
+      const id = clean[key];
+      if (id && !rows.some((r) => r.type === type && r.id === id))
+        throw new BadRequestException(
+          `The chosen ${type === 'fulfillment' ? 'shipping' : type} policy is not one of this store's ${marketplaceId} policies. Sync the store's policies and choose again.`,
+        );
+    }
+    return clean;
   }
 
   private async audit(

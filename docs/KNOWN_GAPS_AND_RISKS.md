@@ -534,6 +534,8 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
 
 ## Fashion Publish Studio risks (2026-11-29)
 
+- **Multi-store runs (2026-11-30)** run targets one after another; a stuck target (all items finished but the batch not marked completed, for example after a crash at the wrong moment) leaves the later targets `waiting`. A non-home marketplace publish switches the store's `ebay_marketplace_id` (existing publisher behaviour). See [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md) "Known limits".
+
 - **AI approval replaces a human authenticity check** for Studio live runs (operator decision
   2026-11-29). The gate requires high confidence and low authenticity risk, always holds counterfeit
   signs, the wrong item in photos and placeholder-only photos, and marks approvals `ai_auto`. Photos

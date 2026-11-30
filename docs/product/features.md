@@ -120,7 +120,9 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 ## Fashion Publish Studio (2026-11-29)
 
 `/fashion/publish-studio`: paste SKUs, upload a CSV/Excel file, or search and multi-select, then pick
-**one** eBay store. Claude (Haiku 5.5, with web search) checks each item's photos and listing and
+**one or more** eBay stores and marketplaces (one click selects them all), each with its own
+shipping, payment and return policy (default: the store's own; since 2026-11-30). Stores run one
+after another. Claude (Haiku 5.5, with web search) checks each item's photos and listing and
 enriches the title, item specifics (only eBay-allowed values) and description **once per canonical**.
 The stored result is reused for the next store, and nothing is paid again unless the photos or data
 change. A Fashion admin's live run publishes every listing that passes the AI gate **with no approval

@@ -561,6 +561,7 @@ Sixteen new tables plus two `order_items` columns. They are listed in [architect
 | `fashion_compliance_configs` | `organization_id` | rule-list overrides (jsonb) |
 | `fashion_enrichments` | `id`; idx (`catalog_product_id`,`created_at`), (`catalog_product_id`,`fingerprint`), (`catalog_product_id`,`applied_fingerprint`) | Publish Studio (2026-11-29): one Claude check + enrichment per canonical state; `output` jsonb, `citations`, `usage`, `applied_fields`, `before_values` (rollback) |
 
+2026-11-30 additions: `fashion_publish_batches.run_group_id` (idx `idx_fpb_run_group`), `next_batch_id`, `policy_overrides jsonb`, `requested_product_ids uuid[]`; status `waiting` (Studio multi-store chain).
 2026-11-29 additions: `fashion_publish_batches.mode` (`next_n`/`studio`), `update_live_product_ids uuid[]`, `parent_batch_id`; `fashion_listing_pipeline.enrichment_id`, `live_snapshot jsonb`; `fashion_reviews.approval_source` (`human`/`ai_auto`). See [architecture/FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 
 Details: [FASHION_BATCH_PUBLISH.md](architecture/FASHION_BATCH_PUBLISH.md).
