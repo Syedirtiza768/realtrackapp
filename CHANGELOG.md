@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 — Batch tracking: fix issues inline and re-check from the same page
+
+- Each unfinished listing on `/fashion/publish-studio/runs/:id/track` has a "Fix N issue(s)" button that opens its issues under the row with the run report's own actions (Apply suggested fix, Edit, Mark as checked, Hold / Release hold, measurement unit). Fixes are saved against the listing's latest unfinished run, so the run report and the tracking page agree.
+- A "fixed or checked, waiting for the re-check" bar offers Re-check and, for Fashion admins, Re-check and publish (with a confirmation); progress then shows on the same page.
+- `GET runs/:id/tracking` rows now carry `groups` (the listing's issues grouped like the run report, empty once published everywhere), `resolvedCodes`, `quantity`, `measurements` and `measurementsUnit`. The issue row and Edit form moved from `FashionStudioRunPage` into the shared `StudioIssueFix.tsx`.
+
 ## 2026-11-30 — Released: origin/main `d97dd5ce` (Publish Studio batch tracking)
 
 - Backend and frontend `batch-tracking-ecdb8f1c-20261130` are live (three compiled backend files; new frontend page; no migration). Rollback images `rule-accept-cf98cabf-20261130` / `studio-unit-dd1669cc-20261130`. Record: `docs/architecture/deployment.md`.

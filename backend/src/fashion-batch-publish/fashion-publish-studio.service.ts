@@ -625,10 +625,13 @@ export class FashionPublishStudioService {
       );
     const products: Array<{
       pid: string; sku: string | null; title: string | null; brand: string | null; price: string | null;
-      held: boolean; issues: StudioIssue[] | null; images: Array<{ urls?: Record<string, string> }> | null;
-      resolvedCodes: string[] | null;
+      quantity: number | null; held: boolean; issues: StudioIssue[] | null;
+      images: Array<{ urls?: Record<string, string> }> | null; resolvedCodes: string[] | null;
+      sourceMeasurements: string | null; measurementsUnit: string | null;
     }> = await this.db.query(
-      `SELECT p.id AS pid, p.sku, p.title, p.brand, p.price, p.manual_review AS held,
+      `SELECT p.id AS pid, p.sku, p.title, p.brand, p.price, p.quantity, p.manual_review AS held,
+              p.vertical_attributes->>'_sourceMeasurements' AS "sourceMeasurements",
+              p.vertical_attributes->>'measurementsUnit' AS "measurementsUnit",
               f.issues, f.images, e.output->'resolvedCodes' AS "resolvedCodes"
          FROM catalog_products p
          LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = p.id
@@ -676,16 +679,8 @@ export class FashionPublishStudioService {
         ),
       ];
       const pubs = publishedBy.get(p.pid) ?? [];
-      return {
-        productId: p.pid,
-        sku: p.sku,
-        title: p.title ?? '',
-        brand: p.brand,
-        price: p.price,
-        held: !!p.held,
-        thumbnail: p.images?.[0]?.urls?.thumb ?? null,
-        openCodes,
-        targets: targets.map((t) => {
+      const thumbnail = p.images?.[0]?.urls?.thumb ?? null;
+      const targetRows = targets.map((t) => {
           const k = keyOf(t.ebayAccountId, t.marketplaceId);
           const l = latestBy.get(`${p.pid}|${k}`) ?? null;
           const pub = pubs.find((x) => keyOf(x.acc, x.mp) === k) ?? null;
@@ -705,7 +700,38 @@ export class FashionPublishStudioService {
             at: l?.at ?? pub?.at ?? null,
             error: l?.error ?? null,
           };
-        }),
+        });
+      // The same issue groups as the run report, so the tracking page can fix
+      // a listing in place (only while it is not published everywhere).
+      const unfinished = targetRows.some((t) => t.status !== 'published');
+      return {
+        productId: p.pid,
+        sku: p.sku,
+        title: p.title ?? '',
+        brand: p.brand,
+        price: p.price,
+        quantity: p.quantity,
+        held: !!p.held,
+        thumbnail,
+        openCodes,
+        resolvedCodes: p.resolvedCodes ?? [],
+        measurements: measurementSummary(p.sourceMeasurements),
+        measurementsUnit: p.measurementsUnit,
+        groups: unfinished
+          ? groupIssues([
+              {
+                productId: p.pid,
+                sku: p.sku,
+                title: p.title ?? '',
+                thumbnail,
+                state: 'NEEDS_REVIEW',
+                issues: p.issues ?? [],
+                resolvedCodes: p.resolvedCodes ?? [],
+                held: !!p.held,
+              },
+            ])
+          : [],
+        targets: targetRows,
         otherStores: pubs
           .filter((x) => !targetKeys.has(keyOf(x.acc, x.mp)))
           .map((x) => ({
