@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Studio AI check judges the current listing (2026-11-30, main 9d1aa3f0) — current
+## Imported item specifics keep their commas (2026-11-30, main 6cbd585a) — current
+
+Backend `import-commas-6f37b960-20261130` = `FROM studio-sellerdata-2400d915-20261130` with the whole `/app/dist`
+replaced by the build of `6f37b960`, whose tree equals main `6cbd585a` (PR #33 merge). The compiled diff
+against live showed four files: `fashion-enrichment.service.js`, `verticals/fashion-catalog-export.js`,
+`verticals/fashion.config.js` and the new `verticals/fashion-item-specifics.util.js`. Frontend unchanged
+(`studio-unit-dd1669cc-20261130`). No migration. `compose config` differed only in the image line; the
+override keeps the Anthropic env lines. Switched 2026-11-30 after the gates; backend healthy, site 200.
+Folder `/home/ubuntu/realtrackapp-import-commas-6f37b960-20261130/`. Rollback: recreate the backend with
+`compose-args-backend.rollback.txt` (image `studio-sellerdata-2400d915-20261130`, also tagged
+`rollback-import-commas-6f37b960-20261130`).
+
+## Studio AI check judges the current listing (2026-11-30, main 9d1aa3f0)
 
 Backend `studio-sellerdata-2400d915-20261130` = `FROM studio-notes-4986bda3-20261130` with the whole `/app/dist`
 replaced by the build of `2400d915`, whose tree equals main `9d1aa3f0` (PR #31 merge). The compiled diff
