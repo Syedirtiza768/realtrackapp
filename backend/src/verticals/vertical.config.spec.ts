@@ -1,3 +1,4 @@
+import { singleAspectValue } from './verticals.service.js';
 import {
   attributesFromImportRow,
   normalizeVerticalConfig,
@@ -95,5 +96,20 @@ describe('vertical configuration', () => {
     expect(result.errors).toEqual([
       'color must be a string, number, boolean, or string array',
     ]);
+  });
+});
+
+describe('singleAspectValue', () => {
+  it('rejoins a free-text value that was split at commas', () => {
+    expect(singleAspectValue(['Machine Wash Cold', 'With Like Colors'], 'FREE_TEXT', [])).toBe(
+      'Machine Wash Cold, With Like Colors',
+    );
+  });
+  it('keeps the first part when the rejoined text is longer than eBay allows', () => {
+    const long = ['a'.repeat(40), 'b'.repeat(40)];
+    expect(singleAspectValue(long, 'FREE_TEXT', [])).toBe(long[0]);
+  });
+  it('picks the first allowed value for a selection-only aspect', () => {
+    expect(singleAspectValue(['Teal', 'blue'], 'SELECTION_ONLY', ['Blue', 'Red'])).toBe('Blue');
   });
 });

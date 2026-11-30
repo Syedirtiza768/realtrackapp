@@ -53,6 +53,12 @@ export interface ResolvedCatalogPublishSource {
   catalogProduct: CatalogProduct | null;
   listingRecord: ListingRecord | null;
   warnings: string[];
+  /**
+   * True when the reference ID was a listing_records.id (the listing record is
+   * the source and wins in the snapshot); false when it was a catalog product
+   * and the listing record was only found by SKU.
+   */
+  fromListingRecord?: boolean;
 }
 
 @Injectable()
@@ -212,7 +218,13 @@ export class CatalogPublishResolverService {
       vertical: catalogProduct?.vertical ?? listingRecord?.vertical ?? null,
     };
 
-    return { snapshot, catalogProduct, listingRecord, warnings };
+    return {
+      snapshot,
+      catalogProduct,
+      listingRecord,
+      warnings,
+      fromListingRecord: resolvedFromListingId,
+    };
   }
 
   private async resolveImageUrls(

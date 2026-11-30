@@ -225,6 +225,8 @@ export interface EbayAspect {
     aspectMode: 'FREE_TEXT' | 'SELECTION_ONLY';
     aspectRequired: boolean;
     aspectUsage: 'RECOMMENDED' | 'OPTIONAL';
+    /** SINGLE aspects take exactly one value on a listing. */
+    itemToAspectCardinality?: 'SINGLE' | 'MULTI';
   };
   aspectValues?: Array<{
     localizedValue: string;
