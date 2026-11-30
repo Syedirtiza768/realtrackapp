@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `dbc2064d` (Fashion publish source, single-value aspects)
+
+- Backend `publish-source-09f5bb35-20261130` is live (three compiled files changed; frontend unchanged; no migration). Rollback image `studio-unit-dd1669cc-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Fashion publishes send the catalogue's title, description and category; single-value item specifics stay single
 
 - Fix: a Fashion publish started from the catalogue listing (Publish Studio, batch publish) built its eBay title, description, category and readiness check from the legacy `listing_records` row found by SKU, while the rest of the publish used the catalogue. Studio and editor fixes to the title or category therefore never reached eBay (run `9d37675a` published old record titles such as "Authentic Boys … Youth Size M New"), and AVP-10194-L was checked against its old Women's Leggings category after it was moved to Girls' Leggings. About 6,900 Fashion title pairs and 8,500 category pairs differ between the two. The projection now uses the listing record only when the publish started from that record (`CatalogPublishResolverService.resolve` returns `fromListingRecord`). Nothing is lost: no Fashion listing has a brand, category or condition only on the record.
