@@ -32,6 +32,8 @@ import {
 import {
   DATA_CHECKED_CODES,
   MAX_STUDIO_TARGETS,
+  measurementSummary,
+  measurementUnit,
   baseSku,
   groupIssues,
   policiesOf,
@@ -60,7 +62,9 @@ const fieldLabel = (field: string) =>
       ? 'category'
       : field === 'leadPhoto' || field === 'dropPhoto'
         ? 'photos'
-        : field;
+        : field === 'measurementsUnit'
+          ? 'measurement unit'
+          : field;
 
 export interface StudioFixItem {
   productId: string;
@@ -429,6 +433,8 @@ export class FashionPublishStudioService {
     const rows: Array<Record<string, unknown>> = await this.db.query(
       `SELECT i.catalog_product_id AS "productId", i.state, i.ebay_item_id AS "ebayItemId", i.error,
               p.sku, p.title, p.brand, p.price, p.quantity, p.description, p.manual_review AS "held",
+              p.vertical_attributes->>'_sourceMeasurements' AS "sourceMeasurements",
+              p.vertical_attributes->>'measurementsUnit' AS "measurementsUnit",
               f.issues, f.images, f.enrichment_id AS "enrichmentId", f.live_snapshot IS NOT NULL AS "hasLiveSnapshot",
               e.output->>'title' AS "aiTitle", e.confidence AS "aiConfidence", e.verdict AS "aiVerdict",
               e.output->'resolvedCodes' AS "resolvedCodes",
@@ -494,6 +500,8 @@ export class FashionPublishStudioService {
           : null,
         hasLiveSnapshot: !!r.hasLiveSnapshot,
         held: !!r.held,
+        measurements: measurementSummary(r.sourceMeasurements),
+        measurementsUnit: (r.measurementsUnit as string | null) ?? null,
         resolvedCodes: Array.isArray(r.resolvedCodes)
           ? (r.resolvedCodes as string[])
           : [],
@@ -805,6 +813,25 @@ export class FashionPublishStudioService {
           );
         const b = product.price;
         product.price = Math.round(n * 100) / 100;
+        return b;
+      }
+      case field === 'measurementsUnit': {
+        // Confirms the unit of the imported measurements (the listing editor's
+        // "Confirm inches / centimetres"); clears the build's unit check.
+        const unit = measurementUnit(v);
+        if (!unit)
+          throw new BadRequestException('Measurement unit must be in or cm');
+        const b = {
+          measurementsUnit: attrs.measurementsUnit ?? null,
+          _measurementUnitReviewRequired: attrs._measurementUnitReviewRequired ?? null,
+        };
+        attrs.measurementsUnit = unit;
+        attrs._measurementUnitReviewRequired = false;
+        attrs._confirmedKeys = [
+          ...new Set([...((attrs._confirmedKeys as string[]) ?? []), 'measurementsUnit']),
+        ];
+        product.verticalAttributes =
+          attrs as CatalogProduct['verticalAttributes'];
         return b;
       }
       case field === 'quantity': {

@@ -12,6 +12,8 @@ import {
 import {
   baseSku,
   groupIssues,
+  measurementSummary,
+  measurementUnit,
   parseSkuInput,
   policiesOf,
   studioGateIssues,
@@ -505,6 +507,27 @@ describe('auto-publish gate', () => {
       imageIndex: 2,
       fix: { field: 'dropPhoto', to: 'h2', label: 'Remove photo 3' },
     });
+  });
+});
+
+describe('measurement unit fix', () => {
+  it('summarises imported measurements without zero values', () => {
+    expect(
+      measurementSummary(
+        JSON.stringify([
+          { Name: 'Shoulder Width', Label: 'A', Value: 0 },
+          { Name: 'Chest / Bust', Label: 'B', Value: 21.5 },
+          { Name: 'Body Length', Label: 'D', Value: 28 },
+        ]),
+      ),
+    ).toBe('Chest / Bust 21.5 · Body Length 28');
+    expect(measurementSummary(null)).toBeNull();
+    expect(measurementSummary('Chest 50 x Length 70')).toBe('Chest 50 x Length 70');
+  });
+  it('accepts only inches or centimetres', () => {
+    expect(measurementUnit('Inches')).toBe('in');
+    expect(measurementUnit(' cm ')).toBe('cm');
+    expect(measurementUnit('mm')).toBeNull();
   });
 });
 
