@@ -329,11 +329,12 @@ export default function FashionPublishStudioPage() {
           <h2 id="studio-runs" className="text-lg font-semibold">Recent runs</h2>
           <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
             {runs.slice(0, 12).map((r) => (
-              <li key={r.id}>
-                <Link to={`/fashion/publish-studio/runs/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 hover:text-pink-600">
+              <li key={r.id} className="flex flex-wrap items-center gap-2">
+                <Link to={`/fashion/publish-studio/runs/${r.id}`} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 py-2 hover:text-pink-600">
                   <span className="text-sm">{r.dryRun ? 'Check only' : 'Live'} · {r.storeName ?? 'Store'} {r.marketplaceId ?? ''} · {r.status === 'waiting' ? `${r.requestedProductIds?.length ?? 0} listing(s) waiting for the previous store` : `${Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0)} listing(s)`}{r.parentBatchId ? ' · re-check' : ''} · {new Date(r.createdAt).toLocaleString()}</span>
                   <span className="flex flex-wrap gap-1">{(Object.keys(r.counts) as Array<keyof typeof r.counts>).map((s) => <span key={s} className={`rounded-full px-2 py-0.5 text-xs ${STUDIO_STATE_TONE[s]}`}>{STUDIO_STATE_LABEL[s]} {r.counts[s]}</span>)}</span>
                 </Link>
+                <Link to={`/fashion/publish-studio/runs/${r.id}/track`} className="text-xs text-pink-600 underline" aria-label={`Track the batch of the run started ${new Date(r.createdAt).toLocaleString()}`}>Track</Link>
               </li>
             ))}
           </ul>

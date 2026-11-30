@@ -119,6 +119,15 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 ## Fashion Publish Studio (2026-11-29)
 
+**Batch tracking** (2026-11-30, `/fashion/publish-studio/runs/:id/track`, "Track this batch" on every run report and
+"Track" in Recent runs): follows a batch of SKUs from its original run to the end, across every later run however it
+was started (re-checks, retries, live title updates, the older Publish batches screen). Per store target it shows how
+many are published, in progress, need a fix, blocked or failed; per listing its status, eBay item link, last run and
+open issues, and the other stores it is already live on. It refreshes itself while a run is going and exports CSV.
+**Publish to other stores**: select listings (or "all published"), pick stores and marketplaces with their policies and
+location, and start a check-only or check-and-publish run; it reuses the stored AI check and leaves listings already
+live on a chosen store alone, and its own tracking page opens.
+
 `/fashion/publish-studio`: paste SKUs, upload a CSV/Excel file, or search and multi-select, then pick
 **one or more** active eBay stores and marketplaces from one dropdown (one click selects them all),
 each with its own shipping, payment and return policy and item location (where the items are, e.g.

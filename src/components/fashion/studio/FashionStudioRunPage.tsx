@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, CheckCheck, Download, ExternalLink, Loader2, PauseCircle, Pencil, PlayCircle, RefreshCw, RotateCcw, Send, Wrench } from 'lucide-react';
+import { Check, CheckCheck, Download, ListChecks, ExternalLink, Loader2, PauseCircle, Pencil, PlayCircle, RefreshCw, RotateCcw, Send, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { toProxyUrl } from '../../../lib/imageUrl';
 import { messageOf } from '../batch/batchApi';
@@ -193,6 +193,7 @@ export default function FashionStudioRunPage() {
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} className={running ? 'animate-spin motion-reduce:animate-none' : ''} /> Refresh</button>
             <button type="button" className={btn} onClick={() => downloadCsv(report)}><Download size={14} /> Report CSV</button>
+            <Link to={`/fashion/publish-studio/runs/${report.batch.id}/track`} className={primary}><ListChecks size={14} /> Track this batch</Link>
           </div>
         </div>
       </div>

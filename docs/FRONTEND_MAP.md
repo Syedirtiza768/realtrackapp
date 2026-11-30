@@ -449,7 +449,10 @@ selects, policy sync), `FashionPublishStudioPage` (`/fashion/publish-studio`: ta
 paste / CSV-XLSX / search tray, resolve table with flags and "Update live listing", mode, cost
 estimate, recent runs), `FashionStudioRunPage` (`/fashion/publish-studio/runs/:id`: stores in this run, totals, grouped
 issues with apply / mark as checked / hold / inline edit, re-check, row details with photos and AI
-sources, CSV), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
+sources, CSV, "Track this batch"), `FashionStudioTrackPage` (`/fashion/publish-studio/runs/:id/track`, 2026-11-30:
+batch tracking — the original run followed across every later run, per-store totals and progress bar, status filter,
+per-listing status with eBay item link, last run and open issues, "Also live on" other stores, run history, CSV,
+auto-refresh every 10 s while a run is going, and "Publish to other stores" with `StudioTargetPicker`), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
 `batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See
 [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 

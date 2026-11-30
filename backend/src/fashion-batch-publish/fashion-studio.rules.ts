@@ -545,3 +545,65 @@ export function studioPolicies(batch: Pick<FashionPublishBatch, 'mode' | 'policy
     if (typeof o[key] === 'string' && o[key]!.trim()) out[key] = o[key]!.trim();
   return out;
 }
+
+/** Where one listing stands on one store target, across every Studio run. */
+export type TrackStatus =
+  | 'published'
+  | 'in_progress'
+  | 'needs_fix'
+  | 'blocked'
+  | 'failed'
+  | 'paused'
+  | 'skipped'
+  | 'checked'
+  | 'not_started';
+
+const IN_PROGRESS_STATES = new Set([
+  'UNPUBLISHED',
+  'IMAGES_PROCESSING',
+  'IMAGES_READY',
+  'ENRICHING',
+  'COMPLIANCE_CHECK',
+  'PUBLISHING',
+]);
+
+/**
+ * Status of a listing on a target from its newest Studio item there and its
+ * newest published eBay item there. A listing stays "published" while a later
+ * update run is being checked or needs a fix (`updatePending`).
+ */
+export function trackStatus(
+  latest: { state: string; dryRun: boolean; batchDone: boolean } | null,
+  publishedItemId: string | null,
+): { status: TrackStatus; updatePending: boolean } {
+  if (latest && IN_PROGRESS_STATES.has(latest.state) && !latest.batchDone)
+    return { status: 'in_progress', updatePending: !!publishedItemId };
+  if (publishedItemId)
+    return {
+      status: 'published',
+      updatePending: !!latest && latest.state !== 'PUBLISHED',
+    };
+  if (!latest) return { status: 'not_started', updatePending: false };
+  switch (latest.state) {
+    case 'NEEDS_REVIEW':
+      return { status: 'needs_fix', updatePending: false };
+    case 'BLOCKED':
+      return { status: 'blocked', updatePending: false };
+    case 'FAILED':
+      return { status: 'failed', updatePending: false };
+    case 'PAUSED':
+      return { status: 'paused', updatePending: false };
+    case 'SKIPPED':
+      return { status: 'skipped', updatePending: false };
+    case 'READY':
+      return {
+        status: latest.dryRun ? 'checked' : 'in_progress',
+        updatePending: false,
+      };
+    case 'PUBLISHED':
+      return { status: 'published', updatePending: false };
+    default:
+      // An unfinished state in a finished run: it stopped part way.
+      return { status: 'failed', updatePending: false };
+  }
+}

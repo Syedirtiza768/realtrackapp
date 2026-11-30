@@ -200,6 +200,77 @@ export type RunSummary = {
   counts: Partial<Record<StudioState, number>>;
 };
 
+/** Where one listing stands on one store target across every batch (tracking). */
+export type TrackStatus =
+  | 'published' | 'in_progress' | 'needs_fix' | 'blocked' | 'failed'
+  | 'paused' | 'skipped' | 'checked' | 'not_started';
+
+export type TrackingReport = {
+  root: { id: string; createdAt: string; dryRun: boolean; requestedCount: number };
+  /** True while any run of the batch is still going. */
+  live: boolean;
+  totals: Array<{ ebayAccountId: string; storeName: string | null; marketplaceId: string | null; counts: Partial<Record<TrackStatus, number>> }>;
+  rows: Array<{
+    productId: string;
+    sku: string | null;
+    title: string;
+    brand: string | null;
+    price: string | null;
+    held: boolean;
+    thumbnail: string | null;
+    openCodes: string[];
+    targets: Array<{
+      ebayAccountId: string;
+      marketplaceId: string | null;
+      status: TrackStatus;
+      updatePending: boolean;
+      state: StudioState | null;
+      ebayItemId: string | null;
+      lastRunId: string | null;
+      publishedRunId: string | null;
+      at: string | null;
+      error: string | null;
+    }>;
+    otherStores: Array<{ ebayAccountId: string; storeName: string | null; marketplaceId: string | null; ebayItemId: string }>;
+  }>;
+  runs: Array<{
+    id: string;
+    mode: string;
+    createdAt: string;
+    dryRun: boolean;
+    status: string;
+    ebayAccountId: string | null;
+    marketplaceId: string | null;
+    storeName: string | null;
+    parentBatchId: string | null;
+    counts: Partial<Record<StudioState, number>>;
+  }>;
+};
+
+export const TRACK_LABEL: Record<TrackStatus, string> = {
+  published: 'Published',
+  in_progress: 'In progress',
+  needs_fix: 'Needs fix',
+  blocked: 'Blocked',
+  failed: 'Failed',
+  paused: 'Paused (AI billing)',
+  skipped: 'Skipped (already live)',
+  checked: 'Passed check, not published',
+  not_started: 'Not started',
+};
+
+export const TRACK_TONE: Record<TrackStatus, string> = {
+  published: 'bg-emerald-600 text-white',
+  in_progress: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200',
+  needs_fix: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+  blocked: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
+  failed: 'bg-red-600 text-white',
+  paused: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+  skipped: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  checked: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  not_started: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+};
+
 export type FixAction = 'apply' | 'accept' | 'hold' | 'release' | 'remove';
 
 export const studioApi = {
@@ -224,6 +295,7 @@ export const studioApi = {
       `${STUDIO_API}/runs/${id}/fixes`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
+  tracking: (id: string, org?: string | null) => fetchWithAuth<TrackingReport>(withOrg(`${STUDIO_API}/runs/${id}/tracking`, org)),
   recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runs: Array<{ batchId: string; picked: number }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs/${id}/recheck`,

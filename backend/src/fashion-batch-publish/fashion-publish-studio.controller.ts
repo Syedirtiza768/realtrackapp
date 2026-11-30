@@ -85,6 +85,16 @@ export class FashionPublishStudioController {
     return this.studio.report(user, id, organizationId);
   }
 
+  @Get('runs/:id/tracking')
+  @RequirePermissions('fashion.access', 'fashion.listings.view')
+  tracking(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+    @Query('organizationId') organizationId?: string,
+  ) {
+    return this.studio.tracking(user, id, organizationId);
+  }
+
   @Post('runs/:id/fixes')
   @RequirePermissions('fashion.access', 'fashion.listings.update')
   fixes(
