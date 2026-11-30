@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio AI check judges the current listing, not the first import
+
+- Fix: the AI check received the first import's item specifics as `sellerItemSpecifics` and the prompt called them "the seller's data", so a fresh check after a person's correction raised the same issues again (AVP-10212-XS: "Seller data lists the brand as Piku" after the brand was set to Victoria's Secret). The check now gets the current listing plus `personCorrected` (fields fixed or confirmed in the app) and the first import as `originalImportItemSpecifics`, history only; the prompt says never to raise an issue only because the import differs, and to question a person-corrected field only when a label clearly contradicts it. The prompt version stays `fashion-studio-v1`, so unchanged listings keep their stored check (no new AI cost); checks made after this release use the new framing.
+
 ## 2026-11-30 — Released: origin/main `928db713` (Studio notes clear after a fix)
 
 - Backend `studio-notes-4986bda3-20261130` is live (two compiled files changed; frontend unchanged; no migration). Rollback image `publish-source-09f5bb35-20261130`. Record: `docs/architecture/deployment.md`.

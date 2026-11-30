@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-30 — The Studio AI check compares against the current listing; the first import is history
+
+- `listingDataForPrompt` sends the current title, brand, category and item specifics, `personCorrected` (`_studioFixedFields` + `_confirmedKeys`) and the import as `originalImportItemSpecifics`. Why: the first import is frozen in `_sourceItemSpecifics`; comparing against it re-raised issues a person had fixed, each time a fix triggered a fresh check.
+- `ENRICHMENT_PROMPT_VERSION` was not bumped. Why: bumping invalidates every stored check and charges a new Claude call (~$0.02) per listing on its next run; listings whose data did not change do not need one.
+
 ## 2026-11-30 — A catalogue-started Fashion publish ignores the legacy listing record
 
 - `VerticalsService.buildPublishProjection` preferred `listing_records` for title, description, category and condition, while `CatalogPublishResolverService` prefers the catalogue product unless the reference ID was a listing record. For Fashion, `ListingBuilderService` now passes the listing record to the projection only when `resolve` reports `fromListingRecord`. Why: the catalogue product is what the Publish Studio, the AI enrichment and the editor change; the record is an older import. Scoped to Fashion so automotive and Business & Industrial behaviour is unchanged.
