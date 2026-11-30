@@ -9,6 +9,7 @@ import {
   sizeTypesForSize,
   type EnrichmentOutput,
 } from './fashion-enrichment.service.js';
+import { ENRICHMENT_SYSTEM_PROMPT, listingDataForPrompt } from './fashion-enrichment.service.js';
 import {
   baseSku,
   groupIssues,
@@ -710,5 +711,43 @@ describe('multi-store targets', () => {
       paymentPolicyId: 'p',
       merchantLocationKey: 'PK_Karachi',
     });
+  });
+});
+
+describe('listing data sent to the AI check', () => {
+  const product = {
+    sku: 'AVP-10212-XS',
+    title: "PINK Victoria's Secret Womens Blue Jogger Sweatpants Size XS",
+    brand: "Victoria's Secret",
+    categoryId: '260954',
+    categoryName: null,
+    conditionId: '3000',
+    conditionLabel: 'Pre-owned',
+    price: 116,
+    description: '<p>Blue <b>jogger</b></p>',
+    verticalAttributes: {
+      department: 'Women',
+      sizeType: 'Regular',
+      size: 'XS',
+      categoryFamily: 'clothing',
+      _sourceItemSpecifics: 'Brand: Piku; Department: Boys; Size Type: Big Kid',
+      _studioFixedFields: ['aspect:Department', 'brand'],
+      _confirmedKeys: ['measurementsUnit'],
+    },
+  } as unknown as CatalogProduct;
+
+  it('sends the current values and keeps the first import apart as history', () => {
+    const data = listingDataForPrompt(product);
+    expect(data.brand).toBe("Victoria's Secret");
+    expect(data.currentItemSpecifics.Department).toEqual(['Women']);
+    expect(data.originalImportItemSpecifics).toContain('Piku');
+    expect(data).not.toHaveProperty('sellerItemSpecifics');
+    expect(data.personCorrected).toEqual(['aspect:Department', 'brand', 'measurementsUnit']);
+    expect(data.description.trim()).toBe('Blue jogger');
+  });
+
+  it('tells the model not to raise issues from the original import', () => {
+    expect(ENRICHMENT_SYSTEM_PROMPT).toContain('Never raise an issue only because the original import differs');
+    expect(ENRICHMENT_SYSTEM_PROMPT).toContain('personCorrected');
   });
 });

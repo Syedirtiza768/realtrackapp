@@ -303,9 +303,11 @@ export const ENRICHMENT_JSON_SCHEMA: Record<string, unknown> = {
   },
 };
 
-export const ENRICHMENT_SYSTEM_PROMPT = `You prepare second-hand fashion listings for eBay. For each item you get its photos (numbered from 0 in the order given, with pixel size and format) and the seller's data. You check the photos and data, then write an accurate, complete listing.
+export const ENRICHMENT_SYSTEM_PROMPT = `You prepare second-hand fashion listings for eBay. For each item you get its photos (numbered from 0 in the order given, with pixel size and format) and the listing data. You check the photos and data, then write an accurate, complete listing.
 
 The photos are the evidence. The label or tag in the photos is the truth: when it contradicts the seller's brand, size, material or department, the label wins. The SKU's size suffix is usually right but not always. Seller titles and item specifics were often written by another AI tool and can be wrong: garbled brand names, sizes that contradict the label, "NWT" or "New" on pre-owned items, leftover words such as "Condition" or "Size Regular".
+
+The listing data is the listing as it is now: title, brand, category and currentItemSpecifics. A person may already have corrected some of it in the app; personCorrected names those fields (e.g. "brand", "aspect:Department", "categoryId"). originalImportItemSpecifics is the record as it was first imported, kept only as extra evidence. Never raise an issue only because the original import differs from the current listing, never quote the original import as "seller data" in a message, and never suggest going back to it. Judge the current values against the photos and labels. For a field in personCorrected, raise an issue only when a label or tag in the photos clearly contradicts the current value.
 
 Never invent anything. Do not add a brand, model or style name, material, measurement, year or feature that the photos, the seller data or a web page you found do not show. A web search may confirm a product line, model name or material that the photos or data already point to (a style code, a printed name). A fact you found only on the web, with nothing in the photos or data to back it, gets confidence "low". Never state a measurement unit (cm or inches) unless a label or a tape in the photo shows it. Do not mention the item's condition anywhere: the app adds the condition line itself.
 
@@ -1047,7 +1049,6 @@ export class FashionEnrichmentService {
         },
       });
     }
-    const attrs = (product.verticalAttributes ?? {}) as Record<string, unknown>;
     const aspectList = aspects
       .filter(
         (a) =>
@@ -1083,22 +1084,7 @@ export class FashionEnrichmentService {
       if (types.length) sizeTypeFor[v.localizedValue] = types;
     }
     const data = {
-      sku: product.sku,
-      title: product.title,
-      brand: product.brand,
-      category: { id: product.categoryId, name: product.categoryName },
-      condition: { id: product.conditionId, label: product.conditionLabel },
-      price: product.price,
-      currentItemSpecifics: fashionAspectsFromAttributes(
-        attrs as never,
-        product.brand,
-      ),
-      sellerItemSpecifics: attrs._sourceItemSpecifics ?? null,
-      measurements: attrs.measurements ?? attrs._sourceMeasurements ?? null,
-      description: (product.description ?? '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .slice(0, 3000),
+      ...listingDataForPrompt(product),
       aspects: aspectList,
       sizeTypeFor,
     };
@@ -1108,6 +1094,41 @@ export class FashionEnrichmentService {
     });
     return blocks;
   }
+}
+
+/**
+ * The listing as it is now, for the AI check. The first import's item
+ * specifics travel separately as history: comparing against them made a fresh
+ * check repeat issues a person had already corrected (2026-11-30, AVP-10212-XS
+ * flagged "Seller data lists the brand as Piku" after the brand was fixed).
+ */
+export function listingDataForPrompt(product: CatalogProduct) {
+  const attrs = (product.verticalAttributes ?? {}) as Record<string, unknown>;
+  const corrected = [
+    ...new Set([
+      ...((attrs._studioFixedFields as string[] | undefined) ?? []),
+      ...((attrs._confirmedKeys as string[] | undefined) ?? []),
+    ]),
+  ];
+  return {
+    sku: product.sku,
+    title: product.title,
+    brand: product.brand,
+    category: { id: product.categoryId, name: product.categoryName },
+    condition: { id: product.conditionId, label: product.conditionLabel },
+    price: product.price,
+    currentItemSpecifics: fashionAspectsFromAttributes(
+      attrs as never,
+      product.brand,
+    ),
+    personCorrected: corrected,
+    originalImportItemSpecifics: attrs._sourceItemSpecifics ?? null,
+    measurements: attrs.measurements ?? attrs._sourceMeasurements ?? null,
+    description: (product.description ?? '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .slice(0, 3000),
+  };
 }
 
 function citationsOf(
