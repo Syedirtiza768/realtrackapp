@@ -337,12 +337,16 @@ export function measurementUnit(value: string): 'in' | 'cm' | null {
 export function withoutResolved(
   issues: StudioIssue[],
   resolved: string[] | undefined,
+  options: { keepDataChecked?: boolean } = {},
 ): StudioIssue[] {
   if (!resolved?.length) return issues;
+  // Data-checked codes stay only for issues computed from the listing data;
+  // Claude's notes with the same code (keepDataChecked: false) can be cleared.
+  const keepData = options.keepDataChecked ?? true;
   return issues.filter(
     (i) =>
       i.severity === 'block' ||
-      DATA_CHECKED_CODES.has(i.code) ||
+      (keepData && DATA_CHECKED_CODES.has(i.code)) ||
       !resolved.includes(i.code),
   );
 }

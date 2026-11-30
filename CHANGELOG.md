@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: Claude's notes clear after a fix even for data-checked codes
+
+- Fix: since the earlier change today, `MISSING_REQUIRED_ASPECT`, `PRICE_MISSING`, `QUANTITY_ZERO` and `MEASUREMENT_UNITS` were never hidden by a fix, including Claude's own notes with those codes. A stale note (e.g. "Department is required, but the allowed values (Men, Teens, Unisex Adults) do not fit" after the listing moved to Women's Jeans, or "Inseam is required…" after Inseam was set) kept the row in Needs fix with no way out. Now only the checks worked out from the listing data stay; Claude's notes clear once the code is fixed (`withoutResolved(..., { keepDataChecked: false })`).
+
 ## 2026-11-30 — Released: origin/main `dbc2064d` (Fashion publish source, single-value aspects)
 
 - Backend `publish-source-09f5bb35-20261130` is live (three compiled files changed; frontend unchanged; no migration). Rollback image `studio-unit-dd1669cc-20261130`. Record: `docs/architecture/deployment.md`.

@@ -485,6 +485,14 @@ describe('auto-publish gate', () => {
     const left = withoutResolved(issues, ['MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO', 'LOW_CONFIDENCE']);
     expect(left.map((i) => i.code)).toEqual(['MISSING_REQUIRED_ASPECT', 'MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO']);
   });
+  it("lets a resolved code clear Claude's own note even when the code is data-checked", () => {
+    const notes = [
+      { code: 'MISSING_REQUIRED_ASPECT', severity: 'review' as const, message: 'Department is required, but…' },
+      { code: 'LOGO_BRAND_MISMATCH', severity: 'block' as const, message: 'logo' },
+    ];
+    const left = withoutResolved(notes, ['MISSING_REQUIRED_ASPECT', 'LOGO_BRAND_MISMATCH'], { keepDataChecked: false });
+    expect(left.map((i) => i.code)).toEqual(['LOGO_BRAND_MISMATCH']);
+  });
   it('turns model issues into fixes with the current photo position', () => {
     const issues = studioModelIssues(
       output({
