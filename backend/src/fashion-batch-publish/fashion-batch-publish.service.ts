@@ -683,7 +683,14 @@ export class FashionBatchPublishService {
       ),
       ...withoutResolved(patch.issues, output.resolvedCodes),
     ];
-    evaluation.issues = [...evaluation.issues, ...studioIssues];
+    // The rule checks (brand/title text rules and the like) honour a person's
+    // fix or "Mark as checked" too; before 2026-11-30 they ignored it, so e.g.
+    // BRAND_COLLAB_CHECK came back on every re-check. Block issues and
+    // data-checked codes stay (withoutResolved).
+    evaluation.issues = [
+      ...withoutResolved(evaluation.issues, output.resolvedCodes),
+      ...studioIssues,
+    ];
     evaluation.issues = [
       ...evaluation.issues,
       ...withoutResolved(studioGateIssues(output, candidate, evaluation.issues), output.resolvedCodes),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: "Mark as checked" works on rule-check issues
+
+- Fix: issues raised by the app's own rule checks (brand and title text rules such as `BRAND_COLLAB_CHECK`, `BRAND_TITLE_MISMATCH`, `KEYWORD_SPAM`) ignored a person's fix or "Mark as checked": the report offered the button, but every re-check raised the issue again, so e.g. AVP-11039-xl ("Helena Christensen x H&M", label confirms the collaboration) could never pass. The rule-check issues now go through the same `withoutResolved` filter as Claude's issues; block issues and data-checked codes (price, quantity, missing item specifics, measurement unit) still stay until the data is right.
+
 ## 2026-11-30 — Released: origin/main `6cbd585a` (imported item specifics keep their commas)
 
 - Backend `import-commas-6f37b960-20261130` is live (four compiled files changed, one new; frontend unchanged; no migration). Rollback image `studio-sellerdata-2400d915-20261130`. Record: `docs/architecture/deployment.md`.
