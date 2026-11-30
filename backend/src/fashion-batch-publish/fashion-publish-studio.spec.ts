@@ -486,6 +486,13 @@ describe('auto-publish gate', () => {
     const left = withoutResolved(issues, ['MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO', 'LOW_CONFIDENCE']);
     expect(left.map((i) => i.code)).toEqual(['MISSING_REQUIRED_ASPECT', 'MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO']);
   });
+  it('clears an accepted rule-check issue such as a collaboration check', () => {
+    const rules = [
+      { code: 'BRAND_COLLAB_CHECK', severity: 'review' as const, message: 'confirm the collaboration' },
+      { code: 'PRICE_MISSING', severity: 'review' as const, message: 'no price' },
+    ];
+    expect(withoutResolved(rules, ['BRAND_COLLAB_CHECK', 'PRICE_MISSING']).map((i) => i.code)).toEqual(['PRICE_MISSING']);
+  });
   it("lets a resolved code clear Claude's own note even when the code is data-checked", () => {
     const notes = [
       { code: 'MISSING_REQUIRED_ASPECT', severity: 'review' as const, message: 'Department is required, but…' },
