@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `8874abaf` (batch tracking inline fixes)
+
+- Backend and frontend `track-fix-115bdbc2-20261130` are live (one compiled backend file; frontend page and shared issue row; no migration). Rollback images `batch-tracking-ecdb8f1c-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Batch tracking: fix issues inline and re-check from the same page
 
 - Each unfinished listing on `/fashion/publish-studio/runs/:id/track` has a "Fix N issue(s)" button that opens its issues under the row with the run report's own actions (Apply suggested fix, Edit, Mark as checked, Hold / Release hold, measurement unit). Fixes are saved against the listing's latest unfinished run, so the run report and the tracking page agree.
