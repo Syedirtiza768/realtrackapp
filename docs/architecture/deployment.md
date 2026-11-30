@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio batch tracking (2026-11-30, main d97dd5ce) — current
+## Batch tracking inline fixes (2026-11-30, main 8874abaf) — current
+
+Backend and frontend `track-fix-115bdbc2-20261130` = `FROM batch-tracking-ecdb8f1c-20261130` with the whole dist /
+html root replaced by the build of `115bdbc2`, whose tree equals main `8874abaf` (PR #39 merge). Backend compiled
+diff: one file (`fashion-publish-studio.service.js`). No migration. `compose config` differed only in the image
+lines; the backend override keeps the Anthropic env lines. Switched 2026-11-30 after gating on no open Fashion
+batches, no active BullMQ jobs and no pending publish targets; backend healthy, site 200; the tracking page shows
+"Fix N issue(s)" on the 7 unfinished listings of batch `0ed4e9d6`. Folder
+`/home/ubuntu/realtrackapp-track-fix-115bdbc2-20261130/`. Rollback: recreate each service with its
+`compose-args-*.rollback.txt` (images `batch-tracking-ecdb8f1c-20261130`, also tagged
+`rollback-track-fix-115bdbc2-20261130`).
+
+## Publish Studio batch tracking (2026-11-30, main d97dd5ce)
 
 Backend and frontend `batch-tracking-ecdb8f1c-20261130`: backend `FROM rule-accept-cf98cabf-20261130`, frontend
 `FROM studio-unit-dd1669cc-20261130`, each with the whole dist / html root replaced by the build of `ecdb8f1c`,
