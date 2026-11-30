@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion publish source and single-value aspects (2026-11-30, main dbc2064d) — current
+## Studio notes clear after a fix (2026-11-30, main 928db713) — current
+
+Backend `studio-notes-4986bda3-20261130` = `FROM publish-source-09f5bb35-20261130` with the whole `/app/dist`
+replaced by the build of `4986bda3`, whose tree equals main `928db713` (PR #29 merge). The compiled diff
+against live showed exactly two files: `fashion-batch-publish.service.js`, `fashion-studio.rules.js`. Frontend
+unchanged (`studio-unit-dd1669cc-20261130`). No migration. `compose config` differed only in the image line;
+the override keeps the Anthropic env lines. Switched 2026-11-30 after the gates; backend healthy, site 200.
+Folder `/home/ubuntu/realtrackapp-studio-notes-4986bda3-20261130/`. Rollback: recreate the backend with
+`compose-args-backend.rollback.txt` (image `publish-source-09f5bb35-20261130`, also tagged
+`rollback-studio-notes-4986bda3-20261130`).
+
+## Fashion publish source and single-value aspects (2026-11-30, main dbc2064d)
 
 Backend `publish-source-09f5bb35-20261130` = `FROM studio-unit-dd1669cc-20261130` with the whole `/app/dist`
 replaced by the build of `09f5bb35`, whose tree equals main `dbc2064d` (PR #27 merge). The compiled diff
