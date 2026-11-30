@@ -185,6 +185,13 @@ export function validateVerticalAttributes(
       attributes[key] = rawValue;
       continue;
     }
+    // Internal metadata (leading underscore, e.g. the `_sellerpundit` import
+    // record) is never sent to a marketplace as an item specific, so any
+    // JSON shape is kept as it is instead of failing the listing build.
+    if (key.startsWith('_')) {
+      attributes[key] = rawValue as VerticalAttributes[string];
+      continue;
+    }
     errors.push(`${key} must be a string, number, boolean, or string array`);
   }
 

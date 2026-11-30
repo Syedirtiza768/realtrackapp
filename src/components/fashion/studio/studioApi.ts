@@ -110,13 +110,24 @@ export type ReportRow = {
     createdAt: string;
   } | null;
   hasLiveSnapshot: boolean;
+  /** On manual hold (Studio and batch runs leave it out until released). */
+  held?: boolean;
+  /** Issue codes a person fixed or accepted, waiting for the re-check. */
+  resolvedCodes?: string[];
+  /** A later Studio run checked this listing again; its issues belong there. */
+  laterRun?: { batchId: string; state: StudioState; dryRun: boolean } | null;
+  checkedLater?: boolean;
 };
+
+export type IssueGroupRow = IssueGroup['rows'][number];
 
 export type IssueGroup = {
   code: string;
   severity: string;
   count: number;
   fixable: number;
+  /** Rows a person already fixed or accepted (waiting for the re-check). */
+  done?: number;
   rows: Array<{
     productId: string;
     sku: string | null;
@@ -126,6 +137,12 @@ export type IssueGroup = {
     message: string;
     severity: string;
     fix: RecommendedFix | null;
+    /** Every suggested fix of this code on the row (one per field). */
+    fixes?: RecommendedFix[];
+    field?: string | null;
+    done?: boolean;
+    held?: boolean;
+    otherCodes?: string[];
   }>;
 };
 
@@ -180,7 +197,7 @@ export type RunSummary = {
   counts: Partial<Record<StudioState, number>>;
 };
 
-export type FixAction = 'apply' | 'accept' | 'hold' | 'remove';
+export type FixAction = 'apply' | 'accept' | 'hold' | 'release' | 'remove';
 
 export const studioApi = {
   capabilities: (org?: string | null) => fetchWithAuth<StudioCapabilities>(withOrg(`${STUDIO_API}/capabilities`, org)),
@@ -264,6 +281,10 @@ export const ISSUE_LABEL: Record<string, string> = {
   ASPECT_VALUE_NOT_ALLOWED: 'Item specific value not allowed',
   ASPECT_DIFFERS: 'Item specific differs from AI reading',
   BRAND_LABEL_MISMATCH: 'Brand differs from the label',
+  BRAND_MISSING: 'Brand missing',
+  BRAND_TITLE_MISMATCH: 'Title names another brand',
+  BRAND_COLLAB_CHECK: 'Collaboration to confirm',
+  KEYWORD_SPAM: 'Several brands in the title',
   DEPARTMENT_MISMATCH: 'Department mismatch',
   CATEGORY_MISMATCH: 'Category mismatch',
   CONDITION_WORDING: 'Condition wording',

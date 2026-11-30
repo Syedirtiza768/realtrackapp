@@ -30,6 +30,7 @@ import {
   type StudioIssue,
 } from './fashion-enrichment.service.js';
 import {
+  DATA_CHECKED_CODES,
   MAX_STUDIO_TARGETS,
   baseSku,
   groupIssues,
@@ -43,11 +44,23 @@ export const MAX_RESOLVE_SKUS = 2000;
 /** Rough Haiku 5.5 cost per AI check: tokens (~$0.004) + 2 web searches ($0.01 each). */
 const APPROX_USD_PER_CHECK = 0.024;
 
-/** apply = write the fix; accept = a person checked it, nothing to change; hold; remove. */
-export type StudioFixAction = 'apply' | 'accept' | 'hold' | 'remove';
+/**
+ * apply = write the fix(es); accept = a person checked it, nothing to change;
+ * hold / release = put the listing on, or take it off, manual hold; remove.
+ */
+export type StudioFixAction = 'apply' | 'accept' | 'hold' | 'release' | 'remove';
 
 /** Fields whose change needs a new AI check (the photos or what the item is). */
 const RECHECK_FIELDS = /^(title|brand|categoryId|leadPhoto|dropPhoto)$/;
+
+const fieldLabel = (field: string) =>
+  field.startsWith('aspect:')
+    ? field.slice('aspect:'.length)
+    : field === 'categoryId'
+      ? 'category'
+      : field === 'leadPhoto' || field === 'dropPhoto'
+        ? 'photos'
+        : field;
 
 export interface StudioFixItem {
   productId: string;
@@ -415,17 +428,32 @@ export class FashionPublishStudioService {
     const base = await this.batches.getBatch(user, id, org);
     const rows: Array<Record<string, unknown>> = await this.db.query(
       `SELECT i.catalog_product_id AS "productId", i.state, i.ebay_item_id AS "ebayItemId", i.error,
-              p.sku, p.title, p.brand, p.price, p.quantity, p.description,
+              p.sku, p.title, p.brand, p.price, p.quantity, p.description, p.manual_review AS "held",
               f.issues, f.images, f.enrichment_id AS "enrichmentId", f.live_snapshot IS NOT NULL AS "hasLiveSnapshot",
               e.output->>'title' AS "aiTitle", e.confidence AS "aiConfidence", e.verdict AS "aiVerdict",
-              e.citations AS "aiCitations", e.applied_fields AS "appliedFields", e.created_at AS "enrichedAt"
+              e.output->'resolvedCodes' AS "resolvedCodes",
+              e.citations AS "aiCitations", e.applied_fields AS "appliedFields", e.created_at AS "enrichedAt",
+              later.batch_id AS "laterBatchId", later.state AS "laterState", later.dry_run AS "laterDryRun"
          FROM fashion_publish_batch_items i
          JOIN catalog_products p ON p.id = i.catalog_product_id
          LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = i.catalog_product_id
          LEFT JOIN fashion_enrichments e ON e.id = f.enrichment_id
+         -- The newest later Studio run that took this listing (not another
+         -- store of this same run): its check replaced the issues shown here.
+         LEFT JOIN LATERAL (
+           SELECT li.batch_id, li.state, lb.dry_run
+             FROM fashion_publish_batch_items li
+             JOIN fashion_publish_batches lb ON lb.id = li.batch_id
+            WHERE li.catalog_product_id = i.catalog_product_id
+              AND lb.mode = 'studio'
+              AND lb.created_at > $2
+              AND lb.run_group_id IS DISTINCT FROM $3::uuid
+            ORDER BY lb.created_at DESC
+            LIMIT 1
+         ) later ON true
         WHERE i.batch_id = $1
         ORDER BY i.position`,
-      [id],
+      [id, batch.createdAt, batch.runGroupId],
     );
     const shaped = rows.map((r) => {
       const images =
@@ -465,6 +493,18 @@ export class FashionPublishStudioService {
             }
           : null,
         hasLiveSnapshot: !!r.hasLiveSnapshot,
+        held: !!r.held,
+        resolvedCodes: Array.isArray(r.resolvedCodes)
+          ? (r.resolvedCodes as string[])
+          : [],
+        laterRun: r.laterBatchId
+          ? {
+              batchId: String(r.laterBatchId),
+              state: String(r.laterState),
+              dryRun: !!r.laterDryRun,
+            }
+          : null,
+        checkedLater: !!r.laterBatchId,
       };
     });
     const totals: Record<string, number> = {};
@@ -619,6 +659,10 @@ export class FashionPublishStudioService {
         throw new ConflictException(
           `${code} blocks the listing and cannot be accepted`,
         );
+      if (DATA_CHECKED_CODES.has(code))
+        throw new ConflictException(
+          `${code} is checked from the listing data; fix the value instead`,
+        );
       if (!pipeline?.enrichmentId)
         throw new BadRequestException('This row has no AI result to update');
       await this.enrichment.markResolved(pipeline.enrichmentId, code, null);
@@ -631,41 +675,46 @@ export class FashionPublishStudioService {
       );
       return 'Marked as checked';
     }
-    if (action === 'hold') {
-      product.manualReview = true;
+    if (action === 'hold' || action === 'release') {
+      const hold = action === 'hold';
+      product.manualReview = hold;
       await this.productRepo.save(product);
       await this.audit(
         product,
         user.id,
-        'fashion.studio.hold',
-        { manualReview: false },
-        { manualReview: true, code },
+        hold ? 'fashion.studio.hold' : 'fashion.studio.release',
+        { manualReview: !hold },
+        { manualReview: hold, code },
       );
-      return 'Held for manual review';
+      return hold ? 'Held for manual review' : 'Hold released';
     }
 
-    let field = it.field;
-    let value = it.value;
-    if (!field || value === undefined) {
-      const issue = (pipeline?.issues as StudioIssue[] | undefined)?.find(
-        (i) => i.code === code && i.fix,
-      );
-      if (!issue?.fix)
+    // The inline edit sets one field; "apply" writes every suggested fix of
+    // this code on the row (a code can carry several, e.g. Material and title).
+    const writes: Array<{ field: string; value: string }> = [];
+    if (it.field && it.value !== undefined) {
+      writes.push({ field: it.field, value: it.value });
+    } else {
+      for (const issue of (pipeline?.issues as StudioIssue[] | undefined) ?? []) {
+        if (issue.code !== code || !issue.fix) continue;
+        if (!writes.some((w) => w.field === issue.fix!.field))
+          writes.push({ field: issue.fix.field, value: issue.fix.to });
+      }
+      if (!writes.length)
         throw new BadRequestException(
           `No recommended fix for ${code} on this row; edit it instead`,
         );
-      field = issue.fix.field;
-      value = issue.fix.to;
     }
-    const before = this.writeField(product, pipeline, field, value);
+    const before: Record<string, unknown> = {};
+    for (const w of writes)
+      before[w.field] = this.writeField(product, pipeline, w.field, w.value);
     const fixedAttrs = {
       ...((product.verticalAttributes ?? {}) as Record<string, unknown>),
     };
-    const fixedKey = field === 'dropPhoto' ? 'leadPhoto' : field;
     fixedAttrs._studioFixedFields = [
       ...new Set([
         ...((fixedAttrs._studioFixedFields as string[]) ?? []),
-        fixedKey,
+        ...writes.map((w) => (w.field === 'dropPhoto' ? 'leadPhoto' : w.field)),
       ]),
     ];
     product.verticalAttributes =
@@ -677,7 +726,7 @@ export class FashionPublishStudioService {
       await this.enrichment.markResolved(
         pipeline.enrichmentId,
         code,
-        RECHECK_FIELDS.test(field)
+        writes.some((w) => RECHECK_FIELDS.test(w.field))
           ? null
           : this.enrichment.fingerprint(
               product,
@@ -692,10 +741,10 @@ export class FashionPublishStudioService {
       product,
       user.id,
       'fashion.studio.fix',
-      { code, field, before },
-      { code, field, after: value },
+      { code, fields: writes.map((w) => w.field), before },
+      { code, after: Object.fromEntries(writes.map((w) => [w.field, w.value])) },
     );
-    return `${field} updated`;
+    return `${writes.map((w) => fieldLabel(w.field)).join(', ')} updated`;
   }
 
   /** Write one field; returns the previous value. */
@@ -746,6 +795,16 @@ export class FashionPublishStudioService {
         const b = product.categoryId;
         product.categoryId = v;
         product.categoryName = null;
+        return b;
+      }
+      case field === 'price': {
+        const n = Number(v);
+        if (!/^\d{1,7}(\.\d{1,2})?$/.test(v) || !(n > 0))
+          throw new BadRequestException(
+            'Price must be a positive amount, e.g. 24.99',
+          );
+        const b = product.price;
+        product.price = Math.round(n * 100) / 100;
         return b;
       }
       case field === 'quantity': {

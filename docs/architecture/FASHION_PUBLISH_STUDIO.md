@@ -58,9 +58,12 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
       - An update whose price would differ from the live offer's stops with `LIVE_PRICE_DIFFERS` unless a person accepted it.
       - When the store has its own title or description override, `STORE_OVERRIDE_TEXT` notes that the enriched text stays on the catalogue only.
 5. **Report** (`/fashion/publish-studio/runs/:id`):
-   - Totals by state, then open issues grouped by code, most severe first. A row appears once per group, even when it carries the same code more than once: the messages are merged and the first recommended fix is kept.
-   - Each group: **Apply fix** (all rows or the selected ones; uses Claude's stored recommendation, no new AI call), **Mark as checked** (not for block issues, nor for issues raised before the AI step), **Hold** (`manual_review = true`), and inline **Edit** of title, brand, description, category, quantity or any item specific.
-   - **Re-check** starts a follow-up run (`parent_batch_id`) for the fixed rows on the same store, marketplace and policies. Live runs publish whatever now passes.
+   - Totals by state, then open issues grouped by code, most severe first. A row appears once per group, even when it carries the same code more than once: the messages are merged and **every** suggested fix is kept (one per field, `rows[].fixes`; `fix` is the first, for older clients).
+   - The same four actions exist on a group (acting on the selected rows, or all rows still to fix) and on each row: **Apply suggested fix** (writes every suggested fix of that code on the row, e.g. Material *and* title; uses Claude's stored recommendation, no new AI call), **Mark as checked**, **Hold** / **Release hold** (`manual_review`), and inline **Edit** of title, brand, price, description, category ID, quantity, a common item specific or any other item specific by name. Edit opens on the field the issue is about (e.g. "eBay requires Inseam" opens on Inseam).
+   - **Mark as checked is refused** for block issues, for issues raised before the AI step or by the build (`LISTING_BUILD`), and for data-checked codes (`MISSING_REQUIRED_ASPECT`, `PRICE_MISSING`, `QUANTITY_ZERO`): eBay rejects the listing while those hold, so they must be fixed.
+   - **Fix state lives on the server** (since 2026-11-30): a fixed or accepted code is in `fashion_enrichments.output.resolvedCodes`, and the report returns per row `resolvedCodes`, `held` and `laterRun`. Each group row is marked `done` (waiting for the re-check) or `held`, and lists the row's other open issues (`otherCodes`), so the page shows the same state after a reload or to another person. Before, "fixed" was kept only in the browser and was lost on reload, and fixing one issue showed the row as done in every group.
+   - Rows that a later Studio run checked again (`laterRun`, not another store of the same run) leave the groups and link to that run, whose report owns their issues.
+   - **Next step** box: "Re-check N" (rows with a fixed or accepted issue, not on hold; a live run publishes what passes) and, on a check-only run for users with `fashion.publish.ai_auto`, "Re-check and publish N…" (fixed rows plus rows that passed, after a confirmation naming the store). It also offers "Retry failed / paused". A re-check starts a follow-up run (`parent_batch_id`) on the same store, marketplace and policies; `POST runs/:id/recheck` takes `dryRun: false` for the publish choice.
    - A multi-store run shows "Stores in this run, in order" at the top of each report, with each target's status, counts and whether it uses chosen or default policies. A waiting target's report says it starts after the previous store.
 
 ## Enrichment rules (`buildEnrichmentPatch`)
@@ -93,7 +96,7 @@ A row publishes without a person only when `decide()` returns PASS/AUTO_FIXED af
 - **Price and quantity**: price > 0 and quantity > 0.
 - **Store readiness**: the build preflight passes (policies, location, condition, measurement units, required aspects).
 
-"Mark as checked" records the code in `fashion_enrichments.output.resolvedCodes`. The next check that reuses that result leaves those codes out. Block issues never drop out.
+"Apply" and "Mark as checked" record the code in `fashion_enrichments.output.resolvedCodes`. The next check that reuses that result leaves those codes out. Block issues and the data-checked codes (`DATA_CHECKED_CODES`: `MISSING_REQUIRED_ASPECT`, `PRICE_MISSING`, `QUANTITY_ZERO`) never drop out: they are worked out from the listing data on every check and go away only when the data is right, so fixing one missing item specific does not hide another.
 
 ## AI approval
 
@@ -134,7 +137,7 @@ Rollback of a written enrichment: `fashion_enrichments.before_values` holds the 
 | POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]` |
 | GET | `runs` | `fashion.listings.view` | Last 50 studio batches with state counts and store name |
 | GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues, `group[]` (every target of the run in order) |
-| POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `remove` for a code over rows |
+| POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `release` / `remove` for a code over rows; `apply` with `field`+`value` is the inline edit (`price` allowed since 2026-11-30) |
 | POST | `runs/:id/recheck` | `fashion.publish` | Follow-up run for chosen rows |
 
 Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches` now lists only `next_n` batches.

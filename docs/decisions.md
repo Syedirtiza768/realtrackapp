@@ -13,6 +13,13 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-30 — Studio fix state lives on the server; data-checked issues cannot be accepted
+
+- **Fix state:** the report derives "done" from `fashion_enrichments.output.resolvedCodes` (already written by every fix and accept) instead of browser state, and marks it per issue code, not per listing. Hold is read from `catalog_products.manual_review` and can be released from the report. Rows a later Studio run re-checked leave the old report's groups.
+- **Data-checked codes** (`MISSING_REQUIRED_ASPECT`, `PRICE_MISSING`, `QUANTITY_ZERO`) are computed from the listing data on every check, so `resolvedCodes` never hides them and "Mark as checked" is refused. Why: eBay rejects the listing while they hold, and one code can stand for several values (two missing item specifics), so marking the code resolved after fixing one value hid the other.
+- **Apply** writes all suggested fixes of a code on the row, for the same reason.
+- **Internal attributes:** keys starting with `_` are metadata, never item specifics, so `validateVerticalAttributes` keeps any JSON value for them. Why: the `_sellerpundit` import record is an object on 12,990 Fashion listings and made every one fail the listing build.
+
 ## 2026-11-30 — Publish Studio runs several stores in sequence, with policies chosen per store
 
 - **Asked by the operator:** select all stores, all marketplaces, and the payment, return and shipping policy in Publish Studio.

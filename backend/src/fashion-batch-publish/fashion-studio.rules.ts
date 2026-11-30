@@ -260,7 +260,18 @@ export interface IssueGroupRow {
   state: string;
   message: string;
   severity: string;
+  /** First suggested fix (kept for older clients); `fixes` has all of them. */
   fix: StudioIssue['fix'] | null;
+  /** Every suggested fix of this code on the row, one per field. */
+  fixes: NonNullable<StudioIssue['fix']>[];
+  /** Field the issue is about (Edit opens on it), when known. */
+  field: string | null;
+  /** A person fixed or accepted this code on the row; waiting for the re-check. */
+  done: boolean;
+  /** The listing is on manual hold. */
+  held: boolean;
+  /** The row's other open issue codes (it is ready only when all are done). */
+  otherCodes: string[];
 }
 
 export interface IssueGroup {
@@ -268,6 +279,8 @@ export interface IssueGroup {
   severity: string;
   count: number;
   fixable: number;
+  /** Rows already fixed or accepted (waiting for the re-check). */
+  done: number;
   rows: IssueGroupRow[];
 }
 
@@ -279,8 +292,20 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 /**
- * Leave out issues a person fixed or accepted in the report. Block issues
- * always stay.
+ * Issues worked out from the listing data on every check (not from the stored
+ * AI answer). eBay rejects the listing while they hold, so a person cannot mark
+ * them as checked, and fixing one field does not hide the others: they go away
+ * only when the data is right.
+ */
+export const DATA_CHECKED_CODES = new Set([
+  'MISSING_REQUIRED_ASPECT',
+  'PRICE_MISSING',
+  'QUANTITY_ZERO',
+]);
+
+/**
+ * Leave out issues a person fixed or accepted in the report. Block issues and
+ * data-checked issues always stay.
  */
 export function withoutResolved(
   issues: StudioIssue[],
@@ -288,11 +313,24 @@ export function withoutResolved(
 ): StudioIssue[] {
   if (!resolved?.length) return issues;
   return issues.filter(
-    (i) => i.severity === 'block' || !resolved.includes(i.code),
+    (i) =>
+      i.severity === 'block' ||
+      DATA_CHECKED_CODES.has(i.code) ||
+      !resolved.includes(i.code),
   );
 }
 
-/** Group open issues of the run's rows by code, most severe first. */
+/** An issue a person still has to act on (not auto-fixed, not a note). */
+export const isOpenIssue = (i: StudioIssue) =>
+  !i.autoFixed && i.severity !== 'info' && i.severity !== 'warn';
+
+/**
+ * Group open issues of the run's rows by code, most severe first. A code a
+ * person already fixed or accepted on a row (`resolvedCodes`, never for block
+ * issues) stays in its group marked `done` until the row is re-checked, so the
+ * report shows the same state after a reload or to another person. Rows that
+ * were checked again in a later run belong to that run's report.
+ */
 export function groupIssues(
   rows: Array<{
     productId: string;
@@ -301,60 +339,81 @@ export function groupIssues(
     thumbnail: string | null;
     state: string;
     issues: StudioIssue[];
+    resolvedCodes?: string[] | null;
+    held?: boolean;
+    checkedLater?: boolean;
   }>,
 ): IssueGroup[] {
   const groups = new Map<string, IssueGroup>();
   for (const row of rows) {
-    if (row.state === 'PUBLISHED' || row.state === 'SKIPPED') continue;
-    for (const issue of row.issues) {
-      if (
-        issue.autoFixed ||
-        issue.severity === 'info' ||
-        issue.severity === 'warn'
-      )
-        continue;
+    if (row.state === 'PUBLISHED' || row.state === 'SKIPPED' || row.checkedLater)
+      continue;
+    const open = row.issues.filter(isOpenIssue);
+    const codes = [...new Set(open.map((i) => i.code))];
+    for (const issue of open) {
       const g = groups.get(issue.code) ?? {
         code: issue.code,
         severity: issue.severity,
         count: 0,
         fixable: 0,
+        done: 0,
         rows: [],
       };
+      groups.set(issue.code, g);
       if (
         (SEVERITY_ORDER[issue.severity] ?? 9) <
         (SEVERITY_ORDER[g.severity] ?? 9)
       )
         g.severity = issue.severity;
       // One entry per row: a second issue with the same code on the same
-      // row (e.g. LOW_CONFIDENCE from a field and from the gate) is merged.
-      const existing = g.rows.find((r) => r.productId === row.productId);
-      if (existing) {
-        if (!existing.message.includes(issue.message))
-          existing.message = `${existing.message}; ${issue.message}`;
-        if (!existing.fix && issue.fix) {
-          existing.fix = issue.fix;
-          g.fixable += 1;
-        }
-        groups.set(issue.code, g);
-        continue;
+      // row (e.g. LOW_CONFIDENCE from a field and from the gate) is merged,
+      // and all of its suggested fixes are kept (one per field).
+      let entry = g.rows.find((r) => r.productId === row.productId);
+      if (!entry) {
+        entry = {
+          productId: row.productId,
+          sku: row.sku,
+          title: row.title,
+          thumbnail: row.thumbnail,
+          state: row.state,
+          message: issue.message,
+          severity: issue.severity,
+          fix: null,
+          fixes: [],
+          field: issue.field ?? null,
+          done: false,
+          held: !!row.held,
+          otherCodes: codes.filter((c) => c !== issue.code),
+        };
+        g.rows.push(entry);
+        g.count += 1;
+      } else {
+        if (!entry.message.includes(issue.message))
+          entry.message = `${entry.message}; ${issue.message}`;
+        if (
+          (SEVERITY_ORDER[issue.severity] ?? 9) <
+          (SEVERITY_ORDER[entry.severity] ?? 9)
+        )
+          entry.severity = issue.severity;
+        entry.field ??= issue.field ?? null;
       }
-      g.count += 1;
-      if (issue.fix) g.fixable += 1;
-      g.rows.push({
-        productId: row.productId,
-        sku: row.sku,
-        title: row.title,
-        thumbnail: row.thumbnail,
-        state: row.state,
-        message: issue.message,
-        severity: issue.severity,
-        fix: issue.fix ?? null,
-      });
-      groups.set(issue.code, g);
+      if (issue.fix && !entry.fixes.some((f) => f.field === issue.fix!.field)) {
+        if (!entry.fixes.length) g.fixable += 1;
+        entry.fixes.push(issue.fix);
+        entry.fix ??= issue.fix;
+      }
     }
   }
+  for (const g of groups.values())
+    for (const r of g.rows) {
+      const resolved = rows.find((x) => x.productId === r.productId)?.resolvedCodes;
+      r.done = r.severity !== 'block' && !!resolved?.includes(g.code);
+      if (r.done) g.done += 1;
+    }
+  const settled = (g: IssueGroup) => (g.done === g.count ? 1 : 0);
   return [...groups.values()].sort(
     (a, b) =>
+      settled(a) - settled(b) ||
       (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9) ||
       b.count - a.count,
   );

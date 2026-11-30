@@ -79,4 +79,21 @@ describe('vertical configuration', () => {
     expect(result.attributes._confirmedKeys).toEqual(['brand']);
     expect(result.attributes.SuggestedKeys).toBeUndefined();
   });
+
+  it('keeps object-valued internal metadata (e.g. the _sellerpundit import record) without an error', () => {
+    const record = { Id: 1, SKU: 'AVP-1-M', Status: 'failed' };
+    const result = validateVerticalAttributes('fashion', {
+      color: 'Navy',
+      _sellerpundit: record,
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.attributes._sellerpundit).toEqual(record);
+  });
+
+  it('still rejects object values on item-specific keys', () => {
+    const result = validateVerticalAttributes('fashion', { color: { a: 1 } });
+    expect(result.errors).toEqual([
+      'color must be a string, number, boolean, or string array',
+    ]);
+  });
 });
