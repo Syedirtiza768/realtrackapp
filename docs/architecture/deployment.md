@@ -1,6 +1,26 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio report grouping fix (2026-11-29, main cbadd5c0) — current
+## Publish Studio multi-store targets and policies (2026-11-30, main 4a73c39a) — current
+
+Backend `realtrackapp-backend:main-4a73c39a-20261130` = `FROM realtrackapp-backend:main-cbadd5c0-20261129`
+with `/app/dist` replaced by main's build (LF checkout, `nest build`). Frontend
+`realtrackapp-frontend:main-4a73c39a-20261130` = `FROM realtrackapp-frontend:main-2bc17792-20261129`
+with the html root replaced (`index-C8iPdpTq.js`). A compiled diff against live showed exactly the five
+changed Studio files (`fashion-publish.entities`, `fashion-batch-publish.service`,
+`fashion-publish-studio.{dto,service}`, `fashion-studio.rules`) plus migration `1792300000000`. There
+are no dependency changes. The `compose config` diff showed only the image line for each service;
+the backend keeps the `ANTHROPIC_API_KEY` env lines (the override is the previous one with the tag
+changed). Gates: 0 active jobs, 0 pending/processing targets, 0 open batches, no extra processes, no
+`pg_dump`; `migration:show` with the new image listed only `FashionStudioMultiStore1792300000000`
+as pending. Switched 2026-11-30 ~04:21 UTC: healthy in about 15 s, the migration ran on boot (the
+four columns exist), the key is present, `/`, `/fashion/publish-studio` and `/api/health` return 200,
+and the compiled `studioTargets` / `studioPolicies` behave as in the tests. Not yet exercised: a real
+multi-store run. Folder `/home/ubuntu/realtrackapp-main-4a73c39a-20261130/`. Rollback:
+`compose-args-{backend,frontend}.rollback.txt` (images `main-cbadd5c0-20261129` / `main-2bc17792-20261129`,
+also tagged `rollback-main-4a73c39a-20261130`). The migration is additive, so a rollback needs no
+down migration.
+
+## Publish Studio report grouping fix (2026-11-29, main cbadd5c0)
 
 Backend `realtrackapp-backend:main-cbadd5c0-20261129` = `FROM realtrackapp-backend:main-2bc17792-20261129`
 with `/app/dist` replaced by main's build. A compiled diff against live showed one changed file,

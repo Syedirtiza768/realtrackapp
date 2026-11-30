@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `4a73c39a` (Publish Studio multi-store targets and policies)
+
+- Backend and frontend `main-4a73c39a-20261130` are live. Migration `1792300000000` ran on boot. The compiled diff showed only the Studio files and the migration. Rollback images: backend `main-cbadd5c0-20261129`, frontend `main-2bc17792-20261129`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Publish Studio: all stores, all marketplaces, chosen shipping/payment/return policies
 
 - Step 1 of `/fashion/publish-studio` now lists every Fashion store once per enabled marketplace, with "Select all stores and marketplaces" and "Every store, home marketplace only". Each chosen target has Shipping, Payment and Return policy selects from the store's synced eBay policies ("Store default" keeps today's behaviour), and a "Sync this store's policies from eBay" link for store managers.
