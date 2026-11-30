@@ -1,6 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio multi-store targets and policies (2026-11-30, main 4a73c39a) — current
+## Publish Studio compact picker and shared item locations (2026-11-30, main 8fcbe753) — current
+
+Backend and frontend `main-8fcbe753-20261130` = `FROM main-4a73c39a-20261130` with the whole `/app/dist`
+(backend) or html root (frontend, `index-CPi1Hf-f.js`) replaced by main's build. Main `8fcbe753`
+carries PR #20 (one dropdown of active stores, compact rows, Location select) and PR #21 (location =
+where the items are: all Fashion stores' enabled eBay locations, copied to the publishing store on
+eBay at the start of a live run). The compiled diff against live showed only the five Studio files
+(`fashion-batch-publish.service`, `fashion-publish-studio.{controller,dto,service}`,
+`fashion-studio.rules`); there were no migrations and no dependency changes. The `compose config`
+diff showed only the image lines; the backend keeps the `ANTHROPIC_API_KEY` env lines. All gates
+passed (`gates.sh` in the release folder). Switched 2026-11-30: backend healthy in about 15 s, key
+present, `/`, `/fashion/publish-studio` and `/api/health` return 200, no errors in the log. The
+deployed `studioLocations` was run read-only against real eBay data in a one-off container and
+returned 9 locations from Artistic Haul, Primewardrobeusa and The Fashion Story, with
+`KARACHI_PK` (Karachi Pakistan) on Artistic Haul only and no read errors. Not yet exercised: a live
+run that copies a location to another store. Folder `/home/ubuntu/realtrackapp-main-8fcbe753-20261130/`;
+rollback with `compose-args-{backend,frontend}.rollback.txt` (images `main-4a73c39a-20261130`, also
+tagged `rollback-main-8fcbe753-20261130`).
+
+## Publish Studio multi-store targets and policies (2026-11-30, main 4a73c39a)
 
 Backend `realtrackapp-backend:main-4a73c39a-20261130` = `FROM realtrackapp-backend:main-cbadd5c0-20261129`
 with `/app/dist` replaced by main's build (LF checkout, `nest build`). Frontend

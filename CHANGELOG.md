@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `8fcbe753` (Studio compact picker, shared item locations)
+
+- Backend and frontend `main-8fcbe753-20261130` are live (five Studio files changed; no migration). The deployed location list, checked read-only against eBay, offers 9 locations including `KARACHI_PK`. Rollback images `main-4a73c39a-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Publish Studio: item location is shared across stores
 
 - Location now means where the items are. Every store's row offers every enabled eBay location of all active Fashion stores, so Karachi (`KARACHI_PK`, on Artistic Haul's eBay account) can be picked for The Fashion Story or Primewardrobeusa too. When the store lacks the location, a live run copies it to that store's eBay account first (same key, address and name). Check-only runs never write to eBay.
