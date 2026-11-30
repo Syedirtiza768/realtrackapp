@@ -177,3 +177,34 @@ describe('Fashion domain configuration', () => {
     expect(result.attributes._analysisStatus).toBe('suggested');
   });
 });
+
+describe('imported custom item specifics with commas', () => {
+  const imported = {
+    categoryFamily: 'clothing',
+    features: ['Stretch', 'Pockets'],
+    customAspectNames: ['Fabric Wash', 'Accents', 'Pocket Type'],
+    customAspectValues: ['Machine Wash Cold, With Like Colors', 'Logo Patch', 'Zip, Slash'],
+    _sourceItemSpecifics:
+      'Brand: L.L.Bean; Fabric Wash: Machine Wash Cold, With Like Colors; Accents: Logo Patch; Features: Stretch, Pockets',
+  };
+
+  it('sends a value that is still exactly the imported one as one value', () => {
+    const aspects = fashionAspectsFromAttributes(imported as never, 'L.L.Bean');
+    expect(aspects['Fabric Wash']).toEqual(['Machine Wash Cold, With Like Colors']);
+    expect(aspects.Accents).toEqual(['Logo Patch']);
+    expect(aspects.Features).toEqual(['Stretch', 'Pockets']);
+  });
+
+  it('keeps the list behaviour for values a person or the AI wrote', () => {
+    // Pocket Type was not in the import, so its comma still separates values.
+    const aspects = fashionAspectsFromAttributes(imported as never, 'L.L.Bean');
+    expect(aspects['Pocket Type']).toEqual(['Zip', 'Slash']);
+    const edited = { ...imported, customAspectValues: ['Cold, Gentle', 'Logo Patch', 'Zip'] };
+    expect(fashionAspectsFromAttributes(edited as never, 'L.L.Bean')['Fabric Wash']).toEqual(['Cold', 'Gentle']);
+  });
+
+  it('keeps the old split for the stored-check fingerprint', () => {
+    const aspects = fashionAspectsFromAttributes(imported as never, 'L.L.Bean', { legacyCommaSplit: true });
+    expect(aspects['Fabric Wash']).toEqual(['Machine Wash Cold', 'With Like Colors']);
+  });
+});

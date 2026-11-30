@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-30 — An unchanged imported value is one eBay value, commas included
+
+- The app uses ", " as its own list separator (AI-written custom aspects, Features typed in the editor), so commas cannot simply stop meaning "several values". What marks a value as single is that it came that way from the import: `fashionAspectsFromAttributes` sends a custom aspect whole when it still equals its value in `_sourceItemSpecifics`. Why not a stored flag or a migration: the import record already exists on every imported listing (12,990+), and an edited value correctly falls back to the list rule.
+- `fingerprint()` passes `legacyCommaSplit: true`. Why: the fingerprint hashes the aspects; a new shape would make every affected listing's stored Claude check unusable and charge a new call.
+
 ## 2026-11-30 — The Studio AI check compares against the current listing; the first import is history
 
 - `listingDataForPrompt` sends the current title, brand, category and item specifics, `personCorrected` (`_studioFixedFields` + `_confirmedKeys`) and the import as `originalImportItemSpecifics`. Why: the first import is frozen in `_sourceItemSpecifics`; comparing against it re-raised issues a person had fixed, each time a fix triggered a fresh check.

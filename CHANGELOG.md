@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Imported Fashion item specifics keep their commas
+
+- Fix: custom item specifics (Fabric Wash, Accents, Pocket Type…) are stored as text and were split at every comma when building the eBay listing, so an imported single value such as "Machine Wash Cold, With Like Colors" went out as two values. A custom value that is still exactly the value the import brought (`_sourceItemSpecifics`) is now sent as one value. Features and Season stay lists, and values a person or the AI wrote keep the comma-list behaviour (the app writes AI lists as "a, b"). Applies to every listing already imported, with no data migration. The stored-check fingerprint keeps the old shape (`legacyCommaSplit`), so no listing needs a new AI check because of this. The parser moved to `verticals/fashion-item-specifics.util.ts`, shared by the import and the aspect builder.
+
 ## 2026-11-30 — Released: origin/main `9d1aa3f0` (Studio AI check judges the current listing)
 
 - Backend `studio-sellerdata-2400d915-20261130` is live (one compiled file changed; frontend unchanged; no migration). Rollback image `studio-notes-4986bda3-20261130`. Record: `docs/architecture/deployment.md`.

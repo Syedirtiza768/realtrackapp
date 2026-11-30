@@ -1,5 +1,6 @@
 import type { ProductAttributes } from './vertical.types.js';
 import { fashionAttributeKeyForAspect } from './fashion.config.js';
+import { parseSpecificPairs } from './fashion-item-specifics.util.js';
 
 const SOURCE_FORMAT = 'artisticserver-fashion-export';
 const DIRECT_FASHION_KEYS = [
@@ -45,44 +46,6 @@ function normalizeAspectName(value: string): string {
     .trim()
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]/g, '');
-}
-
-function parseSpecificPairs(raw: string): Array<[string, string]> {
-  const text = raw.trim();
-  if (!text) return [];
-
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (Array.isArray(parsed)) {
-      return parsed.flatMap((entry): Array<[string, string]> => {
-        if (!entry || typeof entry !== 'object') return [];
-        const record = entry as Record<string, unknown>;
-        const name = String(record.name ?? record.Name ?? '').trim();
-        const value = String(record.value ?? record.Value ?? '').trim();
-        return name && value ? [[name, value]] : [];
-      });
-    }
-    if (parsed && typeof parsed === 'object') {
-      return Object.entries(parsed as Record<string, unknown>)
-        .map(
-          ([name, value]) =>
-            [name.trim(), String(value ?? '').trim()] as [string, string],
-        )
-        .filter(([name, value]) => name && value);
-    }
-  } catch {
-    // The source exporter normally writes `Name: Value; Name: Value`.
-  }
-
-  return text
-    .split(/;(?=\s*[^;:\r\n]+\s*:)|\r?\n(?=\s*[^;:\r\n]+\s*:)/)
-    .flatMap((part): Array<[string, string]> => {
-      const colon = part.indexOf(':');
-      return colon > 0
-        ? [[part.slice(0, colon).trim(), part.slice(colon + 1).trim()]]
-        : [];
-    })
-    .filter(([name, value]) => Boolean(name && value));
 }
 
 function measurementNotes(raw: string): string {
