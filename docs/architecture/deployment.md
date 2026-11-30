@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Studio notes clear after a fix (2026-11-30, main 928db713) — current
+## Studio AI check judges the current listing (2026-11-30, main 9d1aa3f0) — current
+
+Backend `studio-sellerdata-2400d915-20261130` = `FROM studio-notes-4986bda3-20261130` with the whole `/app/dist`
+replaced by the build of `2400d915`, whose tree equals main `9d1aa3f0` (PR #31 merge). The compiled diff
+against live showed exactly one file: `fashion-batch-publish/fashion-enrichment.service.js`. Frontend
+unchanged (`studio-unit-dd1669cc-20261130`). No migration. `compose config` differed only in the image line;
+the override keeps the Anthropic env lines. Switched 2026-11-30 after the gates; backend healthy, site 200.
+Folder `/home/ubuntu/realtrackapp-studio-sellerdata-2400d915-20261130/`. Rollback: recreate the backend with
+`compose-args-backend.rollback.txt` (image `studio-notes-4986bda3-20261130`, also tagged
+`rollback-studio-sellerdata-2400d915-20261130`).
+
+## Studio notes clear after a fix (2026-11-30, main 928db713)
 
 Backend `studio-notes-4986bda3-20261130` = `FROM publish-source-09f5bb35-20261130` with the whole `/app/dist`
 replaced by the build of `4986bda3`, whose tree equals main `928db713` (PR #29 merge). The compiled diff
