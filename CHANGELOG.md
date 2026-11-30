@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: all stores, all marketplaces, chosen shipping/payment/return policies
+
+- Step 1 of `/fashion/publish-studio` now lists every Fashion store once per enabled marketplace, with "Select all stores and marketplaces" and "Every store, home marketplace only". Each chosen target has Shipping, Payment and Return policy selects from the store's synced eBay policies ("Store default" keeps today's behaviour), and a "Sync this store's policies from eBay" link for store managers.
+- A run creates one batch per target; targets run one after another (later ones wait with status `waiting`) and reuse the stored Claude check. The report shows every store of the run in order. Chosen policy IDs are validated against the store's synced policies and sent with the publish job and the readiness preflight.
+- API: `POST /api/fashion/publish-studio/resolve` and `POST runs` take `targets[]` (the single-store form still works); `GET runs/:id` returns `group[]`; capabilities add `maxTargets` (20).
+- Migration `1792300000000-FashionStudioMultiStore`: `fashion_publish_batches.run_group_id`, `next_batch_id`, `policy_overrides`, `requested_product_ids`.
+
 ## 2026-11-29 — Released: origin/main `cbadd5c0` backend (Publish Studio report grouping fix)
 
 - Backend `main-cbadd5c0-20261129` is live (one compiled file changed; frontend unchanged). Verified on the canary run's data: each report group lists each row once.

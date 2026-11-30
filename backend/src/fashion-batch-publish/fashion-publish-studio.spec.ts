@@ -13,9 +13,12 @@ import {
   baseSku,
   groupIssues,
   parseSkuInput,
+  policiesOf,
   studioGateIssues,
   studioImageDecisions,
   studioModelIssues,
+  studioPolicies,
+  studioTargets,
   withoutResolved,
 } from './fashion-studio.rules.js';
 
@@ -574,5 +577,38 @@ describe('groupIssues', () => {
       ['COUNTERFEIT_SIGNAL', 1, 0],
       ['SIZE_NOT_ALLOWED', 2, 1],
     ]);
+  });
+});
+
+describe('multi-store targets', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  it('keeps the chosen order and drops repeated store/marketplace pairs', () => {
+    const t = studioTargets({
+      targets: [
+        { ebayAccountId: A, marketplaceId: 'EBAY_US' },
+        { ebayAccountId: B, marketplaceId: 'EBAY_GB' },
+        { ebayAccountId: A, marketplaceId: 'EBAY_US', paymentPolicyId: 'x' },
+        { ebayAccountId: A, marketplaceId: 'EBAY_DE' },
+      ],
+    });
+    expect(t.map((x) => `${x.ebayAccountId.slice(0, 1)}:${x.marketplaceId}`)).toEqual(['1:EBAY_US', '2:EBAY_GB', '1:EBAY_DE']);
+  });
+  it('still accepts the single-store form', () => {
+    expect(studioTargets({ ebayAccountId: A, marketplaceId: 'EBAY_US' })).toEqual([{ ebayAccountId: A, marketplaceId: 'EBAY_US' }]);
+  });
+  it('needs at least one target and at most 20', () => {
+    expect(() => studioTargets({})).toThrow(/at least one store/);
+    const many = Array.from({ length: 21 }, (_, i) => ({ ebayAccountId: A, marketplaceId: `M${i}` }));
+    expect(() => studioTargets({ targets: many })).toThrow(/At most 20/);
+  });
+  it('sends only chosen policies; blank means store default', () => {
+    expect(policiesOf({ fulfillmentPolicyId: '123', paymentPolicyId: '', returnPolicyId: undefined })).toEqual({
+      fulfillmentPolicyId: '123',
+      paymentPolicyId: undefined,
+      returnPolicyId: undefined,
+    });
+    expect(studioPolicies({ mode: 'studio', policyOverrides: { returnPolicyId: ' 9 ', paymentPolicyId: '  ' } })).toEqual({ returnPolicyId: '9' });
+    expect(studioPolicies({ mode: 'next_n', policyOverrides: { returnPolicyId: '9' } })).toEqual({});
   });
 });

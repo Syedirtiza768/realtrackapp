@@ -359,7 +359,8 @@ docker/
 - `backend/src/fashion-batch-publish/fashion-enrichment.service.ts`: Claude check + enrichment, JSON schema, patch rules
 - `backend/src/fashion-batch-publish/fashion-studio.rules.ts`: photo decisions, gate, issue grouping, SKU parsing
 - `backend/src/fashion-batch-publish/fashion-publish-studio.{controller,service,dto}.ts`: `/api/fashion/publish-studio`
-- `backend/src/migrations/1792200000000-FashionPublishStudio.ts`
+- `backend/src/migrations/1792200000000-FashionPublishStudio.ts`, `1792300000000-FashionStudioMultiStore.ts` (multi-store targets, 2026-11-30)
+- `src/components/fashion/studio/StudioTargetPicker.tsx`: store × marketplace targets with policies
 - `src/components/fashion/studio/`: Studio page, run report page, API client
 - Spec: `docs/architecture/FASHION_BATCH_PUBLISH.md`
 

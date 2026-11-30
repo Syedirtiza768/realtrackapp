@@ -443,9 +443,10 @@ export default defineConfig({
 
 ## Fashion Publish Studio UI (2026-11-29)
 
-`src/components/fashion/studio/`: `FashionPublishStudioPage` (`/fashion/publish-studio`: store,
+`src/components/fashion/studio/`: `StudioTargetPicker` (2026-11-30: every store × enabled marketplace,
+select all, per-target shipping/payment/return policy selects, policy sync), `FashionPublishStudioPage` (`/fashion/publish-studio`: targets,
 paste / CSV-XLSX / search tray, resolve table with flags and "Update live listing", mode, cost
-estimate, recent runs), `FashionStudioRunPage` (`/fashion/publish-studio/runs/:id`: totals, grouped
+estimate, recent runs), `FashionStudioRunPage` (`/fashion/publish-studio/runs/:id`: stores in this run, totals, grouped
 issues with apply / mark as checked / hold / inline edit, re-check, row details with photos and AI
 sources, CSV), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
 `batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See

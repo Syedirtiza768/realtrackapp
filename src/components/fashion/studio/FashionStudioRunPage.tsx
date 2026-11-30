@@ -117,8 +117,8 @@ export default function FashionStudioRunPage() {
         <Link to="/fashion/publish-studio" className="text-sm text-slate-500 underline">← Publish Studio</Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-semibold">{report.batch.dryRun ? 'AI check' : 'Check and publish'} · {n} listing(s)</h1>
-            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.marketplaceId} · {report.batch.status === 'completed' ? 'finished' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · re-check of <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}</p>
+            <h1 className="text-3xl font-semibold">{report.batch.dryRun ? 'AI check' : 'Check and publish'} · {report.batch.status === 'waiting' ? report.batch.requestedCount : n} listing(s)</h1>
+            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · re-check of <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} className={running ? 'animate-spin motion-reduce:animate-none' : ''} /> Refresh</button>
@@ -128,6 +128,30 @@ export default function FashionStudioRunPage() {
         </div>
       </div>
 
+      {report.group.length > 1 ? (
+        <nav aria-label="Stores in this run" className="rounded-2xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+          <p className="px-1 text-xs font-medium uppercase tracking-wide text-slate-500">Stores in this run, in order</p>
+          <ol className="mt-2 flex flex-wrap gap-2">
+            {report.group.map((g, i) => {
+              const total = Object.values(g.counts).reduce((a, b) => a + (b ?? 0), 0);
+              const policies = [g.policyOverrides.fulfillmentPolicyId && 'shipping', g.policyOverrides.paymentPolicyId && 'payment', g.policyOverrides.returnPolicyId && 'return'].filter(Boolean);
+              return (
+                <li key={g.id}>
+                  <Link to={`/fashion/publish-studio/runs/${g.id}`} aria-current={g.id === report.batch.id ? 'page' : undefined} className={`block rounded-xl px-3 py-2 text-sm ring-1 ${g.id === report.batch.id ? 'bg-pink-50 ring-pink-400 dark:bg-pink-950/30' : 'ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-800'}`}>
+                    <span className="block font-medium">{i + 1}. {g.storeName ?? 'Store'} · {g.marketplaceId}</span>
+                    <span className="block text-xs text-slate-500">
+                      {g.status === 'waiting' ? `Waiting · ${g.requestedCount} listing(s)` : g.status === 'completed' ? `Finished · ${total}` : `Running · ${total}`}
+                      {g.counts.PUBLISHED ? ` · ${g.counts.PUBLISHED} published` : ''}{g.counts.READY ? ` · ${g.counts.READY} ready` : ''}{g.counts.NEEDS_REVIEW ? ` · ${g.counts.NEEDS_REVIEW} to fix` : ''}
+                      {policies.length ? ` · chosen ${policies.join('/')} policy` : ' · store default policies'}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      ) : null}
+      {report.batch.status === 'waiting' ? <p role="status" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">This store starts when the store before it in the run has finished. The listings reuse the stored Claude check, so no new AI call is made unless a listing changed since.</p> : null}
       {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{error}</p> : null}
       {notice ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</p> : null}
 

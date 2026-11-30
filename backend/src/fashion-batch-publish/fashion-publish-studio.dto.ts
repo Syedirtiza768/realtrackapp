@@ -13,6 +13,42 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** One store + marketplace of a run, with the policies to publish with. */
+export class StudioTargetDto {
+  @ApiProperty()
+  @IsUUID()
+  ebayAccountId!: string;
+
+  @ApiProperty()
+  @IsString()
+  @MaxLength(30)
+  marketplaceId!: string;
+
+  @ApiPropertyOptional({ description: 'eBay shipping (fulfillment) policy ID; empty = store default' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  fulfillmentPolicyId?: string;
+
+  @ApiPropertyOptional({ description: 'eBay payment policy ID; empty = store default' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  paymentPolicyId?: string;
+
+  @ApiPropertyOptional({ description: 'eBay return policy ID; empty = store default' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  returnPolicyId?: string;
+}
+
+const TARGETS_DOC = {
+  type: () => [StudioTargetDto],
+  description:
+    'Stores and marketplaces for the run, in order (at most 20). Use this or ebayAccountId/marketplaceId.',
+};
+
 export class StudioResolveDto {
   @ApiProperty({ type: [String], maxItems: 2000 })
   @IsArray()
@@ -22,15 +58,25 @@ export class StudioResolveDto {
   @MaxLength(120, { each: true })
   skus!: string[];
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsUUID()
-  ebayAccountId!: string;
+  ebayAccountId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(30)
   marketplaceId?: string;
+
+  @ApiPropertyOptional(TARGETS_DOC)
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => StudioTargetDto)
+  targets?: StudioTargetDto[];
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -46,15 +92,25 @@ export class StudioStartDto {
   @IsUUID('all', { each: true })
   catalogProductIds!: string[];
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsUUID()
-  ebayAccountId!: string;
+  ebayAccountId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(30)
   marketplaceId?: string;
+
+  @ApiPropertyOptional(TARGETS_DOC)
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => StudioTargetDto)
+  targets?: StudioTargetDto[];
 
   @ApiProperty({
     description:

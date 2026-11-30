@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import { DataSource, In, Repository } from 'typeorm';
 import { User } from '../auth/entities/user.entity.js';
 import { UserOrganizationService } from '../auth/user-organization.service.js';
@@ -28,9 +29,17 @@ import {
   FashionEnrichmentService,
   type StudioIssue,
 } from './fashion-enrichment.service.js';
-import { baseSku, groupIssues } from './fashion-studio.rules.js';
+import {
+  MAX_STUDIO_TARGETS,
+  baseSku,
+  groupIssues,
+  policiesOf,
+  studioTargets,
+  type StudioTarget,
+} from './fashion-studio.rules.js';
 
 export const MAX_RESOLVE_SKUS = 2000;
+
 /** Rough Haiku 5.5 cost per AI check: tokens (~$0.004) + 2 web searches ($0.01 each). */
 const APPROX_USD_PER_CHECK = 0.024;
 
@@ -82,6 +91,7 @@ export class FashionPublishStudioService {
       ),
       maxSkus: MAX_RESOLVE_SKUS,
       maxPerRun: MAX_BATCH_SIZE,
+      maxTargets: MAX_STUDIO_TARGETS,
       model: 'claude-haiku-5-5',
       promptVersion: ENRICHMENT_PROMPT_VERSION,
       approxUsdPerCheck: APPROX_USD_PER_CHECK,
@@ -118,12 +128,14 @@ export class FashionPublishStudioService {
     user: User,
     dto: {
       skus: string[];
-      ebayAccountId: string;
+      ebayAccountId?: string;
       marketplaceId?: string;
+      targets?: StudioTarget[];
       organizationId?: string;
     },
   ) {
     const org = await this.org(user, dto.organizationId);
+    const targets = studioTargets(dto);
     const inputs = dto.skus.map((s) => s.trim()).filter(Boolean);
     if (!inputs.length) throw new BadRequestException('Enter at least one SKU');
     if (inputs.length > MAX_RESOLVE_SKUS)
@@ -152,20 +164,32 @@ export class FashionPublishStudioService {
     const ids = products.map((p) => String(p.id));
     const live: Array<{
       productId: string;
+      ebayAccountId: string;
+      marketplaceId: string;
       listingId: string | null;
       offerId: string | null;
     }> = ids.length
       ? await this.db.query(
-          `SELECT DISTINCT ON (catalog_product_id) catalog_product_id AS "productId", listing_id AS "listingId", offer_id AS "offerId"
+          `SELECT DISTINCT ON (catalog_product_id, ebay_account_id, marketplace_id)
+                  catalog_product_id AS "productId", ebay_account_id AS "ebayAccountId",
+                  marketplace_id AS "marketplaceId", listing_id AS "listingId", offer_id AS "offerId"
              FROM ebay_listing_channels
-            WHERE catalog_product_id = ANY($1::uuid[]) AND ebay_account_id = $2
-              AND ($3::text IS NULL OR marketplace_id = $3)
+            WHERE catalog_product_id = ANY($1::uuid[]) AND ebay_account_id = ANY($2::uuid[])
               AND listing_status IN ('published', 'active')
-            ORDER BY catalog_product_id, updated_at DESC`,
-          [ids, dto.ebayAccountId, dto.marketplaceId ?? null],
+            ORDER BY catalog_product_id, ebay_account_id, marketplace_id, updated_at DESC`,
+          [ids, [...new Set(targets.map((t) => t.ebayAccountId))]],
         )
       : [];
-    const liveBy = new Map(live.map((l) => [l.productId, l]));
+    const liveBy = new Map<string, typeof live>();
+    for (const l of live) {
+      const onTarget = targets.some(
+        (t) =>
+          t.ebayAccountId === l.ebayAccountId &&
+          (!t.marketplaceId || t.marketplaceId === l.marketplaceId),
+      );
+      if (onTarget)
+        liveBy.set(l.productId, [...(liveBy.get(l.productId) ?? []), l]);
+    }
     const enriched = await this.enrichment.latestForProducts(ids);
 
     let needCall = 0;
@@ -217,7 +241,9 @@ export class FashionPublishStudioService {
           (p?.thumbUrl as string | null) ??
           (p?.imageUrl as string | null) ??
           null,
-        live: p ? (liveBy.get(String(p.id)) ?? null) : null,
+        live: p ? (liveBy.get(String(p.id))?.[0] ?? null) : null,
+        /** Every chosen store/marketplace the listing is already live on. */
+        liveOn: p ? (liveBy.get(String(p.id)) ?? []) : [],
         enrichedAt: e?.createdAt ?? null,
         enrichedModel: e?.model ?? null,
         runnable,
@@ -242,13 +268,19 @@ export class FashionPublishStudioService {
     };
   }
 
-  /** Start a run; selections over 500 rows become chained runs. */
+  /**
+   * Start a run. Every chosen store/marketplace target gets its own batch;
+   * the first starts now and each later one waits for the previous to
+   * complete (a listing is in one active batch at a time). Selections over
+   * 500 rows are split into chunks, each with its own chain of targets.
+   */
   async start(
     user: User,
     dto: {
       catalogProductIds: string[];
-      ebayAccountId: string;
+      ebayAccountId?: string;
       marketplaceId?: string;
+      targets?: StudioTarget[];
       dryRun: boolean;
       updateLiveProductIds?: string[];
       organizationId?: string;
@@ -262,37 +294,83 @@ export class FashionPublishStudioService {
       throw new BadRequestException(
         `At most ${MAX_RESOLVE_SKUS} listings at a time`,
       );
+    const targets = studioTargets(dto);
+    const runGroupId = randomUUID();
     const runs: Array<{
       batchId: string;
       picked: number;
       notPicked: string[];
+      waiting: boolean;
+      ebayAccountId: string;
+      marketplaceId: string | null;
     }> = [];
-    for (let i = 0; i < ids.length; i += MAX_BATCH_SIZE) {
-      const chunk = ids.slice(i, i + MAX_BATCH_SIZE);
-      const r = await this.batches.createBatch(user, {
-        size: chunk.length,
-        dryRun: dto.dryRun,
-        ebayAccountId: dto.ebayAccountId,
-        marketplaceId: dto.marketplaceId,
-        organizationId: dto.organizationId,
-        mode: 'studio',
-        catalogProductIds: chunk,
-        updateLiveProductIds: (dto.updateLiveProductIds ?? []).filter((id) =>
-          chunk.includes(id),
-        ),
-        parentBatchId: dto.parentBatchId ?? null,
-      });
-      runs.push({
-        batchId: r.batchId,
-        picked: r.picked,
-        notPicked: r.notPicked,
-      });
+    const created: string[] = [];
+    try {
+      for (let i = 0; i < ids.length; i += MAX_BATCH_SIZE) {
+        const chunk = ids.slice(i, i + MAX_BATCH_SIZE);
+        const chain: typeof runs = [];
+        let next: string | null = null;
+        // Last target first, so each batch knows the one after it; the
+        // first target is created last and starts at once.
+        for (let t = targets.length - 1; t >= 0; t -= 1) {
+          const target = targets[t];
+          const r = await this.batches.createBatch(user, {
+            size: chunk.length,
+            dryRun: dto.dryRun,
+            ebayAccountId: target.ebayAccountId,
+            marketplaceId: target.marketplaceId,
+            organizationId: dto.organizationId,
+            mode: 'studio',
+            catalogProductIds: chunk,
+            updateLiveProductIds: (dto.updateLiveProductIds ?? []).filter(
+              (id) => chunk.includes(id),
+            ),
+            parentBatchId: dto.parentBatchId ?? null,
+            policyOverrides: policiesOf(target),
+            runGroupId,
+            nextBatchId: next,
+            waiting: t > 0,
+          });
+          created.push(r.batchId);
+          next = r.batchId;
+          chain.unshift({
+            batchId: r.batchId,
+            picked: r.picked,
+            notPicked: r.notPicked,
+            waiting: r.waiting,
+            ebayAccountId: target.ebayAccountId,
+            marketplaceId: target.marketplaceId ?? null,
+          });
+        }
+        runs.push(...chain);
+      }
+    } catch (error) {
+      // A later target failed validation: drop the waiting batches already
+      // made so no orphan target starts on its own.
+      if (created.length)
+        await this.batchRepo.delete({ id: In(created), status: 'waiting' });
+      throw error;
     }
+    const started = runs.filter((r) => !r.waiting);
     return {
+      runGroupId,
       runs,
-      picked: runs.reduce((n, r) => n + r.picked, 0),
-      notPicked: runs.flatMap((r) => r.notPicked),
+      picked: started.reduce((n, r) => n + r.picked, 0),
+      notPicked: started.flatMap((r) => r.notPicked),
     };
+  }
+
+  /** Store names for account IDs, for run lists and reports. */
+  private async storeNames(accountIds: Array<string | null>) {
+    const ids = [...new Set(accountIds.filter((x): x is string => !!x))];
+    if (!ids.length) return new Map<string, string>();
+    const rows: Array<{ id: string; name: string }> = await this.db.query(
+      `SELECT a.id, COALESCE(s.store_name, a.account_display_name) AS name
+         FROM connected_ebay_accounts a LEFT JOIN stores s ON s.id = a.primary_store_id
+        WHERE a.id = ANY($1::uuid[])`,
+      [ids],
+    );
+    return new Map(rows.map((r) => [r.id, r.name]));
   }
 
   async listRuns(user: User, organizationId?: string) {
@@ -310,8 +388,10 @@ export class FashionPublishStudioService {
             [runs.map((r) => r.id)],
           )
         : [];
+    const names = await this.storeNames(runs.map((r) => r.ebayAccountId));
     return runs.map((r) => ({
       ...r,
+      storeName: r.ebayAccountId ? (names.get(r.ebayAccountId) ?? null) : null,
       counts: Object.fromEntries(
         counts.filter((c) => c.batchId === r.id).map((c) => [c.state, c.n]),
       ),
@@ -384,13 +464,24 @@ export class FashionPublishStudioService {
     });
     const totals: Record<string, number> = {};
     for (const r of shaped) totals[r.state] = (totals[r.state] ?? 0) + 1;
+    const group = await this.runGroup(batch);
+    const names = await this.storeNames([batch.ebayAccountId, ...group.map((g) => g.ebayAccountId)]);
     return {
+      group: group.map((g) => ({
+        ...g,
+        storeName: g.ebayAccountId ? (names.get(g.ebayAccountId) ?? null) : null,
+      })),
       batch: {
         id: batch.id,
         dryRun: batch.dryRun,
         status: base.status,
         ebayAccountId: batch.ebayAccountId,
+        storeName: batch.ebayAccountId ? (names.get(batch.ebayAccountId) ?? null) : null,
         marketplaceId: batch.marketplaceId,
+        policyOverrides: batch.policyOverrides ?? {},
+        runGroupId: batch.runGroupId,
+        nextBatchId: batch.nextBatchId,
+        requestedCount: batch.requestedProductIds?.length ?? 0,
         createdAt: batch.createdAt,
         completedAt: batch.completedAt,
         parentBatchId: batch.parentBatchId,
@@ -400,6 +491,45 @@ export class FashionPublishStudioService {
       rows: shaped,
       groups: groupIssues(shaped),
     };
+  }
+
+  /**
+   * The other store/marketplace targets started with this run, in run order
+   * (each chain of targets followed from its first batch).
+   */
+  private async runGroup(batch: FashionPublishBatch) {
+    if (!batch.runGroupId) return [];
+    const members = await this.batchRepo.find({
+      where: { runGroupId: batch.runGroupId, organizationId: batch.organizationId },
+    });
+    const counts: Array<{ batchId: string; state: string; n: number }> =
+      await this.db.query(
+        `SELECT batch_id AS "batchId", state, count(*)::int AS n FROM fashion_publish_batch_items
+          WHERE batch_id = ANY($1::uuid[]) GROUP BY 1, 2`,
+        [members.map((m) => m.id)],
+      );
+    const byId = new Map(members.map((m) => [m.id, m]));
+    const pointed = new Set(members.map((m) => m.nextBatchId).filter(Boolean));
+    const ordered: FashionPublishBatch[] = [];
+    for (const head of members
+      .filter((m) => !pointed.has(m.id))
+      .sort((a, b) => +a.createdAt - +b.createdAt)) {
+      for (let m: FashionPublishBatch | undefined = head; m && !ordered.includes(m); m = m.nextBatchId ? byId.get(m.nextBatchId) : undefined)
+        ordered.push(m);
+    }
+    for (const m of members) if (!ordered.includes(m)) ordered.push(m);
+    return ordered.map((m) => ({
+      id: m.id,
+      status: m.status,
+      dryRun: m.dryRun,
+      ebayAccountId: m.ebayAccountId,
+      marketplaceId: m.marketplaceId,
+      policyOverrides: m.policyOverrides ?? {},
+      requestedCount: m.requestedProductIds?.length ?? 0,
+      counts: Object.fromEntries(
+        counts.filter((c) => c.batchId === m.id).map((c) => [c.state, c.n]),
+      ),
+    }));
   }
 
   /**
@@ -699,8 +829,13 @@ export class FashionPublishStudioService {
       throw new BadRequestException('Select rows of this run to re-check');
     return this.start(user, {
       catalogProductIds: ids,
-      ebayAccountId: batch.ebayAccountId!,
-      marketplaceId: batch.marketplaceId ?? undefined,
+      targets: [
+        {
+          ebayAccountId: batch.ebayAccountId!,
+          marketplaceId: batch.marketplaceId ?? undefined,
+          ...(batch.policyOverrides ?? {}),
+        },
+      ],
       dryRun: dto.dryRun ?? batch.dryRun,
       updateLiveProductIds: (batch.updateLiveProductIds ?? []).filter((id) =>
         ids.includes(id),

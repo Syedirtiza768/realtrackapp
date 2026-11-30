@@ -104,6 +104,10 @@ Migration `1791700000000-CreateFashionBatchPublish` adds `fashion_listing_pipeli
 
 ### Fashion Publish Studio (2026-11-29)
 
+2026-11-30: migration `1792300000000-FashionStudioMultiStore` adds `fashion_publish_batches.run_group_id`
+(partial index), `next_batch_id`, `policy_overrides jsonb` and `requested_product_ids uuid[]`, and the
+batch status `waiting`, for Studio runs over several stores/marketplaces with chosen policies.
+
 Migration `1792200000000-FashionPublishStudio` adds `fashion_enrichments` (one row per Claude check of
 a Fashion canonical: fingerprint / applied fingerprint, validated output, web citations, usage,
 applied fields and before-values for rollback). It also adds `fashion_publish_batches.mode`

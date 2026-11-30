@@ -1,5 +1,10 @@
 import type { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
-import type { PipelineImage } from './entities/fashion-publish.entities.js';
+import { BadRequestException } from '@nestjs/common';
+import type {
+  FashionPublishBatch,
+  PipelineImage,
+  StudioPolicyOverrides,
+} from './entities/fashion-publish.entities.js';
 import type { ComplianceIssue } from './fashion-compliance.rules.js';
 import type {
   EnrichmentOutput,
@@ -387,4 +392,65 @@ export function parseSkuInput(text: string): string[] {
 /** Alias inventory SKUs (`<sku>-RT…`) map to their base SKU. */
 export function baseSku(sku: string): string {
   return sku.replace(/-RT[0-9A-Z]*$/i, '');
+}
+
+// ---------------------------------------------------------------------------
+// Multi-store targets and policies (2026-11-30)
+// ---------------------------------------------------------------------------
+
+/** Store + marketplace targets in one run. */
+export const MAX_STUDIO_TARGETS = 20;
+
+/** One store + marketplace of a run, with its chosen policy IDs. */
+export interface StudioTarget extends StudioPolicyOverrides {
+  ebayAccountId: string;
+  marketplaceId?: string;
+}
+
+/**
+ * The run's targets: `targets`, or the single ebayAccountId/marketplaceId of
+ * the first Studio version. Duplicates (same store and marketplace) are
+ * dropped; the order is the order they run in.
+ */
+export function studioTargets(dto: {
+  targets?: StudioTarget[];
+  ebayAccountId?: string;
+  marketplaceId?: string;
+}): StudioTarget[] {
+  const raw: StudioTarget[] = dto.targets?.length
+    ? dto.targets
+    : dto.ebayAccountId
+      ? [{ ebayAccountId: dto.ebayAccountId, marketplaceId: dto.marketplaceId }]
+      : [];
+  const seen = new Set<string>();
+  const out: StudioTarget[] = [];
+  for (const t of raw) {
+    const key = `${t.ebayAccountId}:${t.marketplaceId ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+  }
+  if (!out.length)
+    throw new BadRequestException('Choose at least one store and marketplace');
+  if (out.length > MAX_STUDIO_TARGETS)
+    throw new BadRequestException(
+      `At most ${MAX_STUDIO_TARGETS} store/marketplace targets per run`,
+    );
+  return out;
+}
+
+export const policiesOf = (t: StudioPolicyOverrides): StudioPolicyOverrides => ({
+  fulfillmentPolicyId: t.fulfillmentPolicyId || undefined,
+  paymentPolicyId: t.paymentPolicyId || undefined,
+  returnPolicyId: t.returnPolicyId || undefined,
+});
+
+/** A Studio target's chosen policy IDs (none = store defaults apply). */
+export function studioPolicies(batch: Pick<FashionPublishBatch, 'mode' | 'policyOverrides'>): StudioPolicyOverrides {
+  if (batch.mode !== 'studio') return {};
+  const o = batch.policyOverrides ?? {};
+  const out: StudioPolicyOverrides = {};
+  for (const key of ['fulfillmentPolicyId', 'paymentPolicyId', 'returnPolicyId'] as const)
+    if (typeof o[key] === 'string' && o[key]!.trim()) out[key] = o[key]!.trim();
+  return out;
 }
