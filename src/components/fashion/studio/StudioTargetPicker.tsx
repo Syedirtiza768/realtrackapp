@@ -76,7 +76,7 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const [policies, setPolicies] = useState<Record<string, Policy[]>>({});
-  const [locations, setLocations] = useState<Record<string, StudioLocation[] | 'error'>>({});
+  const [locations, setLocations] = useState<StudioLocation[] | 'error' | null>(null);
   const requested = useRef(new Set<string>());
   const [syncing, setSyncing] = useState('');
   const [error, setError] = useState('');
@@ -98,7 +98,7 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
       const o = byKey.get(targetKey(t));
       if (!o) continue;
       if (!requested.current.has(`p:${o.key}`)) { requested.current.add(`p:${o.key}`); void loadPolicies(o); }
-      if (!requested.current.has(`l:${o.account.id}`)) { requested.current.add(`l:${o.account.id}`); void loadLocations(o.account.id); }
+      if (!requested.current.has('locations')) { requested.current.add('locations'); void loadLocations(); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosenKeys, byKey]);
@@ -115,12 +115,12 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
     }
   }
 
-  async function loadLocations(accountId: string) {
+  async function loadLocations() {
     try {
-      const r = await studioApi.locations(accountId, org);
-      setLocations((l) => ({ ...l, [accountId]: r.locations }));
+      const r = await studioApi.locations(org);
+      setLocations(r.locations);
     } catch {
-      setLocations((l) => ({ ...l, [accountId]: 'error' }));
+      setLocations('error');
     }
   }
 
@@ -129,7 +129,7 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
     try {
       await fetchWithAuth(withOrg(`/api/fashion/ebay/accounts/${encodeURIComponent(o.account.id)}/policies/sync`, org), { method: 'POST' });
       for (const other of options.filter((x) => x.account.id === o.account.id && chosen.has(x.key))) await loadPolicies(other);
-      await loadLocations(o.account.id);
+      await loadLocations();
     } catch (e) { setError(messageOf(e)); } finally { setSyncing(''); }
   }
 
@@ -184,7 +184,7 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
           {rows.map((o) => {
             const t = chosen.get(o.key)!;
             const list = policies[o.key];
-            const locs = locations[o.account.id];
+            const locs = locations;
             const defName = (type: Policy['policyType'], id?: string | null) => list?.find((p) => p.policyType === type && p.ebayPolicyId === id)?.name ?? id ?? 'not set';
             return (
               <div key={o.key} className="grid grid-cols-2 gap-2 border-t border-slate-100 px-3 py-2 first:border-t-0 lg:grid-cols-[minmax(9rem,1.2fr)_repeat(4,minmax(0,1fr))_2rem] lg:items-center dark:border-slate-800">
@@ -203,13 +203,15 @@ export default function StudioTargetPicker({ accounts, value, onChange, org, can
                   </label>
                 ))}
                 <label className="min-w-0 text-xs text-slate-500"><span className="lg:sr-only">Location</span>
-                  {locs === undefined ? <span className="flex items-center gap-1 py-1.5"><Loader2 size={13} className="animate-spin" /> Loading</span> : (
+                  {locs === null ? <span className="flex items-center gap-1 py-1.5"><Loader2 size={13} className="animate-spin" /> Loading</span> : (
                     <select className={selectCls} aria-label={`Inventory location for ${o.storeName} ${o.marketplaceId}`} value={t.merchantLocationKey ?? ''} onChange={(e) => set(o.key, 'merchantLocationKey', e.target.value)}>
                       <option value="">Default: {o.defaults.merchantLocationKey ?? 'not set'}</option>
-                      {locs === 'error' ? null : locs.map((l) => <option key={l.key} value={l.key}>{l.name}{l.city ? `, ${l.city}` : ''}{l.name !== l.key ? ` (${l.key})` : ''}</option>)}
+                      {locs === 'error' ? null : locs.map((l) => <option key={l.key} value={l.key}>{l.name}{l.city && !l.name.includes(l.city) ? `, ${l.city}` : ''}{l.name !== l.key ? ` (${l.key})` : ''}{l.accountIds.includes(o.account.id) ? '' : ' · added to this store'}</option>)}
                     </select>
                   )}
                   {locs === 'error' ? <span className="mt-0.5 block text-amber-700 dark:text-amber-300">eBay locations unavailable</span> : null}
+                  {t.merchantLocationKey && locs !== 'error' && locs !== null && !locs.find((l) => l.key === t.merchantLocationKey)?.accountIds.includes(o.account.id)
+                    ? <span className="mt-0.5 block text-sky-700 dark:text-sky-300">Copied to this store on eBay when a live run starts</span> : null}
                 </label>
                 <button type="button" aria-label={`Remove ${o.storeName} ${o.marketplaceId}`} className="col-span-2 justify-self-end text-slate-400 hover:text-red-600 lg:col-span-1" onClick={() => toggle(o)}><X size={15} /></button>
               </div>

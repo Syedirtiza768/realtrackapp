@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: item location is shared across stores
+
+- Location now means where the items are. Every store's row offers every enabled eBay location of all active Fashion stores, so Karachi (`KARACHI_PK`, on Artistic Haul's eBay account) can be picked for The Fashion Story or Primewardrobeusa too. When the store lacks the location, a live run copies it to that store's eBay account first (same key, address and name). Check-only runs never write to eBay.
+- `GET /api/fashion/publish-studio/locations` no longer takes `ebayAccountId`; it returns the merged list with `accountIds`.
+
 ## 2026-11-30 — Publish Studio: compact store dropdown, active stores only, eBay location choice
 
 - Step 1 is now one dropdown (active stores only, one entry per marketplace, eBay Motors left out) plus one compact row per chosen target with Shipping, Payment, Return and **Location** selects. The big per-store cards are gone.

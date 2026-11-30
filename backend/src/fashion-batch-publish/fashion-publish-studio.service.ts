@@ -98,9 +98,9 @@ export class FashionPublishStudioService {
     };
   }
 
-  /** A store's enabled eBay merchant locations (live from eBay). */
-  locations(user: User, ebayAccountId: string, organizationId?: string) {
-    return this.batches.studioLocations(user, ebayAccountId, organizationId);
+  /** Where items can be: every enabled eBay location of the Fashion stores (live). */
+  locations(user: User, organizationId?: string) {
+    return this.batches.studioLocations(user, organizationId);
   }
 
   /** Catalogue search for the multi-select tray. */
