@@ -127,6 +127,9 @@ open issues, and the other stores it is already live on. It refreshes itself whi
 **Publish to other stores**: select listings (or "all published"), pick stores and marketplaces with their policies and
 location, and start a check-only or check-and-publish run; it reuses the stored AI check and leaves listings already
 live on a chosen store alone, and its own tracking page opens.
+**Fix on the tracking page** (2026-11-30): each unfinished listing has "Fix N issue(s)", which opens its issues in place with
+the same Apply / Edit / Mark as checked / Hold actions as the run report; a bar then offers Re-check or Re-check and publish
+for everything fixed, and the page follows the result.
 
 `/fashion/publish-studio`: paste SKUs, upload a CSV/Excel file, or search and multi-select, then pick
 **one or more** active eBay stores and marketplaces from one dropdown (one click selects them all),

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Download, ExternalLink, Loader2, RefreshCw, Rocket, Send, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, ExternalLink, Loader2, RefreshCw, Rocket, RotateCcw, Send, Sparkles, Wrench, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { fetchWithAuth } from '../../../lib/authApi';
 import { toProxyUrl } from '../../../lib/imageUrl';
 import { messageOf } from '../batch/batchApi';
 import type { BusinessIndustrialAccount } from '../../catalog/shared/BusinessIndustrialPublishModal';
 import StudioTargetPicker, { targetKey } from './StudioTargetPicker';
+import { canAcceptGroup, GroupRow, SEVERITY_TONE, type FixFn } from './StudioIssueFix';
 import {
   issueLabel,
   studioApi,
@@ -15,6 +16,7 @@ import {
   TRACK_TONE,
   type StudioCapabilities,
   type StudioTarget,
+  type IssueGroup,
   type TrackStatus,
   type TrackingReport,
 } from './studioApi';
@@ -67,8 +69,13 @@ export default function FashionStudioTrackPage() {
   const navigate = useNavigate();
   const canPublish = permissions.includes('fashion.publish');
   const canSyncPolicies = permissions.includes('fashion.stores.manage');
+  const canFix = permissions.includes('fashion.listings.update');
+  const canAutoPublish = permissions.includes('fashion.publish.ai_auto');
   const [report, setReport] = useState<TrackingReport | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const [openFix, setOpenFix] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<TrackStatus | 'all'>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -100,6 +107,57 @@ export default function FashionStudioTrackPage() {
   const publishedIds = report.rows.filter((r) => r.targets.some((t) => t.status === 'published')).map((r) => r.productId);
   const allVisibleSelected = rows.length > 0 && rows.every((r) => selected.has(r.productId));
   const toggle = (pid: string) => setSelected((p) => { const s = new Set(p); if (s.has(pid)) s.delete(pid); else s.add(pid); return s; });
+  const toggleFix = (pid: string) => setOpenFix((p) => { const s = new Set(p); if (s.has(pid)) s.delete(pid); else s.add(pid); return s; });
+
+  // Fixes are saved against the listing's newest unfinished run, the same
+  // endpoint the run report uses, so both pages stay in step.
+  const fixRunOf = (r: Row) =>
+    r.targets.find((t) => t.status !== 'published' && t.lastRunId)?.lastRunId ?? r.targets.find((t) => t.lastRunId)?.lastRunId ?? null;
+  const makeFix = (r: Row): FixFn => async (group, action, productIds, override) => {
+    const run = fixRunOf(r);
+    if (!run) { setError('This listing has not been in a run yet, so there is nothing to fix here.'); return false; }
+    setBusy(`${group.code}:${action}:${productIds.length === 1 ? productIds[0] : 'many'}`); setError(''); setNotice('');
+    try {
+      const res = await studioApi.fix(run, {
+        code: group.code,
+        action,
+        items: productIds.map((productId) => ({ productId, ...(override ? { field: override.field, value: override.value } : {}) })),
+        organizationId: org ?? undefined,
+      });
+      const failed = res.results.filter((x) => !x.ok);
+      if (!res.applied) { setError(`${issueLabel(group.code)} on ${r.sku}: nothing changed. ${failed[0]?.message ?? ''}`); return false; }
+      setNotice(`${issueLabel(group.code)} on ${r.sku}: ${action === 'hold' ? 'put on hold' : action === 'release' ? 'released from hold' : action === 'accept' ? 'marked as checked' : 'fixed'}. Re-check it when its issues are handled.`);
+      await load();
+      return true;
+    } catch (e) { setError(messageOf(e)); return false; } finally { setBusy(''); }
+  };
+
+  // Listings with something fixed or checked and not on hold, ready for a re-check.
+  const unfinished = (r: Row) => r.targets.some((t) => t.status !== 'published' && t.status !== 'in_progress');
+  const pendingGroups = (r: Row) => (r.groups ?? []).filter((g) => g.rows.some((x) => !x.done && !x.held));
+  const touched = report.rows.filter(
+    (r) => unfinished(r) && !r.held && (r.groups ?? []).some((g) => g.rows.some((x) => x.done) || (g.severity === 'block' && (r.resolvedCodes ?? []).includes(g.code))),
+  );
+  const touchedWithOpen = touched.filter((r) => pendingGroups(r).length > 0).length;
+  async function recheck(publish: boolean) {
+    const byRun = new Map<string, string[]>();
+    for (const r of touched)
+      for (const t of r.targets)
+        if (t.status !== 'published' && t.status !== 'in_progress' && t.lastRunId)
+          byRun.set(t.lastRunId, [...new Set([...(byRun.get(t.lastRunId) ?? []), r.productId])]);
+    if (!byRun.size) return;
+    if (publish && !window.confirm(`Re-check ${touched.length} listing(s) and publish the ones that pass, with no further approval?`)) return;
+    setBusy(publish ? 'publish' : 'recheck'); setError(''); setNotice('');
+    try {
+      let picked = 0;
+      for (const [run, productIds] of byRun) {
+        const res = await studioApi.recheck(run, { productIds, organizationId: org ?? undefined, ...(publish ? { dryRun: false } : {}) });
+        picked += res.picked;
+      }
+      setNotice(`${picked} listing(s) re-checking${publish ? ' and publishing what passes' : ''}. This page follows them as they finish.`);
+      await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
 
   return (
     <div className="space-y-5">
@@ -120,6 +178,19 @@ export default function FashionStudioTrackPage() {
         </div>
       </div>
       {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{error}</p> : null}
+      {notice ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</p> : null}
+      {canPublish && touched.length ? (
+        <section aria-label="Ready to re-check" className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-md ring-1 ring-pink-200 dark:bg-slate-900 dark:ring-pink-900">
+          <div className="text-sm">
+            <p className="font-semibold">{touched.length} listing(s) fixed or checked, waiting for the re-check</p>
+            <p className="text-xs text-slate-500">{touchedWithOpen ? `${touchedWithOpen} of them still have other open issues and will come back. ` : ''}A re-check reuses the stored AI result unless the title, brand, category or photos changed.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn} disabled={!!busy} onClick={() => void recheck(false)}>{busy === 'recheck' ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />} Re-check {touched.length}</button>
+            {canAutoPublish ? <button type="button" className={primary} disabled={!!busy} onClick={() => void recheck(true)}>{busy === 'publish' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Re-check and publish {touched.length}…</button> : null}
+          </div>
+        </section>
+      ) : null}
 
       <section aria-label="Totals per store" className="grid gap-3 md:grid-cols-2">
         {report.totals.map((t) => {
@@ -175,7 +246,21 @@ export default function FashionStudioTrackPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => <TrackRow key={r.productId} row={r} canSelect={canPublish} selected={selected.has(r.productId)} onToggle={() => toggle(r.productId)} />)}
+              {rows.map((r) => (
+                <TrackRow
+                  key={r.productId}
+                  row={r}
+                  canSelect={canPublish}
+                  selected={selected.has(r.productId)}
+                  onToggle={() => toggle(r.productId)}
+                  canFix={canFix}
+                  fixOpen={openFix.has(r.productId)}
+                  onToggleFix={() => toggleFix(r.productId)}
+                  onFix={makeFix(r)}
+                  busy={busy}
+                  colSpan={(canPublish ? 1 : 0) + 2 + report.totals.length}
+                />
+              ))}
             </tbody>
           </table>
         </div>
@@ -198,9 +283,24 @@ export default function FashionStudioTrackPage() {
   );
 }
 
-function TrackRow({ row, canSelect, selected, onToggle }: { row: Row; canSelect: boolean; selected: boolean; onToggle: () => void }) {
+function TrackRow({ row, canSelect, selected, onToggle, canFix, fixOpen, onToggleFix, onFix, busy, colSpan }: {
+  row: Row;
+  canSelect: boolean;
+  selected: boolean;
+  onToggle: () => void;
+  canFix: boolean;
+  fixOpen: boolean;
+  onToggleFix: () => void;
+  onFix: FixFn;
+  busy: string;
+  colSpan: number;
+}) {
   const notDone = row.targets.some((t) => t.status !== 'published');
+  const groups = row.groups ?? [];
+  const pending = groups.filter((g) => g.rows.some((x) => !x.done && !x.held)).length;
+  const hasLastRun = row.targets.some((t) => t.lastRunId);
   return (
+    <>
     <tr className="border-t border-slate-100 align-top dark:border-slate-800">
       {canSelect ? <td className="p-3"><input type="checkbox" aria-label={`Select ${row.sku ?? row.title}`} checked={selected} onChange={onToggle} /></td> : null}
       <td className="p-3">
@@ -210,6 +310,11 @@ function TrackRow({ row, canSelect, selected, onToggle }: { row: Row; canSelect:
             <p className="font-mono text-xs">{row.sku}{row.price ? <span className="ml-2 font-sans text-slate-500">${Number(row.price).toFixed(2)}</span> : null}{row.held ? <span className="ml-2 rounded-full bg-orange-100 px-1.5 font-sans text-[11px] text-orange-800 dark:bg-orange-950 dark:text-orange-200">On hold</span> : null}</p>
             <p className="max-w-md">{row.title}</p>
             {notDone && row.openCodes.length ? <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Open: {row.openCodes.map(issueLabel).join(', ')}</p> : null}
+            {groups.length && hasLastRun ? (
+              <button type="button" className="mt-1 inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800" aria-expanded={fixOpen} onClick={onToggleFix}>
+                {fixOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}<Wrench size={12} /> {pending ? `Fix ${pending} issue(s)` : 'Show issues'}
+              </button>
+            ) : null}
           </div>
         </div>
       </td>
@@ -228,6 +333,47 @@ function TrackRow({ row, canSelect, selected, onToggle }: { row: Row; canSelect:
           : <span className="text-slate-400">—</span>}
       </td>
     </tr>
+    {fixOpen && groups.length ? (
+      <tr className="bg-slate-50 dark:bg-slate-800/40">
+        <td colSpan={colSpan} className="px-3 pb-3 pt-1">
+          <div className="space-y-3 rounded-xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+            {groups.map((g) => <InlineIssue key={g.code} group={g} row={row} canFix={canFix} onFix={onFix} busy={busy} />)}
+          </div>
+        </td>
+      </tr>
+    ) : null}
+    </>
+  );
+}
+
+/** One issue of one listing, with the run report's own actions. */
+function InlineIssue({ group, row, canFix, onFix, busy }: { group: IssueGroup; row: Row; canFix: boolean; onFix: FixFn; busy: string }) {
+  const [editing, setEditing] = useState(false);
+  const isBlock = group.severity === 'block';
+  const r = group.rows[0];
+  if (!r) return null;
+  return (
+    <div>
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${r.done ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : SEVERITY_TONE[group.severity] ?? 'bg-slate-100 dark:bg-slate-800'}`}>{r.done ? 'Done' : isBlock ? 'Blocks' : 'To fix'}</span>
+        <span className="font-semibold">{issueLabel(group.code)}</span>
+        {isBlock && !r.done ? <span className="text-xs text-slate-500">Cannot be marked as checked: correct the brand or photos with Edit (a fresh AI check runs), or hold the listing.</span> : null}
+      </p>
+      <ul className="mt-1">
+        <GroupRow
+          group={group}
+          row={r}
+          full={row}
+          canFix={canFix}
+          canAccept={canAcceptGroup(group)}
+          busy={busy}
+          selectable={false}
+          editing={editing}
+          onEdit={setEditing}
+          onFix={onFix}
+        />
+      </ul>
+    </div>
   );
 }
 

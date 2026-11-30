@@ -219,6 +219,12 @@ export type TrackingReport = {
     held: boolean;
     thumbnail: string | null;
     openCodes: string[];
+    quantity?: number | null;
+    resolvedCodes?: string[];
+    measurements?: string | null;
+    measurementsUnit?: string | null;
+    /** The listing's issues grouped like the run report (empty once published everywhere). */
+    groups?: IssueGroup[];
     targets: Array<{
       ebayAccountId: string;
       marketplaceId: string | null;

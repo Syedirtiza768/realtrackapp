@@ -452,7 +452,9 @@ issues with apply / mark as checked / hold / inline edit, re-check, row details 
 sources, CSV, "Track this batch"), `FashionStudioTrackPage` (`/fashion/publish-studio/runs/:id/track`, 2026-11-30:
 batch tracking — the original run followed across every later run, per-store totals and progress bar, status filter,
 per-listing status with eBay item link, last run and open issues, "Also live on" other stores, run history, CSV,
-auto-refresh every 10 s while a run is going, and "Publish to other stores" with `StudioTargetPicker`), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
+auto-refresh every 10 s while a run is going, "Publish to other stores" with `StudioTargetPicker`, and inline fixing: a "Fix N issue(s)" panel per
+listing plus a re-check / re-check-and-publish bar), `StudioIssueFix.tsx` (the shared issue row: Apply / Edit / Mark as checked /
+Hold / Release, Edit form, measurement unit buttons; used by the run report and the tracking page), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
 `batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See
 [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 
