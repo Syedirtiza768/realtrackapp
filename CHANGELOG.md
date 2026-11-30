@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: compact store dropdown, active stores only, eBay location choice
+
+- Step 1 is now one dropdown (active stores only, one entry per marketplace, eBay Motors left out) plus one compact row per chosen target with Shipping, Payment, Return and **Location** selects. The big per-store cards are gone.
+- Location lists the seller's enabled eBay merchant locations read live from eBay (new `GET /api/fashion/publish-studio/locations`). Omni had only ever stored the default key (`AE_Dubai` on every Fashion store), which is why a Karachi location never appeared. A chosen location is checked on eBay when the run starts and is used for the preflight and the publish.
+
 ## 2026-11-30 — Released: origin/main `4a73c39a` (Publish Studio multi-store targets and policies)
 
 - Backend and frontend `main-4a73c39a-20261130` are live. Migration `1792300000000` ran on boot. The compiled diff showed only the Studio files and the migration. Rollback images: backend `main-cbadd5c0-20261129`, frontend `main-2bc17792-20261129`. Record: `docs/architecture/deployment.md`.

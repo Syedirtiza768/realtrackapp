@@ -22,9 +22,13 @@ export type StudioTarget = {
   fulfillmentPolicyId?: string;
   paymentPolicyId?: string;
   returnPolicyId?: string;
+  merchantLocationKey?: string;
 };
 
-export type PolicyChoice = { fulfillmentPolicyId?: string; paymentPolicyId?: string; returnPolicyId?: string };
+export type PolicyChoice = { fulfillmentPolicyId?: string; paymentPolicyId?: string; returnPolicyId?: string; merchantLocationKey?: string };
+
+/** An enabled eBay merchant location of a store (read live from eBay). */
+export type StudioLocation = { key: string; name: string; city: string | null; country: string | null; enabled: boolean };
 
 export type StudioFlag =
   | 'duplicate_input' | 'not_found' | 'several_rows' | 'quarantined' | 'deleted' | 'rejected'
@@ -180,6 +184,10 @@ export type FixAction = 'apply' | 'accept' | 'hold' | 'remove';
 
 export const studioApi = {
   capabilities: (org?: string | null) => fetchWithAuth<StudioCapabilities>(withOrg(`${STUDIO_API}/capabilities`, org)),
+  locations: (ebayAccountId: string, org?: string | null) =>
+    fetchWithAuth<{ locations: StudioLocation[]; defaults: Record<string, string | null> }>(
+      withOrg(`${STUDIO_API}/locations?ebayAccountId=${encodeURIComponent(ebayAccountId)}`, org),
+    ),
   search: (q: string, org?: string | null) =>
     fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
   resolve: (body: { skus: string[]; targets: StudioTarget[]; organizationId?: string }) =>

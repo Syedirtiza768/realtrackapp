@@ -98,6 +98,11 @@ export class FashionPublishStudioService {
     };
   }
 
+  /** A store's enabled eBay merchant locations (live from eBay). */
+  locations(user: User, ebayAccountId: string, organizationId?: string) {
+    return this.batches.studioLocations(user, ebayAccountId, organizationId);
+  }
+
   /** Catalogue search for the multi-select tray. */
   async search(
     user: User,

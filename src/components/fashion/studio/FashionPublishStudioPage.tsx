@@ -204,7 +204,7 @@ export default function FashionPublishStudioPage() {
       <section className={card} aria-labelledby="studio-store">
         <h2 id="studio-store" className="text-lg font-semibold">1. Stores, marketplaces and policies</h2>
         <StudioTargetPicker accounts={accounts} value={targets} onChange={setTargets} org={org} canSyncPolicies={canSyncPolicies} />
-        <p className="mt-2 text-xs text-slate-500">“Store default” uses the store’s default policy unless the listing has its own store override. A policy you choose here applies to every listing in the run on that store.</p>
+        <p className="mt-2 text-xs text-slate-500">“Default” keeps the store’s own setting (and any per-listing override). A choice here applies to every listing of the run on that store.</p>
       </section>
 
       <section className={card} aria-labelledby="studio-skus">

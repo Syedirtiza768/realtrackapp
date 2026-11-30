@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -99,6 +100,15 @@ interface Evaluation {
   suggestion: AiSuggestion | null;
   vision: VisionVerdict | null;
   fingerprint: string | null;
+}
+
+/** An eBay merchant location as the Studio lists it. */
+export interface StudioLocation {
+  key: string;
+  name: string;
+  city: string | null;
+  country: string | null;
+  enabled: boolean;
 }
 
 const attr = (p: CatalogProduct): Record<string, unknown> =>
@@ -207,9 +217,11 @@ export class FashionBatchPublishService {
 
     let marketplaceId: string | null = null;
     let ebayAccountId: string | null = null;
+    let storeId: string | null = null;
     let confirmedByUserId: string | null = null;
     if (dto.ebayAccountId) {
       const account = await this.fashion.account(dto.ebayAccountId, organizationId);
+      storeId = account.primaryStoreId;
       await this.stores.assertStoreAccess(user, account.primaryStoreId, 'operate');
       marketplaceId = dto.marketplaceId || account.primaryStore.ebayMarketplaceId || null;
       if (
@@ -229,7 +241,7 @@ export class FashionBatchPublishService {
       );
     const ids = [...new Set(dto.catalogProductIds ?? [])];
     const policyOverrides = studio
-      ? await this.validatePolicyOverrides(ebayAccountId, marketplaceId!, dto.policyOverrides)
+      ? await this.validatePolicyOverrides(ebayAccountId, marketplaceId!, dto.policyOverrides, storeId)
       : {};
     if (studio) {
       if (!ids.length || ids.length > MAX_BATCH_SIZE)
@@ -1216,6 +1228,52 @@ export class FashionBatchPublishService {
     }
   }
 
+  private readonly locationCache = new Map<string, { at: number; rows: StudioLocation[] }>();
+
+  /**
+   * Studio: the store's enabled eBay merchant locations, read live from the
+   * Inventory API (Omni keeps only the default key). Cached 5 minutes.
+   */
+  async studioLocations(user: User, ebayAccountId: string, organizationId?: string) {
+    const { organizationId: org } = await this.organizations.resolveOrganizationId(user.id, organizationId);
+    const account = await this.fashion.account(ebayAccountId, org);
+    await this.stores.assertStoreAccess(user, account.primaryStoreId, 'view');
+    const cached = this.locationCache.get(account.primaryStoreId);
+    let rows = cached && Date.now() - cached.at < 5 * 60_000 ? cached.rows : null;
+    if (!rows) {
+      const all: StudioLocation[] = [];
+      for (let offset = 0; offset < 200; offset += 50) {
+        let page: Awaited<ReturnType<EbayInventoryApiService['getLocations']>>;
+        try {
+          page = await this.inventoryApi.getLocations(account.primaryStoreId, 50, offset);
+        } catch (error) {
+          throw new BadGatewayException(
+            `eBay locations of ${account.primaryStore.storeName} could not be read: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        const { locations, total } = page;
+        for (const l of locations)
+          all.push({
+            key: l.merchantLocationKey,
+            // Many eBay locations have no name (e.g. US_75234): show the key.
+            name: l.name?.trim() || l.merchantLocationKey,
+            city: l.location?.address?.city ?? null,
+            country: l.location?.address?.country ?? null,
+            enabled: l.merchantLocationStatus === 'ENABLED',
+          });
+        if (offset + locations.length >= total || locations.length < 50) break;
+      }
+      rows = all;
+      this.locationCache.set(account.primaryStoreId, { at: Date.now(), rows });
+    }
+    return {
+      locations: rows.filter((r) => r.enabled).sort((a, b) => a.name.localeCompare(b.name)),
+      defaults: Object.fromEntries(
+        account.marketplaces.filter((m) => m.enabled).map((m) => [m.marketplaceId, m.defaultInventoryLocationKey ?? null]),
+      ),
+    };
+  }
+
   /**
    * Studio: the chosen shipping/payment/return policy IDs must be eBay
    * business policies of this store on this marketplace (as synced into
@@ -1225,8 +1283,9 @@ export class FashionBatchPublishService {
     ebayAccountId: string,
     marketplaceId: string,
     overrides?: StudioPolicyOverrides,
+    storeId?: string | null,
   ): Promise<StudioPolicyOverrides> {
-    const wanted: Array<[keyof StudioPolicyOverrides, string]> = [
+    const wanted: Array<[Exclude<keyof StudioPolicyOverrides, 'merchantLocationKey'>, string]> = [
       ['fulfillmentPolicyId', 'fulfillment'],
       ['paymentPolicyId', 'payment'],
       ['returnPolicyId', 'return'],
@@ -1236,7 +1295,26 @@ export class FashionBatchPublishService {
       const v = overrides?.[key];
       if (typeof v === 'string' && v.trim()) clean[key] = v.trim();
     }
-    const values = Object.values(clean);
+    const locationKey = overrides?.merchantLocationKey?.trim();
+    if (locationKey) {
+      // Merchant locations live on eBay (account-wide), not in Omni: check
+      // the chosen one exists there and is enabled.
+      if (!storeId) throw new BadRequestException('Choose the store before its location');
+      let loc: Awaited<ReturnType<EbayInventoryApiService['getLocation']>> = null;
+      try {
+        loc = await this.inventoryApi.getLocation(storeId, locationKey);
+      } catch (error) {
+        throw new BadRequestException(
+          `Could not check location "${locationKey}" on eBay: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      if (!loc || loc.merchantLocationStatus !== 'ENABLED')
+        throw new BadRequestException(
+          `Location "${locationKey}" is missing or disabled on this store's eBay account.`,
+        );
+      clean.merchantLocationKey = locationKey;
+    }
+    const values = wanted.map(([key]) => clean[key]).filter((v): v is string => !!v);
     if (!values.length) return clean;
     const rows: Array<{ type: string; id: string }> = await this.db.query(
       `SELECT policy_type AS type, ebay_policy_id AS id FROM ebay_business_policies

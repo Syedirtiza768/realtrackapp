@@ -35,6 +35,16 @@ export class FashionPublishStudioController {
     return this.studio.capabilities(user);
   }
 
+  @Get('locations')
+  @RequirePermissions('fashion.access', 'fashion.listings.view')
+  locations(
+    @CurrentUser() user: User,
+    @Query('ebayAccountId', ParseUUIDPipe) ebayAccountId: string,
+    @Query('organizationId') organizationId?: string,
+  ) {
+    return this.studio.locations(user, ebayAccountId, organizationId);
+  }
+
   @Get('search')
   @RequirePermissions('fashion.access', 'fashion.listings.view')
   search(

@@ -41,6 +41,12 @@ export class StudioTargetDto {
   @IsString()
   @MaxLength(100)
   returnPolicyId?: string;
+
+  @ApiPropertyOptional({ description: 'eBay merchant location key; empty = store default' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(36)
+  merchantLocationKey?: string;
 }
 
 const TARGETS_DOC = {
