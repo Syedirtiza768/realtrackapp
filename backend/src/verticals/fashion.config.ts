@@ -1,4 +1,5 @@
 import type { ProductAttributes } from './vertical.types.js';
+import { importedCommaValues } from './fashion-item-specifics.util.js';
 import { validateVerticalAttributes } from './vertical.config.js';
 import { truncateEbayTitle } from '../channels/ebay/ebay-listing-text.util.js';
 import {
@@ -919,6 +920,7 @@ function aspectValues(value: ProductAttributes[string] | undefined): string[] {
 export function fashionAspectsFromAttributes(
   attributes: ProductAttributes,
   brand?: string | null,
+  options: { legacyCommaSplit?: boolean } = {},
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   const brandValue = (brand ?? textValue(attributes.brand)).trim();
@@ -940,13 +942,23 @@ export function fashionAspectsFromAttributes(
   const normalizeAspect = (value: string) =>
     value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   const emittedNames = new Set(Object.keys(result).map(normalizeAspect));
+  // A custom value that is still exactly what the import brought is one value
+  // on eBay even with commas in it; values a person or the AI wrote keep the
+  // comma list behaviour. `legacyCommaSplit` keeps the old shape for the
+  // stored-check fingerprint, so this does not trigger new AI checks.
+  const imported = options.legacyCommaSplit
+    ? new Map<string, string>()
+    : importedCommaValues(attributes._sourceItemSpecifics);
   for (let index = 0; index < customNames.length; index++) {
     const name = customNames[index]?.trim();
     const rawValue = customValues[index]?.trim();
     if (!name || !rawValue || isFashionMetaKey(name)) continue;
     const normalized = normalizeAspect(name);
     if (!normalized || emittedNames.has(normalized)) continue;
-    const values = aspectValues(rawValue);
+    const values =
+      imported.get(normalized) === rawValue
+        ? [rawValue.slice(0, EBAY_ASPECT_VALUE_MAX).trim()]
+        : aspectValues(rawValue);
     if (!values.length) continue;
     result[name.slice(0, EBAY_ASPECT_VALUE_MAX)] = values;
     emittedNames.add(normalized);

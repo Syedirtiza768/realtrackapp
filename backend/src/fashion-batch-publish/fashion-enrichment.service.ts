@@ -855,7 +855,11 @@ export class FashionEnrichmentService {
   /** Same photos + same source data + same prompt → same fingerprint. */
   fingerprint(product: CatalogProduct, images: PipelineImage[]): string {
     const attrs = (product.verticalAttributes ?? {}) as Record<string, unknown>;
-    const aspects = fashionAspectsFromAttributes(attrs as never, product.brand);
+    // Old aspect shape on purpose: a change in how values are split must not
+    // invalidate stored checks (each would cost a new Claude call).
+    const aspects = fashionAspectsFromAttributes(attrs as never, product.brand, {
+      legacyCommaSplit: true,
+    });
     return createHash('sha256')
       .update(
         JSON.stringify({
