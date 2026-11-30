@@ -473,6 +473,16 @@ describe('auto-publish gate', () => {
     ]);
     expect(left.map((i) => i.code)).toEqual(['COUNTERFEIT_SIGNAL']);
   });
+  it('data-checked codes stay until the data is right, even when marked resolved', () => {
+    const issues = [
+      { code: 'MISSING_REQUIRED_ASPECT', severity: 'review' as const, message: 'Inseam' },
+      { code: 'MISSING_REQUIRED_ASPECT', severity: 'review' as const, message: 'Size' },
+      { code: 'QUANTITY_ZERO', severity: 'review' as const, message: 'q' },
+      { code: 'LOW_CONFIDENCE', severity: 'review' as const, message: 'l' },
+    ];
+    const left = withoutResolved(issues, ['MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO', 'LOW_CONFIDENCE']);
+    expect(left.map((i) => i.code)).toEqual(['MISSING_REQUIRED_ASPECT', 'MISSING_REQUIRED_ASPECT', 'QUANTITY_ZERO']);
+  });
   it('turns model issues into fixes with the current photo position', () => {
     const issues = studioModelIssues(
       output({
@@ -495,6 +505,58 @@ describe('auto-publish gate', () => {
       imageIndex: 2,
       fix: { field: 'dropPhoto', to: 'h2', label: 'Remove photo 3' },
     });
+  });
+});
+
+describe('groupIssues fix state', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    productId: 'a',
+    sku: 'A',
+    title: 'a',
+    thumbnail: null,
+    state: 'NEEDS_REVIEW',
+    issues: [
+      {
+        code: 'OTHER',
+        severity: 'review' as const,
+        message: 'material',
+        fix: { field: 'aspect:Material', from: null, to: 'Wool', label: 'Set Material' },
+      },
+      {
+        code: 'OTHER',
+        severity: 'review' as const,
+        message: 'title',
+        fix: { field: 'title', from: null, to: 'T', label: 'Use T' },
+      },
+      { code: 'QUANTITY_ZERO', severity: 'review' as const, message: 'q' },
+      { code: 'LOGO_BRAND_MISMATCH', severity: 'block' as const, message: 'logo' },
+    ],
+    ...over,
+  });
+
+  it('keeps every suggested fix of a code on a row and lists the other open codes', () => {
+    const other = groupIssues([row()]).find((g) => g.code === 'OTHER')!;
+    expect(other.rows[0].fixes.map((f) => f.field)).toEqual(['aspect:Material', 'title']);
+    expect(other.fixable).toBe(1);
+    expect(other.rows[0].otherCodes).toEqual(['QUANTITY_ZERO', 'LOGO_BRAND_MISMATCH']);
+  });
+
+  it('marks resolved codes done per code, never for block issues', () => {
+    const groups = groupIssues([
+      row({ resolvedCodes: ['OTHER', 'LOGO_BRAND_MISMATCH'], held: true }),
+    ]);
+    const by = Object.fromEntries(groups.map((g) => [g.code, g]));
+    expect(by.OTHER.rows[0].done).toBe(true);
+    expect(by.OTHER.done).toBe(1);
+    expect(by.QUANTITY_ZERO.rows[0].done).toBe(false);
+    expect(by.LOGO_BRAND_MISMATCH.rows[0].done).toBe(false);
+    expect(by.OTHER.rows[0].held).toBe(true);
+    // Fully done groups sort last.
+    expect(groups[groups.length - 1].code).toBe('OTHER');
+  });
+
+  it('leaves out rows that a later run checked again', () => {
+    expect(groupIssues([row({ checkedLater: true })])).toEqual([]);
   });
 });
 

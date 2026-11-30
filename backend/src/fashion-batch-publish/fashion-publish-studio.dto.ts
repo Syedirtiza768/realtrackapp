@@ -166,9 +166,9 @@ export class StudioFixDto {
   @MaxLength(60)
   code!: string;
 
-  @ApiProperty({ enum: ['apply', 'accept', 'hold', 'remove'] })
-  @IsIn(['apply', 'accept', 'hold', 'remove'])
-  action!: 'apply' | 'accept' | 'hold' | 'remove';
+  @ApiProperty({ enum: ['apply', 'accept', 'hold', 'release', 'remove'] })
+  @IsIn(['apply', 'accept', 'hold', 'release', 'remove'])
+  action!: 'apply' | 'accept' | 'hold' | 'release' | 'remove';
 
   @ApiProperty({ type: [StudioFixItemDto] })
   @IsArray()

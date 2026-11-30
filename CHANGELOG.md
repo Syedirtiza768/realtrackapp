@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: fixing issues is consistent and survives a reload
+
+- Found on run `0ed4e9d6` (100 SKUs, Artistic Haul): fixes were saved on the server but the report forgot them on reload (Quantity 0 showed "Apply fix to all 97" again after 96 were fixed), and fixing one issue showed the listing as done in every other group (78 of 100 listings had 2 to 8 issues).
+- The report now reads the fix state from the server: each group shows "N done", rows show "Done · waiting for re-check", "On hold" and the listing's other open issues. Group and row offer the same actions (Apply suggested fix, Mark as checked, Hold / Release hold, Edit). A Next step box holds the re-check, and on check-only runs "Re-check and publish N…" with a confirmation.
+- Apply writes **every** suggested fix of a code on the row; before, only the first was written and the rest were hidden on the re-check (25 row/issue pairs in that run).
+- Edit opens on the field the issue is about, can set the price and any item specific by name (Inseam could not be set before).
+- Mark as checked is refused for missing required item specifics, missing price and quantity 0, and those are re-checked from the data every time, so a listing eBay would reject no longer passes the check.
+- Fix: internal underscore attributes with object values (the `_sellerpundit` import record on 12,990 Fashion listings, all 100 rows of that run) failed every listing build with "Invalid Fashion attributes". They are kept as metadata and no longer block publishing.
+
 ## 2026-11-30 — Released: origin/main `8fcbe753` (Studio compact picker, shared item locations)
 
 - Backend and frontend `main-8fcbe753-20261130` are live (five Studio files changed; no migration). The deployed location list, checked read-only against eBay, offers 9 locations including `KARACHI_PK`. Rollback images `main-4a73c39a-20261130`. Record: `docs/architecture/deployment.md`.
