@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio fix flow (2026-11-30, main 207dcfd7) — current
+## Publish Studio measurement-unit control (2026-11-30, main 0f94b7a6) — current
+
+Backend and frontend `studio-unit-dd1669cc-20261130` = `FROM studio-fixes-9d3d30c6-20261130` with the whole
+`/app/dist` (backend) or html root (frontend) replaced by the build of `dd1669cc`, whose tree equals main
+`0f94b7a6` (PR #25 merge). The compiled backend diff against live showed exactly two files:
+`fashion-publish-studio.service.js`, `fashion-studio.rules.js`. No migration. `compose config` old vs new
+differed only in the image line; the backend override keeps `ANTHROPIC_API_KEY` /
+`FASHION_STUDIO_WEB_SEARCH`. Switched 2026-11-30 after the gates (no active BullMQ jobs, no open Fashion
+batches, no pg_dump); backend healthy, frontend 200. Folder
+`/home/ubuntu/realtrackapp-studio-unit-dd1669cc-20261130/` (args, rollback args, `gates.sh`, `cmp/`).
+Rollback: recreate each service with its `compose-args-*.rollback.txt` (images
+`studio-fixes-9d3d30c6-20261130`, also tagged `rollback-studio-unit-dd1669cc-20261130`).
+
+## Publish Studio fix flow (2026-11-30, main 207dcfd7)
 
 Backend and frontend `studio-fixes-9d3d30c6-20261130` = `FROM main-8fcbe753-20261130` with the whole
 `/app/dist` (backend) or html root (frontend, `index-DBHQ9cDd.js
