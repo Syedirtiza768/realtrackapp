@@ -134,7 +134,7 @@ export default function FashionStudioRunPage() {
           <ol className="mt-2 flex flex-wrap gap-2">
             {report.group.map((g, i) => {
               const total = Object.values(g.counts).reduce((a, b) => a + (b ?? 0), 0);
-              const policies = [g.policyOverrides.fulfillmentPolicyId && 'shipping', g.policyOverrides.paymentPolicyId && 'payment', g.policyOverrides.returnPolicyId && 'return'].filter(Boolean);
+              const policies = [g.policyOverrides.fulfillmentPolicyId && 'shipping', g.policyOverrides.paymentPolicyId && 'payment', g.policyOverrides.returnPolicyId && 'return', g.policyOverrides.merchantLocationKey && `location ${g.policyOverrides.merchantLocationKey}`].filter(Boolean);
               return (
                 <li key={g.id}>
                   <Link to={`/fashion/publish-studio/runs/${g.id}`} aria-current={g.id === report.batch.id ? 'page' : undefined} className={`block rounded-xl px-3 py-2 text-sm ring-1 ${g.id === report.batch.id ? 'bg-pink-50 ring-pink-400 dark:bg-pink-950/30' : 'ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-800'}`}>
@@ -142,7 +142,7 @@ export default function FashionStudioRunPage() {
                     <span className="block text-xs text-slate-500">
                       {g.status === 'waiting' ? `Waiting · ${g.requestedCount} listing(s)` : g.status === 'completed' ? `Finished · ${total}` : `Running · ${total}`}
                       {g.counts.PUBLISHED ? ` · ${g.counts.PUBLISHED} published` : ''}{g.counts.READY ? ` · ${g.counts.READY} ready` : ''}{g.counts.NEEDS_REVIEW ? ` · ${g.counts.NEEDS_REVIEW} to fix` : ''}
-                      {policies.length ? ` · chosen ${policies.join('/')} policy` : ' · store default policies'}
+                      {policies.length ? ` · chosen ${policies.join(', ')}` : ' · store defaults'}
                     </span>
                   </Link>
                 </li>

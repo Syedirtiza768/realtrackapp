@@ -204,11 +204,13 @@ export type FashionBatchStatus =
   /** Studio multi-store: a later target, started when the previous one completes. */
   | 'waiting';
 
-/** eBay business policy IDs chosen for a Studio target (empty = store default). */
+/** eBay business policy IDs and merchant location chosen for a Studio target (empty = store default). */
 export interface StudioPolicyOverrides {
   fulfillmentPolicyId?: string;
   paymentPolicyId?: string;
   returnPolicyId?: string;
+  /** eBay merchant location key (Inventory API), e.g. a Karachi warehouse. */
+  merchantLocationKey?: string;
 }
 
 @Entity('fashion_publish_batches')

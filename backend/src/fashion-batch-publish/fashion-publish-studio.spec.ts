@@ -611,4 +611,11 @@ describe('multi-store targets', () => {
     expect(studioPolicies({ mode: 'studio', policyOverrides: { returnPolicyId: ' 9 ', paymentPolicyId: '  ' } })).toEqual({ returnPolicyId: '9' });
     expect(studioPolicies({ mode: 'next_n', policyOverrides: { returnPolicyId: '9' } })).toEqual({});
   });
+  it('carries a chosen eBay merchant location like a policy', () => {
+    expect(policiesOf({ merchantLocationKey: 'PK_Karachi' }).merchantLocationKey).toBe('PK_Karachi');
+    expect(studioPolicies({ mode: 'studio', policyOverrides: { merchantLocationKey: ' PK_Karachi ', paymentPolicyId: 'p' } })).toEqual({
+      paymentPolicyId: 'p',
+      merchantLocationKey: 'PK_Karachi',
+    });
+  });
 });

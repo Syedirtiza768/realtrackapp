@@ -443,6 +443,7 @@ export const policiesOf = (t: StudioPolicyOverrides): StudioPolicyOverrides => (
   fulfillmentPolicyId: t.fulfillmentPolicyId || undefined,
   paymentPolicyId: t.paymentPolicyId || undefined,
   returnPolicyId: t.returnPolicyId || undefined,
+  merchantLocationKey: t.merchantLocationKey || undefined,
 });
 
 /** A Studio target's chosen policy IDs (none = store defaults apply). */
@@ -450,7 +451,7 @@ export function studioPolicies(batch: Pick<FashionPublishBatch, 'mode' | 'policy
   if (batch.mode !== 'studio') return {};
   const o = batch.policyOverrides ?? {};
   const out: StudioPolicyOverrides = {};
-  for (const key of ['fulfillmentPolicyId', 'paymentPolicyId', 'returnPolicyId'] as const)
+  for (const key of ['fulfillmentPolicyId', 'paymentPolicyId', 'returnPolicyId', 'merchantLocationKey'] as const)
     if (typeof o[key] === 'string' && o[key]!.trim()) out[key] = o[key]!.trim();
   return out;
 }
