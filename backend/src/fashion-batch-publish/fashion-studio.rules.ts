@@ -298,10 +298,37 @@ const SEVERITY_ORDER: Record<string, number> = {
  * only when the data is right.
  */
 export const DATA_CHECKED_CODES = new Set([
+  'MEASUREMENT_UNITS',
   'MISSING_REQUIRED_ASPECT',
   'PRICE_MISSING',
   'QUANTITY_ZERO',
 ]);
+
+/**
+ * One line of the imported source measurements (`_sourceMeasurements`, a JSON
+ * list of {Name, Value} without a unit), so a person can tell inches from cm.
+ */
+export function measurementSummary(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const list = JSON.parse(raw) as Array<{ Name?: string; Value?: unknown }>;
+    if (!Array.isArray(list)) return raw.slice(0, 200);
+    const parts = list
+      .filter((m) => m?.Name && Number(m.Value) > 0)
+      .map((m) => `${m.Name} ${Number(m.Value)}`);
+    return parts.length ? parts.join(' · ') : null;
+  } catch {
+    return raw.slice(0, 200);
+  }
+}
+
+/** `in` / `cm` from what a person typed, else null. */
+export function measurementUnit(value: string): 'in' | 'cm' | null {
+  const v = value.trim().toLowerCase();
+  if (['in', 'inch', 'inches', '"'].includes(v)) return 'in';
+  if (['cm', 'centimetre', 'centimetres', 'centimeter', 'centimeters'].includes(v)) return 'cm';
+  return null;
+}
 
 /**
  * Leave out issues a person fixed or accepted in the report. Block issues and

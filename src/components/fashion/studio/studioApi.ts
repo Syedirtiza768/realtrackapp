@@ -112,6 +112,9 @@ export type ReportRow = {
   hasLiveSnapshot: boolean;
   /** On manual hold (Studio and batch runs leave it out until released). */
   held?: boolean;
+  /** Imported source measurements in one line (no unit), and the confirmed unit. */
+  measurements?: string | null;
+  measurementsUnit?: string | null;
   /** Issue codes a person fixed or accepted, waiting for the re-check. */
   resolvedCodes?: string[];
   /** A later Studio run checked this listing again; its issues belong there. */

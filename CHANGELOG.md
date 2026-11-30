@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Publish Studio: confirm the measurement unit in the report
+
+- Imported Fashion listings whose source measurements have no unit (11,823 listings) fail the build with "Confirm whether the imported source measurements are in cm or inches". The Studio had no way to answer it, so after the other issues of run `0ed4e9d6` were fixed, the live re-check `92087481` published nothing. The "Measurement units to confirm" group now shows each row's measurements and offers Inches / Centimetres per row and for the selected or all rows (`measurementsUnit` fix; same effect as the listing editor's confirm, without resetting approval). It cannot be marked as checked.
+
 ## 2026-11-30 — Released: origin/main `207dcfd7` (Publish Studio fix flow)
 
 - Backend and frontend `studio-fixes-9d3d30c6-20261130` are live (four compiled backend files changed; no migration). Rollback images `main-8fcbe753-20261130`. Record: `docs/architecture/deployment.md`.

@@ -24,7 +24,7 @@ const primary = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-pink-600
 const ORDER: StudioState[] = ['PUBLISHED', 'READY', 'NEEDS_REVIEW', 'BLOCKED', 'SKIPPED', 'FAILED', 'PAUSED', 'PUBLISHING', 'ENRICHING', 'IMAGES_PROCESSING', 'COMPLIANCE_CHECK', 'UNPUBLISHED', 'IMAGES_READY'];
 const FINAL: StudioState[] = ['PUBLISHED', 'READY', 'NEEDS_REVIEW', 'BLOCKED', 'SKIPPED', 'FAILED', 'PAUSED'];
 /** Raised before the AI step or by eBay itself: fix the cause, then re-check. */
-const NOT_ACCEPTABLE = new Set(['LIVE_CHECK_FAILED', 'LIVE_NOT_LINKED', 'LIVE_SNAPSHOT_FAILED', 'NO_USABLE_IMAGES', 'AI_CHECK_FAILED', 'AI_BILLING', 'ALREADY_LIVE', 'LISTING_BUILD', 'PRICE_MISSING', 'QUANTITY_ZERO', 'MISSING_REQUIRED_ASPECT']);
+const NOT_ACCEPTABLE = new Set(['LIVE_CHECK_FAILED', 'LIVE_NOT_LINKED', 'LIVE_SNAPSHOT_FAILED', 'NO_USABLE_IMAGES', 'AI_CHECK_FAILED', 'AI_BILLING', 'ALREADY_LIVE', 'LISTING_BUILD', 'PRICE_MISSING', 'QUANTITY_ZERO', 'MISSING_REQUIRED_ASPECT', 'MEASUREMENT_UNITS']);
 const SEVERITY_TONE: Record<string, string> = {
   block: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
   review: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
@@ -44,12 +44,16 @@ const CODE_FIELD: Record<string, string> = {
   DEPARTMENT_MISMATCH: 'aspect:Department',
   SIZE_TYPE_MISMATCH: 'aspect:Size Type',
   SIZE_NOT_ALLOWED: 'aspect:Size',
+  MEASUREMENT_UNITS: 'measurementsUnit',
 };
+/** Imported measurements carry no unit; a person confirms it from the values. */
+const UNIT_CODE = 'MEASUREMENT_UNITS';
+const UNITS: Array<{ value: 'in' | 'cm'; label: string }> = [{ value: 'in', label: 'Inches' }, { value: 'cm', label: 'Centimetres' }];
 const COMMON_FIELDS = ['title', 'brand', 'price', 'quantity', 'description', 'categoryId', 'aspect:Size', 'aspect:Size Type', 'aspect:Department', 'aspect:Color', 'aspect:Type', 'aspect:Material'];
 const OTHER_ASPECT = '__other_aspect__';
 
 const isOpen = (i: StudioIssue) => !i.autoFixed && (i.severity === 'review' || i.severity === 'block');
-const fieldName = (f: string) => (f.startsWith('aspect:') ? `Item specific: ${f.slice(7)}` : f === 'categoryId' ? 'Category ID' : f.charAt(0).toUpperCase() + f.slice(1));
+const fieldName = (f: string) => (f.startsWith('aspect:') ? `Item specific: ${f.slice(7)}` : f === 'categoryId' ? 'Category ID' : f === 'measurementsUnit' ? 'Measurement unit' : f.charAt(0).toUpperCase() + f.slice(1));
 
 function editFieldFor(code: string, row: IssueGroupRow): string {
   if (row.fixes?.[0] ?? row.fix) return (row.fixes?.[0] ?? row.fix)!.field;
@@ -329,7 +333,16 @@ function GroupCard({ group, canFix, busy, rowById, onFix }: {
             {group.fixable ? ` · ${group.fixable} with a suggested fix` : ''}
           </span>
         </button>
-        {canFix && pending.length ? (
+        {canFix && pending.length && group.code === UNIT_CODE ? (
+          <div className="flex flex-wrap gap-2">
+            {UNITS.map((u) => (
+              <button key={u.value} type="button" className={u.value === 'in' ? primary : btn} disabled={isBusy} onClick={async () => { if (await onFix(group, 'apply', target.map((r) => r.productId), { field: 'measurementsUnit', value: u.value })) setSelected(new Set()); }}>
+                {u.label} ({scope})
+              </button>
+            ))}
+            <button type="button" className={btn} disabled={isBusy} onClick={() => void run('hold', target.map((r) => r.productId))}><PauseCircle size={14} /> Hold ({scope})</button>
+          </div>
+        ) : canFix && pending.length ? (
           <div className="flex flex-wrap gap-2">
             {targetWithFix.length ? <button type="button" className={primary} disabled={isBusy} onClick={() => void run('apply', targetWithFix.map((r) => r.productId))}>{isBusy && busy.includes(':apply:') ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />} Apply suggested fix ({sel.length ? `${targetWithFix.length} selected` : targetWithFix.length})</button> : null}
             {canAccept ? <button type="button" className={btn} disabled={isBusy} onClick={() => void run('accept', target.map((r) => r.productId))}><CheckCheck size={14} /> Mark as checked ({scope})</button> : null}
@@ -338,7 +351,8 @@ function GroupCard({ group, canFix, busy, rowById, onFix }: {
         ) : null}
       </div>
       {isBlock && pending.length ? <p className="mt-2 text-xs text-slate-500">This stops the listing and cannot be marked as checked. Correct the brand or the photos with Edit (the re-check then runs a fresh AI check), or put the listing on hold.</p> : null}
-      {!isBlock && !canAccept && pending.length ? <p className="mt-2 text-xs text-slate-500">Fix the cause with Edit, then re-check; this one cannot be marked as checked.</p> : null}
+      {group.code === UNIT_CODE && pending.length ? <p className="mt-2 text-xs text-slate-500">The imported measurements have no unit, and eBay needs one. Read the values on each row (a T-shirt chest of 20 is inches; 50 is centimetres), then confirm the unit for the selected rows or all of them. The labels in the source are not reliable, so go by the numbers.</p> : null}
+      {!isBlock && !canAccept && pending.length && group.code !== UNIT_CODE ? <p className="mt-2 text-xs text-slate-500">Fix the cause with Edit, then re-check; this one cannot be marked as checked.</p> : null}
       {open ? (
         <>
           {canFix && pending.length > 1 ? (
@@ -400,12 +414,14 @@ function GroupRow({ group, row: r, full, canFix, canAccept, busy, selected, onSe
           {r.held ? <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-800 dark:bg-orange-950 dark:text-orange-200">On hold</span> : null}
         </p>
         <p className="text-xs text-slate-600 dark:text-slate-300">{r.message}</p>
+        {group.code === UNIT_CODE ? <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">Measurements: {full?.measurements ?? 'none recorded'}{full?.measurementsUnit ? ` · unit ${full.measurementsUnit}` : ''}</p> : null}
         {fixes.length ? <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">Suggested: {fixes.map((f) => `${f.label}${f.from ? ` (was “${f.from}”)` : ''}`).join(' · ')}</p> : null}
         {others.length ? <p className="mt-0.5 text-xs text-slate-500">Also open on this listing: {others.map(issueLabel).join(', ')}</p> : null}
         {editing ? <EditForm code={group.code} row={r} full={full} onCancel={() => onEdit(false)} onSave={async (field, value) => { if (await onFix(group, 'apply', [r.productId], { field, value })) onEdit(false); }} /> : null}
       </div>
       {canFix && !editing ? (
         <div className="flex flex-wrap gap-1">
+          {pending && group.code === UNIT_CODE ? UNITS.map((u) => <button key={u.value} type="button" className={smallBtn} disabled={rowBusy} onClick={() => void onFix(group, 'apply', [r.productId], { field: 'measurementsUnit', value: u.value })}>{u.label}</button>) : null}
           {pending && fixes.length ? <button type="button" className={smallBtn} disabled={rowBusy} onClick={() => void onFix(group, 'apply', [r.productId])}><Wrench size={12} /> Apply</button> : null}
           {!r.held ? <button type="button" className={smallBtn} onClick={() => onEdit(true)}><Pencil size={12} /> Edit</button> : null}
           {pending && canAccept ? <button type="button" className={smallBtn} disabled={rowBusy} onClick={() => void onFix(group, 'accept', [r.productId])}><CheckCheck size={12} /> Checked</button> : null}
@@ -434,6 +450,7 @@ function EditForm({ code, row, full, onCancel, onSave }: {
     if (f === 'brand') return full?.brand ?? '';
     if (f === 'price') return full?.price ?? '';
     if (f === 'quantity') return full?.quantity != null ? String(full.quantity) : '';
+    if (f === 'measurementsUnit') return full?.measurementsUnit ?? '';
     return '';
   };
   const [field, setField] = useState(initial);
@@ -442,7 +459,7 @@ function EditForm({ code, row, full, onCancel, onSave }: {
   const [saving, setSaving] = useState(false);
   const effective = field === OTHER_ASPECT ? `aspect:${aspectName.trim()}` : field;
   const valid = value.trim() && (field !== OTHER_ASPECT || aspectName.trim());
-  const hint = field === 'price' ? 'Amount in the store currency, e.g. 24.99' : field === 'categoryId' ? 'eBay category ID (numbers only)' : field === 'quantity' ? 'Whole number' : field.startsWith('aspect:') || field === OTHER_ASPECT ? 'Value exactly as eBay lists it' : field === 'title' ? 'Up to 80 characters' : '';
+  const hint = field === 'measurementsUnit' ? `Measurements: ${full?.measurements ?? 'none recorded'}` : field === 'price' ? 'Amount in the store currency, e.g. 24.99' : field === 'categoryId' ? 'eBay category ID (numbers only)' : field === 'quantity' ? 'Whole number' : field.startsWith('aspect:') || field === OTHER_ASPECT ? 'Value exactly as eBay lists it' : field === 'title' ? 'Up to 80 characters' : '';
   const titleTooLong = field === 'title' && value.trim().length > 80;
   return (
     <form
@@ -455,7 +472,9 @@ function EditForm({ code, row, full, onCancel, onSave }: {
           <option value={OTHER_ASPECT}>Other item specific…</option>
         </select>
         {field === OTHER_ASPECT ? <input aria-label="Item specific name" placeholder="Name, e.g. Inseam" className="w-40 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950" value={aspectName} onChange={(e) => setAspectName(e.target.value)} /> : null}
-        {field === 'description'
+        {field === 'measurementsUnit'
+          ? <select aria-label="New value" className="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950" value={value} onChange={(e) => setValue(e.target.value)}><option value="">Choose…</option>{UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}</select>
+          : field === 'description'
           ? <textarea aria-label="New value" rows={4} className="min-w-64 flex-1 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950" value={value} onChange={(e) => setValue(e.target.value)} />
           : <input aria-label="New value" inputMode={field === 'price' ? 'decimal' : field === 'quantity' || field === 'categoryId' ? 'numeric' : undefined} className="min-w-48 flex-1 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950" value={value} onChange={(e) => setValue(e.target.value)} />}
         <button type="submit" className={primary} disabled={!valid || titleTooLong || saving}>{saving ? <Loader2 size={14} className="animate-spin" /> : null} Save</button>
