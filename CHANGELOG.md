@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `d97dd5ce` (Publish Studio batch tracking)
+
+- Backend and frontend `batch-tracking-ecdb8f1c-20261130` are live (three compiled backend files; new frontend page; no migration). Rollback images `rule-accept-cf98cabf-20261130` / `studio-unit-dd1669cc-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Publish Studio batch tracking and publish to other stores
 
 - New page `/fashion/publish-studio/runs/:id/track` ("Track this batch" on each run report, "Track" in Recent runs) and `GET /api/fashion/publish-studio/runs/:id/tracking`. It follows a batch from its original run to the end across every later run, however it was started, and shows per store how many listings are published, in progress, need a fix, blocked or failed; per listing its status, eBay item link, last run, open issues and the other stores it is live on; and the full run history. It refreshes every 10 s while a run is going and exports CSV.

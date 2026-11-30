@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Studio "Mark as checked" for rule-check issues (2026-11-30, main b9dd9bd0) — current
+## Publish Studio batch tracking (2026-11-30, main d97dd5ce) — current
+
+Backend and frontend `batch-tracking-ecdb8f1c-20261130`: backend `FROM rule-accept-cf98cabf-20261130`, frontend
+`FROM studio-unit-dd1669cc-20261130`, each with the whole dist / html root replaced by the build of `ecdb8f1c`,
+whose tree equals main `d97dd5ce` (PR #37 merge). Backend compiled diff: three files
+(`fashion-publish-studio.controller.js`, `fashion-publish-studio.service.js`, `fashion-studio.rules.js`). No
+migration. `compose config` differed only in the image lines; the backend override keeps the Anthropic env lines.
+Switched 2026-11-30 after gating on no open Fashion batches, no active BullMQ jobs and no pending publish targets;
+backend healthy, site 200; `/fashion/publish-studio/runs/0ed4e9d6-…/track` shows 91 of 100 published on Artistic
+Haul US across 18 runs. Folder `/home/ubuntu/realtrackapp-batch-tracking-ecdb8f1c-20261130/`. Rollback: recreate
+each service with its `compose-args-*.rollback.txt` (images `rule-accept-cf98cabf-20261130` and
+`studio-unit-dd1669cc-20261130`, also tagged `rollback-batch-tracking-ecdb8f1c-20261130`).
+
+## Studio "Mark as checked" for rule-check issues (2026-11-30, main b9dd9bd0)
 
 Backend `rule-accept-cf98cabf-20261130` = `FROM import-commas-6f37b960-20261130` with the whole `/app/dist`
 replaced by the build of `cf98cabf`, whose tree equals main `b9dd9bd0` (PR #35 merge). The compiled diff
