@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Imported item specifics keep their commas (2026-11-30, main 6cbd585a) — current
+## Studio "Mark as checked" for rule-check issues (2026-11-30, main b9dd9bd0) — current
+
+Backend `rule-accept-cf98cabf-20261130` = `FROM import-commas-6f37b960-20261130` with the whole `/app/dist`
+replaced by the build of `cf98cabf`, whose tree equals main `b9dd9bd0` (PR #35 merge). The compiled diff
+against live showed one file: `fashion-batch-publish/fashion-batch-publish.service.js`. Frontend unchanged
+(`studio-unit-dd1669cc-20261130`). No migration. `compose config` differed only in the image line; the
+override keeps the Anthropic env lines. Switched 2026-11-30 after gating on no open Fashion batches, no active
+BullMQ jobs and no pending publish targets; backend healthy, site 200. Folder
+`/home/ubuntu/realtrackapp-rule-accept-cf98cabf-20261130/`. Rollback: recreate the backend with
+`compose-args-backend.rollback.txt` (image `import-commas-6f37b960-20261130`, also tagged
+`rollback-rule-accept-cf98cabf-20261130`).
+
+## Imported item specifics keep their commas (2026-11-30, main 6cbd585a)
 
 Backend `import-commas-6f37b960-20261130` = `FROM studio-sellerdata-2400d915-20261130` with the whole `/app/dist`
 replaced by the build of `6f37b960`, whose tree equals main `6cbd585a` (PR #33 merge). The compiled diff
