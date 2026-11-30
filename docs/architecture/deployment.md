@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio measurement-unit control (2026-11-30, main 0f94b7a6) — current
+## Fashion publish source and single-value aspects (2026-11-30, main dbc2064d) — current
+
+Backend `publish-source-09f5bb35-20261130` = `FROM studio-unit-dd1669cc-20261130` with the whole `/app/dist`
+replaced by the build of `09f5bb35`, whose tree equals main `dbc2064d` (PR #27 merge). The compiled diff
+against live showed exactly three files: `catalog-publish-resolver.service.js`,
+`listing-builder.service.js`, `verticals/verticals.service.js`. Frontend unchanged
+(`studio-unit-dd1669cc-20261130`). No migration. `compose config` differed only in the image line; the
+override keeps `ANTHROPIC_API_KEY` / `FASHION_STUDIO_WEB_SEARCH`. Switched 2026-11-30 after the gates; backend
+healthy, site 200. Folder `/home/ubuntu/realtrackapp-publish-source-09f5bb35-20261130/`. Rollback: recreate
+the backend with `compose-args-backend.rollback.txt` (image `studio-unit-dd1669cc-20261130`, also tagged
+`rollback-publish-source-09f5bb35-20261130`).
+
+## Publish Studio measurement-unit control (2026-11-30, main 0f94b7a6)
 
 Backend and frontend `studio-unit-dd1669cc-20261130` = `FROM studio-fixes-9d3d30c6-20261130` with the whole
 `/app/dist` (backend) or html root (frontend) replaced by the build of `dd1669cc`, whose tree equals main
