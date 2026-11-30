@@ -121,7 +121,8 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 `/fashion/publish-studio`: paste SKUs, upload a CSV/Excel file, or search and multi-select, then pick
 **one or more** active eBay stores and marketplaces from one dropdown (one click selects them all),
-each with its own shipping, payment and return policy and eBay inventory location, e.g. Karachi
+each with its own shipping, payment and return policy and item location (where the items are, e.g.
+Karachi, for any store; copied to that store's eBay account on a live run)
 (default: the store's own; since 2026-11-30). Stores run one
 after another. Claude (Haiku 5.5, with web search) checks each item's photos and listing and
 enriches the title, item specifics (only eBay-allowed values) and description **once per canonical**.
