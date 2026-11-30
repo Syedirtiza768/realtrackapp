@@ -757,4 +757,60 @@ describe('ListingBuilderService', () => {
 
     expect(result.publishRequest.currency).toBe('EUR');
   });
+
+  describe('Fashion projection source', () => {
+    const record = { id: 'lr-1', customLabelSku: 'SKU-F', title: 'Old record title', categoryId: '169001' };
+    const snapshot = {
+      catalogProductId: 'cp-1',
+      listingRecordId: 'lr-1',
+      sku: 'SKU-F',
+      title: 'Catalog title',
+      description: '<p>Desc</p>',
+      brand: 'PINK',
+      price: 20,
+      quantity: 1,
+      categoryId: '152719',
+      conditionId: '1000',
+      imageUrls: ['https://img.example.com/1.jpg'],
+      vertical: 'fashion',
+    };
+    const build = async (fromListingRecord: boolean) => {
+      const verticals = { buildPublishProjection: jest.fn().mockResolvedValue(null) };
+      const builder = new ListingBuilderService(
+        overrideRepo,
+        mpRepo,
+        policyRepo,
+        accountRepo,
+        marketplaceConfig as unknown as EbayMarketplaceConfigService,
+        publishResolver as unknown as CatalogPublishResolverService,
+        inventoryApi as unknown as EbayInventoryApiService,
+        verticals as never,
+      );
+      publishResolver.resolve.mockResolvedValue({
+        snapshot,
+        catalogProduct: { id: 'cp-1', vertical: 'fashion', categoryId: '152719', title: 'Catalog title' },
+        listingRecord: record,
+        warnings: [],
+        fromListingRecord,
+      });
+      await builder.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId: 'EBAY_US',
+        listingRecordId: 'cp-1',
+        storeId: 'store-1',
+        vertical: 'fashion',
+        readOnly: true,
+      });
+      return verticals.buildPublishProjection.mock.calls[0][0];
+    };
+
+    it('does not let a legacy record found by SKU override a catalog-started publish', async () => {
+      expect((await build(false)).listing).toBeNull();
+    });
+
+    it('keeps the listing record when the publish started from that record', async () => {
+      expect((await build(true)).listing).toBe(record);
+    });
+  });
 });

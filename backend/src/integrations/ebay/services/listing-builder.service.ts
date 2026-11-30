@@ -152,6 +152,18 @@ export class ListingBuilderService {
 
     const listingRecord = resolved.listingRecord;
     const catalogProduct = resolved.catalogProduct;
+    // The Fashion projection must read the same source as the snapshot. When a
+    // publish starts from the catalog product (Publish Studio, batch publish),
+    // a legacy listing record found by SKU must not override the catalog's
+    // title, description or category: that made Studio title and category
+    // fixes never reach eBay (2026-11-30).
+    const projectionListing =
+      (params.vertical ?? snapshot.vertical ?? catalogProduct?.vertical) ===
+        'fashion' &&
+      catalogProduct &&
+      resolved.fromListingRecord === false
+        ? null
+        : listingRecord;
     const vertical: ProductVertical =
       params.vertical ??
       snapshot.vertical ??
@@ -177,7 +189,7 @@ export class ListingBuilderService {
               conditionLabel: snapshot.conditionLabel,
               imageUrls: snapshot.imageUrls,
             }) as any,
-            listing: listingRecord,
+            listing: projectionListing,
             storeId: params.storeId,
             marketplaceId: params.marketplaceId,
           })

@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-11-30 — A catalogue-started Fashion publish ignores the legacy listing record
+
+- `VerticalsService.buildPublishProjection` preferred `listing_records` for title, description, category and condition, while `CatalogPublishResolverService` prefers the catalogue product unless the reference ID was a listing record. For Fashion, `ListingBuilderService` now passes the listing record to the projection only when `resolve` reports `fromListingRecord`. Why: the catalogue product is what the Publish Studio, the AI enrichment and the editor change; the record is an older import. Scoped to Fashion so automotive and Business & Industrial behaviour is unchanged.
+- SINGLE-cardinality aspects get one value (`singleAspectValue`), because stored custom values are split at commas.
+
 ## 2026-11-30 — Studio fix state lives on the server; data-checked issues cannot be accepted
 
 - **Fix state:** the report derives "done" from `fashion_enrichments.output.resolvedCodes` (already written by every fix and accept) instead of browser state, and marks it per issue code, not per listing. Hold is read from `catalog_products.manual_review` and can be released from the report. Rows a later Studio run re-checked leave the old report's groups.

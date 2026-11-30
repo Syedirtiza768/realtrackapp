@@ -51,6 +51,32 @@ import { ProductMarketplaceCategory } from './entities/product-marketplace-categ
 import { BusinessIndustrialReview } from './entities/business-industrial-review.entity.js';
 import { Repository } from 'typeorm';
 
+/** eBay's longest aspect value. */
+const EBAY_ASPECT_VALUE_LIMIT = 65;
+
+/**
+ * One value for a SINGLE-cardinality aspect whose stored text was split at
+ * commas: a selection-only aspect keeps the first value eBay allows; a
+ * free-text aspect gets the original text back (or its first part when that
+ * is too long).
+ */
+export function singleAspectValue(
+  values: string[],
+  mode: string | undefined,
+  allowed: string[],
+): string {
+  if (mode === 'SELECTION_ONLY') {
+    const lower = new Map(allowed.map((value) => [value.toLowerCase(), value]));
+    for (const value of values) {
+      const hit = lower.get(value.trim().toLowerCase());
+      if (hit) return hit;
+    }
+    return values[0];
+  }
+  const joined = values.map((value) => value.trim()).join(', ');
+  return joined.length <= EBAY_ASPECT_VALUE_LIMIT ? joined : values[0];
+}
+
 type ProductLike = Pick<
   CatalogProduct,
   | 'vertical'
@@ -530,6 +556,26 @@ export class VerticalsService {
               `Required eBay aspect "${name}" is missing for category ${categoryId}`,
             );
           }
+        }
+        // Stored values are split at commas, so one free-text value such as
+        // "Machine Wash Cold, With Like Colors" arrives as two. eBay rejects
+        // more than one value for a SINGLE aspect, so send one value.
+        if (
+          values.length > 1 &&
+          aspect.aspectConstraint?.itemToAspectCardinality === 'SINGLE'
+        ) {
+          const single = singleAspectValue(
+            values,
+            aspect.aspectConstraint?.aspectMode,
+            (aspect.aspectValues ?? [])
+              .map((value) => value.localizedValue?.trim())
+              .filter((value): value is string => Boolean(value)),
+          );
+          aspects[name] = [single];
+          values = aspects[name];
+          warnings.push(
+            `eBay aspect "${name}" takes one value; sending "${single}"`,
+          );
         }
         const maxValues = (aspect.aspectConstraint as Record<string, unknown>)
           ?.aspectMaxValues;

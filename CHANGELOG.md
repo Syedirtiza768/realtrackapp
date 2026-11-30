@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 — Fashion publishes send the catalogue's title, description and category; single-value item specifics stay single
+
+- Fix: a Fashion publish started from the catalogue listing (Publish Studio, batch publish) built its eBay title, description, category and readiness check from the legacy `listing_records` row found by SKU, while the rest of the publish used the catalogue. Studio and editor fixes to the title or category therefore never reached eBay (run `9d37675a` published old record titles such as "Authentic Boys … Youth Size M New"), and AVP-10194-L was checked against its old Women's Leggings category after it was moved to Girls' Leggings. About 6,900 Fashion title pairs and 8,500 category pairs differ between the two. The projection now uses the listing record only when the publish started from that record (`CatalogPublishResolverService.resolve` returns `fromListingRecord`). Nothing is lost: no Fashion listing has a brand, category or condition only on the record.
+- Fix: custom item-specific text is split at commas, so a single free-text value like "Machine Wash Cold, With Like Colors" was sent as two values and eBay rejected the listing ("should contain only one value"). For aspects eBay marks `SINGLE`, the build now sends one value: the original text (up to 65 characters) for free-text aspects, or the first allowed value for selection-only ones.
+
 ## 2026-11-30 — Released: origin/main `0f94b7a6` (Studio measurement-unit control)
 
 - Backend and frontend `studio-unit-dd1669cc-20261130` are live (two compiled backend files changed; no migration). Rollback images `studio-fixes-9d3d30c6-20261130`. Record: `docs/architecture/deployment.md`.
