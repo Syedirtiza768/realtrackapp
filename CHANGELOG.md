@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — Released: origin/main `207dcfd7` (Publish Studio fix flow)
+
+- Backend and frontend `studio-fixes-9d3d30c6-20261130` are live (four compiled backend files changed; no migration). Rollback images `main-8fcbe753-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-11-30 — Publish Studio: fixing issues is consistent and survives a reload
 
 - Found on run `0ed4e9d6` (100 SKUs, Artistic Haul): fixes were saved on the server but the report forgot them on reload (Quantity 0 showed "Apply fix to all 97" again after 96 were fixed), and fixing one issue showed the listing as done in every other group (78 of 100 listings had 2 to 8 issues).
