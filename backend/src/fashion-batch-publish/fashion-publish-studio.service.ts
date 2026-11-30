@@ -36,6 +36,9 @@ import {
   measurementUnit,
   baseSku,
   groupIssues,
+  isOpenIssue,
+  trackStatus,
+  type TrackStatus,
   policiesOf,
   studioTargets,
   type StudioTarget,
@@ -543,6 +546,202 @@ export class FashionPublishStudioService {
       totals,
       rows: shaped,
       groups: groupIssues(shaped),
+    };
+  }
+
+  /**
+   * Follow a batch to the end: the original run (walking `parent_batch_id`
+   * up), its store targets, and for every listing in it where it stands on
+   * each target across every later Studio run (re-checks, retries, live
+   * updates, however they were started), plus the other stores it is live on.
+   */
+  async tracking(user: User, id: string, organizationId?: string) {
+    const org = await this.org(user, organizationId);
+    let root = await this.batchRepo.findOneBy({ id, organizationId: org, mode: 'studio' });
+    if (!root) throw new NotFoundException('Publish Studio run not found');
+    for (let hops = 0; root.parentBatchId && hops < 100; hops += 1) {
+      const parent: FashionPublishBatch | null = await this.batchRepo.findOneBy({
+        id: root.parentBatchId,
+        organizationId: org,
+        mode: 'studio',
+      });
+      if (!parent) break;
+      root = parent;
+    }
+    const top = root;
+    const group = top.runGroupId
+      ? await this.runGroup(top)
+      : [{ id: top.id, ebayAccountId: top.ebayAccountId, marketplaceId: top.marketplaceId }];
+    const targets: Array<{ ebayAccountId: string; marketplaceId: string | null }> = [];
+    for (const g of group)
+      if (
+        g.ebayAccountId &&
+        !targets.some((t) => t.ebayAccountId === g.ebayAccountId && t.marketplaceId === g.marketplaceId)
+      )
+        targets.push({ ebayAccountId: g.ebayAccountId, marketplaceId: g.marketplaceId });
+
+    const productRows: Array<{ pid: string }> = await this.db.query(
+      `SELECT DISTINCT catalog_product_id AS pid FROM fashion_publish_batch_items
+        WHERE batch_id = ANY($1::uuid[])
+       UNION
+       SELECT DISTINCT unnest(requested_product_ids)::uuid FROM fashion_publish_batches
+        WHERE id = ANY($1::uuid[]) AND requested_product_ids IS NOT NULL`,
+      [group.map((g) => g.id)],
+    );
+    const pids = productRows.map((r) => r.pid);
+    if (!pids.length)
+      return { root: { id: top.id, createdAt: top.createdAt, dryRun: top.dryRun, requestedCount: 0 }, live: false, totals: [], rows: [], runs: [] };
+
+    // Newest Studio item per listing and target since the batch started.
+    const latest: Array<{
+      pid: string; acc: string; mp: string | null; state: string; batchId: string;
+      error: string | null; at: Date; dryRun: boolean; batchStatus: string;
+    }> = await this.db.query(
+      `SELECT DISTINCT ON (i.catalog_product_id, b.ebay_account_id, b.marketplace_id)
+              i.catalog_product_id AS pid, b.ebay_account_id AS acc, b.marketplace_id AS mp,
+              i.state, i.batch_id AS "batchId", i.error,
+              COALESCE(i.finished_at, i.updated_at) AS at, b.dry_run AS "dryRun", b.status AS "batchStatus"
+         FROM fashion_publish_batch_items i
+         JOIN fashion_publish_batches b ON b.id = i.batch_id
+        WHERE b.organization_id = $1
+          AND i.catalog_product_id = ANY($2::uuid[]) AND b.created_at >= $3
+        ORDER BY i.catalog_product_id, b.ebay_account_id, b.marketplace_id, i.created_at DESC`,
+      [org, pids, top.createdAt],
+    );
+    // Newest eBay listing per listing and target, any time, any Fashion batch
+    // (Studio or the older Publish batches screen).
+    const published: Array<{ pid: string; acc: string; mp: string | null; itemId: string; batchId: string; at: Date }> =
+      await this.db.query(
+        `SELECT DISTINCT ON (i.catalog_product_id, b.ebay_account_id, b.marketplace_id)
+                i.catalog_product_id AS pid, b.ebay_account_id AS acc, b.marketplace_id AS mp,
+                i.ebay_item_id AS "itemId", i.batch_id AS "batchId", COALESCE(i.finished_at, i.updated_at) AS at
+           FROM fashion_publish_batch_items i
+           JOIN fashion_publish_batches b ON b.id = i.batch_id
+          WHERE b.organization_id = $1 AND NOT b.dry_run
+            AND i.catalog_product_id = ANY($2::uuid[])
+            AND i.state = 'PUBLISHED' AND i.ebay_item_id IS NOT NULL
+          ORDER BY i.catalog_product_id, b.ebay_account_id, b.marketplace_id, i.finished_at DESC NULLS LAST`,
+        [org, pids],
+      );
+    const products: Array<{
+      pid: string; sku: string | null; title: string | null; brand: string | null; price: string | null;
+      held: boolean; issues: StudioIssue[] | null; images: Array<{ urls?: Record<string, string> }> | null;
+      resolvedCodes: string[] | null;
+    }> = await this.db.query(
+      `SELECT p.id AS pid, p.sku, p.title, p.brand, p.price, p.manual_review AS held,
+              f.issues, f.images, e.output->'resolvedCodes' AS "resolvedCodes"
+         FROM catalog_products p
+         LEFT JOIN fashion_listing_pipeline f ON f.catalog_product_id = p.id
+         LEFT JOIN fashion_enrichments e ON e.id = f.enrichment_id
+        WHERE p.id = ANY($1::uuid[])
+        ORDER BY p.sku`,
+      [pids],
+    );
+    const runs: Array<{
+      id: string; mode: string; createdAt: Date; dryRun: boolean; status: string; acc: string | null;
+      mp: string | null; parentBatchId: string | null; counts: Record<string, number>;
+    }> = await this.db.query(
+      `SELECT b.id, b.mode, b.created_at AS "createdAt", b.dry_run AS "dryRun", b.status,
+              b.ebay_account_id AS acc, b.marketplace_id AS mp, b.parent_batch_id AS "parentBatchId",
+              (SELECT json_object_agg(c.state, c.n) FROM (
+                 SELECT i.state, count(*)::int AS n FROM fashion_publish_batch_items i
+                  WHERE i.batch_id = b.id AND i.catalog_product_id = ANY($2::uuid[])
+                  GROUP BY i.state) c) AS counts
+         FROM fashion_publish_batches b
+        WHERE b.organization_id = $1 AND b.created_at >= $3
+          AND EXISTS (SELECT 1 FROM fashion_publish_batch_items i
+                       WHERE i.batch_id = b.id AND i.catalog_product_id = ANY($2::uuid[]))
+        ORDER BY b.created_at`,
+      [org, pids, top.createdAt],
+    );
+
+    const names = await this.storeNames([
+      ...targets.map((t) => t.ebayAccountId),
+      ...published.map((p) => p.acc),
+      ...runs.map((r) => r.acc),
+    ]);
+    const keyOf = (acc: string | null, mp: string | null) => `${acc}:${mp ?? ''}`;
+    const latestBy = new Map(latest.map((l) => [`${l.pid}|${keyOf(l.acc, l.mp)}`, l]));
+    const publishedBy = new Map<string, typeof published>();
+    for (const p of published) publishedBy.set(p.pid, [...(publishedBy.get(p.pid) ?? []), p]);
+    const targetKeys = new Set(targets.map((t) => keyOf(t.ebayAccountId, t.marketplaceId)));
+
+    const rows = products.map((p) => {
+      const resolved = new Set(p.resolvedCodes ?? []);
+      const openCodes = [
+        ...new Set(
+          (p.issues ?? [])
+            .filter((i) => isOpenIssue(i) && (i.severity === 'block' || !resolved.has(i.code)))
+            .map((i) => i.code),
+        ),
+      ];
+      const pubs = publishedBy.get(p.pid) ?? [];
+      return {
+        productId: p.pid,
+        sku: p.sku,
+        title: p.title ?? '',
+        brand: p.brand,
+        price: p.price,
+        held: !!p.held,
+        thumbnail: p.images?.[0]?.urls?.thumb ?? null,
+        openCodes,
+        targets: targets.map((t) => {
+          const k = keyOf(t.ebayAccountId, t.marketplaceId);
+          const l = latestBy.get(`${p.pid}|${k}`) ?? null;
+          const pub = pubs.find((x) => keyOf(x.acc, x.mp) === k) ?? null;
+          const s = trackStatus(
+            l ? { state: l.state, dryRun: l.dryRun, batchDone: l.batchStatus === 'completed' } : null,
+            pub?.itemId ?? null,
+          );
+          return {
+            ebayAccountId: t.ebayAccountId,
+            marketplaceId: t.marketplaceId,
+            status: s.status,
+            updatePending: s.updatePending,
+            state: l?.state ?? null,
+            ebayItemId: pub?.itemId ?? null,
+            lastRunId: l?.batchId ?? null,
+            publishedRunId: pub?.batchId ?? null,
+            at: l?.at ?? pub?.at ?? null,
+            error: l?.error ?? null,
+          };
+        }),
+        otherStores: pubs
+          .filter((x) => !targetKeys.has(keyOf(x.acc, x.mp)))
+          .map((x) => ({
+            ebayAccountId: x.acc,
+            storeName: names.get(x.acc) ?? null,
+            marketplaceId: x.mp,
+            ebayItemId: x.itemId,
+          })),
+      };
+    });
+
+    const totals = targets.map((t, idx) => {
+      const counts: Partial<Record<TrackStatus, number>> = {};
+      for (const r of rows) counts[r.targets[idx].status] = (counts[r.targets[idx].status] ?? 0) + 1;
+      return { ebayAccountId: t.ebayAccountId, storeName: names.get(t.ebayAccountId) ?? null, marketplaceId: t.marketplaceId, counts };
+    });
+    const live =
+      rows.some((r) => r.targets.some((t) => t.status === 'in_progress')) ||
+      runs.some((r) => r.status !== 'completed' && r.status !== 'cancelled');
+    return {
+      root: { id: top.id, createdAt: top.createdAt, dryRun: top.dryRun, requestedCount: pids.length },
+      live,
+      totals,
+      rows,
+      runs: runs.map((r) => ({
+        id: r.id,
+        mode: r.mode,
+        createdAt: r.createdAt,
+        dryRun: r.dryRun,
+        status: r.status,
+        ebayAccountId: r.acc,
+        marketplaceId: r.mp,
+        storeName: r.acc ? (names.get(r.acc) ?? null) : null,
+        parentBatchId: r.parentBatchId,
+        counts: r.counts ?? {},
+      })),
     };
   }
 

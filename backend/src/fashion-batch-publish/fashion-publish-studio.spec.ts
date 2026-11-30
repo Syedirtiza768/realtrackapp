@@ -13,6 +13,7 @@ import { ENRICHMENT_SYSTEM_PROMPT, listingDataForPrompt } from './fashion-enrich
 import {
   baseSku,
   groupIssues,
+  trackStatus,
   measurementSummary,
   measurementUnit,
   parseSkuInput,
@@ -756,5 +757,25 @@ describe('listing data sent to the AI check', () => {
   it('tells the model not to raise issues from the original import', () => {
     expect(ENRICHMENT_SYSTEM_PROMPT).toContain('Never raise an issue only because the original import differs');
     expect(ENRICHMENT_SYSTEM_PROMPT).toContain('personCorrected');
+  });
+});
+
+describe('trackStatus (batch tracking)', () => {
+  const done = (state: string, dryRun = false) => ({ state, dryRun, batchDone: true });
+  it('is published once eBay has the item, and flags a later update that is not through', () => {
+    expect(trackStatus(done('PUBLISHED'), '377')).toEqual({ status: 'published', updatePending: false });
+    expect(trackStatus(done('NEEDS_REVIEW'), '377')).toEqual({ status: 'published', updatePending: true });
+  });
+  it('shows a running item as in progress, even for a published listing being updated', () => {
+    expect(trackStatus({ state: 'ENRICHING', dryRun: false, batchDone: false }, '377')).toEqual({ status: 'in_progress', updatePending: true });
+    expect(trackStatus({ state: 'UNPUBLISHED', dryRun: false, batchDone: false }, null).status).toBe('in_progress');
+  });
+  it('maps the last state when nothing is published', () => {
+    expect(trackStatus(done('NEEDS_REVIEW'), null).status).toBe('needs_fix');
+    expect(trackStatus(done('BLOCKED'), null).status).toBe('blocked');
+    expect(trackStatus(done('FAILED'), null).status).toBe('failed');
+    expect(trackStatus(done('READY', true), null).status).toBe('checked');
+    expect(trackStatus(done('ENRICHING'), null).status).toBe('failed');
+    expect(trackStatus(null, null).status).toBe('not_started');
   });
 });
