@@ -672,10 +672,17 @@ export class FashionBatchPublishService {
     pipeline.visionResult = null;
     pipeline.visionFingerprint = null;
     const evaluation = await this.evaluate(candidate, pipeline, config, { skipVision: true });
-    const studioIssues = withoutResolved(
-      [...photo.issues, ...studioModelIssues(output, candidate, pipeline.images), ...patch.issues],
-      output.resolvedCodes,
-    );
+    // Claude's own notes (photo and model issues) drop out once a person fixed
+    // or accepted their code; the checks worked out from the listing data
+    // (patch issues) stay until the data is right.
+    const studioIssues = [
+      ...withoutResolved(
+        [...photo.issues, ...studioModelIssues(output, candidate, pipeline.images)],
+        output.resolvedCodes,
+        { keepDataChecked: false },
+      ),
+      ...withoutResolved(patch.issues, output.resolvedCodes),
+    ];
     evaluation.issues = [...evaluation.issues, ...studioIssues];
     evaluation.issues = [
       ...evaluation.issues,
