@@ -146,7 +146,17 @@ export type IssueGroup = {
     done?: boolean;
     held?: boolean;
     otherCodes?: string[];
+    /** What the AI fixer said about this issue (since 2026-12-01). */
+    ai?: AiFixNote | null;
   }>;
+};
+
+export type AiFixNote = {
+  action: 'set' | 'accept' | 'none';
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+  /** Written to the listing by the AI (live runs, high confidence). */
+  applied: boolean;
 };
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'cancelled' | 'waiting';
@@ -180,6 +190,8 @@ export type RunReport = {
     completedAt: string | null;
     parentBatchId: string | null;
     updateLiveProductIds: string[];
+    aiFix?: boolean;
+    aiFixRound?: number;
   };
   totals: Partial<Record<StudioState, number>>;
   rows: ReportRow[];
@@ -289,7 +301,7 @@ export const studioApi = {
     fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
   resolve: (body: { skus: string[]; targets: StudioTarget[]; organizationId?: string }) =>
     fetchWithAuth<ResolveResult>(`${STUDIO_API}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
-  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; updateLiveProductIds?: string[]; organizationId?: string }) =>
+  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; updateLiveProductIds?: string[]; aiFix?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runGroupId: string; runs: Array<{ batchId: string; picked: number; notPicked: string[]; waiting: boolean; ebayAccountId: string; marketplaceId: string | null }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs`,
       { method: 'POST', body: JSON.stringify(body) },
@@ -302,7 +314,7 @@ export const studioApi = {
       { method: 'POST', body: JSON.stringify(body) },
     ),
   tracking: (id: string, org?: string | null) => fetchWithAuth<TrackingReport>(withOrg(`${STUDIO_API}/runs/${id}/tracking`, org)),
-  recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; organizationId?: string }) =>
+  recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runs: Array<{ batchId: string; picked: number }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs/${id}/recheck`,
       { method: 'POST', body: JSON.stringify(body) },

@@ -557,7 +557,7 @@ actions, CSV); BullMQ processor on queue `fashion-batch-publish`; `FashionImageP
 Part of `FashionBatchPublishModule`, which now imports `AnthropicModule`
 (`backend/src/common/anthropic/`). Controller `/fashion/publish-studio`
 (`FashionPublishStudioController`). `FashionPublishStudioService` handles resolve, search, starting
-runs, the report, fixes and re-checks. `FashionEnrichmentService` runs the Claude call with Taxonomy
+runs, the report, fixes and re-checks. AI fixer (2026-12-01): `FashionAiFixService` (second Claude call that answers each open issue; category look-up via Taxonomy suggestions), pure rules and prompt in `fashion-ai-fix.rules.ts`, the shared fix writer `writeStudioField` in `fashion-studio-fix.util.ts` (used by person fixes and the fixer). `FashionEnrichmentService` runs the Claude call with Taxonomy
 aspects, the strict JSON schema and fingerprint reuse; `buildEnrichmentPatch` holds the patch rules.
 Studio runs are `fashion_publish_batches` rows with `mode = 'studio'`, handled by
 `FashionBatchPublishService.processStudio` (live check, photos, `ENRICHING`, gate, AI approval,

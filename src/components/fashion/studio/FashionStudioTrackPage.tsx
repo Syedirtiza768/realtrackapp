@@ -159,6 +159,32 @@ export default function FashionStudioTrackPage() {
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
+  // Listings still needing a fix on some store, for the AI fixer (since 2026-12-01).
+  const aiRuns = new Map<string, string[]>();
+  for (const r of report.rows) {
+    if (r.held || !pendingGroups(r).length) continue;
+    for (const t of r.targets)
+      if (t.status === 'needs_fix' && t.lastRunId)
+        aiRuns.set(t.lastRunId, [...new Set([...(aiRuns.get(t.lastRunId) ?? []), r.productId])]);
+  }
+  const aiCount = new Set([...aiRuns.values()].flat()).size;
+  async function fixWithAi() {
+    if (!aiRuns.size) return;
+    const live = !report!.root.dryRun;
+    if (!window.confirm(live
+      ? `Let the AI fix ${aiCount} listing(s)?
+
+Fixes it is sure of are written to the listing, re-checked automatically, and listings that pass are published with no further approval. Authenticity doubts and uncertain fixes stay for a person.`
+      : `Ask the AI to suggest a fix for every open issue of ${aiCount} listing(s)? Nothing is written in a check-only run.`)) return;
+    setBusy('ai'); setError(''); setNotice('');
+    try {
+      let picked = 0;
+      for (const [run, productIds] of aiRuns) picked += (await studioApi.recheck(run, { productIds, aiFix: true, organizationId: org ?? undefined })).picked;
+      setNotice(`${picked} listing(s) sent to the AI fixer${live ? '; what it fixes is re-checked and published automatically' : ''}. This page follows them as they finish.`);
+      await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -172,6 +198,11 @@ export default function FashionStudioTrackPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {canPublish && aiCount && !report.live && (report.root.dryRun || canAutoPublish) ? (
+              <button type="button" className={primary} disabled={!!busy} onClick={() => void fixWithAi()} title="Claude answers each open issue; authenticity doubts stay for a person">
+                {busy === 'ai' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Fix {aiCount} with AI
+              </button>
+            ) : null}
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} /> Refresh</button>
             <button type="button" className={btn} onClick={() => downloadCsv(report)}><Download size={14} /> CSV</button>
           </div>

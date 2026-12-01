@@ -134,6 +134,14 @@ export class StudioStartDto {
   @IsUUID('all', { each: true })
   updateLiveProductIds?: string[];
 
+  @ApiPropertyOptional({
+    description:
+      'Let the AI answer the issues it can: a live run writes its high-confidence fixes and re-checks those rows automatically (since 2026-12-01)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  aiFix?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
@@ -196,6 +204,14 @@ export class StudioRecheckDto {
   @IsOptional()
   @IsBoolean()
   dryRun?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Let the AI answer the issues it can: a live run writes its high-confidence fixes and re-checks those rows automatically (since 2026-12-01)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  aiFix?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

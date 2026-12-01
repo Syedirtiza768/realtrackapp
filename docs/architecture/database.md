@@ -104,6 +104,10 @@ Migration `1791700000000-CreateFashionBatchPublish` adds `fashion_listing_pipeli
 
 ### Fashion Publish Studio (2026-11-29)
 
+2026-12-01: migration `1792400000000-FashionStudioAiFix` adds `fashion_publish_batches.ai_fix boolean`
+(the AI fixer answers the run's issues), `ai_fix_round int` (automatic follow-up number, max 2) and
+`fashion_publish_batch_items.ai_fixed boolean` (the fixer changed the listing in that batch).
+
 2026-11-30: migration `1792300000000-FashionStudioMultiStore` adds `fashion_publish_batches.run_group_id`
 (partial index), `next_batch_id`, `policy_overrides jsonb` and `requested_product_ids uuid[]`, and the
 batch status `waiting`, for Studio runs over several stores/marketplaces with chosen policies.

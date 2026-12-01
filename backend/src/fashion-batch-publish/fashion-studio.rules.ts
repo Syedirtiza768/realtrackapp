@@ -7,8 +7,10 @@ import type {
 } from './entities/fashion-publish.entities.js';
 import type { ComplianceIssue } from './fashion-compliance.rules.js';
 import type {
+  AiFixNote,
   EnrichmentOutput,
   ImageKind,
+  RecommendedFix,
   StudioIssue,
 } from './fashion-enrichment.service.js';
 
@@ -272,6 +274,8 @@ export interface IssueGroupRow {
   held: boolean;
   /** The row's other open issue codes (it is ready only when all are done). */
   otherCodes: string[];
+  /** What the AI fixer said about this issue on the row, if it looked at it. */
+  ai: AiFixNote | null;
 }
 
 export interface IssueGroup {
@@ -351,6 +355,12 @@ export function withoutResolved(
   );
 }
 
+/** Every suggested fix of an issue (`fixes`, else the single `fix`). */
+export function issueFixes(issue: StudioIssue): RecommendedFix[] {
+  if (issue.fixes?.length) return issue.fixes;
+  return issue.fix ? [issue.fix] : [];
+}
+
 /** An issue a person still has to act on (not auto-fixed, not a note). */
 export const isOpenIssue = (i: StudioIssue) =>
   !i.autoFixed && i.severity !== 'info' && i.severity !== 'warn';
@@ -415,6 +425,7 @@ export function groupIssues(
           done: false,
           held: !!row.held,
           otherCodes: codes.filter((c) => c !== issue.code),
+          ai: null,
         };
         g.rows.push(entry);
         g.count += 1;
@@ -428,11 +439,13 @@ export function groupIssues(
           entry.severity = issue.severity;
         entry.field ??= issue.field ?? null;
       }
-      if (issue.fix && !entry.fixes.some((f) => f.field === issue.fix!.field)) {
+      for (const fix of issueFixes(issue)) {
+        if (entry.fixes.some((f) => f.field === fix.field)) continue;
         if (!entry.fixes.length) g.fixable += 1;
-        entry.fixes.push(issue.fix);
-        entry.fix ??= issue.fix;
+        entry.fixes.push(fix);
+        entry.fix ??= fix;
       }
+      if (issue.aiFix && !entry.ai) entry.ai = issue.aiFix;
     }
   }
   for (const g of groups.values())

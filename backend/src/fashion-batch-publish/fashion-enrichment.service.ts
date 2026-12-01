@@ -77,8 +77,25 @@ export interface RecommendedFix {
   label: string;
 }
 
-/** ComplianceIssue plus the one-click fix the report offers. */
-export type StudioIssue = ComplianceIssue & { fix?: RecommendedFix | null };
+/** What the AI fixer said about one issue (since 2026-12-01). */
+export interface AiFixNote {
+  action: 'set' | 'accept' | 'none';
+  confidence: Confidence;
+  reason: string;
+  /** True when the fixer wrote it to the listing (live runs, high confidence). */
+  applied: boolean;
+}
+
+/**
+ * ComplianceIssue plus the one-click fix the report offers. `fixes` holds
+ * every change of a multi-field fix (e.g. Size and Size Type); `fix` is the
+ * first, for older clients.
+ */
+export type StudioIssue = ComplianceIssue & {
+  fix?: RecommendedFix | null;
+  fixes?: RecommendedFix[];
+  aiFix?: AiFixNote | null;
+};
 
 export interface EnrichmentOutput {
   verdict: 'PASS' | 'FIXABLE' | 'BLOCK';
@@ -352,7 +369,7 @@ const str = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null;
 const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
 
-function parseJsonText(text: string): Record<string, unknown> {
+export function parseJsonText(text: string): Record<string, unknown> {
   const cleaned = text
     .replace(/^```(?:json)?/m, '')
     .replace(/```\s*$/m, '')
@@ -1022,7 +1039,7 @@ export class FashionEnrichmentService {
     }
   }
 
-  private webSearchEnabled() {
+  webSearchEnabled() {
     return (
       (
         this.config.get<string>('FASHION_STUDIO_WEB_SEARCH') ?? 'on'
@@ -1030,10 +1047,16 @@ export class FashionEnrichmentService {
     );
   }
 
-  private async buildContent(
+  /**
+   * Photos + listing data + eBay aspects as one user message. `extra` is
+   * merged into the listing data and `instruction` replaces the closing line
+   * (the AI fixer uses both).
+   */
+  async buildContent(
     product: CatalogProduct,
     photos: PipelineImage[],
     aspects: EbayAspect[],
+    options: { extra?: Record<string, unknown>; instruction?: string } = {},
   ): Promise<Anthropic.ContentBlockParam[]> {
     const blocks: Anthropic.ContentBlockParam[] = [];
     for (const [n, img] of photos.entries()) {
@@ -1091,10 +1114,11 @@ export class FashionEnrichmentService {
       ...listingDataForPrompt(product),
       aspects: aspectList,
       sizeTypeFor,
+      ...(options.extra ?? {}),
     };
     blocks.push({
       type: 'text',
-      text: `Listing data:\n${JSON.stringify(data)}\n\nUse web search at least once, on the brand plus any style code, model name or label text you can read, to confirm the product line, model name, material or original category. Then reply with the JSON object.`,
+      text: `Listing data:\n${JSON.stringify(data)}\n\n${options.instruction ?? 'Use web search at least once, on the brand plus any style code, model name or label text you can read, to confirm the product line, model name, material or original category. Then reply with the JSON object.'}`,
     });
     return blocks;
   }
@@ -1135,7 +1159,7 @@ export function listingDataForPrompt(product: CatalogProduct) {
   };
 }
 
-function citationsOf(
+export function citationsOf(
   response: Anthropic.Message,
 ): Array<{ url: string; title: string | null }> {
   const out = new Map<string, { url: string; title: string | null }>();
