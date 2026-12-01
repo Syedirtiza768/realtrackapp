@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio AI fixer (2026-12-01, main 877056a3) — current
+## eBay NUMBER aspects (2026-12-01, main 43f7c314) — current
+
+Backend `number-aspects-43f7c314-20261201` = `FROM ai-fix-877056a3-20261201` with the whole `/app/dist`
+replaced by the build of main `43f7c314` (PR #44 merge). Compiled diff against live: one file
+(`verticals/verticals.service.js`). No migration. `compose config` differed only in the image line; the
+override keeps the Anthropic env lines. Switched 2026-12-01 ~17:25 UTC after the usual gates; backend healthy,
+site 200. Retried AVP-5663 and AVP-5128-L (Fabric Weight "Medium"/"Heavy"): both published on The Fashion Story
+(206739622964, 206739623246). Frontend is `ai-fix-confirm-dbcca073-20261201` (main `dbcca073`, PR #43: Fix with AI
+confirmation names each run's real mode; folder `/home/ubuntu/realtrackapp-ai-fix-confirm-dbcca073-20261201/`,
+rollback `ai-fix-877056a3-20261201`). Backend folder `/home/ubuntu/realtrackapp-number-aspects-43f7c314-20261201/`.
+Rollback: recreate with `compose-args-backend.rollback.txt` (image `ai-fix-877056a3-20261201`, also tagged
+`rollback-number-aspects-43f7c314-20261201`).
+
+## Publish Studio AI fixer (2026-12-01, main 877056a3)
 
 Backend and frontend `ai-fix-877056a3-20261201` = `FROM track-fix-115bdbc2-20261130` with the whole dist /
 html root replaced by the build of main `877056a3` (PR #41 merge, LF worktree). Backend compiled diff against

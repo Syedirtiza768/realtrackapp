@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 — Released: origin/main `43f7c314` (NUMBER aspects) and frontend `dbcca073`
+
+- Backend `number-aspects-43f7c314-20261201`, frontend `ai-fix-confirm-dbcca073-20261201` are live. AVP-5663 and AVP-5128-L published after the fix. Record: `docs/architecture/deployment.md`.
+
 ## 2026-12-01 — Fix: eBay rejected Fashion listings with a word in Fabric Weight
 
 - Item specifics eBay types as NUMBER are now sent as a number (at most one decimal) or left off when the stored value has no number (`numericAspectValue` in `verticals.service.ts`). Fixes the eBay error "Fabric weight must be greater than 0" that failed AVP-5663 and AVP-5128-L.
