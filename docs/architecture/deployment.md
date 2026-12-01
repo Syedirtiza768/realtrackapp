@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Batch tracking inline fixes (2026-11-30, main 8874abaf) — current
+## Publish Studio AI fixer (2026-12-01, main 877056a3) — current
+
+Backend and frontend `ai-fix-877056a3-20261201` = `FROM track-fix-115bdbc2-20261130` with the whole dist /
+html root replaced by the build of main `877056a3` (PR #41 merge, LF worktree). Backend compiled diff against
+live: 7 changed files in `fashion-batch-publish/` plus 3 new (`fashion-ai-fix.rules.js`,
+`fashion-ai-fix.service.js`, `fashion-studio-fix.util.js`) and migration `1792400000000-FashionStudioAiFix`,
+which ran on boot (`fashion_publish_batches.ai_fix`, `ai_fix_round`; `fashion_publish_batch_items.ai_fixed`).
+`compose config` differed only in the image lines; the backend override keeps the Anthropic env lines and the
+order-poll-1min override stays in the `-f` list. Smoke `require()` of the new modules with `--network none`
+passed. Switched 2026-12-01 ~15:00 UTC after gating on no open Fashion batches, no active BullMQ jobs and no
+pending publish targets; backend healthy, site 200, Studio pages carry "Let the AI fix the issues" / "Fix N
+with AI". Folder `/home/ubuntu/realtrackapp-ai-fix-877056a3-20261201/`. Rollback: recreate each service with
+its `compose-args-*.rollback.txt` (images `track-fix-115bdbc2-20261130`, also tagged
+`rollback-ai-fix-877056a3-20261201`); the migration is additive and can stay.
+
+## Batch tracking inline fixes (2026-11-30, main 8874abaf)
 
 Backend and frontend `track-fix-115bdbc2-20261130` = `FROM batch-tracking-ecdb8f1c-20261130` with the whole dist /
 html root replaced by the build of `115bdbc2`, whose tree equals main `8874abaf` (PR #39 merge). Backend compiled

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 — Released: origin/main `877056a3` (Publish Studio AI fixer)
+
+- Backend and frontend `ai-fix-877056a3-20261201` are live; migration `1792400000000-FashionStudioAiFix` ran on boot. Rollback images `track-fix-115bdbc2-20261130`. Record: `docs/architecture/deployment.md`.
+
 ## 2026-12-01 — Publish Studio: the AI fixes the issues it finds
 
 - New AI fixer: a second Claude call per row answers each open issue (sets item specifics, size and Size Type, department, category, measurement unit, price from web comparables, brand, title; or confirms a low-confidence check). Values are validated in code against eBay's allowed values before they are written. Quantity 0 becomes 1 without AI.
