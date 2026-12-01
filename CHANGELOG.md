@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 — Fix: "Fix N with AI" on the tracking page named the wrong mode
+
+- The confirmation used the original run's mode, so a batch that started as a check and was then re-checked live said "nothing is written" although its live rows are fixed and published. It now counts the listings whose latest run is live (`FashionStudioTrackPage`).
+
 ## 2026-12-01 — Released: origin/main `877056a3` (Publish Studio AI fixer)
 
 - Backend and frontend `ai-fix-877056a3-20261201` are live; migration `1792400000000-FashionStudioAiFix` ran on boot. Rollback images `track-fix-115bdbc2-20261130`. Record: `docs/architecture/deployment.md`.
