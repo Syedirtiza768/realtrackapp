@@ -170,17 +170,22 @@ export default function FashionStudioTrackPage() {
   const aiCount = new Set([...aiRuns.values()].flat()).size;
   async function fixWithAi() {
     if (!aiRuns.size) return;
-    const live = !report!.root.dryRun;
+    // Each re-check keeps the mode of the run it re-checks (not of the
+    // original run): count the listings that will be fixed and published live.
+    const liveIds = new Set(
+      [...aiRuns].filter(([run]) => report!.runs.find((x) => x.id === run)?.dryRun === false).flatMap(([, ids]) => ids),
+    );
+    const live = liveIds.size > 0;
     if (!window.confirm(live
       ? `Let the AI fix ${aiCount} listing(s)?
 
-Fixes it is sure of are written to the listing, re-checked automatically, and listings that pass are published with no further approval. Authenticity doubts and uncertain fixes stay for a person.`
+${liveIds.size} of them are in a live run: fixes the AI is sure of are written to the listing, re-checked automatically, and listings that pass are published with no further approval.${liveIds.size < aiCount ? ` The other ${aiCount - liveIds.size} only get suggested fixes (check-only run).` : ''} Authenticity doubts and uncertain fixes stay for a person.`
       : `Ask the AI to suggest a fix for every open issue of ${aiCount} listing(s)? Nothing is written in a check-only run.`)) return;
     setBusy('ai'); setError(''); setNotice('');
     try {
       let picked = 0;
       for (const [run, productIds] of aiRuns) picked += (await studioApi.recheck(run, { productIds, aiFix: true, organizationId: org ?? undefined })).picked;
-      setNotice(`${picked} listing(s) sent to the AI fixer${live ? '; what it fixes is re-checked and published automatically' : ''}. This page follows them as they finish.`);
+      setNotice(`${picked} listing(s) sent to the AI fixer${live ? '; what it fixes in live runs is re-checked and published automatically' : ''}. This page follows them as they finish.`);
       await load();
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
