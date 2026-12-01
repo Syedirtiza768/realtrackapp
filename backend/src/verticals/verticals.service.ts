@@ -77,6 +77,22 @@ export function singleAspectValue(
   return joined.length <= EBAY_ASPECT_VALUE_LIMIT ? joined : values[0];
 }
 
+/**
+ * Value for an aspect eBay types as NUMBER (e.g. Fabric Weight): the first
+ * number in the stored text, at most one decimal, or null when there is none.
+ * eBay rejects the whole listing for a word such as "Heavy" there
+ * ("Fabric weight must be greater than 0", 2026-12-01).
+ */
+export function numericAspectValue(values: string[]): string | null {
+  for (const value of values) {
+    const m = /(\d+(?:[.,]\d+)?)/.exec(value);
+    if (!m) continue;
+    const n = Math.round(Number(m[1].replace(',', '.')) * 10) / 10;
+    if (n > 0) return String(n);
+  }
+  return null;
+}
+
 type ProductLike = Pick<
   CatalogProduct,
   | 'vertical'
@@ -519,6 +535,23 @@ export class VerticalsService {
         if (matched && matched !== name) {
           aspects[name] = values;
           delete aspects[matched];
+        }
+        // eBay's NUMBER aspects take a number only; a word fails the publish.
+        if (
+          values.length &&
+          aspect.aspectConstraint?.aspectDataType === 'NUMBER'
+        ) {
+          const number = numericAspectValue(values);
+          if (number === null) {
+            warnings.push(
+              `eBay aspect "${name}" takes a number; "${values.join(', ')}" is left off`,
+            );
+            delete aspects[name];
+            values = [];
+          } else if (values.length !== 1 || values[0] !== number) {
+            aspects[name] = [number];
+            values = aspects[name];
+          }
         }
         if (
           aspect.aspectConstraint?.aspectRequired &&

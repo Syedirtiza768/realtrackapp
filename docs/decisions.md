@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-01 — eBay NUMBER aspects get a number or are left off
+
+- `buildPublishProjection` sends an aspect that eBay types `aspectDataType: NUMBER` (e.g. Fabric Weight) as its first number with at most one decimal (`numericAspectValue`); a value with no number ("Heavy", "Medium") is left off with a warning, and becomes the usual blocking error only if eBay requires the aspect. Why: imported Fashion rows carry words there and eBay rejected the whole listing ("Fabric weight must be greater than 0"); AVP-5663 and AVP-5128-L failed this way on 2026-12-01 after the AI fixer cleared everything else. Leaving an optional aspect off is safer than guessing a number.
+
 ## 2026-12-01 — Publish Studio issues are answered by an AI fixer, not a person
 
 - The user asked for the AI to fix a run's issues instead of human input. A second Claude call per row answers each open issue; answers with high confidence are written on live runs and re-checked (and published) by an automatic follow-up run, at most 2 rounds. Why: on run 2bb56185 73 of 97 rows needing a person had no suggested fix although the first check usually named the answer in its message.

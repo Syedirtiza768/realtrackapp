@@ -88,6 +88,8 @@ The user asked that the issues of a run be fixed by the AI instead of a person. 
 - **Data.** Migration `1792400000000-FashionStudioAiFix`: `fashion_publish_batches.ai_fix boolean`, `ai_fix_round int`, `fashion_publish_batch_items.ai_fixed boolean`. Audit action `fashion.studio.ai_fix` holds the before values, every answer, refusals, citations and token usage.
 - **Measured 2026-12-01** (read-only probe on 22 rows of run `2bb56185`, propose only, nothing written): units decided from the numbers, wrong categories moved (jeans → chinos, men's → women's), Inseam filled from measurements, prices from web comparables (Lacoste polo 34.99, Hummel sweatshirt 27.00) and low-confidence checks confirmed; unreadable labels, an inferred size and authenticity were left for a person with a reason. About $0.04–0.06 per row (≈35k input tokens of photos, one search when pricing).
 
+**NUMBER aspects** (2026-12-01): eBay types some item specifics as numbers (Fabric Weight). The publish projection sends the number from the stored value, or leaves an optional aspect off when the value is a word such as "Heavy"; before, eBay rejected the listing.
+
 ## Enrichment rules (`buildEnrichmentPatch`)
 
 - **Selection-only aspects** take only eBay's allowed values, matched case-insensitively and written in eBay's spelling. Anything else becomes `SIZE_NOT_ALLOWED` / `ASPECT_VALUE_NOT_ALLOWED`. Size Type must pair with Size (`SIZE_TYPE_MISMATCH`, with a fix when only one Size Type fits). Every required aspect needs a value (`MISSING_REQUIRED_ASPECT`).

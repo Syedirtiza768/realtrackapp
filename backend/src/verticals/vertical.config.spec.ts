@@ -1,4 +1,4 @@
-import { singleAspectValue } from './verticals.service.js';
+import { numericAspectValue, singleAspectValue } from './verticals.service.js';
 import {
   attributesFromImportRow,
   normalizeVerticalConfig,
@@ -96,6 +96,20 @@ describe('vertical configuration', () => {
     expect(result.errors).toEqual([
       'color must be a string, number, boolean, or string array',
     ]);
+  });
+});
+
+describe('numericAspectValue', () => {
+  it('keeps the number of a NUMBER aspect, at most one decimal', () => {
+    expect(numericAspectValue(['16'])).toBe('16');
+    expect(numericAspectValue(['7.25 oz'])).toBe('7.3');
+    expect(numericAspectValue(['Heavy', '220 gsm'])).toBe('220');
+    expect(numericAspectValue(['5,5'])).toBe('5.5');
+  });
+  it('returns null for words eBay would reject (Fabric Weight "Heavy", 2026-12-01)', () => {
+    expect(numericAspectValue(['Heavy'])).toBeNull();
+    expect(numericAspectValue(['Medium'])).toBeNull();
+    expect(numericAspectValue(['0'])).toBeNull();
   });
 });
 

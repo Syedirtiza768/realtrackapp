@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 — Fix: eBay rejected Fashion listings with a word in Fabric Weight
+
+- Item specifics eBay types as NUMBER are now sent as a number (at most one decimal) or left off when the stored value has no number (`numericAspectValue` in `verticals.service.ts`). Fixes the eBay error "Fabric weight must be greater than 0" that failed AVP-5663 and AVP-5128-L.
+
 ## 2026-12-01 — Fix: "Fix N with AI" on the tracking page named the wrong mode
 
 - The confirmation used the original run's mode, so a batch that started as a check and was then re-checked live said "nothing is written" although its live rows are fixed and published. It now counts the listings whose latest run is live (`FashionStudioTrackPage`).
