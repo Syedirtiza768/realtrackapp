@@ -34,6 +34,18 @@ import {
   FashionEnrichmentService,
   type StudioIssue,
 } from './fashion-enrichment.service.js';
+import { FashionAiFixService } from './fashion-ai-fix.service.js';
+import {
+  issuesForFixer,
+  MAX_AI_FIX_ROUNDS,
+  PERSON_ONLY_CODES,
+  toRecommendedFix,
+} from './fashion-ai-fix.rules.js';
+import {
+  markStudioFixedFields,
+  RECHECK_FIELDS,
+  writeStudioField,
+} from './fashion-studio-fix.util.js';
 import {
   studioGateIssues,
   studioPolicies,
@@ -179,6 +191,7 @@ export class FashionBatchPublishService {
     private readonly vision: FashionVisionCheckService,
     private readonly enrichment: FashionEnrichmentService,
     private readonly inventoryApi: EbayInventoryApiService,
+    private readonly aiFixer: FashionAiFixService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -207,6 +220,8 @@ export class FashionBatchPublishService {
       nextBatchId?: string | null;
       /** Studio multi-store: save as `waiting`; it starts after the previous target. */
       waiting?: boolean;
+      /** Studio: let the AI fixer answer the issues (since 2026-12-01). */
+      aiFix?: boolean;
     },
   ) {
     const studio = dto.mode === 'studio';
@@ -295,6 +310,7 @@ export class FashionBatchPublishService {
           nextBatchId: dto.nextBatchId ?? null,
           policyOverrides,
           requestedProductIds: ids,
+          aiFix: !!dto.aiFix,
         }),
       );
       return {
@@ -331,6 +347,7 @@ export class FashionBatchPublishService {
           nextBatchId: studio ? dto.nextBatchId ?? null : null,
           policyOverrides,
           requestedProductIds: studio ? ids : [],
+          aiFix: studio && !!dto.aiFix,
         }),
       );
       // Live batches also take listings a dry run already marked READY.
@@ -713,8 +730,14 @@ export class FashionBatchPublishService {
       await this.enrichment.markApplied(result.enrichment, patch, this.enrichment.fingerprint(candidate, fingerprintImages));
     }
 
-    // 7. Store readiness (same builder the live publish runs).
-    if (evaluation.decision === 'PASS' || evaluation.decision === 'AUTO_FIXED') {
+    // 7. Store readiness (same builder the live publish runs). With the AI
+    // fixer on it also runs for rows that need a fix, so the fixer sees every
+    // issue at once (e.g. the measurement unit) instead of one per round.
+    if (
+      evaluation.decision === 'PASS' ||
+      evaluation.decision === 'AUTO_FIXED' ||
+      (batch.aiFix && evaluation.decision === 'NEEDS_REVIEW')
+    ) {
       const buildIssues = await this.buildPreflight(candidate, batch);
       if (buildIssues.length) {
         evaluation.issues = [...evaluation.issues, ...buildIssues];
@@ -723,6 +746,12 @@ export class FashionBatchPublishService {
         this.storeEvaluation(pipeline, evaluation);
       }
     }
+
+    // 7b. AI fixer (since 2026-12-01): Claude answers the open issues. A live
+    // run writes the high-confidence answers and re-checks the row in an
+    // automatic follow-up run; the rest become one-click fixes in the report.
+    if (batch.aiFix && evaluation.decision === 'NEEDS_REVIEW')
+      await this.runAiFixer(item, batch, candidate, pipeline, result, evaluation, usable, fingerprintImages);
     await this.audit(product, null, 'fashion.studio.check', evaluation.decision.toLowerCase(), undefined, {
       batchId: batch.id,
       dryRun: batch.dryRun,
@@ -1164,12 +1193,174 @@ export class FashionBatchPublishService {
     );
     if (!done.affected) return;
     const batch = await this.batchRepo.findOneBy({ id: batchId });
-    if (batch?.nextBatchId)
-      await this.activateWaitingBatch(batch.nextBatchId).catch((error) =>
+    // Rows the AI fixer changed are re-checked (and, on a live run, published)
+    // by a follow-up run slotted in before the next store of the run.
+    const followUp = batch ? await this.createAiFixFollowUp(batch).catch((error) => {
+      this.logger.error(`Publish Studio: AI-fix follow-up for run ${batch.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }) : null;
+    const next = followUp ?? batch?.nextBatchId;
+    if (batch && next)
+      await this.activateWaitingBatch(next).catch((error) =>
         this.logger.error(
           `Publish Studio: could not start the next store of run ${batch.runGroupId ?? batch.id}: ${error instanceof Error ? error.message : String(error)}`,
         ),
       );
+  }
+
+  /**
+   * AI fixer for one row (step 7b of processStudio). Claude answers each open
+   * issue; the code checks every answer (fashion-ai-fix.rules). On a live run
+   * the high-confidence answers are written exactly like a person's fix in the
+   * report (same writer, `_studioFixedFields`, `resolvedCodes`, audit) and the
+   * row is marked `ai_fixed` for the follow-up re-check. Check-only runs and
+   * lower-confidence answers only become one-click fixes. Person-only codes
+   * (authenticity and the like) are never written or accepted.
+   */
+  private async runAiFixer(
+    item: FashionPublishBatchItem,
+    batch: FashionPublishBatch,
+    candidate: CatalogProduct,
+    pipeline: FashionListingPipeline,
+    result: Awaited<ReturnType<FashionEnrichmentService['enrich']>>,
+    evaluation: Evaluation,
+    photos: PipelineImage[],
+    fingerprintImages: PipelineImage[],
+  ) {
+    const asked = issuesForFixer(evaluation.issues as StudioIssue[]);
+    if (!asked.length) return;
+    let proposal: Awaited<ReturnType<FashionAiFixService['propose']>>;
+    try {
+      proposal = await this.aiFixer.propose({
+        product: candidate,
+        photos,
+        aspects: result.aspects,
+        output: result.output,
+        issues: asked,
+        marketplaceId: batch.marketplaceId!,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`AI fixer failed for ${candidate.sku ?? candidate.id}: ${message}`);
+      evaluation.issues = [...evaluation.issues, { code: 'AI_FIX_FAILED', severity: 'info', message: `The AI fixer could not answer this row: ${message}` }];
+      this.storeEvaluation(pipeline, evaluation);
+      return;
+    }
+    const live = !batch.dryRun;
+    const writes: Array<{ code: string; field: string; value: string; before: unknown }> = [];
+    const handled = new Map<string, boolean>(); // code -> every issue of it settled
+    for (const d of proposal.decisions) {
+      const issue = asked[d.issue];
+      const personOnly = PERSON_ONLY_CODES.has(issue.code);
+      const fixes = d.changes.map((c) => toRecommendedFix(c, candidate, pipeline.images));
+      let applied = false;
+      if (live && !personOnly && d.confidence === 'high' && d.action !== 'none') {
+        applied = true;
+        if (d.action === 'set') {
+          const todo = d.changes.filter((c) => !writes.some((w) => w.field === c.field));
+          // Try the whole answer on a copy first: all of its fields or none.
+          const probe = this.productRepo.create({
+            ...candidate,
+            verticalAttributes: { ...(candidate.verticalAttributes ?? {}) },
+            imageUrls: [...(candidate.imageUrls ?? [])],
+          });
+          try {
+            for (const c of todo) writeStudioField(probe, pipeline.images, c.field, c.value);
+          } catch (error) {
+            applied = false;
+            d.refused.push({ field: 'write', value: null, why: error instanceof Error ? error.message : String(error) });
+          }
+          if (applied)
+            for (const c of todo)
+              writes.push({ code: issue.code, field: c.field, value: c.value, before: writeStudioField(candidate, pipeline.images, c.field, c.value) });
+        }
+      }
+      if (fixes.length) {
+        issue.fixes = fixes;
+        issue.fix = fixes[0];
+      }
+      issue.aiFix = { action: d.action, confidence: d.confidence, reason: d.reason, applied };
+      if (applied) issue.autoFixed = true;
+      handled.set(issue.code, (handled.get(issue.code) ?? true) && applied);
+    }
+    for (const issue of asked) if (!issue.aiFix) handled.set(issue.code, false);
+
+    const settled = [...handled].filter(([, ok]) => ok).map(([code]) => code);
+    if (live && settled.length) {
+      if (writes.length) {
+        markStudioFixedFields(candidate, writes.map((w) => w.field));
+        await this.productRepo.save(candidate);
+      }
+      // Data-only fixes keep the stored AI result (no new call); fixes to the
+      // photos or to what the item is get a fresh check in the follow-up.
+      const applied = writes.some((w) => RECHECK_FIELDS.test(w.field))
+        ? null
+        : this.enrichment.fingerprint(candidate, fingerprintImages);
+      for (const code of settled) await this.enrichment.markResolved(result.enrichment.id, code, applied);
+      item.aiFixed = true;
+      evaluation.issues = [
+        ...evaluation.issues,
+        {
+          code: 'AI_FIXED',
+          severity: 'info',
+          message: `The AI fixed ${settled.length} issue(s) (${settled.join(', ')}); the listing is re-checked automatically${batch.aiFixRound >= MAX_AI_FIX_ROUNDS ? ' when you re-check it' : ' in a follow-up run'}`,
+        },
+      ];
+    }
+    // The row never publishes in this pass: changed data goes through the whole
+    // check again (category aspects, store readiness) in the follow-up run.
+    evaluation.risk = riskScore(evaluation.issues);
+    this.storeEvaluation(pipeline, evaluation);
+    await this.audit(candidate, batch.requestedByUserId, 'fashion.studio.ai_fix', item.aiFixed ? 'success' : 'skipped',
+      Object.fromEntries(writes.map((w) => [w.field, w.before])), {
+        batchId: batch.id,
+        dryRun: batch.dryRun,
+        settledCodes: settled,
+        writes: writes.map((w) => ({ code: w.code, field: w.field, value: w.value })),
+        decisions: proposal.decisions.map((d) => ({
+          code: d.code, action: d.action, confidence: d.confidence, reason: d.reason,
+          changes: d.changes, refused: d.refused,
+        })),
+        category: proposal.category ? { id: proposal.category.id, name: proposal.category.name } : null,
+        citations: proposal.citations,
+        usage: proposal.usage,
+      });
+  }
+
+  /**
+   * When a live AI-fix run completes, re-check the rows the fixer changed in a
+   * follow-up run (same store, marketplace and policies), slotted in before
+   * the next store of the run. At most MAX_AI_FIX_ROUNDS follow-ups per run.
+   * Returns the follow-up's id, or null when none is needed.
+   */
+  private async createAiFixFollowUp(batch: FashionPublishBatch): Promise<string | null> {
+    if (batch.mode !== 'studio' || !batch.aiFix || batch.dryRun || batch.aiFixRound >= MAX_AI_FIX_ROUNDS) return null;
+    const rows = await this.itemRepo.find({ where: { batchId: batch.id, aiFixed: true }, order: { position: 'ASC' } });
+    const ids = rows.map((r) => r.catalogProductId);
+    if (!ids.length) return null;
+    const followUp = await this.batchRepo.save(
+      this.batchRepo.create({
+        organizationId: batch.organizationId,
+        requestedByUserId: batch.requestedByUserId,
+        requestedSize: ids.length,
+        dryRun: false,
+        ebayAccountId: batch.ebayAccountId,
+        marketplaceId: batch.marketplaceId,
+        confirmedByUserId: batch.confirmedByUserId,
+        status: 'waiting',
+        mode: 'studio',
+        updateLiveProductIds: (batch.updateLiveProductIds ?? []).filter((id) => ids.includes(id)),
+        parentBatchId: batch.id,
+        runGroupId: null,
+        nextBatchId: batch.nextBatchId,
+        policyOverrides: batch.policyOverrides ?? {},
+        requestedProductIds: ids,
+        aiFix: true,
+        aiFixRound: batch.aiFixRound + 1,
+      }),
+    );
+    this.logger.log(`Publish Studio: AI-fix follow-up ${followUp.id} re-checks ${ids.length} row(s) of run ${batch.id}`);
+    return followUp.id;
   }
 
   /**

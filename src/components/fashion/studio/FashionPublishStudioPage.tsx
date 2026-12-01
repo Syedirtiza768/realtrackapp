@@ -86,6 +86,8 @@ export default function FashionPublishStudioPage() {
   const [updateLive, setUpdateLive] = useState<Set<string>>(new Set());
   const [flagFilter, setFlagFilter] = useState<StudioFlag | 'runnable' | 'all'>('all');
   const [dryRun, setDryRun] = useState(true);
+  // Since 2026-12-01 the AI answers the issues it raised; on by default.
+  const [aiFix, setAiFix] = useState(true);
   const [busy, setBusy] = useState<'' | 'resolve' | 'start' | 'file'>('');
   const [error, setError] = useState('');
   const [runs, setRuns] = useState<RunSummary[]>([]);
@@ -182,6 +184,7 @@ export default function FashionPublishStudioPage() {
         catalogProductIds: runnable.map((r) => r.productId!),
         targets,
         dryRun,
+        aiFix,
         updateLiveProductIds: [...updateLive].filter((id) => runnable.some((r) => r.productId === id)),
         organizationId: org ?? undefined,
       });
@@ -308,6 +311,7 @@ export default function FashionPublishStudioPage() {
               <legend className="px-1 font-medium">Mode</legend>
               <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check and enrich only.</strong> Runs the AI check and shows the report. Nothing is written to the catalogue or eBay.</span></label>
               <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check, enrich and publish.</strong> Writes the enrichment to each canonical and publishes every listing that passes, with no approval step. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
+              <label className="mt-1 flex items-start gap-2 border-t border-slate-200 pt-2 dark:border-slate-700"><input type="checkbox" className="mt-1" checked={aiFix} onChange={(e) => setAiFix(e.target.checked)} /><span><strong>Let the AI fix the issues it finds.</strong> {dryRun ? 'Each issue gets a suggested fix you can apply in one click.' : 'Fixes it is sure of are written to the listing and re-checked automatically, so rows that pass publish without anyone. Authenticity doubts always wait for a person.'}</span></label>
             </fieldset>
             <div className="text-sm">
               <p className="text-slate-600 dark:text-slate-300">{runnable.length} listing(s) × {targets.length} store target(s) · {newChecks} new AI check(s){caps ? `, about $${(newChecks * caps.approxUsdPerCheck).toFixed(2)}` : ''} · {updateLive.size} live update(s)</p>

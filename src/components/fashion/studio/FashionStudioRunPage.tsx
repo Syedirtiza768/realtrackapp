@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CheckCheck, Download, ListChecks, ExternalLink, Loader2, PauseCircle, RefreshCw, RotateCcw, Send, Wrench } from 'lucide-react';
+import { CheckCheck, Download, ListChecks, ExternalLink, Loader2, PauseCircle, RefreshCw, RotateCcw, Send, Sparkles, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { toProxyUrl } from '../../../lib/imageUrl';
 import { messageOf } from '../batch/batchApi';
@@ -99,6 +99,10 @@ export default function FashionStudioRunPage() {
   const held = report.rows.filter((r) => r.held && status.get(r.productId)?.actionable).length;
   const later = report.rows.filter((r) => r.checkedLater).length;
   const retryable = report.rows.filter((r) => (r.state === 'FAILED' || r.state === 'PAUSED') && !r.checkedLater && !r.held);
+  // Rows with open issues the AI fixer can be asked about (since 2026-12-01).
+  const aiFixable = report.rows
+    .filter((r) => { const s = status.get(r.productId); return s?.actionable && s.pending.length > 0 && !r.held && r.state === 'NEEDS_REVIEW'; })
+    .map((r) => r.productId);
 
   const fix: FixFn = async (group, action, productIds, override) => {
     if (!productIds.length) return false;
@@ -134,6 +138,24 @@ export default function FashionStudioRunPage() {
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
+  async function fixWithAi(productIds: string[]) {
+    if (!productIds.length) return;
+    const msg = dry
+      ? `Ask the AI to suggest a fix for every open issue of ${productIds.length} listing(s)?
+
+This is a check-only re-run: nothing is written; each issue gets a one-click fix.`
+      : `Let the AI fix ${productIds.length} listing(s) on ${store}?
+
+Fixes it is sure of are written to the listing, re-checked automatically, and listings that pass are published with no further approval. Authenticity doubts and uncertain fixes stay for a person.`;
+    if (!window.confirm(msg)) return;
+    setBusy('ai'); setError(''); setNotice('');
+    try {
+      const r = await studioApi.recheck(id, { productIds, aiFix: true, organizationId: org ?? undefined });
+      if (r.runs[0]) navigate(`/fashion/publish-studio/runs/${r.runs[0].batchId}`);
+      else setError(`Nothing was sent to the AI${r.notPicked.length ? ` (${r.notPicked.length} listing(s) could not be taken: on hold, in another run, or no longer eligible)` : ''}.`);
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
   const publishable = [...new Map([...touched, ...ready].map((r) => [r.productId, r])).values()].map((r) => r.productId);
 
   return (
@@ -143,7 +165,7 @@ export default function FashionStudioRunPage() {
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold">{dry ? 'AI check' : 'Check and publish'} · {report.batch.status === 'waiting' ? report.batch.requestedCount : n} listing(s)</h1>
-            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is published' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · re-check of <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}</p>
+            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is published' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · {report.batch.aiFixRound ? 'automatic re-check of the AI fixes of' : 're-check of'} <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}{report.batch.aiFix ? ' · AI fixes issues' : ''}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} className={running ? 'animate-spin motion-reduce:animate-none' : ''} /> Refresh</button>
@@ -192,7 +214,7 @@ export default function FashionStudioRunPage() {
       {(report.totals.PAUSED ?? 0) > 0 ? <p className="flex flex-wrap items-center gap-2 rounded-lg bg-orange-50 p-3 text-sm text-orange-900 dark:bg-orange-950/40 dark:text-orange-200"><PauseCircle size={16} /> The AI provider refused for billing or credit. Those rows are unchanged; top up, then retry them below.</p> : null}
 
       {/* What happens next: the one place to re-check (and publish) what was handled. */}
-      {canRecheck && !running && (touched.length || (dry && canAutoPublish && ready.length) || retryable.length) ? (
+      {canRecheck && !running && (touched.length || (dry && canAutoPublish && ready.length) || retryable.length || aiFixable.length) ? (
         <section aria-label="Next step" className="sticky top-2 z-10 rounded-2xl bg-white p-4 shadow-md ring-1 ring-pink-200 dark:bg-slate-900 dark:ring-pink-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
@@ -206,6 +228,11 @@ export default function FashionStudioRunPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {aiFixable.length && (dry || canAutoPublish) ? (
+                <button type="button" className={primary} disabled={!!busy} onClick={() => void fixWithAi(aiFixable)} title="Claude answers each open issue; authenticity doubts stay for a person">
+                  {busy === 'ai' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Fix {aiFixable.length} with AI
+                </button>
+              ) : null}
               {retryable.length ? <button type="button" className={btn} disabled={!!busy} onClick={() => void recheck(retryable.map((r) => r.productId), false)}><RotateCcw size={14} /> Retry {retryable.length} failed / paused</button> : null}
               {touched.length ? (
                 <button type="button" className={dry ? btn : primary} disabled={!!busy} onClick={() => void recheck(touched.map((r) => r.productId), false)}>

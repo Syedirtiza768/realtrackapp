@@ -454,7 +454,7 @@ batch tracking — the original run followed across every later run, per-store t
 per-listing status with eBay item link, last run and open issues, "Also live on" other stores, run history, CSV,
 auto-refresh every 10 s while a run is going, "Publish to other stores" with `StudioTargetPicker`, and inline fixing: a "Fix N issue(s)" panel per
 listing plus a re-check / re-check-and-publish bar), `StudioIssueFix.tsx` (the shared issue row: Apply / Edit / Mark as checked /
-Hold / Release, Edit form, measurement unit buttons; used by the run report and the tracking page), `studioApi.ts`. Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
+Hold / Release, Edit form, measurement unit buttons, the AI fixer's note per issue; used by the run report and the tracking page), `studioApi.ts`. 2026-12-01: "Let the AI fix the issues it finds" on the Studio page and "Fix N with AI" on the run report and tracking page (`recheck` with `aiFix: true`). Nav entry "Publish Studio" in `FashionShell`; routes in `src/App.tsx`.
 `batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See
 [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 

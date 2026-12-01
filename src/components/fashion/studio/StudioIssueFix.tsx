@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, CheckCheck, Loader2, PauseCircle, Pencil, PlayCircle, Wrench } from 'lucide-react';
+import { Check, CheckCheck, Loader2, PauseCircle, Pencil, PlayCircle, Sparkles, Wrench } from 'lucide-react';
 import { toProxyUrl } from '../../../lib/imageUrl';
 import { issueLabel, type FixAction, type IssueGroup, type IssueGroupRow, type ReportRow } from './studioApi';
 
@@ -96,6 +96,12 @@ export function GroupRow({ group, row: r, full, canFix, canAccept, busy, selecte
         </p>
         <p className="text-xs text-slate-600 dark:text-slate-300">{r.message}</p>
         {group.code === UNIT_CODE ? <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">Measurements: {full?.measurements ?? 'none recorded'}{full?.measurementsUnit ? ` · unit ${full.measurementsUnit}` : ''}</p> : null}
+        {r.ai && r.ai.reason ? (
+          <p className="mt-0.5 flex items-start gap-1 text-xs text-violet-700 dark:text-violet-300">
+            <Sparkles size={12} className="mt-0.5 shrink-0" aria-hidden />
+            <span>AI {r.ai.action === 'accept' ? 'checked it' : r.ai.action === 'set' ? 'suggests a fix' : 'could not settle it'} ({r.ai.confidence} confidence): {r.ai.reason}{r.ai.action !== 'none' && r.ai.confidence !== 'high' ? ' · not applied automatically, so check it and click Apply' : ''}</span>
+          </p>
+        ) : null}
         {fixes.length ? <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">Suggested: {fixes.map((f) => `${f.label}${f.from ? ` (was “${f.from}”)` : ''}`).join(' · ')}</p> : null}
         {others.length ? <p className="mt-0.5 text-xs text-slate-500">Also open on this listing: {others.map(issueLabel).join(', ')}</p> : null}
         {editing ? <EditForm code={group.code} row={r} full={full} onCancel={() => onEdit(false)} onSave={async (field, value) => { if (await onFix(group, 'apply', [r.productId], { field, value })) onEdit(false); }} /> : null}

@@ -22,18 +22,22 @@ import {
   FashionBatchPublishService,
   MAX_BATCH_SIZE,
 } from './fashion-batch-publish.service.js';
-import { EBAY_TITLE_MAX } from './fashion-compliance.rules.js';
 import {
   ENRICHMENT_PROMPT_VERSION,
-  attributeKeyForAspect,
   FashionEnrichmentService,
   type StudioIssue,
 } from './fashion-enrichment.service.js';
+import { issueFixes } from './fashion-studio.rules.js';
+import {
+  RECHECK_FIELDS,
+  markStudioFixedFields,
+  studioFieldLabel as fieldLabel,
+  writeStudioField,
+} from './fashion-studio-fix.util.js';
 import {
   DATA_CHECKED_CODES,
   MAX_STUDIO_TARGETS,
   measurementSummary,
-  measurementUnit,
   baseSku,
   groupIssues,
   isOpenIssue,
@@ -54,20 +58,6 @@ const APPROX_USD_PER_CHECK = 0.024;
  * hold / release = put the listing on, or take it off, manual hold; remove.
  */
 export type StudioFixAction = 'apply' | 'accept' | 'hold' | 'release' | 'remove';
-
-/** Fields whose change needs a new AI check (the photos or what the item is). */
-const RECHECK_FIELDS = /^(title|brand|categoryId|leadPhoto|dropPhoto)$/;
-
-const fieldLabel = (field: string) =>
-  field.startsWith('aspect:')
-    ? field.slice('aspect:'.length)
-    : field === 'categoryId'
-      ? 'category'
-      : field === 'leadPhoto' || field === 'dropPhoto'
-        ? 'photos'
-        : field === 'measurementsUnit'
-          ? 'measurement unit'
-          : field;
 
 export interface StudioFixItem {
   productId: string;
@@ -310,6 +300,7 @@ export class FashionPublishStudioService {
       updateLiveProductIds?: string[];
       organizationId?: string;
       parentBatchId?: string | null;
+      aiFix?: boolean;
     },
   ) {
     const ids = [...new Set(dto.catalogProductIds)];
@@ -355,6 +346,7 @@ export class FashionPublishStudioService {
             runGroupId,
             nextBatchId: next,
             waiting: t > 0,
+            aiFix: dto.aiFix ?? false,
           });
           created.push(r.batchId);
           next = r.batchId;
@@ -542,6 +534,8 @@ export class FashionPublishStudioService {
         completedAt: batch.completedAt,
         parentBatchId: batch.parentBatchId,
         updateLiveProductIds: batch.updateLiveProductIds,
+        aiFix: batch.aiFix,
+        aiFixRound: batch.aiFixRound,
       },
       totals,
       rows: shaped,
@@ -929,9 +923,10 @@ export class FashionPublishStudioService {
       writes.push({ field: it.field, value: it.value });
     } else {
       for (const issue of (pipeline?.issues as StudioIssue[] | undefined) ?? []) {
-        if (issue.code !== code || !issue.fix) continue;
-        if (!writes.some((w) => w.field === issue.fix!.field))
-          writes.push({ field: issue.fix.field, value: issue.fix.to });
+        if (issue.code !== code) continue;
+        for (const f of issueFixes(issue))
+          if (!writes.some((w) => w.field === f.field))
+            writes.push({ field: f.field, value: f.to });
       }
       if (!writes.length)
         throw new BadRequestException(
@@ -940,18 +935,8 @@ export class FashionPublishStudioService {
     }
     const before: Record<string, unknown> = {};
     for (const w of writes)
-      before[w.field] = this.writeField(product, pipeline, w.field, w.value);
-    const fixedAttrs = {
-      ...((product.verticalAttributes ?? {}) as Record<string, unknown>),
-    };
-    fixedAttrs._studioFixedFields = [
-      ...new Set([
-        ...((fixedAttrs._studioFixedFields as string[]) ?? []),
-        ...writes.map((w) => (w.field === 'dropPhoto' ? 'leadPhoto' : w.field)),
-      ]),
-    ];
-    product.verticalAttributes =
-      fixedAttrs as CatalogProduct['verticalAttributes'];
+      before[w.field] = writeStudioField(product, pipeline?.images ?? [], w.field, w.value);
+    markStudioFixedFields(product, writes.map((w) => w.field));
     await this.productRepo.save(product);
     // Data-only fixes keep the stored AI result (no new call); fixes to the
     // photos or to what the item is get a fresh check on re-check.
@@ -980,155 +965,11 @@ export class FashionPublishStudioService {
     return `${writes.map((w) => fieldLabel(w.field)).join(', ')} updated`;
   }
 
-  /** Write one field; returns the previous value. */
-  private writeField(
-    product: CatalogProduct,
-    pipeline: FashionListingPipeline | null,
-    field: string,
-    value: string,
-  ): unknown {
-    const v = value.trim();
-    const attrs = {
-      ...((product.verticalAttributes ?? {}) as Record<string, unknown>),
-    };
-    const photoUrl = () => {
-      const img = pipeline?.images.find(
-        (i) => i.hash === v || String(i.index) === v,
-      );
-      if (!img || !(product.imageUrls ?? []).includes(img.sourceUrl))
-        throw new BadRequestException('Photo not found on this listing');
-      return img.sourceUrl;
-    };
-    switch (true) {
-      case field === 'title': {
-        if (!v || v.length > EBAY_TITLE_MAX)
-          throw new BadRequestException(
-            `Title must be 1–${EBAY_TITLE_MAX} characters`,
-          );
-        const b = product.title;
-        product.title = v;
-        return b;
-      }
-      case field === 'description': {
-        const b = product.description;
-        product.description = v || null;
-        return b;
-      }
-      case field === 'brand': {
-        const b = product.brand;
-        product.brand = v || null;
-        attrs.brand = v;
-        product.verticalAttributes =
-          attrs as CatalogProduct['verticalAttributes'];
-        return b;
-      }
-      case field === 'categoryId': {
-        if (!/^\d{1,20}$/.test(v))
-          throw new BadRequestException('Category must be an eBay category ID');
-        const b = product.categoryId;
-        product.categoryId = v;
-        product.categoryName = null;
-        return b;
-      }
-      case field === 'price': {
-        const n = Number(v);
-        if (!/^\d{1,7}(\.\d{1,2})?$/.test(v) || !(n > 0))
-          throw new BadRequestException(
-            'Price must be a positive amount, e.g. 24.99',
-          );
-        const b = product.price;
-        product.price = Math.round(n * 100) / 100;
-        return b;
-      }
-      case field === 'measurementsUnit': {
-        // Confirms the unit of the imported measurements (the listing editor's
-        // "Confirm inches / centimetres"); clears the build's unit check.
-        const unit = measurementUnit(v);
-        if (!unit)
-          throw new BadRequestException('Measurement unit must be in or cm');
-        const b = {
-          measurementsUnit: attrs.measurementsUnit ?? null,
-          _measurementUnitReviewRequired: attrs._measurementUnitReviewRequired ?? null,
-        };
-        attrs.measurementsUnit = unit;
-        attrs._measurementUnitReviewRequired = false;
-        attrs._confirmedKeys = [
-          ...new Set([...((attrs._confirmedKeys as string[]) ?? []), 'measurementsUnit']),
-        ];
-        product.verticalAttributes =
-          attrs as CatalogProduct['verticalAttributes'];
-        return b;
-      }
-      case field === 'quantity': {
-        const n = Number(v);
-        if (!Number.isInteger(n) || n < 0 || n > 9999)
-          throw new BadRequestException('Quantity must be a whole number');
-        const b = product.quantity;
-        product.quantity = n;
-        return b;
-      }
-      case field === 'leadPhoto': {
-        const url = photoUrl();
-        const b = [...(product.imageUrls ?? [])];
-        product.imageUrls = [url, ...b.filter((u) => u !== url)];
-        return b;
-      }
-      case field === 'dropPhoto': {
-        const url = photoUrl();
-        const b = [...(product.imageUrls ?? [])];
-        if (b.length <= 1)
-          throw new BadRequestException('Cannot remove the only photo');
-        product.imageUrls = b.filter((u) => u !== url);
-        attrs._studioRemovedImageUrls = [
-          ...new Set([
-            ...((attrs._studioRemovedImageUrls as string[]) ?? []),
-            url,
-          ]),
-        ];
-        product.verticalAttributes =
-          attrs as CatalogProduct['verticalAttributes'];
-        return b;
-      }
-      case field.startsWith('aspect:'): {
-        const name = field.slice('aspect:'.length).trim();
-        if (!name) throw new BadRequestException('Aspect name is missing');
-        const key = attributeKeyForAspect(product, name);
-        if (key) {
-          const b = attrs[key] ?? null;
-          attrs[key] = v;
-          product.verticalAttributes =
-            attrs as CatalogProduct['verticalAttributes'];
-          return b;
-        }
-        const names = [...((attrs.customAspectNames as string[]) ?? [])];
-        const values = [...((attrs.customAspectValues as string[]) ?? [])];
-        const at = names.findIndex(
-          (n) => n.toLowerCase() === name.toLowerCase(),
-        );
-        const b = at >= 0 ? values[at] : null;
-        if (at >= 0) values[at] = v;
-        else {
-          names.push(name);
-          values.push(v);
-        }
-        attrs.customAspectNames = names;
-        attrs.customAspectValues = values;
-        product.verticalAttributes =
-          attrs as CatalogProduct['verticalAttributes'];
-        return b;
-      }
-      default:
-        throw new BadRequestException(
-          `Field ${field} cannot be fixed from the report`,
-        );
-    }
-  }
-
   /** Re-check (and, for live runs, publish) fixed rows as a follow-up run. */
   async recheck(
     user: User,
     runId: string,
-    dto: { productIds: string[]; dryRun?: boolean; organizationId?: string },
+    dto: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; organizationId?: string },
   ) {
     const org = await this.org(user, dto.organizationId);
     const batch = await this.batchRepo.findOneBy({
@@ -1158,6 +999,7 @@ export class FashionPublishStudioService {
       ),
       organizationId: org,
       parentBatchId: batch.id,
+      aiFix: dto.aiFix ?? batch.aiFix,
     });
   }
 

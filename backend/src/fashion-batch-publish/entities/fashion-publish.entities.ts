@@ -282,6 +282,14 @@ export class FashionPublishBatch {
   })
   requestedProductIds!: string[];
 
+  /** Studio: Claude answers the issues it can (sets values, confirms notes). */
+  @Column({ name: 'ai_fix', type: 'boolean', default: false })
+  aiFix!: boolean;
+
+  /** Studio: automatic AI-fix follow-up number (0 = the run a person started). */
+  @Column({ name: 'ai_fix_round', type: 'int', default: 0 })
+  aiFixRound!: number;
+
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null;
 
@@ -337,6 +345,10 @@ export class FashionPublishBatchItem {
 
   @Column({ type: 'text', nullable: true })
   error!: string | null;
+
+  /** Studio: the AI fixer changed this listing in this batch (re-check follows). */
+  @Column({ name: 'ai_fixed', type: 'boolean', default: false })
+  aiFixed!: boolean;
 
   @Column({ name: 'finished_at', type: 'timestamptz', nullable: true })
   finishedAt!: Date | null;

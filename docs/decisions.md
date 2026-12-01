@@ -13,6 +13,13 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-01 — Publish Studio issues are answered by an AI fixer, not a person
+
+- The user asked for the AI to fix a run's issues instead of human input. A second Claude call per row answers each open issue; answers with high confidence are written on live runs and re-checked (and published) by an automatic follow-up run, at most 2 rounds. Why: on run 2bb56185 73 of 97 rows needing a person had no suggested fix although the first check usually named the answer in its message.
+- Authenticity, counterfeit and logo/brand-mismatch issues are still never settled by the AI: it adds a note, a person decides. Why: photos cannot prove an item genuine (2026-11-09 rule), and a counterfeit listing risks the eBay account; the 2026-11-30 session also declined to accept these by automation.
+- A row the fixer changed never publishes in the same pass. Why: a new category changes the allowed aspects and the store-readiness result; the follow-up runs the whole check again.
+- Every value is validated in code (allowed values, Size Type pairing, price range, units) before it is written, the same writer as a person's fix is used, and the audit keeps the before values. Why: the model's answers are evidence, not trusted input.
+
 ## 2026-11-30 — An unchanged imported value is one eBay value, commas included
 
 - The app uses ", " as its own list separator (AI-written custom aspects, Features typed in the editor), so commas cannot simply stop meaning "several values". What marks a value as single is that it came that way from the import: `fashionAspectsFromAttributes` sends a custom aspect whole when it still equals its value in `_sourceItemSpecifics`. Why not a stored flag or a migration: the import record already exists on every imported listing (12,990+), and an edited value correctly falls back to the list rule.

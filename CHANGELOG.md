@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — Publish Studio: the AI fixes the issues it finds
+
+- New AI fixer: a second Claude call per row answers each open issue (sets item specifics, size and Size Type, department, category, measurement unit, price from web comparables, brand, title; or confirms a low-confidence check). Values are validated in code against eBay's allowed values before they are written. Quantity 0 becomes 1 without AI.
+- Live runs write the high-confidence answers and re-check those rows automatically in a follow-up run (at most 2), publishing what passes. Check-only runs and lower-confidence answers become one-click fixes with the AI's reason shown.
+- Authenticity, counterfeit and logo/brand-mismatch issues still wait for a person.
+- "Let the AI fix the issues it finds" on new runs (on by default); "Fix N with AI" on the run report and the tracking page. `POST runs` / `POST runs/:id/recheck` take `aiFix`.
+- Migration `1792400000000-FashionStudioAiFix` (`fashion_publish_batches.ai_fix`, `ai_fix_round`; `fashion_publish_batch_items.ai_fixed`). Spec: `docs/architecture/FASHION_PUBLISH_STUDIO.md` § AI fixer.
+
 ## 2026-11-30 — Released: origin/main `8874abaf` (batch tracking inline fixes)
 
 - Backend and frontend `track-fix-115bdbc2-20261130` are live (one compiled backend file; frontend page and shared issue row; no migration). Rollback images `batch-tracking-ecdb8f1c-20261130`. Record: `docs/architecture/deployment.md`.

@@ -119,6 +119,12 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 ## Fashion Publish Studio (2026-11-29)
 
+**AI fixes the issues** (2026-12-01): "Let the AI fix the issues it finds" (on by default for new runs) and "Fix N with AI"
+on the run report and the tracking page. Claude answers each open issue (size and Size Type, department, category,
+measurement unit, price from web comparables, brand, title, missing item specifics) or confirms a low-confidence check.
+On a live run the answers it is sure of are written and the rows are re-checked and published automatically; the rest
+show as one-click fixes with the AI's reason. Authenticity doubts always wait for a person.
+
 **Batch tracking** (2026-11-30, `/fashion/publish-studio/runs/:id/track`, "Track this batch" on every run report and
 "Track" in Recent runs): follows a batch of SKUs from its original run to the end, across every later run however it
 was started (re-checks, retries, live title updates, the older Publish batches screen). Per store target it shows how
