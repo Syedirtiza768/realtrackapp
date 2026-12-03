@@ -100,6 +100,14 @@ export class FashionPublishStudioService {
         user.id,
         AI_AUTO_PUBLISH_PERMISSION,
       ),
+      /** May start a live run without the AI check. */
+      canSkipAiLive: (
+        await Promise.all(
+          [AI_AUTO_PUBLISH_PERMISSION, 'fashion.review', 'fashion.authenticity.review'].map((key) =>
+            this.rbac.userHasPermission(user.id, key),
+          ),
+        )
+      ).every(Boolean),
       maxSkus: MAX_RESOLVE_SKUS,
       maxPerRun: MAX_BATCH_SIZE,
       maxTargets: MAX_STUDIO_TARGETS,
@@ -304,6 +312,8 @@ export class FashionPublishStudioService {
       organizationId?: string;
       parentBatchId?: string | null;
       aiFix?: boolean;
+      skipAi?: boolean;
+      confirmAuthenticity?: boolean;
     },
   ) {
     const ids = [...new Set(dto.catalogProductIds)];
@@ -352,6 +362,8 @@ export class FashionPublishStudioService {
             nextBatchId: next,
             waiting: t > 0,
             aiFix: dto.aiFix ?? false,
+            skipAi: dto.skipAi ?? false,
+            confirmAuthenticity: dto.confirmAuthenticity,
           });
           created.push(r.batchId);
           next = r.batchId;
@@ -544,6 +556,7 @@ export class FashionPublishStudioService {
         updateLiveProductIds: batch.updateLiveProductIds,
         onExisting: batch.onExisting,
         updateFields: batch.updateFields,
+        skipAi: batch.skipAi,
         aiFix: batch.aiFix,
         aiFixRound: batch.aiFixRound,
       },
@@ -646,10 +659,10 @@ export class FashionPublishStudioService {
     );
     const runs: Array<{
       id: string; mode: string; createdAt: Date; dryRun: boolean; status: string; acc: string | null;
-      mp: string | null; parentBatchId: string | null; counts: Record<string, number>;
+      mp: string | null; parentBatchId: string | null; skipAi: boolean; counts: Record<string, number>;
     }> = await this.db.query(
       `SELECT b.id, b.mode, b.created_at AS "createdAt", b.dry_run AS "dryRun", b.status,
-              b.ebay_account_id AS acc, b.marketplace_id AS mp, b.parent_batch_id AS "parentBatchId",
+              b.ebay_account_id AS acc, b.marketplace_id AS mp, b.parent_batch_id AS "parentBatchId", b.skip_ai AS "skipAi",
               (SELECT json_object_agg(c.state, c.n) FROM (
                  SELECT i.state, count(*)::int AS n FROM fashion_publish_batch_items i
                   WHERE i.batch_id = b.id AND i.catalog_product_id = ANY($2::uuid[])
@@ -770,6 +783,7 @@ export class FashionPublishStudioService {
         marketplaceId: r.mp,
         storeName: r.acc ? (names.get(r.acc) ?? null) : null,
         parentBatchId: r.parentBatchId,
+        skipAi: r.skipAi,
         counts: r.counts ?? {},
       })),
     };
@@ -979,7 +993,7 @@ export class FashionPublishStudioService {
   async recheck(
     user: User,
     runId: string,
-    dto: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; organizationId?: string },
+    dto: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; skipAi?: boolean; confirmAuthenticity?: boolean; organizationId?: string },
   ) {
     const org = await this.org(user, dto.organizationId);
     const batch = await this.batchRepo.findOneBy({
@@ -1012,6 +1026,9 @@ export class FashionPublishStudioService {
       organizationId: org,
       parentBatchId: batch.id,
       aiFix: dto.aiFix ?? batch.aiFix,
+      // A re-check keeps the run's choice; "Fix with AI" always uses the AI.
+      skipAi: dto.aiFix ? false : (dto.skipAi ?? batch.skipAi),
+      confirmAuthenticity: dto.confirmAuthenticity,
     });
   }
 

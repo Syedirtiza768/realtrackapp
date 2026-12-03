@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-03 — Publish Studio can skip the AI check
+
+- The user stopped a 1,999-listing live run (17 of the first 21 rows came back for review, mostly low AI confidence) and asked for a way past the AI check.
+- **The person confirms authenticity.** With no AI and no reviewer, nothing would stand behind the approval that publishing needs, so a live run uses the existing rule of "Publish next N": explicit confirmation plus the reviewer permissions, recorded as a human approval.
+- **Earlier block verdicts stay** (same photos and data). Skipping the check should not undo a "looks counterfeit" finding already on file. Doubts and low confidence are skipped; that is what the option is for.
+
 ## 2026-12-03 — A picked policy or location also updates live listings
 
 - The first version had a "Policies and location" checkbox, off by default. A policy picked in step 1 was then silently ignored for live listings (and the tracking page had no checkbox at all), while the page said it applied to every listing. With the box ticked, "Default" overwrote live policies with the store default.

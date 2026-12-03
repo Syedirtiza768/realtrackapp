@@ -52,6 +52,7 @@ export function updateFieldsFor(
 
 /** Issues that only matter for a part of the listing the update leaves alone. */
 const ISSUE_NEEDS: Record<string, LiveUpdateField> = {
+  NO_USABLE_IMAGES: 'photos',
   PRICE_MISSING: 'price',
   QUANTITY_ZERO: 'quantity',
   MISSING_REQUIRED_ASPECT: 'specifics',

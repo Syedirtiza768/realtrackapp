@@ -10,6 +10,7 @@ import StudioTargetPicker, { targetKey } from './StudioTargetPicker';
 import { canAcceptGroup, GroupRow, SEVERITY_TONE, type FixFn } from './StudioIssueFix';
 import {
   issueLabel,
+  confirmSkipAi,
   studioApi,
   STUDIO_STATE_LABEL,
   TRACK_LABEL,
@@ -146,12 +147,17 @@ export default function FashionStudioTrackPage() {
         if (t.status !== 'published' && t.status !== 'in_progress' && t.lastRunId)
           byRun.set(t.lastRunId, [...new Set([...(byRun.get(t.lastRunId) ?? []), r.productId])]);
     if (!byRun.size) return;
-    if (publish && !window.confirm(`Re-check ${touched.length} listing(s) and publish the ones that pass, with no further approval?`)) return;
+    // A re-check of a run without AI stays without AI.
+    const noAi = new Set(report!.runs.filter((x) => x.skipAi).map((x) => x.id));
+    const goesLive = (run: string) => publish || report!.runs.find((x) => x.id === run)?.dryRun === false;
+    const askNoAi = [...byRun.keys()].some((run) => noAi.has(run) && goesLive(run));
+    if (askNoAi && !confirmSkipAi(touched.length, 'their stores')) return;
+    if (publish && !askNoAi && !window.confirm(`Re-check ${touched.length} listing(s) and publish the ones that pass, with no further approval?`)) return;
     setBusy(publish ? 'publish' : 'recheck'); setError(''); setNotice('');
     try {
       let picked = 0;
       for (const [run, productIds] of byRun) {
-        const res = await studioApi.recheck(run, { productIds, organizationId: org ?? undefined, ...(publish ? { dryRun: false } : {}) });
+        const res = await studioApi.recheck(run, { productIds, organizationId: org ?? undefined, ...(publish ? { dryRun: false } : {}), ...(noAi.has(run) && goesLive(run) ? { confirmAuthenticity: true } : {}) });
         picked += res.picked;
       }
       setNotice(`${picked} listing(s) re-checking${publish ? ' and publishing what passes' : ''}. This page follows them as they finish.`);
@@ -425,6 +431,7 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
   const [targets, setTargets] = useState<StudioTarget[]>([]);
   // Check only by default, like the Studio start page; publishing asks to confirm.
   const [dryRun, setDryRun] = useState(true);
+  const [skipAi, setSkipAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -437,10 +444,11 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
   const tooMany = !!caps?.maxTargets && targets.length > caps.maxTargets;
   async function start() {
     if (!targets.length) return;
-    if (!dryRun && !window.confirm(`Check ${productIds.length} listing(s) and create or update the ones that pass on ${targets.length} store target(s), with no further approval?`)) return;
+    if (!dryRun && skipAi && !confirmSkipAi(productIds.length, `${targets.length} store target(s)`)) return;
+    if (!dryRun && !skipAi && !window.confirm(`Check ${productIds.length} listing(s) and create or update the ones that pass on ${targets.length} store target(s), with no further approval?`)) return;
     setBusy(true); setError('');
     try {
-      const r = await studioApi.start({ catalogProductIds: productIds, targets, dryRun, onExisting: 'update', organizationId: org ?? undefined });
+      const r = await studioApi.start({ catalogProductIds: productIds, targets, dryRun, ...(skipAi ? { skipAi: true, confirmAuthenticity: !dryRun } : {}), onExisting: 'update', organizationId: org ?? undefined });
       const first = r.runs[0]?.batchId;
       if (first) onStarted(first);
       else setError(`Nothing was started${r.notPicked.length ? `: ${r.notPicked.length} listing(s) could not be taken (on hold, in another run, or no longer eligible)` : ''}.`);
@@ -459,10 +467,11 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
       <div className="text-sm">
         <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> Shows what would pass on those stores; nothing is published or updated.</span></label>
         <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check and publish.</strong> Creates or updates every listing that passes on each chosen store. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
+        <label className="flex items-start gap-2 py-1"><input type="checkbox" className="mt-1" checked={skipAi} onChange={(e) => setSkipAi(e.target.checked)} /><span><strong>Skip the AI check.</strong> Only the basic checks run; the AI does not look at the photos or improve the text.</span></label>
       </div>
       {tooMany ? <p className="text-xs text-red-700">At most {caps?.maxTargets} store targets per run.</p> : null}
       {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p> : null}
-      <button type="button" className={primary} disabled={!targets.length || busy || tooMany || (!dryRun && !caps?.canAutoPublish)} onClick={() => void start()}>
+      <button type="button" className={primary} disabled={!targets.length || busy || tooMany || (!dryRun && (!caps?.canAutoPublish || (skipAi && !caps.canSkipAiLive)))} onClick={() => void start()}>
         {busy ? <Loader2 size={14} className="animate-spin" /> : dryRun ? <Sparkles size={14} /> : <Rocket size={14} />} {dryRun ? 'Run check on those stores' : 'Check and publish'}
       </button>
     </section>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-03 — Publish Studio: skip the AI check (not released)
+
+- New option "Skip the AI check" on the Studio page and in "Publish to other stores", and "Run N without the AI check" on a run report. No Claude call, no AI changes; the basic and eBay checks stay.
+- A live run without the AI check needs the person to confirm authenticity (`confirmAuthenticity`, `fashion.review`, `fashion.authenticity.review`). An earlier AI block on the same photos and data still counts.
+- `POST runs` and `POST runs/:id/recheck` take `skipAi`. Migration `1792600000000-FashionStudioSkipAi`.
+- A stopped run shows as stopped instead of running forever; "Paused (AI billing)" is now "Paused".
+- Operations: live run `34cc5132` on The Fashion Story was stopped on the server (1,978 of 1,999 listings untouched).
+
 ## 2026-12-03 — Publish Studio: picked policies and location also update live listings (released: main `bcce13a2`)
 
 - A shipping, payment or return policy or a location picked for a store is sent to new and live listings, from the Studio page and from "Publish to other stores". "Default" keeps what a live listing has on eBay (before, with the box ticked, it was replaced with the store default).

@@ -561,7 +561,7 @@ Sixteen new tables plus two `order_items` columns. They are listed in [architect
 | `fashion_compliance_configs` | `organization_id` | rule-list overrides (jsonb) |
 | `fashion_enrichments` | `id`; idx (`catalog_product_id`,`created_at`), (`catalog_product_id`,`fingerprint`), (`catalog_product_id`,`applied_fingerprint`) | Publish Studio (2026-11-29): one Claude check + enrichment per canonical state; `output` jsonb, `citations`, `usage`, `applied_fields`, `before_values` (rollback) |
 
-2026-12-03 additions: `fashion_publish_batches.on_existing`, `update_fields text[]`; `fashion_publish_batch_items.action`, `changes jsonb` (Studio create or update, migration `1792500000000`).
+2026-12-03 additions: `fashion_publish_batches.skip_ai` (migration `1792600000000`), `on_existing`, `update_fields text[]`; `fashion_publish_batch_items.action`, `changes jsonb` (Studio create or update, migration `1792500000000`).
 
 2026-12-01 additions: `fashion_publish_batches.ai_fix boolean`, `ai_fix_round int`; `fashion_publish_batch_items.ai_fixed boolean` (Studio AI fixer, migration `1792400000000`).
 

@@ -291,6 +291,13 @@ export class FashionPublishBatch {
   @Column({ name: 'ai_fix_round', type: 'int', default: 0 })
   aiFixRound!: number;
 
+  /**
+   * Studio: no Claude call and no AI changes (2026-12-03). On a live run the
+   * person who starts it confirms authenticity instead (confirmedByUserId).
+   */
+  @Column({ name: 'skip_ai', type: 'boolean', default: false })
+  skipAi!: boolean;
+
   /** Studio: a listing already live on the store is updated, or left alone. */
   @Column({ name: 'on_existing', type: 'varchar', length: 8, default: 'skip' })
   onExisting!: 'skip' | 'update';

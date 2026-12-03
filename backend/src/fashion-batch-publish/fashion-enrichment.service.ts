@@ -912,6 +912,27 @@ export class FashionEnrichmentService {
       .getOne();
   }
 
+  /** What earlier AI checks left on a row, without a new AI call. */
+  async storedFor(
+    product: CatalogProduct,
+    images: PipelineImage[],
+    enrichmentId: string | null,
+  ): Promise<{ current: EnrichmentOutput | null; resolvedCodes: string[] }> {
+    const current = await this.findReusable(
+      product.id,
+      this.fingerprint(product, images),
+    );
+    const last =
+      current ??
+      (enrichmentId ? await this.repo.findOneBy({ id: enrichmentId }) : null);
+    const output = (e: FashionEnrichment | null) =>
+      (e?.output ?? null) as unknown as EnrichmentOutput | null;
+    return {
+      current: output(current),
+      resolvedCodes: output(last)?.resolvedCodes ?? [],
+    };
+  }
+
   async latestForProducts(productIds: string[]) {
     if (!productIds.length) return new Map<string, FashionEnrichment>();
     const rows = await this.repo

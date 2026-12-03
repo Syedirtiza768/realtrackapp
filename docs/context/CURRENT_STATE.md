@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-03, evening (branch `feat/studio-update-live`, not released)**: Publish Studio can skip the AI check; live runs then need the person to confirm authenticity. The live Fashion Story run `34cc5132` (1,999 listings) was stopped on the server at about 14:42 UTC: 21 rows done (3 updated), 1,978 paused untouched.
+
 **2026-12-03, later (released: origin/main `bcce13a2`; production backend and frontend `studio-picks-bcce13a2-20261203` run it)**: in Publish Studio a policy or location picked for a store also updates live listings; "Default" keeps the live ones. The "Policies and location" checkbox is gone.
 
 **2026-12-03 (released: origin/main `fe68f4d9`; production ran it until the later release that day)**: Publish Studio (Fashion) creates missing listings and updates live ones: Inventory API first, Trading API only for listings with no Inventory offer. See `docs/architecture/FASHION_PUBLISH_STUDIO.md`, "Create or update".

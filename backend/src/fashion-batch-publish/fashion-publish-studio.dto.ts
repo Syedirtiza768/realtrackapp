@@ -164,6 +164,22 @@ export class StudioStartDto {
   @IsBoolean()
   aiFix?: boolean;
 
+  @ApiPropertyOptional({
+    description:
+      'Skip the AI check: no Claude call and no AI changes; the rule, readiness and eBay checks stay (since 2026-12-03)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  skipAi?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Required for a live run with `skipAi`: the caller confirms the listings are authentic (fashion.review and fashion.authenticity.review)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  confirmAuthenticity?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
@@ -234,6 +250,22 @@ export class StudioRecheckDto {
   @IsOptional()
   @IsBoolean()
   aiFix?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Skip the AI check: no Claude call and no AI changes; the rule, readiness and eBay checks stay (since 2026-12-03)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  skipAi?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Required for a live run with `skipAi`: the caller confirms the listings are authentic (fashion.review and fashion.authenticity.review)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  confirmAuthenticity?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

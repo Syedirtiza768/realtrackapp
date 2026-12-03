@@ -104,6 +104,8 @@ Migration `1791700000000-CreateFashionBatchPublish` adds `fashion_listing_pipeli
 
 ### Fashion Publish Studio (2026-11-29)
 
+2026-12-03: migration `1792600000000-FashionStudioSkipAi` adds `fashion_publish_batches.skip_ai boolean` (run without the AI check).
+
 2026-12-03: migration `1792500000000-FashionStudioUpsert` adds `fashion_publish_batches.on_existing`
 (`update` | `skip`, default `skip`) and `update_fields text[]` (parts an update sends), and
 `fashion_publish_batch_items.action` (`create` | `update`) and `changes jsonb` (before and after).

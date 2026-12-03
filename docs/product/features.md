@@ -119,6 +119,11 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 ## Fashion Publish Studio (2026-11-29)
 
+**Skip the AI check** (2026-12-03): a checkbox on the Studio page and in "Publish to other stores", off by default. The
+run uses only the basic checks (photos, banned words, policies, eBay), costs nothing and leaves the text alone. A live
+run asks the person to confirm that the items are authentic. A listing an earlier AI check blocked stays blocked while its
+photos and details are the same. The run report can also run its paused, failed and needs-fix rows without the AI check.
+
 **Create or update** (2026-12-03): give the Studio SKUs; a SKU that is not on the store gets a new listing, a SKU that
 is live gets its listing updated. You tick which parts an update sends (title, description, item specifics and
 category, photos by default; price and quantity only if you tick them). A policy or location you pick for the store goes on new

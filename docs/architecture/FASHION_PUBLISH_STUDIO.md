@@ -143,6 +143,7 @@ Migration `1792200000000-FashionPublishStudio`:
   - `applied_fields`, `before_values` (for rollback), `applied_at`, `batch_id`, `created_by_user_id`.
 - **`fashion_publish_batches`**: `mode` (`next_n` | `studio`), `update_live_product_ids uuid[]`, `parent_batch_id`.
 - Migration `1792300000000-FashionStudioMultiStore` (2026-11-30) adds to `fashion_publish_batches`: `run_group_id` (indexed), `next_batch_id`, `policy_overrides jsonb` (`fulfillmentPolicyId` / `paymentPolicyId` / `returnPolicyId`, eBay IDs; `{}` = store defaults), `requested_product_ids uuid[]`, and batch status `waiting`.
+- Migration `1792600000000-FashionStudioSkipAi` (2026-12-03) adds `fashion_publish_batches.skip_ai boolean default false`.
 - Migration `1792500000000-FashionStudioUpsert` (2026-12-03) adds `fashion_publish_batches.on_existing` (`update` | `skip`, default `skip`) and `update_fields text[]`, and `fashion_publish_batch_items.action` and `changes jsonb`.
 - **`fashion_listing_pipeline`**: `enrichment_id`, `live_snapshot jsonb`.
 - **`fashion_reviews`**: `approval_source` (`human` | `ai_auto`).
@@ -192,6 +193,18 @@ Asked of eBay for each SKU and store, in this order. The first hit wins.
 
 An API client that does not send `onExisting` gets `skip`: live listings are left alone, as before. The pages send `update`.
 
+## Skip the AI check (2026-12-03)
+
+`skipAi` on a run (`fashion_publish_batches.skip_ai`): no Claude call, no AI changes to the listing, no AI fixer. Worker step: `checkWithoutAi`.
+
+- **Still runs:** the eBay live check, photo processing, the text rules (`checkListingText`), store readiness (`buildPreflight`), manual holds, create or update.
+- **Earlier AI verdicts:** a stored result for the same photos and data that has a *block* issue (counterfeit signs, wrong item, content risk) still blocks the row (`storedAiBlocks`). Doubts, low confidence and notes do not.
+- **Who confirms:** nothing looks at the photos, so a live run needs `confirmAuthenticity: true` and the caller needs `fashion.publish.ai_auto`, `fashion.review` and `fashion.authenticity.review` (the rule of a live "Publish next N" batch). The approval is recorded as `human`, with a note that the AI check was skipped. A check-only run needs none of this.
+- Works without `ANTHROPIC_API_KEY`. Each row carries the note `AI_SKIPPED`.
+- A re-check keeps the choice; "Fix with AI" turns the AI back on. The run report's **Run N without the AI check** takes the paused, failed and needs-fix rows of a normal run.
+- **Pages:** the checkbox "Skip the AI check" is off by default on the Studio page and in "Publish to other stores". A live start asks for confirmation.
+- A **stopped** run (`status = 'cancelled'`) now shows as stopped, with its paused rows ready to retry. There is no Stop button yet; stopping is done on the server (pause the `fashion-batch-publish` queue, let active rows finish, set the batches `cancelled` and the open rows `PAUSED`, remove their jobs, resume).
+
 ## API (`/api/fashion/publish-studio`)
 
 | Method | Path | Permission | Purpose |
@@ -200,7 +213,7 @@ An API client that does not send `onExisting` gets `skip`: live listings are lef
 | GET | `locations` | `fashion.listings.view` | Where items can be: every enabled eBay merchant location of the user's active Fashion stores (live, cached 5 min per store), with `accountIds` that already have each; `errors[]` per unreadable store; 502 only when none can be read |
 | GET | `search?q=` | `fashion.listings.view` | Catalogue search for the tray (50 rows) |
 | POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000); `targets[]`; `liveOn[]` per row lists the chosen targets it is live on |
-| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]`. `onExisting` (`update` \| `skip`, default `skip`) and `updateFields[]` (2026-12-03) |
+| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]`. `onExisting` (`update` \| `skip`, default `skip`) and `updateFields[]`, `skipAi` and `confirmAuthenticity` (2026-12-03) |
 | GET | `runs` | `fashion.listings.view` | Last 50 studio batches with state counts and store name |
 | GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues, `group[]` (every target of the run in order) |
 | POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `release` / `remove` for a code over rows; `apply` with `field`+`value` is the inline edit (`price` and `measurementsUnit` = `in`/`cm` allowed since 2026-11-30) |

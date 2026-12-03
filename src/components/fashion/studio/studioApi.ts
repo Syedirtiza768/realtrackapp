@@ -7,6 +7,8 @@ export const STUDIO_API = '/api/fashion/publish-studio';
 export type StudioCapabilities = {
   aiConfigured: boolean;
   canAutoPublish: boolean;
+  /** May start a live run without the AI check (confirms authenticity). */
+  canSkipAiLive?: boolean;
   maxSkus: number;
   maxPerRun: number;
   maxTargets?: number;
@@ -211,6 +213,7 @@ export type RunReport = {
     updateLiveProductIds: string[];
     onExisting?: 'update' | 'skip';
     updateFields?: UpdateField[];
+    skipAi?: boolean;
     aiFix?: boolean;
     aiFixRound?: number;
   };
@@ -228,6 +231,7 @@ export type RunSummary = {
   marketplaceId: string | null;
   createdAt: string;
   parentBatchId: string | null;
+  skipAi?: boolean;
   runGroupId?: string | null;
   requestedProductIds?: string[];
   counts: Partial<Record<StudioState, number>>;
@@ -282,6 +286,7 @@ export type TrackingReport = {
     marketplaceId: string | null;
     storeName: string | null;
     parentBatchId: string | null;
+    skipAi?: boolean;
     counts: Partial<Record<StudioState, number>>;
   }>;
 };
@@ -292,7 +297,7 @@ export const TRACK_LABEL: Record<TrackStatus, string> = {
   needs_fix: 'Needs fix',
   blocked: 'Blocked',
   failed: 'Failed',
-  paused: 'Paused (AI billing)',
+  paused: 'Paused',
   skipped: 'Skipped (already live)',
   checked: 'Passed check, not published',
   not_started: 'Not started',
@@ -322,7 +327,7 @@ export const studioApi = {
     fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
   resolve: (body: { skus: string[]; targets: StudioTarget[]; organizationId?: string }) =>
     fetchWithAuth<ResolveResult>(`${STUDIO_API}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
-  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; onExisting?: 'update' | 'skip'; updateFields?: UpdateField[]; aiFix?: boolean; organizationId?: string }) =>
+  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; onExisting?: 'update' | 'skip'; updateFields?: UpdateField[]; aiFix?: boolean; skipAi?: boolean; confirmAuthenticity?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runGroupId: string; runs: Array<{ batchId: string; picked: number; notPicked: string[]; waiting: boolean; ebayAccountId: string; marketplaceId: string | null }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs`,
       { method: 'POST', body: JSON.stringify(body) },
@@ -335,12 +340,20 @@ export const studioApi = {
       { method: 'POST', body: JSON.stringify(body) },
     ),
   tracking: (id: string, org?: string | null) => fetchWithAuth<TrackingReport>(withOrg(`${STUDIO_API}/runs/${id}/tracking`, org)),
-  recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; organizationId?: string }) =>
+  recheck: (id: string, body: { productIds: string[]; dryRun?: boolean; aiFix?: boolean; skipAi?: boolean; confirmAuthenticity?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runs: Array<{ batchId: string; picked: number }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs/${id}/recheck`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
 };
+
+/** Asked before every live run without the AI check; OK = authenticity confirmed. */
+export const confirmSkipAi = (n: number, where: string) =>
+  window.confirm(`Create or update ${n} listing(s) on ${where} without the AI check?
+
+Nobody, and no AI, will check the photos, brand or authenticity in this run. Listings that pass the basic checks go live with no further approval.
+
+Choose OK only if you confirm that these items are authentic and the listings are correct. Your name is saved with this confirmation.`);
 
 export const STUDIO_STATE_LABEL: Record<StudioState, string> = {
   UNPUBLISHED: 'Queued',
@@ -355,7 +368,7 @@ export const STUDIO_STATE_LABEL: Record<StudioState, string> = {
   PUBLISHED: 'Published',
   FAILED: 'Failed',
   SKIPPED: 'Skipped (live)',
-  PAUSED: 'Paused (AI billing)',
+  PAUSED: 'Paused',
 };
 
 export const STUDIO_STATE_TONE: Record<StudioState, string> = {
@@ -418,6 +431,7 @@ export const ISSUE_LABEL: Record<string, string> = {
   AI_FIXABLE: 'AI reported issues',
   AI_CHECK_FAILED: 'AI check failed',
   AI_BILLING: 'AI billing / credit',
+  AI_SKIPPED: 'AI check skipped',
   PRICE_MISSING: 'No price',
   QUANTITY_ZERO: 'Quantity 0',
   LIVE_NOT_LINKED: 'Live, but not safe to update',

@@ -355,6 +355,26 @@ export function withoutResolved(
   );
 }
 
+/**
+ * A run that skips the AI check still honours an earlier "do not list" verdict
+ * (counterfeit signs, wrong item, content risk) on the same photos and data.
+ * Only block issues count; doubts, low confidence and notes are skipped.
+ */
+export function storedAiBlocks(
+  output: EnrichmentOutput,
+  product: CatalogProduct,
+  images: PipelineImage[],
+): StudioIssue[] {
+  const all = [
+    ...studioImageDecisions(output, images).issues,
+    ...studioModelIssues(output, product, images),
+  ];
+  const seen = new Set<string>();
+  return [...all, ...studioGateIssues(output, product, all)]
+    .filter((i) => i.severity === 'block' && !seen.has(i.code) && !!seen.add(i.code))
+    .map((i) => ({ ...i, message: `Found by an earlier AI check of these photos: ${i.message}` }));
+}
+
 /** Every suggested fix of an issue (`fixes`, else the single `fix`). */
 export function issueFixes(issue: StudioIssue): RecommendedFix[] {
   if (issue.fixes?.length) return issue.fixes;

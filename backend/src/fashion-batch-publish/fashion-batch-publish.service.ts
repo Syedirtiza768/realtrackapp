@@ -35,7 +35,7 @@ import {
   FashionEnrichmentService,
   type StudioIssue,
 } from './fashion-enrichment.service.js';
-import { FashionLiveUpdateService, LiveUpdateHold, type LiveListing } from './fashion-live-update.service.js';
+import { FashionLiveUpdateService, LiveUpdateHold, type LiveListing, type LiveLookup } from './fashion-live-update.service.js';
 import { dropUnsentIssues, liveUpdateFields, updateFieldsFor, type LiveUpdateField, type OnExisting } from './fashion-live-update.rules.js';
 import { FashionAiFixService } from './fashion-ai-fix.service.js';
 import {
@@ -50,6 +50,7 @@ import {
   writeStudioField,
 } from './fashion-studio-fix.util.js';
 import {
+  storedAiBlocks,
   studioGateIssues,
   studioPolicies,
   studioImageDecisions,
@@ -226,6 +227,8 @@ export class FashionBatchPublishService {
       waiting?: boolean;
       /** Studio: let the AI fixer answer the issues (since 2026-12-01). */
       aiFix?: boolean;
+      /** Studio: no Claude call; a live run needs `confirmAuthenticity` (2026-12-03). */
+      skipAi?: boolean;
       /** Studio: update listings already live on the store, or leave them. */
       onExisting?: OnExisting;
       /** Studio: the parts an update sends. */
@@ -276,7 +279,7 @@ export class FashionBatchPublishService {
     if (studio) {
       if (!ids.length || ids.length > MAX_BATCH_SIZE)
         throw new BadRequestException(`A Publish Studio run takes 1–${MAX_BATCH_SIZE} listings`);
-      if (!this.enrichment.isConfigured())
+      if (!dto.skipAi && !this.enrichment.isConfigured())
         throw new BadRequestException(
           'The Anthropic key is not configured for the backend (ANTHROPIC_API_KEY), so the AI check cannot run',
         );
@@ -285,6 +288,19 @@ export class FashionBatchPublishService {
           throw new ForbiddenException(
             'Only a Fashion admin can start a live Publish Studio run (fashion.publish.ai_auto)',
           );
+        // Without the AI check nothing looks at the photos, so a reviewer
+        // confirms authenticity, as for a live "Publish next N" batch.
+        if (dto.skipAi) {
+          if (dto.confirmAuthenticity !== true)
+            throw new BadRequestException(
+              'A live run without the AI check needs you to confirm that the listings are authentic',
+            );
+          for (const key of ['fashion.review', 'fashion.authenticity.review'])
+            if (!(await this.rbac.userHasPermission(user.id, key)))
+              throw new ForbiddenException(
+                'Only a Fashion reviewer can start a live run without the AI check',
+              );
+        }
         confirmedByUserId = user.id;
       }
     } else if (!dto.dryRun) {
@@ -318,7 +334,8 @@ export class FashionBatchPublishService {
           nextBatchId: dto.nextBatchId ?? null,
           policyOverrides,
           requestedProductIds: ids,
-          aiFix: !!dto.aiFix,
+          aiFix: !!dto.aiFix && !dto.skipAi,
+          skipAi: !!dto.skipAi,
           onExisting: dto.onExisting ?? 'skip',
           updateFields: dto.onExisting === 'update' ? liveUpdateFields(dto.updateFields) : [],
         }),
@@ -357,7 +374,8 @@ export class FashionBatchPublishService {
           nextBatchId: studio ? dto.nextBatchId ?? null : null,
           policyOverrides,
           requestedProductIds: studio ? ids : [],
-          aiFix: studio && !!dto.aiFix,
+          aiFix: studio && !!dto.aiFix && !dto.skipAi,
+          skipAi: studio && !!dto.skipAi,
           onExisting: studio ? (dto.onExisting ?? 'skip') : 'skip',
           updateFields: studio && dto.onExisting === 'update' ? liveUpdateFields(dto.updateFields) : [],
         }),
@@ -603,9 +621,14 @@ export class FashionBatchPublishService {
     pipeline.ebayMasterUrls = images.masterUrls;
     await this.setState(item, pipeline, 'IMAGES_READY');
 
+    const usable = pipeline.images.filter((i) => !i.excluded && !i.error);
+    if (batch.skipAi) {
+      await this.checkWithoutAi(item, batch, product, pipeline, live, { storeId, updating, fields, picked, usable });
+      return;
+    }
+
     // 3. Claude check + enrichment (stored once per canonical state).
     await this.setState(item, pipeline, 'ENRICHING');
-    const usable = pipeline.images.filter((i) => !i.excluded && !i.error);
     let result: Awaited<ReturnType<FashionEnrichmentService['enrich']>>;
     try {
       result = await this.enrichment.enrich({
@@ -747,7 +770,83 @@ export class FashionBatchPublishService {
       return;
     }
 
-    // 8. Update the live listing, or publish a new one, with no human approval.
+    await this.sendToStore(item, batch, product, candidate, pipeline, live, { storeId, fields, aiFields: patch.appliedFields });
+  }
+
+  /**
+   * Studio run that skips the AI check: the same photo, text-rule, readiness
+   * and eBay checks, but no Claude call and no AI changes to the listing. An
+   * earlier "do not list" verdict on the same photos and data still blocks.
+   */
+  private async checkWithoutAi(
+    item: FashionPublishBatchItem,
+    batch: FashionPublishBatch,
+    product: CatalogProduct,
+    pipeline: FashionListingPipeline,
+    live: LiveLookup,
+    ctx: { storeId: string; updating: boolean; fields: LiveUpdateField[]; picked: StudioPolicyOverrides; usable: PipelineImage[] },
+  ) {
+    const { updating, fields, picked } = ctx;
+    await this.setState(item, pipeline, 'COMPLIANCE_CHECK');
+    const candidate: CatalogProduct = batch.dryRun
+      ? this.productRepo.create({
+          ...product,
+          verticalAttributes: { ...(product.verticalAttributes ?? {}) },
+          imageUrls: [...(product.imageUrls ?? [])],
+        })
+      : product;
+    pipeline.visionResult = null;
+    pipeline.visionFingerprint = null;
+    const stored = await this.enrichment.storedFor(product, ctx.usable, pipeline.enrichmentId);
+    const evaluation = await this.evaluate(candidate, pipeline, await this.config(product.organizationId!), { skipVision: true });
+    evaluation.issues = [
+      ...withoutResolved(evaluation.issues, stored.resolvedCodes),
+      ...(stored.current ? storedAiBlocks(stored.current, candidate, pipeline.images) : []),
+      { code: 'AI_SKIPPED', severity: 'info', message: 'The AI check was skipped for this run. Nothing looked at the photos, and the listing text was not improved.' } as StudioIssue,
+    ];
+    if (updating) evaluation.issues = dropUnsentIssues(evaluation.issues, fields, picked);
+    if (live.note)
+      evaluation.issues = [...evaluation.issues, { code: 'LIVE_CHECK_PARTIAL', severity: 'info', message: live.note }];
+    const settle = () => {
+      evaluation.decision = decide(evaluation.issues);
+      evaluation.risk = riskScore(evaluation.issues);
+      this.storeEvaluation(pipeline, evaluation);
+    };
+    settle();
+    if (!batch.dryRun && evaluation.decision !== 'BLOCKED')
+      await this.applyFixesToProduct(candidate, evaluation, batch.id, batch.requestedByUserId);
+    if (evaluation.decision === 'PASS' || evaluation.decision === 'AUTO_FIXED') {
+      const preflight = await this.buildPreflight(candidate, batch);
+      const buildIssues = updating ? dropUnsentIssues(preflight, fields, picked) : preflight;
+      if (buildIssues.length) {
+        evaluation.issues = [...evaluation.issues, ...buildIssues];
+        settle();
+      }
+    }
+    await this.audit(product, batch.requestedByUserId, 'fashion.studio.check', evaluation.decision.toLowerCase(), undefined, {
+      batchId: batch.id,
+      dryRun: batch.dryRun,
+      aiSkipped: true,
+      riskScore: evaluation.risk,
+      issues: evaluation.issues.map((i) => ({ code: i.code, severity: i.severity })),
+    });
+    if (evaluation.decision === 'BLOCKED' || evaluation.decision === 'NEEDS_REVIEW') {
+      await this.finish(item, pipeline, evaluation.decision, null);
+      return;
+    }
+    await this.sendToStore(item, batch, product, candidate, pipeline, live, { storeId: ctx.storeId, fields, aiFields: [] });
+  }
+
+  /** Step 8: update the live listing, or publish a new one, with no further approval. */
+  private async sendToStore(
+    item: FashionPublishBatchItem,
+    batch: FashionPublishBatch,
+    product: CatalogProduct,
+    candidate: CatalogProduct,
+    pipeline: FashionListingPipeline,
+    live: LiveLookup,
+    opts: { storeId: string; fields: LiveUpdateField[]; aiFields: string[] },
+  ) {
     // Store overrides win over the canonical on this store: say so when the
     // enriched title or description will not reach the listing.
     const [override]: Array<{ title: string | null; description: string | null }> =
@@ -761,15 +860,11 @@ export class FashionBatchPublishService {
     if (override?.title || override?.description) {
       pipeline.issues = [
         ...pipeline.issues,
-        { code: 'STORE_OVERRIDE_TEXT', severity: 'info', message: `This store has its own ${[override.title ? 'title' : null, override.description ? 'description' : null].filter(Boolean).join(' and ')} for this listing; the enriched text stays on the catalogue only` } as StudioIssue,
+        { code: 'STORE_OVERRIDE_TEXT', severity: 'info', message: `This store has its own ${[override.title ? 'title' : null, override.description ? 'description' : null].filter(Boolean).join(' and ')} for this listing; the ${batch.skipAi ? 'catalogue' : 'enriched'} text stays on the catalogue only` } as StudioIssue,
       ];
     }
     if (live.listing) {
-      await this.updateLiveListing(item, batch, product, candidate, pipeline, live.listing, {
-        storeId,
-        fields,
-        aiFields: patch.appliedFields,
-      });
+      await this.updateLiveListing(item, batch, product, candidate, pipeline, live.listing, opts);
       return;
     }
     if (batch.dryRun) {
@@ -896,13 +991,15 @@ export class FashionBatchPublishService {
           decision: 'approved',
           authenticityConfirmed: true,
           notes:
-            batch.mode === 'studio'
+            batch.mode === 'studio' && batch.skipAi
+              ? `Publish Studio run ${batch.id} without the AI check: the person who started it confirmed authenticity (rule checks ${pipeline.complianceResult}, risk ${pipeline.riskScore}). No AI photo check in this run.`
+              : batch.mode === 'studio'
               ? `[ai_auto_approved] Publish Studio run ${batch.id}: Claude check and enrichment ${pipeline.enrichmentId ?? 'n/a'} passed the auto-publish gate (compliance ${pipeline.complianceResult}, risk ${pipeline.riskScore}). Remote AI photo check only, no physical inspection. Run started by this user.`
               : `Approved via Fashion batch ${batch.id}: compliance ${pipeline.complianceResult} (risk ${pipeline.riskScore}); reviewer confirmed authenticity for passing listings.`,
         },
         batch.organizationId,
       );
-      if (batch.mode === 'studio')
+      if (batch.mode === 'studio' && !batch.skipAi)
         await this.db
           .getRepository(FashionReview)
           .update({ catalogProductId: product.id, organizationId: batch.organizationId }, { approvalSource: 'ai_auto' });

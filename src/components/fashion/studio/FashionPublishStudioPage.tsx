@@ -11,6 +11,7 @@ import {
   DEFAULT_UPDATE_FIELDS,
   FLAG_LABEL,
   UPDATE_FIELDS,
+  confirmSkipAi,
   studioApi,
   STUDIO_STATE_LABEL,
   STUDIO_STATE_TONE,
@@ -93,6 +94,7 @@ export default function FashionPublishStudioPage() {
   const [dryRun, setDryRun] = useState(true);
   // Since 2026-12-01 the AI answers the issues it raised; on by default.
   const [aiFix, setAiFix] = useState(true);
+  const [skipAi, setSkipAi] = useState(false);
   const [busy, setBusy] = useState<'' | 'resolve' | 'start' | 'file'>('');
   const [error, setError] = useState('');
   const [runs, setRuns] = useState<RunSummary[]>([]);
@@ -184,17 +186,19 @@ export default function FashionPublishStudioPage() {
   /** A policy or location picked in step 1 is sent to live listings too. */
   const anyPick = targets.some((t) => t.fulfillmentPolicyId || t.paymentPolicyId || t.returnPolicyId || t.merchantLocationKey);
   const noFields = onExisting === 'update' && !updateFields.length && !anyPick;
-  const liveBlocked = !dryRun && !caps?.canAutoPublish;
+  const liveBlocked = !dryRun && (!caps?.canAutoPublish || (skipAi && !caps.canSkipAiLive));
 
   async function start() {
     if (!targets.length || !runnable.length || liveBlocked) return;
+    if (skipAi && !dryRun && !confirmSkipAi(runnable.length, targets.map(storeLabel).join(', '))) return;
     setBusy('start'); setError('');
     try {
       const r = await studioApi.start({
         catalogProductIds: runnable.map((r) => r.productId!),
         targets,
         dryRun,
-        aiFix,
+        aiFix: aiFix && !skipAi,
+        ...(skipAi ? { skipAi: true, confirmAuthenticity: !dryRun } : {}),
         onExisting,
         ...(onExisting === 'update' ? { updateFields: updateFields.length ? updateFields : (['policies'] as UpdateField[]) } : {}),
         organizationId: org ?? undefined,
@@ -211,7 +215,7 @@ export default function FashionPublishStudioPage() {
       </div>
 
       {caps && !caps.aiConfigured ? (
-        <p role="alert" className="flex items-start gap-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" />The Anthropic key is not configured for the backend yet, so runs cannot start. An administrator has to add ANTHROPIC_API_KEY to the backend service.</p>
+        <p role="alert" className="flex items-start gap-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" />The Anthropic key is not configured for the backend yet, so runs can start only without the AI check. An administrator has to add ANTHROPIC_API_KEY to the backend service.</p>
       ) : null}
       {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{error}</p> : null}
 
@@ -329,19 +333,20 @@ export default function FashionPublishStudioPage() {
           <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
             <fieldset className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
               <legend className="px-1 font-medium">Mode</legend>
-              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> Runs the AI check and shows what would be created or updated. Nothing is written to the catalogue or eBay.</span></label>
-              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check, then create or update.</strong> Saves the AI’s improvements to the catalogue, then creates or updates every listing that passes, with no approval step. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
-              <label className="mt-1 flex items-start gap-2 border-t border-slate-200 pt-2 dark:border-slate-700"><input type="checkbox" className="mt-1" checked={aiFix} onChange={(e) => setAiFix(e.target.checked)} /><span><strong>Let the AI fix the issues it finds.</strong> {dryRun ? 'Each issue gets a suggested fix you can apply in one click.' : 'Fixes it is sure of are written to the listing and re-checked automatically, so rows that pass publish without anyone. Authenticity doubts always wait for a person.'}</span></label>
+              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> {skipAi ? 'Shows' : 'Runs the AI check and shows'} what would be created or updated. Nothing is written to the catalogue or eBay.</span></label>
+              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>{skipAi ? 'Create or update.' : 'Check, then create or update.'}</strong> {skipAi ? 'Creates or updates every listing that passes the basic checks, with no approval step.' : 'Saves the AI’s improvements to the catalogue, then creates or updates every listing that passes, with no approval step.'} {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
+              <label className="mt-1 flex items-start gap-2 border-t border-slate-200 pt-2 dark:border-slate-700"><input type="checkbox" className="mt-1" checked={skipAi} onChange={(e) => setSkipAi(e.target.checked)} /><span><strong>Skip the AI check.</strong> Faster and free. The AI does not look at the photos or improve the text. The basic checks (photos, banned words, policies, eBay) still run, and a listing an earlier AI check blocked stays blocked while its photos and details are the same.{skipAi && !dryRun ? (caps?.canSkipAiLive ? ' You confirm authenticity when you start.' : ' Only a Fashion admin who can review authenticity can start this live.') : ''}</span></label>
+              <label className={`mt-1 flex items-start gap-2 ${skipAi ? 'opacity-50' : ''}`}><input type="checkbox" className="mt-1" checked={aiFix && !skipAi} disabled={skipAi} onChange={(e) => setAiFix(e.target.checked)} /><span><strong>Let the AI fix the issues it finds.</strong> {dryRun ? 'Each issue gets a suggested fix you can apply in one click.' : 'Fixes it is sure of are written to the listing and re-checked automatically, so rows that pass publish without anyone. Authenticity doubts always wait for a person.'}</span></label>
             </fieldset>
             <div className="text-sm">
-              <p className="text-slate-600 dark:text-slate-300">{runnable.length} listing(s) × {targets.length} store target(s) · {newChecks} new AI check(s){caps ? `, about $${(newChecks * caps.approxUsdPerCheck).toFixed(2)}` : ''}</p>
+              <p className="text-slate-600 dark:text-slate-300">{runnable.length} listing(s) × {targets.length} store target(s) · {skipAi ? 'no AI check, no AI cost' : `${newChecks} new AI check(s)${caps ? `, about $${(newChecks * caps.approxUsdPerCheck).toFixed(2)}` : ''}`}</p>
               <p className="text-slate-600 dark:text-slate-300">Expected: {createCount} to create, {updateCount} {onExisting === 'update' ? 'to update' : 'left alone'}. The run checks eBay itself before each one.</p>
               {targets.length > 1 ? <p className="text-xs text-slate-500">Order: {targets.map(storeLabel).join(' → ')}. Each store starts when the one before it finishes.</p> : null}
               {caps?.maxTargets && targets.length > caps.maxTargets ? <p className="text-xs text-red-700">At most {caps.maxTargets} store targets per run.</p> : null}
               {caps && runnable.length > caps.maxPerRun ? <p className="text-xs text-slate-500">Runs in {Math.ceil(runnable.length / caps.maxPerRun)} parts of up to {caps.maxPerRun}.</p> : null}
-              <button type="button" className={`${primary} mt-2`} disabled={!canPublish || !runnable.length || !targets.length || busy === 'start' || liveBlocked || noFields || !caps?.aiConfigured || (!!caps?.maxTargets && targets.length > caps.maxTargets)} onClick={() => void start()}>
-                {busy === 'start' ? <Loader2 size={15} className="animate-spin" /> : dryRun ? <Sparkles size={15} /> : <Rocket size={15} />}
-                {dryRun ? 'Run AI check' : onExisting === 'update' ? 'Create or update listings' : 'Create listings'}
+              <button type="button" className={`${primary} mt-2`} disabled={!canPublish || !runnable.length || !targets.length || busy === 'start' || liveBlocked || noFields || (!skipAi && !caps?.aiConfigured) || (!!caps?.maxTargets && targets.length > caps.maxTargets)} onClick={() => void start()}>
+                {busy === 'start' ? <Loader2 size={15} className="animate-spin" /> : dryRun && !skipAi ? <Sparkles size={15} /> : <Rocket size={15} />}
+                {dryRun ? (skipAi ? 'Run check without AI' : 'Run AI check') : onExisting === 'update' ? 'Create or update listings' : 'Create listings'}
               </button>
             </div>
           </div>
@@ -356,7 +361,7 @@ export default function FashionPublishStudioPage() {
             {runs.slice(0, 12).map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2">
                 <Link to={`/fashion/publish-studio/runs/${r.id}`} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 py-2 hover:text-pink-600">
-                  <span className="text-sm">{r.dryRun ? 'Check only' : 'Live'} · {r.storeName ?? 'Store'} {r.marketplaceId ?? ''} · {r.status === 'waiting' ? `${r.requestedProductIds?.length ?? 0} listing(s) waiting for the previous store` : `${Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0)} listing(s)`}{r.parentBatchId ? ' · re-check' : ''} · {new Date(r.createdAt).toLocaleString()}</span>
+                  <span className="text-sm">{r.dryRun ? 'Check only' : 'Live'} · {r.storeName ?? 'Store'} {r.marketplaceId ?? ''} · {r.status === 'waiting' ? `${r.requestedProductIds?.length ?? 0} listing(s) waiting for the previous store` : `${Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0)} listing(s)`}{r.parentBatchId ? ' · re-check' : ''}{r.skipAi ? ' · no AI check' : ''}{r.status === 'cancelled' ? ' · stopped' : ''} · {new Date(r.createdAt).toLocaleString()}</span>
                   <span className="flex flex-wrap gap-1">{(Object.keys(r.counts) as Array<keyof typeof r.counts>).map((s) => <span key={s} className={`rounded-full px-2 py-0.5 text-xs ${STUDIO_STATE_TONE[s]}`}>{STUDIO_STATE_LABEL[s]} {r.counts[s]}</span>)}</span>
                 </Link>
                 <Link to={`/fashion/publish-studio/runs/${r.id}/track`} className="text-xs text-pink-600 underline" aria-label={`Track the batch of the run started ${new Date(r.createdAt).toLocaleString()}`}>Track</Link>

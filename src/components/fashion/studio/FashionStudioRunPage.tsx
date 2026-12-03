@@ -7,6 +7,7 @@ import { messageOf } from '../batch/batchApi';
 import { btn, editFieldFor, GroupRow, NOT_ACCEPTABLE, primary, SEVERITY_TONE, UNIT_CODE, UNITS, type FixFn } from './StudioIssueFix';
 import {
   issueLabel,
+  confirmSkipAi,
   studioApi,
   STUDIO_STATE_LABEL,
   STUDIO_STATE_TONE,
@@ -66,6 +67,7 @@ export default function FashionStudioRunPage() {
   const canFix = permissions.includes('fashion.listings.update');
   const canRecheck = permissions.includes('fashion.publish');
   const canAutoPublish = permissions.includes('fashion.publish.ai_auto');
+  const canSkipAiLive = canAutoPublish && permissions.includes('fashion.review') && permissions.includes('fashion.authenticity.review');
   const [report, setReport] = useState<RunReport | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -75,7 +77,7 @@ export default function FashionStudioRunPage() {
 
   const load = useCallback(() => studioApi.report(id, org).then((r) => { setReport(r); setError(''); }).catch((e) => setError(messageOf(e))), [id, org]);
   useEffect(() => { setNotice(''); void load(); }, [load]);
-  const running = report && report.batch.status !== 'completed';
+  const running = report && report.batch.status !== 'completed' && report.batch.status !== 'cancelled';
   useEffect(() => {
     if (!running) return undefined;
     const t = setInterval(() => void load(), 5000);
@@ -129,12 +131,27 @@ export default function FashionStudioRunPage() {
 
   async function recheck(productIds: string[], publish: boolean) {
     if (!productIds.length) return;
-    if (publish && dry && !window.confirm(`Re-check ${productIds.length} listing(s) and publish the ones that pass to ${store}, with no further approval?\n\nListings that still have issues come back to the new report.`)) return;
+    const live = !dry || publish;
+    const noAi = !!report?.batch.skipAi && live;
+    if (noAi && !confirmSkipAi(productIds.length, store)) return;
+    if (publish && dry && !noAi && !window.confirm(`Re-check ${productIds.length} listing(s) and publish the ones that pass to ${store}, with no further approval?\n\nListings that still have issues come back to the new report.`)) return;
     setBusy(publish ? 'publish' : 'recheck'); setError(''); setNotice('');
     try {
-      const r = await studioApi.recheck(id, { productIds, organizationId: org ?? undefined, ...(dry && publish ? { dryRun: false } : {}) });
+      const r = await studioApi.recheck(id, { productIds, organizationId: org ?? undefined, ...(dry && publish ? { dryRun: false } : {}), ...(noAi ? { confirmAuthenticity: true } : {}) });
       if (r.runs[0]) navigate(`/fashion/publish-studio/runs/${r.runs[0].batchId}`);
       else setError(`Nothing was re-checked${r.notPicked.length ? ` (${r.notPicked.length} listing(s) could not be taken: on hold, in another run, or no longer eligible)` : ''}.`);
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
+  /** Same store, parts and mode, but without the AI check. */
+  async function continueWithoutAi(productIds: string[]) {
+    if (!productIds.length) return;
+    if (!dry && !confirmSkipAi(productIds.length, store)) return;
+    setBusy('noai'); setError(''); setNotice('');
+    try {
+      const r = await studioApi.recheck(id, { productIds, skipAi: true, confirmAuthenticity: !dry, organizationId: org ?? undefined });
+      if (r.runs[0]) navigate(`/fashion/publish-studio/runs/${r.runs[0].batchId}`);
+      else setError(`Nothing was started${r.notPicked.length ? ` (${r.notPicked.length} listing(s) could not be taken: on hold, in another run, or no longer eligible)` : ''}.`);
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
@@ -156,6 +173,7 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
+  const withoutAi = report.batch.skipAi ? [] : [...new Set([...retryable.map((r) => r.productId), ...aiFixable])];
   const publishable = [...new Map([...touched, ...ready].map((r) => [r.productId, r])).values()].map((r) => r.productId);
 
   return (
@@ -164,8 +182,8 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
         <Link to="/fashion/publish-studio" className="text-sm text-slate-500 underline">← Publish Studio</Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-semibold">{dry ? 'AI check' : 'Check and publish'} · {report.batch.status === 'waiting' ? report.batch.requestedCount : n} listing(s)</h1>
-            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is sent to eBay' : report.batch.onExisting === 'update' ? 'listings that pass are created, or updated if already live' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · {report.batch.aiFixRound ? 'automatic re-check of the AI fixes of' : 're-check of'} <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}{report.batch.aiFix ? ' · AI fixes issues' : ''}</p>
+            <h1 className="text-3xl font-semibold">{dry ? (report.batch.skipAi ? 'Check without AI' : 'AI check') : report.batch.skipAi ? 'Publish without AI check' : 'Check and publish'} · {report.batch.status === 'waiting' ? report.batch.requestedCount : n} listing(s)</h1>
+            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is sent to eBay' : report.batch.onExisting === 'update' ? 'listings that pass are created, or updated if already live' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'cancelled' ? 'stopped' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · {report.batch.aiFixRound ? 'automatic re-check of the AI fixes of' : 're-check of'} <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}{report.batch.skipAi ? ' · no AI check' : ''}{report.batch.aiFix ? ' · AI fixes issues' : ''}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} className={running ? 'animate-spin motion-reduce:animate-none' : ''} /> Refresh</button>
@@ -187,7 +205,7 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
                   <Link to={`/fashion/publish-studio/runs/${g.id}`} aria-current={g.id === report.batch.id ? 'page' : undefined} className={`block rounded-xl px-3 py-2 text-sm ring-1 ${g.id === report.batch.id ? 'bg-pink-50 ring-pink-400 dark:bg-pink-950/30' : 'ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-800'}`}>
                     <span className="block font-medium">{i + 1}. {g.storeName ?? 'Store'} · {g.marketplaceId}</span>
                     <span className="block text-xs text-slate-500">
-                      {g.status === 'waiting' ? `Waiting · ${g.requestedCount} listing(s)` : g.status === 'completed' ? `Finished · ${total}` : `Running · ${total}`}
+                      {g.status === 'waiting' ? `Waiting · ${g.requestedCount} listing(s)` : g.status === 'completed' ? `Finished · ${total}` : g.status === 'cancelled' ? `Stopped · ${total}` : `Running · ${total}`}
                       {g.counts.PUBLISHED ? ` · ${g.counts.PUBLISHED} published` : ''}{g.counts.READY ? ` · ${g.counts.READY} ready` : ''}{g.counts.NEEDS_REVIEW ? ` · ${g.counts.NEEDS_REVIEW} to fix` : ''}
                       {policies.length ? ` · chosen ${policies.join(', ')}` : ' · store defaults'}
                     </span>
@@ -211,7 +229,7 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
           </button>
         ))}
       </div>
-      {(report.totals.PAUSED ?? 0) > 0 ? <p className="flex flex-wrap items-center gap-2 rounded-lg bg-orange-50 p-3 text-sm text-orange-900 dark:bg-orange-950/40 dark:text-orange-200"><PauseCircle size={16} /> The AI provider refused for billing or credit. Those rows are unchanged; top up, then retry them below.</p> : null}
+      {(report.totals.PAUSED ?? 0) > 0 ? <p className="flex flex-wrap items-center gap-2 rounded-lg bg-orange-50 p-3 text-sm text-orange-900 dark:bg-orange-950/40 dark:text-orange-200"><PauseCircle size={16} /> {report.batch.status === 'cancelled' ? 'This run was stopped. The paused rows were not checked or changed; retry them below.' : 'The AI provider refused for billing or credit. Those rows are unchanged; top up and retry them below, or continue without the AI check.'}</p> : null}
 
       {/* What happens next: the one place to re-check (and publish) what was handled. */}
       {canRecheck && !running && (touched.length || (dry && canAutoPublish && ready.length) || retryable.length || aiFixable.length) ? (
@@ -231,6 +249,11 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
               {aiFixable.length && (dry || canAutoPublish) ? (
                 <button type="button" className={primary} disabled={!!busy} onClick={() => void fixWithAi(aiFixable)} title="Claude answers each open issue; authenticity doubts stay for a person">
                   {busy === 'ai' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Fix {aiFixable.length} with AI
+                </button>
+              ) : null}
+              {withoutAi.length && (dry || canSkipAiLive) ? (
+                <button type="button" className={btn} disabled={!!busy} onClick={() => void continueWithoutAi(withoutAi)} title="Runs these rows again with the basic checks only">
+                  {busy === 'noai' ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />} Run {withoutAi.length} without the AI check
                 </button>
               ) : null}
               {retryable.length ? <button type="button" className={btn} disabled={!!busy} onClick={() => void recheck(retryable.map((r) => r.productId), false)}><RotateCcw size={14} /> Retry {retryable.length} failed / paused</button> : null}

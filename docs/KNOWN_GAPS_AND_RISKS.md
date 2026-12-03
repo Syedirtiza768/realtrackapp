@@ -543,6 +543,9 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
   publish. Only `fashion_admin` can start live runs.
 - **Not yet exercised against production APIs.** Verified locally without Anthropic, S3 or eBay
   credentials. Run a check-only canary first.
+- **Runs without the AI check (2026-12-03)** have no photo check at all: a fake, a wrong photo or a wrong brand that no
+  earlier check flagged can go live. The person who starts the run confirms authenticity.
+- **No Stop button** for a Studio run; stopping is done on the server.
 - **Create or update (2026-12-03)** has not run against real eBay yet. A live run now changes live listings
   by default (title, description, item specifics, photos). A wrong SKU match would change the wrong listing;
   the earlier state is in `fashion_listing_pipeline.live_snapshot` (latest update only). If the Trading lookup
