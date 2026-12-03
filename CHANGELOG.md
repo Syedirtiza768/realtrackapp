@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-03 — Fashion Publish Studio: create or update (on main, not released)
+## 2026-12-03 — Fashion Publish Studio: create or update (released: main `fe68f4d9`)
 
 - A run creates the listings that are not on the store and updates the ones that are. Choose which parts an update sends; price, quantity and policies are sent only when ticked. "Leave it alone" creates only the missing ones.
 - eBay is asked whether each SKU is live. Updates go through the Inventory API; the Trading API is used only for a listing with no Inventory offer.

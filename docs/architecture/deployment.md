@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## eBay NUMBER aspects (2026-12-01, main 43f7c314) — current
+## Publish Studio create or update (2026-12-03, main fe68f4d9) — current
+
+Backend and frontend `studio-upsert-fe68f4d9-20261203`: backend `FROM number-aspects-43f7c314-20261201`, frontend
+`FROM ai-fix-confirm-dbcca073-20261201`, each with the whole dist / html root replaced by the build of main `fe68f4d9`
+(LF worktree). Backend compiled diff against live: seven changed files (six in `fashion-batch-publish/`, plus
+`channels/ebay/ebay-trading-api.service.js`), two new (`fashion-live-update.{rules,service}.js`) and migration
+`1792500000000-FashionStudioUpsert`, which ran on boot. `compose config` differed only in the image lines; the
+Anthropic env lines and the one-minute order poll are kept. Switched 2026-12-03 11:10 UTC after gating on no open
+Fashion batches, no active BullMQ jobs and no pending publish targets; backend healthy in 15 s, site 200. Not yet
+used on real listings. Folder `/home/ubuntu/realtrackapp-studio-upsert-fe68f4d9-20261203/`. Rollback: recreate each
+service with its `compose-args-*.rollback.txt` (images also tagged `rollback-studio-upsert-fe68f4d9-20261203`); the
+migration is additive and can stay.
+
+## eBay NUMBER aspects (2026-12-01, main 43f7c314)
 
 Backend `number-aspects-43f7c314-20261201` = `FROM ai-fix-877056a3-20261201` with the whole `/app/dist`
 replaced by the build of main `43f7c314` (PR #44 merge). Compiled diff against live: one file
