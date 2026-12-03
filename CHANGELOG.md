@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-03 — Publish Studio: picked policies and location also update live listings (not released)
+## 2026-12-03 — Publish Studio: picked policies and location also update live listings (released: main `bcce13a2`)
 
 - A shipping, payment or return policy or a location picked for a store is sent to new and live listings, from the Studio page and from "Publish to other stores". "Default" keeps what a live listing has on eBay (before, with the box ticked, it was replaced with the store default).
 - The "Policies and location" checkbox is gone. A run can change only policies or location: untick every part and pick them.

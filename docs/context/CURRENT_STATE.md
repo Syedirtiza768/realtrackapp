@@ -1,8 +1,8 @@
 # Current State
 
-**2026-12-03, later (branch `feat/studio-update-live`, not released)**: in Publish Studio a policy or location picked for a store also updates live listings; "Default" keeps the live ones. The "Policies and location" checkbox is gone.
+**2026-12-03, later (released: origin/main `bcce13a2`; production backend and frontend `studio-picks-bcce13a2-20261203` run it)**: in Publish Studio a policy or location picked for a store also updates live listings; "Default" keeps the live ones. The "Policies and location" checkbox is gone.
 
-**2026-12-03 (released: origin/main `fe68f4d9`; production backend and frontend `studio-upsert-fe68f4d9-20261203` run it)**: Publish Studio (Fashion) creates missing listings and updates live ones: Inventory API first, Trading API only for listings with no Inventory offer. See `docs/architecture/FASHION_PUBLISH_STUDIO.md`, "Create or update".
+**2026-12-03 (released: origin/main `fe68f4d9`; production ran it until the later release that day)**: Publish Studio (Fashion) creates missing listings and updates live ones: Inventory API first, Trading API only for listings with no Inventory offer. See `docs/architecture/FASHION_PUBLISH_STUDIO.md`, "Create or update".
 
 **2026-11-30, later (released: origin/main `8fcbe753`; production backend and frontend run it)**: Publish Studio step 1 is one dropdown of active stores plus compact rows with Shipping, Payment, Return and Location. Location means where the items are: every enabled eBay location of the Fashion stores (Karachi `KARACHI_PK` is on Artistic Haul), copied to the publishing store's eBay account when a live run starts. Images `main-8fcbe753-20261130`; rollback `main-4a73c39a-20261130`.
 

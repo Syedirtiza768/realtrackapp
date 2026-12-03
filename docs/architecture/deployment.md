@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio create or update (2026-12-03, main fe68f4d9) — current
+## Publish Studio picked policies and location (2026-12-03, main bcce13a2) — current
+
+Backend and frontend `studio-picks-bcce13a2-20261203` = `FROM studio-upsert-fe68f4d9-20261203` with the whole dist /
+html root replaced by the build of main `bcce13a2` (LF worktree). Backend compiled diff against live: five files (four
+in `fashion-batch-publish/`, plus `channels/ebay/ebay-trading-api.service.js`). No migration. `compose config` differed
+only in the image lines; the Anthropic env lines and the one-minute order poll are kept. Switched 2026-12-03 11:52 UTC
+after gating on no open Fashion batches, no active BullMQ jobs and no pending publish targets; backend healthy in 15 s,
+site 200. Not yet used on real listings. Folder `/home/ubuntu/realtrackapp-studio-picks-bcce13a2-20261203/`. Rollback:
+recreate each service with its `compose-args-*.rollback.txt` (images also tagged
+`rollback-studio-picks-bcce13a2-20261203`).
+
+## Publish Studio create or update (2026-12-03, main fe68f4d9)
 
 Backend and frontend `studio-upsert-fe68f4d9-20261203`: backend `FROM number-aspects-43f7c314-20261201`, frontend
 `FROM ai-fix-confirm-dbcca073-20261201`, each with the whole dist / html root replaced by the build of main `fe68f4d9`
