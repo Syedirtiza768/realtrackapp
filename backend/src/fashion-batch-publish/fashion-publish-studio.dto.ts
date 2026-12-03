@@ -1,3 +1,4 @@
+import { LIVE_UPDATE_FIELDS } from './fashion-live-update.rules.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -133,6 +134,27 @@ export class StudioStartDto {
   @IsArray()
   @IsUUID('all', { each: true })
   updateLiveProductIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: ['update', 'skip'],
+    description:
+      'A listing already live on the store: `update` it, or `skip` it (default). Listings that are not there are always created (since 2026-12-03)',
+  })
+  @IsOptional()
+  @IsIn(['update', 'skip'])
+  onExisting?: 'update' | 'skip';
+
+  @ApiPropertyOptional({
+    enum: LIVE_UPDATE_FIELDS,
+    isArray: true,
+    description:
+      'The parts an update sends; every other part keeps its live eBay value. Default: title, description, specifics, photos',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsIn(LIVE_UPDATE_FIELDS, { each: true })
+  updateFields?: string[];
 
   @ApiPropertyOptional({
     description:

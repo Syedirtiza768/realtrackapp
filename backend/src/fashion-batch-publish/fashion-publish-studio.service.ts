@@ -34,6 +34,7 @@ import {
   studioFieldLabel as fieldLabel,
   writeStudioField,
 } from './fashion-studio-fix.util.js';
+import type { LiveChange } from './fashion-live-update.rules.js';
 import {
   DATA_CHECKED_CODES,
   MAX_STUDIO_TARGETS,
@@ -298,6 +299,8 @@ export class FashionPublishStudioService {
       targets?: StudioTarget[];
       dryRun: boolean;
       updateLiveProductIds?: string[];
+      onExisting?: 'update' | 'skip';
+      updateFields?: string[];
       organizationId?: string;
       parentBatchId?: string | null;
       aiFix?: boolean;
@@ -341,6 +344,8 @@ export class FashionPublishStudioService {
             updateLiveProductIds: (dto.updateLiveProductIds ?? []).filter(
               (id) => chunk.includes(id),
             ),
+            onExisting: dto.onExisting,
+            updateFields: dto.updateFields,
             parentBatchId: dto.parentBatchId ?? null,
             policyOverrides: policiesOf(target),
             runGroupId,
@@ -427,6 +432,7 @@ export class FashionPublishStudioService {
     const base = await this.batches.getBatch(user, id, org);
     const rows: Array<Record<string, unknown>> = await this.db.query(
       `SELECT i.catalog_product_id AS "productId", i.state, i.ebay_item_id AS "ebayItemId", i.error,
+              i.action, i.changes,
               p.sku, p.title, p.brand, p.price, p.quantity, p.description, p.manual_review AS "held",
               p.vertical_attributes->>'_sourceMeasurements' AS "sourceMeasurements",
               p.vertical_attributes->>'measurementsUnit' AS "measurementsUnit",
@@ -473,6 +479,8 @@ export class FashionPublishStudioService {
         quantity: r.quantity ?? null,
         state: String(r.state),
         ebayItemId: r.ebayItemId ?? null,
+        action: (r.action as 'create' | 'update' | null) ?? null,
+        changes: (r.changes as LiveChange[] | null) ?? null,
         error: r.error ?? null,
         thumbnail: images[0]?.urls?.thumb ?? null,
         photos: images.map((im) => ({
@@ -534,6 +542,8 @@ export class FashionPublishStudioService {
         completedAt: batch.completedAt,
         parentBatchId: batch.parentBatchId,
         updateLiveProductIds: batch.updateLiveProductIds,
+        onExisting: batch.onExisting,
+        updateFields: batch.updateFields,
         aiFix: batch.aiFix,
         aiFixRound: batch.aiFixRound,
       },
@@ -997,6 +1007,8 @@ export class FashionPublishStudioService {
       updateLiveProductIds: (batch.updateLiveProductIds ?? []).filter((id) =>
         ids.includes(id),
       ),
+      onExisting: batch.onExisting,
+      updateFields: batch.updateFields?.length ? batch.updateFields : undefined,
       organizationId: org,
       parentBatchId: batch.id,
       aiFix: dto.aiFix ?? batch.aiFix,

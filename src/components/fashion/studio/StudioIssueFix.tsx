@@ -13,7 +13,7 @@ export const btn = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border b
 export const smallBtn = 'inline-flex min-h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800';
 export const primary = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-pink-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50';
 /** Raised before the AI step or by eBay itself: fix the cause, then re-check. */
-export const NOT_ACCEPTABLE = new Set(['LIVE_CHECK_FAILED', 'LIVE_NOT_LINKED', 'LIVE_SNAPSHOT_FAILED', 'NO_USABLE_IMAGES', 'AI_CHECK_FAILED', 'AI_BILLING', 'ALREADY_LIVE', 'LISTING_BUILD', 'PRICE_MISSING', 'QUANTITY_ZERO', 'MISSING_REQUIRED_ASPECT', 'MEASUREMENT_UNITS']);
+export const NOT_ACCEPTABLE = new Set(['LIVE_CHECK_FAILED', 'LIVE_NOT_LINKED', 'LIVE_VARIATION', 'LIVE_CURRENCY', 'LIVE_SNAPSHOT_FAILED', 'NO_USABLE_IMAGES', 'AI_CHECK_FAILED', 'AI_BILLING', 'ALREADY_LIVE', 'LISTING_BUILD', 'PRICE_MISSING', 'QUANTITY_ZERO', 'MISSING_REQUIRED_ASPECT', 'MEASUREMENT_UNITS']);
 export const SEVERITY_TONE: Record<string, string> = {
   block: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
   review: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',

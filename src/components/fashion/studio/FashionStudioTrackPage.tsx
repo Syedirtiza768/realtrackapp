@@ -437,10 +437,10 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
   const tooMany = !!caps?.maxTargets && targets.length > caps.maxTargets;
   async function start() {
     if (!targets.length) return;
-    if (!dryRun && !window.confirm(`Check ${productIds.length} listing(s) and publish the ones that pass to ${targets.length} store target(s), with no further approval?`)) return;
+    if (!dryRun && !window.confirm(`Check ${productIds.length} listing(s) and create or update the ones that pass on ${targets.length} store target(s), with no further approval?`)) return;
     setBusy(true); setError('');
     try {
-      const r = await studioApi.start({ catalogProductIds: productIds, targets, dryRun, organizationId: org ?? undefined });
+      const r = await studioApi.start({ catalogProductIds: productIds, targets, dryRun, onExisting: 'update', organizationId: org ?? undefined });
       const first = r.runs[0]?.batchId;
       if (first) onStarted(first);
       else setError(`Nothing was started${r.notPicked.length ? `: ${r.notPicked.length} listing(s) could not be taken (on hold, in another run, or no longer eligible)` : ''}.`);
@@ -451,14 +451,14 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Publish {productIds.length} listing(s) to other stores</h2>
-          <p className="text-xs text-slate-500">Choose one or more stores and marketplaces, with their policies and item location. Stores run one after another.</p>
+          <p className="text-xs text-slate-500">Choose one or more stores and marketplaces, with their policies and item location. A listing that is not on a store yet is created; one that is already there gets its title, description, item specifics and photos updated. Stores run one after another.</p>
         </div>
         <button type="button" className={btn} onClick={onClose} aria-label="Close"><X size={14} /></button>
       </div>
       <StudioTargetPicker accounts={accounts} value={targets} onChange={setTargets} org={org} canSyncPolicies={canSyncPolicies} />
       <div className="text-sm">
-        <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> Shows what would pass on those stores; nothing is published.</span></label>
-        <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check and publish.</strong> Publishes every listing that passes on each chosen store. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
+        <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> Shows what would pass on those stores; nothing is published or updated.</span></label>
+        <label className="flex items-start gap-2 py-1"><input type="radio" name="elsewhere-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check and publish.</strong> Creates or updates every listing that passes on each chosen store. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
       </div>
       {tooMany ? <p className="text-xs text-red-700">At most {caps?.maxTargets} store targets per run.</p> : null}
       {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p> : null}

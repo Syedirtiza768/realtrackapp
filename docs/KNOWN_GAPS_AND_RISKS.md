@@ -543,10 +543,11 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
   publish. Only `fashion_admin` can start live runs.
 - **Not yet exercised against production APIs.** Verified locally without Anthropic, S3 or eBay
   credentials. Run a check-only canary first.
-- **"Update live listing" re-sends the offer** through the normal revise path: price and policies
-  come from store overrides, then catalogue and account defaults. A price change is held
-  (`LIVE_PRICE_DIFFERS`) until a person accepts it; a policy change is not detected. A listing in a
-  markdown sale fails with eBay 25019 and is reported as failed (no retry without the price).
+- **Create or update (2026-12-03)** has not run against real eBay yet. A live run now changes live listings
+  by default (title, description, item specifics, photos). A wrong SKU match would change the wrong listing;
+  the earlier state is in `fashion_listing_pipeline.live_snapshot` (latest update only). If the Trading lookup
+  fails for a SKU Omni never listed, a listing made elsewhere could be duplicated (`LIVE_CHECK_PARTIAL`).
+  Outdated: the 2026-11-29 note that an update re-sends price and policies, and fails in a sale.
 - **Store title/description overrides win** over the enriched canonical on that store
   (`STORE_OVERRIDE_TEXT`, info only).
 - **Expired store token** makes every row stop at `LIVE_CHECK_FAILED` (safe, but nothing runs).

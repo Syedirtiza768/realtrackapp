@@ -561,7 +561,9 @@ runs, the report, fixes and re-checks. AI fixer (2026-12-01): `FashionAiFixServi
 aspects, the strict JSON schema and fingerprint reuse; `buildEnrichmentPatch` holds the patch rules.
 Studio runs are `fashion_publish_batches` rows with `mode = 'studio'`, handled by
 `FashionBatchPublishService.processStudio` (live check, photos, `ENRICHING`, gate, AI approval,
-publish or revise). See [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
+publish or update). `FashionLiveUpdateService` (2026-12-03) asks eBay whether a SKU is live on the store
+and updates it, Inventory API first, Trading API only for listings with no Inventory offer; pure rules in
+`fashion-live-update.rules.ts`. See [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 
 ## Global Guards
 

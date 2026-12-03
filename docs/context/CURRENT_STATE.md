@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-03 (on main, not released to production)**: Publish Studio (Fashion) creates missing listings and updates live ones: Inventory API first, Trading API only for listings with no Inventory offer. See `docs/architecture/FASHION_PUBLISH_STUDIO.md`, "Create or update".
+
 **2026-11-30, later (released: origin/main `8fcbe753`; production backend and frontend run it)**: Publish Studio step 1 is one dropdown of active stores plus compact rows with Shipping, Payment, Return and Location. Location means where the items are: every enabled eBay location of the Fashion stores (Karachi `KARACHI_PK` is on Artistic Haul), copied to the publishing store's eBay account when a live run starts. Images `main-8fcbe753-20261130`; rollback `main-4a73c39a-20261130`.
 
 **2026-11-30 (released: origin/main `4a73c39a`; production ran it until the later release that day)**: Publish Studio picks several stores and marketplaces per run (select all), each with chosen shipping/payment/return policies; targets run one after another. Images `main-4a73c39a-20261130` (backend override keeps the `ANTHROPIC_API_KEY` mapping); migration `1792300000000` ran on boot. Rollback images `main-cbadd5c0-20261129` (backend) / `main-2bc17792-20261129` (frontend). Details: `docs/architecture/deployment.md`.

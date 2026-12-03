@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-03 — Fashion Publish Studio: create or update (on main, not released)
+
+- A run creates the listings that are not on the store and updates the ones that are. Choose which parts an update sends; price, quantity and policies are sent only when ticked. "Leave it alone" creates only the missing ones.
+- eBay is asked whether each SKU is live. Updates go through the Inventory API; the Trading API is used only for a listing with no Inventory offer.
+- The report and CSV say what was created or updated and what changed. Check-only runs show the same and send nothing.
+- `POST runs` takes `onExisting` and `updateFields`. Without `onExisting`, live listings are left alone as before.
+- `LIVE_PRICE_DIFFERS` is no longer raised. New held codes: `LIVE_VARIATION`, `LIVE_CURRENCY`.
+- Migration `1792500000000-FashionStudioUpsert`.
+
 ## 2026-12-01 — Released: origin/main `43f7c314` (NUMBER aspects) and frontend `dbcca073`
 
 - Backend `number-aspects-43f7c314-20261201`, frontend `ai-fix-confirm-dbcca073-20261201` are live. AVP-5663 and AVP-5128-L published after the fix. Record: `docs/architecture/deployment.md`.

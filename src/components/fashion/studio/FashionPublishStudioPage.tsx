@@ -8,7 +8,9 @@ import { messageOf } from '../batch/batchApi';
 import type { BusinessIndustrialAccount } from '../../catalog/shared/BusinessIndustrialPublishModal';
 import StudioTargetPicker, { targetKey } from './StudioTargetPicker';
 import {
+  DEFAULT_UPDATE_FIELDS,
   FLAG_LABEL,
+  UPDATE_FIELDS,
   studioApi,
   STUDIO_STATE_LABEL,
   STUDIO_STATE_TONE,
@@ -19,6 +21,7 @@ import {
   type StudioCapabilities,
   type StudioFlag,
   type StudioTarget,
+  type UpdateField,
 } from './studioApi';
 
 const btn = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
@@ -83,7 +86,9 @@ export default function FashionPublishStudioPage() {
   const [searching, setSearching] = useState(false);
   const [resolved, setResolved] = useState<ResolveResult | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [updateLive, setUpdateLive] = useState<Set<string>>(new Set());
+  // Not on the store → create; already there → update (user rule, 2026-12-03).
+  const [onExisting, setOnExisting] = useState<'update' | 'skip'>('update');
+  const [updateFields, setUpdateFields] = useState<UpdateField[]>(DEFAULT_UPDATE_FIELDS);
   const [flagFilter, setFlagFilter] = useState<StudioFlag | 'runnable' | 'all'>('all');
   const [dryRun, setDryRun] = useState(true);
   // Since 2026-12-01 the AI answers the issues it raised; on by default.
@@ -163,7 +168,6 @@ export default function FashionPublishStudioPage() {
       const r = await studioApi.resolve({ skus: allSkus, targets, organizationId: org ?? undefined });
       setResolved(r);
       setExcluded(new Set());
-      setUpdateLive(new Set());
       setFlagFilter('all');
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
@@ -174,6 +178,10 @@ export default function FashionPublishStudioPage() {
   const shown = (resolved?.rows ?? []).filter((r) =>
     flagFilter === 'all' ? true : flagFilter === 'runnable' ? r.runnable : r.flags.includes(flagFilter),
   );
+  /** Expected work from Omni's records; the run asks eBay itself for each SKU. */
+  const updateCount = liveRows.reduce((n, r) => n + (r.liveOn?.length ?? 0), 0);
+  const createCount = Math.max(0, runnable.length * targets.length - updateCount);
+  const noFields = onExisting === 'update' && !updateFields.length;
   const liveBlocked = !dryRun && !caps?.canAutoPublish;
 
   async function start() {
@@ -185,7 +193,8 @@ export default function FashionPublishStudioPage() {
         targets,
         dryRun,
         aiFix,
-        updateLiveProductIds: [...updateLive].filter((id) => runnable.some((r) => r.productId === id)),
+        onExisting,
+        ...(onExisting === 'update' ? { updateFields } : {}),
         organizationId: org ?? undefined,
       });
       if (r.runs[0]) navigate(`/fashion/publish-studio/runs/${r.runs[0].batchId}`);
@@ -196,7 +205,7 @@ export default function FashionPublishStudioPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold">Publish Studio</h1>
-        <p className="mt-2 max-w-3xl text-slate-500">Choose SKUs and one or more eBay stores and marketplaces, each with its own shipping, payment and return policy. Claude checks each item’s photos and listing, enriches the title, item specifics and description once, and publishes the ones that pass. The rest come back in a report, grouped by issue, with fixes you can apply on the spot.</p>
+        <p className="mt-2 max-w-3xl text-slate-500">Choose SKUs and one or more eBay stores and marketplaces, each with its own shipping, payment and return policy. Claude checks each item’s photos and listing, enriches the title, item specifics and description once, then creates the listings that are not on the store and updates the ones that are. The rest come back in a report, grouped by issue, with fixes you can apply on the spot.</p>
       </div>
 
       {caps && !caps.aiConfigured ? (
@@ -290,18 +299,27 @@ export default function FashionPublishStudioPage() {
             ))}
           </div>
 
-          {liveRows.length ? (
-            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
-              <span>{liveRows.length} selected SKU(s) are already live on {targets.length > 1 ? 'one or more of the chosen stores' : 'this store'}. They are left alone there unless you tick “Update live listing”; the other stores still get a new listing.</span>
-              <label className="inline-flex items-center gap-2"><input type="checkbox" checked={liveRows.every((r) => updateLive.has(r.productId!))} onChange={(e) => setUpdateLive(e.target.checked ? new Set(liveRows.map((r) => r.productId!)) : new Set())} /> Update all live listings</label>
-            </div>
-          ) : null}
+          <fieldset className="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <legend className="px-1 font-medium">If a SKU is already live on the store</legend>
+            <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-existing" className="mt-1" checked={onExisting === 'update'} onChange={() => setOnExisting('update')} /><span><strong>Update the listing.</strong> Only the parts ticked here are sent. Everything else stays as it is on eBay.</span></label>
+            {onExisting === 'update' ? (
+              <div className="ml-6 mt-1 flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label="Parts to update">
+                {UPDATE_FIELDS.map((f) => (
+                  <label key={f.key} className="inline-flex items-center gap-1.5">
+                    <input type="checkbox" checked={updateFields.includes(f.key)} onChange={(e) => setUpdateFields((p) => (e.target.checked ? [...p, f.key] : p.filter((x) => x !== f.key)))} /> {f.label}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {noFields ? <p className="ml-6 mt-1 text-xs text-red-700">Tick at least one part to update.</p> : null}
+            <label className="mt-1 flex items-start gap-2 py-1"><input type="radio" name="studio-existing" className="mt-1" checked={onExisting === 'skip'} onChange={() => setOnExisting('skip')} /><span><strong>Leave it alone.</strong> Only SKUs that are not on the store get a new listing.</span></label>
+          </fieldset>
 
           <div className="mt-4 max-h-[28rem] overflow-auto rounded-lg ring-1 ring-slate-200 dark:ring-slate-800">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800"><tr><th className="p-2">Run</th><th className="p-2">Item</th><th className="p-2">Status</th><th className="p-2">AI</th><th className="p-2">Update live listing</th></tr></thead>
+              <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800"><tr><th className="p-2">Run</th><th className="p-2">Item</th><th className="p-2">Status</th><th className="p-2">AI</th><th className="p-2">What will happen</th></tr></thead>
               <tbody>
-                {shown.map((r, i) => <ResolvedLine key={`${r.input}-${i}`} row={r} liveLabel={(r.liveOn ?? []).map(storeLabel).join(', ')} excluded={!!r.productId && excluded.has(r.productId)} onToggle={(id) => setExcluded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} update={!!r.productId && updateLive.has(r.productId)} onUpdate={(id, v) => setUpdateLive((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; })} />)}
+                {shown.map((r, i) => <ResolvedLine key={`${r.input}-${i}`} row={r} liveLabel={(r.liveOn ?? []).map(storeLabel).join(', ')} excluded={!!r.productId && excluded.has(r.productId)} onToggle={(id) => setExcluded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} targets={targets} onExisting={onExisting} storeLabel={storeLabel} />)}
               </tbody>
             </table>
           </div>
@@ -309,18 +327,19 @@ export default function FashionPublishStudioPage() {
           <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
             <fieldset className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
               <legend className="px-1 font-medium">Mode</legend>
-              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check and enrich only.</strong> Runs the AI check and shows the report. Nothing is written to the catalogue or eBay.</span></label>
-              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check, enrich and publish.</strong> Writes the enrichment to each canonical and publishes every listing that passes, with no approval step. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
+              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={dryRun} onChange={() => setDryRun(true)} /><span><strong>Check only.</strong> Runs the AI check and shows what would be created or updated. Nothing is written to the catalogue or eBay.</span></label>
+              <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-mode" className="mt-1" checked={!dryRun} onChange={() => setDryRun(false)} disabled={!caps?.canAutoPublish} /><span><strong>Check, then create or update.</strong> Saves the AI’s improvements to the catalogue, then creates or updates every listing that passes, with no approval step. {caps?.canAutoPublish ? '' : 'Only Fashion admins can start this.'}</span></label>
               <label className="mt-1 flex items-start gap-2 border-t border-slate-200 pt-2 dark:border-slate-700"><input type="checkbox" className="mt-1" checked={aiFix} onChange={(e) => setAiFix(e.target.checked)} /><span><strong>Let the AI fix the issues it finds.</strong> {dryRun ? 'Each issue gets a suggested fix you can apply in one click.' : 'Fixes it is sure of are written to the listing and re-checked automatically, so rows that pass publish without anyone. Authenticity doubts always wait for a person.'}</span></label>
             </fieldset>
             <div className="text-sm">
-              <p className="text-slate-600 dark:text-slate-300">{runnable.length} listing(s) × {targets.length} store target(s) · {newChecks} new AI check(s){caps ? `, about $${(newChecks * caps.approxUsdPerCheck).toFixed(2)}` : ''} · {updateLive.size} live update(s)</p>
+              <p className="text-slate-600 dark:text-slate-300">{runnable.length} listing(s) × {targets.length} store target(s) · {newChecks} new AI check(s){caps ? `, about $${(newChecks * caps.approxUsdPerCheck).toFixed(2)}` : ''}</p>
+              <p className="text-slate-600 dark:text-slate-300">Expected: {createCount} to create, {updateCount} {onExisting === 'update' ? 'to update' : 'left alone'}. The run checks eBay itself before each one.</p>
               {targets.length > 1 ? <p className="text-xs text-slate-500">Order: {targets.map(storeLabel).join(' → ')}. Each store starts when the one before it finishes.</p> : null}
               {caps?.maxTargets && targets.length > caps.maxTargets ? <p className="text-xs text-red-700">At most {caps.maxTargets} store targets per run.</p> : null}
               {caps && runnable.length > caps.maxPerRun ? <p className="text-xs text-slate-500">Runs in {Math.ceil(runnable.length / caps.maxPerRun)} parts of up to {caps.maxPerRun}.</p> : null}
-              <button type="button" className={`${primary} mt-2`} disabled={!canPublish || !runnable.length || !targets.length || busy === 'start' || liveBlocked || !caps?.aiConfigured || (!!caps?.maxTargets && targets.length > caps.maxTargets)} onClick={() => void start()}>
+              <button type="button" className={`${primary} mt-2`} disabled={!canPublish || !runnable.length || !targets.length || busy === 'start' || liveBlocked || noFields || !caps?.aiConfigured || (!!caps?.maxTargets && targets.length > caps.maxTargets)} onClick={() => void start()}>
                 {busy === 'start' ? <Loader2 size={15} className="animate-spin" /> : dryRun ? <Sparkles size={15} /> : <Rocket size={15} />}
-                {dryRun ? 'Run AI check' : 'Check and publish'}
+                {dryRun ? 'Run AI check' : onExisting === 'update' ? 'Create or update listings' : 'Create listings'}
               </button>
             </div>
           </div>
@@ -348,13 +367,14 @@ export default function FashionPublishStudioPage() {
   );
 }
 
-function ResolvedLine({ row, liveLabel, excluded, onToggle, update, onUpdate }: {
+function ResolvedLine({ row, liveLabel, excluded, onToggle, targets, onExisting, storeLabel }: {
   row: ResolvedRow;
   liveLabel: string;
   excluded: boolean;
   onToggle: (id: string) => void;
-  update: boolean;
-  onUpdate: (id: string, value: boolean) => void;
+  targets: StudioTarget[];
+  onExisting: 'update' | 'skip';
+  storeLabel: (t: { ebayAccountId: string; marketplaceId?: string | null }) => string;
 }) {
   const live = row.flags.includes('live_on_store');
   return (
@@ -378,7 +398,17 @@ function ResolvedLine({ row, liveLabel, excluded, onToggle, update, onUpdate }: 
         </div>
       </td>
       <td className="p-2 text-xs text-slate-500">{row.enrichedAt ? `Enriched ${new Date(row.enrichedAt).toLocaleDateString()}` : 'Not yet'}</td>
-      <td className="p-2">{live && row.productId && row.runnable ? <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={update} onChange={(e) => onUpdate(row.productId!, e.target.checked)} /> Update</label> : null}</td>
+      <td className="p-2 text-xs">
+        {row.productId && row.runnable && !excluded ? (
+          <ul className="space-y-0.5">
+            {targets.map((t) => {
+              const on = (row.liveOn ?? []).some((l) => l.ebayAccountId === t.ebayAccountId && (!t.marketplaceId || l.marketplaceId === t.marketplaceId));
+              const what = !on ? 'Create' : onExisting === 'update' ? 'Update' : 'Leave alone';
+              return <li key={targetKey(t)}><span className={`mr-1 rounded-full px-2 py-0.5 ${!on ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : onExisting === 'update' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{what}</span><span className="text-slate-500">{storeLabel(t)}</span></li>;
+            })}
+          </ul>
+        ) : null}
+      </td>
     </tr>
   );
 }

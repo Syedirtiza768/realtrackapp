@@ -119,6 +119,12 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 ## Fashion Publish Studio (2026-11-29)
 
+**Create or update** (2026-12-03): give the Studio SKUs; a SKU that is not on the store gets a new listing, a SKU that
+is live gets its listing updated. You tick which parts an update sends (title, description, item specifics and
+category, photos by default; price, quantity, policies and location only if you tick them). Everything else stays
+as it is on eBay. "Leave it alone" creates only the missing ones. The review table says Create / Update / Leave alone
+per store, and the report shows what changed. A check-only run shows the same without sending anything.
+
 **AI fixes the issues** (2026-12-01): "Let the AI fix the issues it finds" (on by default for new runs) and "Fix N with AI"
 on the run report and the tracking page. Claude answers each open issue (size and Size Type, department, category,
 measurement unit, price from web comparables, brand, title, missing item specifics) or confirms a low-confidence check.
@@ -131,8 +137,8 @@ was started (re-checks, retries, live title updates, the older Publish batches s
 many are published, in progress, need a fix, blocked or failed; per listing its status, eBay item link, last run and
 open issues, and the other stores it is already live on. It refreshes itself while a run is going and exports CSV.
 **Publish to other stores**: select listings (or "all published"), pick stores and marketplaces with their policies and
-location, and start a check-only or check-and-publish run; it reuses the stored AI check and leaves listings already
-live on a chosen store alone, and its own tracking page opens.
+location, and start a check-only or check-and-publish run; it reuses the stored AI check and, since 2026-12-03, updates
+listings already live on a chosen store; its own tracking page opens.
 **Fix on the tracking page** (2026-11-30): each unfinished listing has "Fix N issue(s)", which opens its issues in place with
 the same Apply / Edit / Mark as checked / Hold actions as the run report; a bar then offers Re-check or Re-check and publish
 for everything fixed, and the page follows the result.

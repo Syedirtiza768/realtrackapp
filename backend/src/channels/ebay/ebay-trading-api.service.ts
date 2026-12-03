@@ -591,7 +591,7 @@ export class EbayTradingApiService {
   }
 
   /**
-   * The seller's live listings that carry `sku`, read from eBay itself
+   * The seller's live listings that carry `sku` (or any of up to 50 SKUs), read from eBay itself
    * (GetSellerList + SKUArray), so it finds listings Omni's mirror has not
    * synced yet. eBay returns listings from every site of the seller. The
    * EndTime window (now .. +119 days) covers GTC listings, whose EndTime is
@@ -599,7 +599,7 @@ export class EbayTradingApiService {
    */
   async findLiveItemsBySku(
     storeId: string,
-    sku: string,
+    sku: string | string[],
     marketplaceId?: string | null,
   ): Promise<
     Array<{
@@ -615,10 +615,16 @@ export class EbayTradingApiService {
     const endTo = this.formatTradingDate(
       new Date(now.getTime() + 119 * 24 * 60 * 60 * 1000),
     );
-    const escaped = sku
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;');
+    // eBay takes at most 50 SKUs per call.
+    const skuXml = (Array.isArray(sku) ? sku.slice(0, 50) : [sku])
+      .map(
+        (value) =>
+          `<SKU>${value
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')}</SKU>`,
+      )
+      .join('');
     const found: Array<{
       itemId: string;
       title: string | null;
@@ -633,7 +639,7 @@ export class EbayTradingApiService {
   <WarningLevel>High</WarningLevel>
   <EndTimeFrom>${endFrom}</EndTimeFrom>
   <EndTimeTo>${endTo}</EndTimeTo>
-  <SKUArray><SKU>${escaped}</SKU></SKUArray>
+  <SKUArray>${skuXml}</SKUArray>
   <GranularityLevel>Coarse</GranularityLevel>
   <Pagination>
     <EntriesPerPage>200</EntriesPerPage>

@@ -44,11 +44,11 @@ function csvCell(v: unknown) {
 }
 
 function downloadCsv(report: RunReport) {
-  const lines = [['SKU', 'Title', 'State', 'eBay item', 'On hold', 'Open issue codes', 'Handled (waiting for re-check)', 'Issues', 'AI title', 'AI confidence', 'Applied fields'].join(',')];
+  const lines = [['SKU', 'Title', 'State', 'Create or update', 'eBay item', 'Changes', 'On hold', 'Open issue codes', 'Handled (waiting for re-check)', 'Issues', 'AI title', 'AI confidence', 'Applied fields'].join(',')];
   for (const r of report.rows) {
     const st = rowStatus(r);
     const open = r.issues.filter((i) => isOpen(i) && st.pending.includes(i.code));
-    lines.push([r.sku, r.title, r.state, r.ebayItemId, r.held ? 'yes' : '', st.pending.join(' '), st.handled.join(' '), open.map((i) => i.message).join(' | '), r.enrichment?.title, r.enrichment?.confidence, r.enrichment?.appliedFields.join(' ')].map(csvCell).join(','));
+    lines.push([r.sku, r.title, r.state, r.action ?? '', r.ebayItemId, (r.changes ?? []).map((c) => `${c.label}: ${c.from ?? ''} -> ${c.to ?? ''}`).join(' | '), r.held ? 'yes' : '', st.pending.join(' '), st.handled.join(' '), open.map((i) => i.message).join(' | '), r.enrichment?.title, r.enrichment?.confidence, r.enrichment?.appliedFields.join(' ')].map(csvCell).join(','));
   }
   const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
@@ -165,7 +165,7 @@ Fixes it is sure of are written to the listing, re-checked automatically, and li
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold">{dry ? 'AI check' : 'Check and publish'} · {report.batch.status === 'waiting' ? report.batch.requestedCount : n} listing(s)</h1>
-            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is published' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · {report.batch.aiFixRound ? 'automatic re-check of the AI fixes of' : 're-check of'} <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}{report.batch.aiFix ? ' · AI fixes issues' : ''}</p>
+            <p className="mt-1 text-sm text-slate-500">Started {new Date(report.batch.createdAt).toLocaleString()} · {report.batch.storeName ? `${report.batch.storeName} · ` : ''}{report.batch.marketplaceId} · {dry ? 'check only, nothing is sent to eBay' : report.batch.onExisting === 'update' ? 'listings that pass are created, or updated if already live' : 'listings that pass are published'} · {report.batch.status === 'completed' ? 'finished' : report.batch.status === 'waiting' ? 'waiting for the previous store' : `${done} of ${n} done`}{report.batch.parentBatchId ? <> · {report.batch.aiFixRound ? 'automatic re-check of the AI fixes of' : 're-check of'} <Link className="underline" to={`/fashion/publish-studio/runs/${report.batch.parentBatchId}`}>an earlier run</Link></> : null}{report.batch.aiFix ? ' · AI fixes issues' : ''}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={14} className={running ? 'animate-spin motion-reduce:animate-none' : ''} /> Refresh</button>
@@ -381,7 +381,7 @@ function RowLine({ row, status, open, onToggle }: { row: ReportRow; status: RowS
           </div>
         </td>
         <td className="p-3">
-          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${STUDIO_STATE_TONE[row.state]}`}>{STUDIO_STATE_LABEL[row.state]}</span>
+          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${STUDIO_STATE_TONE[row.state]}`}>{rowStateLabel(row)}</span>
           {row.held ? <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-950 dark:text-orange-200">On hold</span> : null}
           {row.laterRun ? (
             <Link className="ml-2 text-xs text-pink-600 underline" to={`/fashion/publish-studio/runs/${row.laterRun.batchId}`} onClick={(e) => e.stopPropagation()}>Checked again: {STUDIO_STATE_LABEL[row.laterRun.state] ?? row.laterRun.state}</Link>
@@ -416,6 +416,14 @@ function RowLine({ row, status, open, onToggle }: { row: ReportRow; status: RowS
                     {row.enrichment.citations.length ? <p className="mt-1 text-xs text-slate-500">Web sources: {row.enrichment.citations.slice(0, 4).map((c, i) => <a key={c.url} className="underline" href={c.url} target="_blank" rel="noreferrer">{i ? ', ' : ''}{c.title || safeHost(c.url)}</a>)}</p> : null}
                   </>
                 ) : null}
+                {row.changes?.length ? (
+                  <>
+                    <p className="mt-3 font-medium">{row.state === 'PUBLISHED' ? 'Changed on eBay' : 'Would change on eBay'}</p>
+                    <ul className="mt-1 space-y-1 text-xs">
+                      {row.changes.map((c, k) => <li key={k}><strong>{c.label}:</strong> {c.from ? <span className="text-slate-500 line-through">{c.from}</span> : <span className="text-slate-500">(empty)</span>} → {c.to}</li>)}
+                    </ul>
+                  </>
+                ) : null}
                 {openIssues.length ? <><p className="mt-3 font-medium">Open issues</p><ul className="mt-1 list-disc pl-5 text-xs">{openIssues.map((i, k) => <li key={k}><strong>{issueLabel(i.code)}:</strong> {i.message}</li>)}</ul></> : null}
                 {status.handled.length ? <p className="mt-3 text-xs text-emerald-700 dark:text-emerald-300">Done, waiting for the re-check: {status.handled.map(issueLabel).join(', ')}</p> : null}
                 {notes.length ? <><p className="mt-3 font-medium">Notes</p><ul className="mt-1 list-disc pl-5 text-xs text-slate-500">{notes.map((i, k) => <li key={k}>{i.message}</li>)}</ul></> : null}
@@ -426,6 +434,19 @@ function RowLine({ row, status, open, onToggle }: { row: ReportRow; status: RowS
       ) : null}
     </>
   );
+}
+
+/** A published row says whether it was created or updated; a ready row, what it would be. */
+function rowStateLabel(row: ReportRow) {
+  if (row.state === 'PUBLISHED') {
+    if (row.action === 'update') return row.changes?.length ? 'Updated' : 'Already up to date';
+    if (row.action === 'create') return 'Created';
+  }
+  if (row.state === 'READY') {
+    if (row.action === 'update') return row.changes?.length ? 'Ready to update' : 'Already up to date';
+    if (row.action === 'create') return 'Ready to create';
+  }
+  return STUDIO_STATE_LABEL[row.state];
 }
 
 function safeHost(url: string) {

@@ -25,6 +25,7 @@ import { FashionListingsService } from '../verticals/fashion-listings.service.js
 import { VerticalsService } from '../verticals/verticals.service.js';
 import { FashionReview } from '../verticals/entities/fashion-review.entity.js';
 import { EbayInventoryApiService } from '../channels/ebay/ebay-inventory-api.service.js';
+import { formatEbayApiError } from '../channels/ebay/ebay-api-error.util.js';
 import type { EbayLocation } from '../channels/ebay/ebay-api.types.js';
 import { ConnectedEbayAccount } from '../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { AnthropicBillingError } from '../common/anthropic/anthropic.service.js';
@@ -34,6 +35,8 @@ import {
   FashionEnrichmentService,
   type StudioIssue,
 } from './fashion-enrichment.service.js';
+import { FashionLiveUpdateService, LiveUpdateHold, type LiveListing } from './fashion-live-update.service.js';
+import { dropUnsentIssues, liveUpdateFields, type LiveUpdateField, type OnExisting } from './fashion-live-update.rules.js';
 import { FashionAiFixService } from './fashion-ai-fix.service.js';
 import {
   issuesForFixer,
@@ -192,6 +195,7 @@ export class FashionBatchPublishService {
     private readonly enrichment: FashionEnrichmentService,
     private readonly inventoryApi: EbayInventoryApiService,
     private readonly aiFixer: FashionAiFixService,
+    private readonly liveUpdate: FashionLiveUpdateService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -222,6 +226,10 @@ export class FashionBatchPublishService {
       waiting?: boolean;
       /** Studio: let the AI fixer answer the issues (since 2026-12-01). */
       aiFix?: boolean;
+      /** Studio: update listings already live on the store, or leave them. */
+      onExisting?: OnExisting;
+      /** Studio: the parts an update sends. */
+      updateFields?: string[];
     },
   ) {
     const studio = dto.mode === 'studio';
@@ -311,6 +319,8 @@ export class FashionBatchPublishService {
           policyOverrides,
           requestedProductIds: ids,
           aiFix: !!dto.aiFix,
+          onExisting: dto.onExisting ?? 'skip',
+          updateFields: dto.onExisting === 'update' ? liveUpdateFields(dto.updateFields) : [],
         }),
       );
       return {
@@ -348,6 +358,8 @@ export class FashionBatchPublishService {
           policyOverrides,
           requestedProductIds: studio ? ids : [],
           aiFix: studio && !!dto.aiFix,
+          onExisting: studio ? (dto.onExisting ?? 'skip') : 'skip',
+          updateFields: studio && dto.onExisting === 'update' ? liveUpdateFields(dto.updateFields) : [],
         }),
       );
       // Live batches also take listings a dry run already marked READY.
@@ -549,79 +561,39 @@ export class FashionBatchPublishService {
   // Publish Studio worker: images → Claude check + enrichment → gate → publish
   // -------------------------------------------------------------------------
 
-  /**
-   * Is this product live on the run's store? Checks Omni's channel record and,
-   * by SKU, eBay's Inventory API (the published-listings mirror is weekly).
-   */
-  async studioLiveState(product: CatalogProduct, batch: FashionPublishBatch) {
-    const [channel]: Array<{
-      id: string;
-      offerId: string | null;
-      listingId: string | null;
-      inventorySku: string | null;
-    }> = await this.db.query(
-      `SELECT id, offer_id AS "offerId", listing_id AS "listingId", ebay_inventory_sku AS "inventorySku"
-         FROM ebay_listing_channels
-        WHERE catalog_product_id = $1 AND ebay_account_id = $2 AND marketplace_id = $3
-          AND listing_status IN ('published', 'active')
-        ORDER BY updated_at DESC LIMIT 1`,
-      [product.id, batch.ebayAccountId, batch.marketplaceId],
-    );
-    let ebayListingId: string | null = null;
-    let checkError: string | null = null;
-    if (product.sku) {
-      try {
-        const account = await this.fashion.account(batch.ebayAccountId!, batch.organizationId);
-        const { offers } = await this.inventoryApi.getOffersBySku(account.primaryStoreId, product.sku);
-        const live = offers.find(
-          (o) =>
-            String(o.status ?? '').toUpperCase() === 'PUBLISHED' &&
-            (!o.marketplaceId || o.marketplaceId === batch.marketplaceId),
-        );
-        ebayListingId = (live?.listing?.listingId ?? (live as { listingId?: string } | undefined)?.listingId) || null;
-      } catch (error) {
-        const status = (error as { response?: { status?: number } })?.response?.status;
-        // 404 / "SKU not found" = nothing on eBay under this SKU.
-        if (status !== 404 && status !== 400)
-          checkError = error instanceof Error ? error.message : String(error);
-      }
-    }
-    return {
-      channel: (channel ?? null) as { id: string; offerId: string | null; listingId: string | null; inventorySku: string | null } | null,
-      ebayListingId,
-      isLive: !!channel || !!ebayListingId,
-      checkError,
-    };
-  }
-
   private async processStudio(
     item: FashionPublishBatchItem,
     batch: FashionPublishBatch,
     product: CatalogProduct,
     pipeline: FashionListingPipeline,
   ) {
-    // 1. Already live on this store?
-    const live = await this.studioLiveState(product, batch);
-    const wantsUpdate = (batch.updateLiveProductIds ?? []).includes(product.id);
-    if (live.isLive && !wantsUpdate) {
-      pipeline.issues = [{ code: 'ALREADY_LIVE', severity: 'info', message: `Already live on this store${live.channel?.listingId || live.ebayListingId ? ` (listing ${live.channel?.listingId ?? live.ebayListingId})` : ''}; "Update live listing" was not selected` }];
+    // 1. Already live on this store? Asked of eBay, not of Omni's records:
+    // not there → create, there → update (unless the run leaves live ones alone).
+    const account = await this.fashion.account(batch.ebayAccountId!, batch.organizationId);
+    const storeId = account.primaryStoreId;
+    const live = await this.liveUpdate.find(product, batch, storeId);
+    const wantsUpdate =
+      batch.onExisting === 'update' || (batch.updateLiveProductIds ?? []).includes(product.id);
+    const updating = !!live.listing && wantsUpdate;
+    const fields = liveUpdateFields(batch.updateFields);
+    item.action = null;
+    item.changes = null;
+    if (live.listing && !wantsUpdate) {
+      pipeline.issues = [{ code: 'ALREADY_LIVE', severity: 'info', message: `Already live on this store${live.listing.listingId ? ` (listing ${live.listing.listingId})` : ''}; this run leaves live listings alone` }];
       await this.finish(item, pipeline, 'SKIPPED', null);
       return;
     }
-    if (live.isLive && wantsUpdate && !live.channel?.offerId) {
-      // A live listing Omni has no offer mapping for cannot be revised safely:
-      // a new publish would create a second listing under an alias SKU.
-      pipeline.issues = [{ code: 'LIVE_NOT_LINKED', severity: 'review', message: `Live on eBay${live.ebayListingId ? ` as listing ${live.ebayListingId}` : ''}, but Omni has no Inventory offer linked to it, so it cannot be updated safely from here` }];
+    if (live.conflict || live.checkError) {
+      pipeline.issues = [
+        live.conflict
+          ? { code: 'LIVE_NOT_LINKED', severity: 'review', message: live.conflict }
+          : { code: 'LIVE_CHECK_FAILED', severity: 'review', message: `Could not check eBay for an existing listing: ${live.checkError}` },
+      ];
       pipeline.complianceResult = 'NEEDS_REVIEW';
       await this.finish(item, pipeline, 'NEEDS_REVIEW', null);
       return;
     }
-    if (!live.isLive && live.checkError) {
-      pipeline.issues = [{ code: 'LIVE_CHECK_FAILED', severity: 'review', message: `Could not check eBay for an existing listing: ${live.checkError}` }];
-      pipeline.complianceResult = 'NEEDS_REVIEW';
-      await this.finish(item, pipeline, 'NEEDS_REVIEW', null);
-      return;
-    }
+    item.action = updating ? 'update' : 'create';
 
     // 2. Photos into S3 (reused by content hash).
     await this.setState(item, pipeline, 'IMAGES_PROCESSING');
@@ -712,6 +684,11 @@ export class FashionBatchPublishService {
       ...evaluation.issues,
       ...withoutResolved(studioGateIssues(output, candidate, evaluation.issues), output.resolvedCodes),
     ];
+    // An update keeps the live value of every part it does not send, so e.g. a
+    // missing catalogue price does not stop a text update.
+    if (updating) evaluation.issues = dropUnsentIssues(evaluation.issues, fields);
+    if (live.note)
+      evaluation.issues = [...evaluation.issues, { code: 'LIVE_CHECK_PARTIAL', severity: 'info', message: live.note }];
     evaluation.decision = decide(evaluation.issues);
     evaluation.risk = riskScore(evaluation.issues);
     this.storeEvaluation(pipeline, evaluation);
@@ -738,7 +715,8 @@ export class FashionBatchPublishService {
       evaluation.decision === 'AUTO_FIXED' ||
       (batch.aiFix && evaluation.decision === 'NEEDS_REVIEW')
     ) {
-      const buildIssues = await this.buildPreflight(candidate, batch);
+      const preflight = await this.buildPreflight(candidate, batch);
+      const buildIssues = updating ? dropUnsentIssues(preflight, fields) : preflight;
       if (buildIssues.length) {
         evaluation.issues = [...evaluation.issues, ...buildIssues];
         evaluation.decision = decide(evaluation.issues);
@@ -763,17 +741,17 @@ export class FashionBatchPublishService {
 
     const next: FashionPipelineState =
       evaluation.decision === 'BLOCKED' ? 'BLOCKED' : evaluation.decision === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'READY';
-    if (batch.dryRun || next !== 'READY') {
+    if (next !== 'READY') {
       await this.finish(item, pipeline, next, null);
       return;
     }
 
-    // 8. Publish (or revise the live listing) with no human approval.
+    // 8. Update the live listing, or publish a new one, with no human approval.
     // Store overrides win over the canonical on this store: say so when the
     // enriched title or description will not reach the listing.
-    const [override]: Array<{ price: string | null; title: string | null; description: string | null }> =
+    const [override]: Array<{ title: string | null; description: string | null }> =
       await this.db.query(
-        `SELECT price_override AS "price", title_override AS "title", description_override AS "description"
+        `SELECT title_override AS "title", description_override AS "description"
            FROM listing_store_overrides
           WHERE catalog_product_id = $1 AND ebay_account_id = $2 AND marketplace_id = $3
           LIMIT 1`,
@@ -785,45 +763,24 @@ export class FashionBatchPublishService {
         { code: 'STORE_OVERRIDE_TEXT', severity: 'info', message: `This store has its own ${[override.title ? 'title' : null, override.description ? 'description' : null].filter(Boolean).join(' and ')} for this listing; the enriched text stays on the catalogue only` } as StudioIssue,
       ];
     }
-    if (live.isLive && live.channel?.offerId) {
-      try {
-        const account = await this.fashion.account(batch.ebayAccountId!, batch.organizationId);
-        const storeId = account.primaryStoreId;
-        const [inventoryItem, offer] = await Promise.all([
-          live.channel.inventorySku ? this.inventoryApi.getItem(storeId, live.channel.inventorySku) : null,
-          this.inventoryApi.getOffer(storeId, live.channel.offerId),
-        ]);
-        pipeline.liveSnapshot = {
-          capturedAt: new Date().toISOString(),
-          listingId: live.channel.listingId,
-          inventorySku: live.channel.inventorySku,
-          inventoryItem: inventoryItem as unknown,
-          offer: offer as unknown,
-        } as Record<string, unknown>;
-        // An update re-sends the price the app would use for a new listing
-        // (store override, else catalogue). Never change a live price silently.
-        const livePrice = Number(offer?.pricingSummary?.price?.value);
-        const sendPrice = Number(override?.price ?? candidate.price);
-        if (
-          Number.isFinite(livePrice) && livePrice > 0 && Number.isFinite(sendPrice) &&
-          Math.abs(livePrice - sendPrice) >= 0.01 &&
-          !(output.resolvedCodes ?? []).includes('LIVE_PRICE_DIFFERS')
-        ) {
-          pipeline.issues = [
-            ...pipeline.issues,
-            { code: 'LIVE_PRICE_DIFFERS', severity: 'review', field: 'price', message: `Live price is ${livePrice.toFixed(2)}; this update would send ${sendPrice.toFixed(2)}. Fix the price first, or mark as checked to send ${sendPrice.toFixed(2)}.` } as StudioIssue,
-          ];
-          pipeline.complianceResult = 'NEEDS_REVIEW';
-          await this.finish(item, pipeline, 'NEEDS_REVIEW', null);
-          return;
-        }
-      } catch (error) {
-        // No rollback copy, no revise.
-        pipeline.issues = [...pipeline.issues, { code: 'LIVE_SNAPSHOT_FAILED', severity: 'review', message: `Could not save the live listing before updating it: ${error instanceof Error ? error.message : error}` } as StudioIssue];
-        pipeline.complianceResult = 'NEEDS_REVIEW';
-        await this.finish(item, pipeline, 'NEEDS_REVIEW', null);
-        return;
-      }
+    if (live.listing) {
+      await this.updateLiveListing(item, batch, product, candidate, pipeline, live.listing, {
+        storeId,
+        fields,
+        aiFields: patch.appliedFields,
+      });
+      return;
+    }
+    if (batch.dryRun) {
+      await this.finish(item, pipeline, 'READY', null);
+      return;
+    }
+    if (live.endedTradingChannelId) {
+      await this.liveUpdate.releaseEndedTradingChannel(live.endedTradingChannelId);
+      await this.audit(product, batch.requestedByUserId, 'fashion.studio.ended_listing_released', 'success', undefined, {
+        batchId: batch.id,
+        channelId: live.endedTradingChannelId,
+      });
     }
     // A new attempt key, so a row published before gets a new job (revise).
     if (pipeline.listingJobId) {
@@ -834,12 +791,97 @@ export class FashionBatchPublishService {
     await this.publish(item, pipeline, batch, candidate);
   }
 
-  private async publish(
+  /**
+   * Studio: lay the chosen parts over the live listing. The row stays READY
+   * while it is sent, so a restart simply sends the same update again.
+   */
+  private async updateLiveListing(
     item: FashionPublishBatchItem,
+    batch: FashionPublishBatch,
+    product: CatalogProduct,
+    candidate: CatalogProduct,
+    pipeline: FashionListingPipeline,
+    listing: LiveListing,
+    opts: { storeId: string; fields: LiveUpdateField[]; aiFields: string[] },
+  ) {
+    const note = (code: string, message: string) =>
+      ({ code, severity: 'info', message }) as StudioIssue;
+    try {
+      if (!batch.dryRun) {
+        const reviewer = await this.ensureApproval(pipeline, batch, product);
+        pipeline.approvedByUserId = reviewer.id;
+        pipeline.ebayAccountId = batch.ebayAccountId;
+        pipeline.marketplaceId = batch.marketplaceId;
+      }
+      const done = await this.liveUpdate.update({
+        product,
+        candidate,
+        batch,
+        storeId: opts.storeId,
+        listing,
+        fields: opts.fields,
+        dryRun: batch.dryRun,
+        // No rollback copy, no update.
+        onSnapshot: async (snapshot) => {
+          pipeline.liveSnapshot = snapshot;
+          await this.pipelineRepo.save(pipeline);
+        },
+      });
+      const labels = [...new Set(done.changes.map((c) => c.label))].join(', ');
+      item.changes = done.changes;
+      item.ebayItemId = done.listingId;
+      pipeline.issues = [
+        ...pipeline.issues,
+        done.changes.length
+          ? note(batch.dryRun ? 'WILL_UPDATE' : 'UPDATED', `${batch.dryRun ? 'Would update' : 'Updated'} listing ${done.listingId ?? ''}: ${labels}.`)
+          : note('NO_CHANGES', `Listing ${done.listingId ?? ''} already matches the catalogue, so nothing ${batch.dryRun ? 'would be' : 'was'} sent.`),
+        ...done.notes.map((message) => note('LIVE_UPDATE_NOTE', message)),
+      ];
+      if (batch.dryRun) {
+        if (opts.aiFields.length)
+          pipeline.issues = [...pipeline.issues, note('LIVE_UPDATE_NOTE', `A live run would also apply the AI's changes to: ${opts.aiFields.join(', ')}.`)];
+        await this.finish(item, pipeline, 'READY', null);
+        return;
+      }
+      pipeline.ebayItemId = done.listingId;
+      pipeline.ebayOfferId = listing.api === 'inventory' ? (listing.offer.offerId ?? null) : null;
+      pipeline.publishedAt = new Date();
+      await this.finish(item, pipeline, 'PUBLISHED', null);
+      await this.audit(product, batch.requestedByUserId, 'fashion.studio.update', 'success', done.snapshot, {
+        batchId: batch.id,
+        api: done.api,
+        listingId: done.listingId,
+        fields: opts.fields,
+        changes: done.changes,
+        notes: done.notes,
+      });
+    } catch (error) {
+      const message =
+        error instanceof LiveUpdateHold
+          ? error.message
+          : formatEbayApiError(error, error instanceof Error ? error.message : String(error));
+      if (error instanceof LiveUpdateHold) {
+        pipeline.issues = [...pipeline.issues, { code: error.code, severity: 'review', message } as StudioIssue];
+        pipeline.complianceResult = 'NEEDS_REVIEW';
+        await this.finish(item, pipeline, 'NEEDS_REVIEW', null);
+      } else {
+        await this.finish(item, pipeline, 'FAILED', `Update of listing ${listing.listingId ?? ''} failed: ${message}`.slice(0, 2000));
+      }
+      await this.audit(product, batch.requestedByUserId, 'fashion.studio.update', 'failed', undefined, {
+        batchId: batch.id,
+        listingId: listing.listingId,
+        dryRun: batch.dryRun,
+        message,
+      });
+    }
+  }
+
+  /** The approval that publishing and updating both need (human or AI). */
+  private async ensureApproval(
     pipeline: FashionListingPipeline,
     batch: FashionPublishBatch,
     product: CatalogProduct,
-  ) {
+  ): Promise<User> {
     const reviewer = await this.userRepo.findOneByOrFail({ id: batch.confirmedByUserId! });
     // Record the reviewer's batch confirmation as this listing's approval.
     // Publish Studio records an AI approval instead (operator decision
@@ -864,6 +906,16 @@ export class FashionBatchPublishService {
           .getRepository(FashionReview)
           .update({ catalogProductId: product.id, organizationId: batch.organizationId }, { approvalSource: 'ai_auto' });
     }
+    return reviewer;
+  }
+
+  private async publish(
+    item: FashionPublishBatchItem,
+    pipeline: FashionListingPipeline,
+    batch: FashionPublishBatch,
+    product: CatalogProduct,
+  ) {
+    const reviewer = await this.ensureApproval(pipeline, batch, product);
     pipeline.approvedByUserId = reviewer.id;
     pipeline.ebayAccountId = batch.ebayAccountId;
     pipeline.marketplaceId = batch.marketplaceId;
@@ -1357,6 +1409,8 @@ export class FashionBatchPublishService {
         requestedProductIds: ids,
         aiFix: true,
         aiFixRound: batch.aiFixRound + 1,
+        onExisting: batch.onExisting,
+        updateFields: batch.updateFields ?? [],
       }),
     );
     this.logger.log(`Publish Studio: AI-fix follow-up ${followUp.id} re-checks ${ids.length} row(s) of run ${batch.id}`);

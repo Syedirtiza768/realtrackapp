@@ -12,6 +12,7 @@ import type {
   ComplianceFix,
   ComplianceIssue,
 } from '../fashion-compliance.rules.js';
+import type { LiveChange } from '../fashion-live-update.rules.js';
 
 /**
  * Listing state machine:
@@ -290,6 +291,14 @@ export class FashionPublishBatch {
   @Column({ name: 'ai_fix_round', type: 'int', default: 0 })
   aiFixRound!: number;
 
+  /** Studio: a listing already live on the store is updated, or left alone. */
+  @Column({ name: 'on_existing', type: 'varchar', length: 8, default: 'skip' })
+  onExisting!: 'skip' | 'update';
+
+  /** Studio: the parts an update sends (see LIVE_UPDATE_FIELDS); empty = default. */
+  @Column({ name: 'update_fields', type: 'text', array: true, default: '{}' })
+  updateFields!: string[];
+
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null;
 
@@ -349,6 +358,14 @@ export class FashionPublishBatchItem {
   /** Studio: the AI fixer changed this listing in this batch (re-check follows). */
   @Column({ name: 'ai_fixed', type: 'boolean', default: false })
   aiFixed!: boolean;
+
+  /** Studio: what this run did (or, check-only, would do) on the store. */
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  action!: 'create' | 'update' | null;
+
+  /** Studio update: before and after of every part it changes. */
+  @Column({ type: 'jsonb', nullable: true })
+  changes!: LiveChange[] | null;
 
   @Column({ name: 'finished_at', type: 'timestamptz', nullable: true })
   finishedAt!: Date | null;

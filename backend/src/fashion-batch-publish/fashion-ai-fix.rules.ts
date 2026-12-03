@@ -49,6 +49,8 @@ export const PERSON_ONLY_CODES = new Set([
   'LIVE_CHECK_FAILED',
   'LIVE_SNAPSHOT_FAILED',
   'LIVE_PRICE_DIFFERS',
+  'LIVE_VARIATION',
+  'LIVE_CURRENCY',
   'BUILD_NOT_CHECKED',
   'BUILD_CHECK_FAILED',
   // Store set-up (policies, location), not the listing.

@@ -358,6 +358,7 @@ docker/
 - `backend/src/common/anthropic/`: `AnthropicService` (official SDK; model pinned to `claude-haiku-5-5`, effort `medium`)
 - `backend/src/fashion-batch-publish/fashion-enrichment.service.ts`: Claude check + enrichment, JSON schema, patch rules
 - `backend/src/fashion-batch-publish/fashion-studio.rules.ts`: photo decisions, gate, issue grouping, SKU parsing
+- `backend/src/fashion-batch-publish/fashion-live-update.{service,rules}.ts`: create or update (is the SKU live on eBay, what an update sends), 2026-12-03
 - `backend/src/fashion-batch-publish/fashion-publish-studio.{controller,service,dto}.ts`: `/api/fashion/publish-studio`
 - `backend/src/migrations/1792200000000-FashionPublishStudio.ts`, `1792300000000-FashionStudioMultiStore.ts` (multi-store targets, 2026-11-30)
 - `src/components/fashion/studio/StudioTargetPicker.tsx`: store × marketplace targets with policies

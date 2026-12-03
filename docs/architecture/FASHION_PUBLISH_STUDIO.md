@@ -38,9 +38,9 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
    - Check-only (`dryRun`) never writes to the catalogue or eBay.
 4. **Worker**: `FashionBatchPublishService.processStudio` handles each row in order:
    1. **Live check.**
-      - Omni's channel record (`ebay_listing_channels` published/active), plus Inventory API `GET /offer?sku=` because the listings mirror is weekly.
-      - Live and "Update live listing" not ticked → `SKIPPED`.
-      - Live on eBay, but no Inventory offer linked in Omni → `LIVE_NOT_LINKED`. A new publish would create a second listing under an alias SKU.
+      - Since 2026-12-03 eBay decides whether a SKU is live, not Omni's records (they can be days old). See [Create or update](#create-or-update-2026-12-03).
+      - Not live → a new listing. Live and "Update the listing" → an update. Live and "Leave it alone" → `SKIPPED`.
+      - Live more than once, or on an offer that belongs to another catalogue item → `LIVE_NOT_LINKED`.
       - Check error → `LIVE_CHECK_FAILED`.
    2. **Photos.** `FashionImagePipelineService`: S3 variants, reused by content hash.
    3. **`ENRICHING`.** `FashionEnrichmentService.enrich`:
@@ -54,8 +54,7 @@ Decision record: [decisions.md](../decisions.md), 2026-11-29.
    7. **Store readiness.** `buildPreflight` runs the same listing builder the live publish uses, with the target's chosen policies.
    8. **Publish.**
       - If the row passes: an AI approval is recorded (below), then `createPublishJob` runs (Inventory API for Fashion). The target's chosen policy IDs travel on the job target (`resultPayload.policyOverrides`) to the publish processor and listing builder.
-      - "Update live listing" rows first save the live inventory item and offer to `fashion_listing_pipeline.live_snapshot`, then go through the normal revise path (`reviseExistingInventoryListing`).
-      - An update whose price would differ from the live offer's stops with `LIVE_PRICE_DIFFERS` unless a person accepted it.
+      - A live listing is updated by `FashionLiveUpdateService.update` (see [Create or update](#create-or-update-2026-12-03)); it no longer goes through `reviseExistingInventoryListing`, and `LIVE_PRICE_DIFFERS` is no longer raised (price is sent only when ticked).
       - When the store has its own title or description override, `STORE_OVERRIDE_TEXT` notes that the enriched text stays on the catalogue only.
 5. **Report** (`/fashion/publish-studio/runs/:id`):
    - Totals by state, then open issues grouped by code, most severe first. A row appears once per group, even when it carries the same code more than once: the messages are merged and **every** suggested fix is kept (one per field, `rows[].fixes`; `fix` is the first, for older clients).
@@ -144,11 +143,52 @@ Migration `1792200000000-FashionPublishStudio`:
   - `applied_fields`, `before_values` (for rollback), `applied_at`, `batch_id`, `created_by_user_id`.
 - **`fashion_publish_batches`**: `mode` (`next_n` | `studio`), `update_live_product_ids uuid[]`, `parent_batch_id`.
 - Migration `1792300000000-FashionStudioMultiStore` (2026-11-30) adds to `fashion_publish_batches`: `run_group_id` (indexed), `next_batch_id`, `policy_overrides jsonb` (`fulfillmentPolicyId` / `paymentPolicyId` / `returnPolicyId`, eBay IDs; `{}` = store defaults), `requested_product_ids uuid[]`, and batch status `waiting`.
+- Migration `1792500000000-FashionStudioUpsert` (2026-12-03) adds `fashion_publish_batches.on_existing` (`update` | `skip`, default `skip`) and `update_fields text[]`, and `fashion_publish_batch_items.action` and `changes jsonb`.
 - **`fashion_listing_pipeline`**: `enrichment_id`, `live_snapshot jsonb`.
 - **`fashion_reviews`**: `approval_source` (`human` | `ai_auto`).
 - **New pipeline states**: `ENRICHING`, `SKIPPED`, `PAUSED` (the AI provider refused for billing or credit; the row is unchanged and can be re-checked).
 
 Rollback of a written enrichment: `fashion_enrichments.before_values` holds the previous title, brand, description, item specifics and `image_urls`.
+
+## Create or update (2026-12-03)
+
+The user's rule: **if the listing does not exist, create it; otherwise update it. Use the Inventory API; use the Trading API only when the update cannot be done without it.** Code: `fashion-live-update.service.ts` (eBay calls) and `fashion-live-update.rules.ts` (pure rules, tested).
+
+**Fashion only.** A run picks only `catalog_products.vertical = 'fashion'` rows, only stores whose sole enabled vertical is Fashion can be a target (`fashionAccounts`), and `catalog_products.sku` is unique, so a SKU cannot also be a car part.
+
+### Is it live?
+
+Asked of eBay for each SKU and store, in this order. The first hit wins.
+
+1. Inventory offers for the SKU (the linked channel's SKU, the catalogue SKU, the conflict-safe SKU), then the linked offer ID.
+2. Trading `GetSellerList` by SKU, 50 SKUs per call, kept 30 minutes per run. Only reached when there is no live offer.
+3. Trading `GetItem` confirms that the listing found in step 2 (or, if none, the listing ID Omni has) is still active.
+
+- A listing with the same SKU on another eBay site does not count.
+- A listing found on eBay but unknown to Omni is updated and then linked (`ebay_listing_channels`).
+- A listing Omni calls published but eBay has ended counts as not live, so a new one is created. An ended Trading listing is unlinked first, so the new one goes through the Inventory API.
+- If the Trading lookup fails and Omni knows of no listing, the row goes on as new with a `LIVE_CHECK_PARTIAL` note. If Omni does know one and it cannot be verified, the row stops with `LIVE_CHECK_FAILED`.
+
+### What is sent
+
+`update_fields` on the run: `title`, `description`, `specifics` (with category), `photos`, `price`, `quantity`, `policies` (with location). Default: the first four. **Parts not ticked keep their live value**, and issues about them (for example `PRICE_MISSING`) do not stop the row.
+
+- Item specifics are merged: a live specific the catalogue does not have is kept.
+- A missing price and a quantity of 0 are never sent.
+- Nothing different → nothing sent; the row says "Already up to date".
+- Before sending, the live item and offer are read again and saved to `fashion_listing_pipeline.live_snapshot`. If that save fails, nothing is sent.
+- **Inventory:** the changes are laid over the full live item and offer, because eBay replaces whole bodies. The description goes on `offer.listingDescription`. When eBay refuses the price because the listing is in a sale (25019), the offer is sent once more without the price.
+- **Trading:** `ReviseFixedPriceItem` with only the changed parts, for a listing with no Inventory offer. Policies and location are not sent this way.
+
+### Held for a person
+
+`LIVE_VARIATION` (several sizes or colours in one listing), `LIVE_CURRENCY` (price ticked and the live price is in another currency), `LIVE_NOT_LINKED`, `LIVE_CHECK_FAILED`. The AI fixer never settles these.
+
+### What the run records
+
+`fashion_publish_batch_items.action` (`create` | `update`) and `changes` (`[{field, label, from, to}]`). A check-only run fills both and sends nothing. The report shows Created / Updated / Already up to date / Ready to create / Ready to update and the before and after of each part; the CSV has both columns. Re-checks and AI follow-up runs keep the run's choice.
+
+An API client that does not send `onExisting` gets `skip`: live listings are left alone, as before. The pages send `update`.
 
 ## API (`/api/fashion/publish-studio`)
 
@@ -158,7 +198,7 @@ Rollback of a written enrichment: `fashion_enrichments.before_values` holds the 
 | GET | `locations` | `fashion.listings.view` | Where items can be: every enabled eBay merchant location of the user's active Fashion stores (live, cached 5 min per store), with `accountIds` that already have each; `errors[]` per unreadable store; 502 only when none can be read |
 | GET | `search?q=` | `fashion.listings.view` | Catalogue search for the tray (50 rows) |
 | POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000); `targets[]`; `liveOn[]` per row lists the chosen targets it is live on |
-| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]` |
+| POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]`. `onExisting` (`update` \| `skip`, default `skip`) and `updateFields[]` (2026-12-03) |
 | GET | `runs` | `fashion.listings.view` | Last 50 studio batches with state counts and store name |
 | GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues, `group[]` (every target of the run in order) |
 | POST | `runs/:id/fixes` | `fashion.listings.update` | `apply` / `accept` / `hold` / `release` / `remove` for a code over rows; `apply` with `field`+`value` is the inline edit (`price` and `measurementsUnit` = `in`/`cm` allowed since 2026-11-30) |
@@ -184,6 +224,13 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
   - Fashion stores: Artistic Haul, Primewardrobeusa and The Fashion Story are active; Prime Wardrobe De needs reconnect.
 - The frontend changes too, so build a frontend image as well.
 
+## Known limits (2026-12-03, create or update)
+
+- Not yet run against real eBay. Checked with unit tests (mocked eBay) and in the browser on a local test database, where every eBay call fails. Start with a check-only run on about 10 SKUs.
+- A listing that shares its SKU with a live listing on the store but was made by another tool is updated. A wrong SKU match would change the wrong listing; `live_snapshot` holds its earlier state.
+- Trading calls share the account's daily limit (error 518). One lookup covers 50 SKUs.
+- After a Trading lookup failure on a SKU Omni has never listed, a listing made outside Omni could get a second listing. The row carries `LIVE_CHECK_PARTIAL`.
+
 ## Known limits (2026-11-30, multi-store)
 
 - Targets run strictly one after another; a 3-store run takes about three times as long as one store. A target starts only when every listing of the previous target has finished (a live publish waits for eBay's result).
@@ -195,5 +242,5 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
 
 - Not yet run against the live Anthropic API or eBay. Verified locally on an empty database with a fake store: migrations, boot, the UI flow, resolve, runs, grouped report, fix/accept/hold, re-check and the RBAC sync. The AI step and the S3 photo step need production credentials. The first production use should be a check-only run on about 10 SKUs.
 - `LIVE_CHECK_FAILED` stops a row whenever eBay's offer lookup errors. That is safe, but an expired store token stops every row.
-- An update re-sends policies resolved the normal way (store override, then account default). It does not keep the live listing's current policies when they differ.
+- Outdated 2026-12-03: an update used to re-send policies resolved the normal way. It now keeps the live policies unless "Policies and location" is ticked.
 - When the `fashion_admin` role has been customised in production (`roles.is_customized`), the RBAC sync skips it. Grant `fashion.publish.ai_auto` by hand there.

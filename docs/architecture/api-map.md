@@ -140,6 +140,8 @@ max 2,000; `targets[]` since 2026-11-30), `POST runs` (live runs also need `fash
 locations of all Fashion stores, live; targets may carry `merchantLocationKey`, copied to the store
 on eBay when a live run starts)
 (report with grouped issues; rows carry `resolvedCodes`, `held`, `laterRun`, `measurements`, `measurementsUnit`; group rows carry `fixes[]`, `done`, `held`, `otherCodes`), `POST runs/:id/fixes` (`apply|accept|hold|release|remove`), `POST runs/:id/recheck` (`dryRun: false` re-checks and publishes rows of a check-only run; `aiFix: true` lets the AI fixer answer the issues, 2026-12-01; `POST runs` takes `aiFix` too), `GET runs/:id/tracking` (batch tracking: root run, per-target totals, per-listing status / eBay item / other stores / issue `groups` for inline fixes, run history; 2026-11-30).
+2026-12-03: `POST runs` takes `onExisting` (`update` | `skip`, default `skip`) and `updateFields[]` (`title`, `description`, `specifics`,
+`photos`, `price`, `quantity`, `policies`); report rows return `action` and `changes[]`.
 `GET /api/fashion/batch-publish/batches` now lists only "Publish next N" batches. Full table:
 [FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).
 

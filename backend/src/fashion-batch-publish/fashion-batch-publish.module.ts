@@ -30,6 +30,7 @@ import {
 import { FashionImagePipelineService } from './fashion-image-pipeline.service.js';
 import { FashionVisionCheckService } from './fashion-vision-check.service.js';
 import { FashionEnrichmentService } from './fashion-enrichment.service.js';
+import { FashionLiveUpdateService } from './fashion-live-update.service.js';
 import { FashionAiFixService } from './fashion-ai-fix.service.js';
 import { FashionPublishStudioController } from './fashion-publish-studio.controller.js';
 import { FashionPublishStudioService } from './fashion-publish-studio.service.js';
@@ -73,6 +74,7 @@ import { FashionPublishStudioService } from './fashion-publish-studio.service.js
     FashionVisionCheckService,
     FashionEnrichmentService,
     FashionAiFixService,
+    FashionLiveUpdateService,
     FashionPublishStudioService,
   ],
 })

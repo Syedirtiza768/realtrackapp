@@ -13,6 +13,14 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-03 — Publish Studio creates or updates, Inventory API first
+
+- **User rule:** "If listing doesn't exist create, otherwise update", and use the Inventory API unless the update cannot be done without the Trading API. Replaces the 2026-11-29 rule that live listings are left alone unless ticked one by one.
+- **eBay decides what is live.** Omni's published state and weekly mirror are stale (on 2026-11-21 most "published" rows were ended on eBay), so each SKU is looked up on eBay. Otherwise ended listings would never be relisted and unknown ones would be listed twice.
+- **Price, quantity and policies are off by default.** Sellers run sales and store-specific settings on eBay; a text update must not undo them. This is also why `LIVE_PRICE_DIFFERS` is gone.
+- **Full live bodies are the base of an update.** Inventory PUT replaces the whole item and offer, so sending only our fields would erase the rest. `live_snapshot` is saved first.
+- **`onExisting` defaults to `skip` in the API**, so an old browser tab or script cannot start changing live listings.
+
 ## 2026-12-01 — eBay NUMBER aspects get a number or are left off
 
 - `buildPublishProjection` sends an aspect that eBay types `aspectDataType: NUMBER` (e.g. Fabric Weight) as its first number with at most one decimal (`numericAspectValue`); a value with no number ("Heavy", "Medium") is left off with a warning, and becomes the usual blocking error only if eBay requires the aspect. Why: imported Fashion rows carry words there and eBay rejected the whole listing ("Fabric weight must be greater than 0"); AVP-5663 and AVP-5128-L failed this way on 2026-12-01 after the AI fixer cleared everything else. Leaving an optional aspect off is safer than guessing a number.

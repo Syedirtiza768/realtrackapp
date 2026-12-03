@@ -87,6 +87,21 @@ export type StudioState =
   | 'UNPUBLISHED' | 'IMAGES_PROCESSING' | 'IMAGES_READY' | 'ENRICHING' | 'COMPLIANCE_CHECK'
   | 'NEEDS_REVIEW' | 'BLOCKED' | 'READY' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'SKIPPED' | 'PAUSED';
 
+/** What an update may send to a live listing; the rest keeps its live value. */
+export const UPDATE_FIELDS = [
+  { key: 'title', label: 'Title' },
+  { key: 'description', label: 'Description' },
+  { key: 'specifics', label: 'Item specifics and category' },
+  { key: 'photos', label: 'Photos' },
+  { key: 'price', label: 'Price' },
+  { key: 'quantity', label: 'Quantity' },
+  { key: 'policies', label: 'Policies and location' },
+] as const;
+export type UpdateField = (typeof UPDATE_FIELDS)[number]['key'];
+export const DEFAULT_UPDATE_FIELDS: UpdateField[] = ['title', 'description', 'specifics', 'photos'];
+
+export type LiveChange = { field: UpdateField; label: string; from: string | null; to: string | null };
+
 export type ReportRow = {
   productId: string;
   sku: string | null;
@@ -96,6 +111,10 @@ export type ReportRow = {
   quantity: number | null;
   state: StudioState;
   ebayItemId: string | null;
+  /** What the run did (check-only: would do) on the store. */
+  action?: 'create' | 'update' | null;
+  /** Update: before and after of every part that changes. */
+  changes?: LiveChange[] | null;
   error: string | null;
   thumbnail: string | null;
   photos: Array<{ index: number; hash: string | null; thumb: string | null; excluded: { code: string; reason: string } | null }>;
@@ -190,6 +209,8 @@ export type RunReport = {
     completedAt: string | null;
     parentBatchId: string | null;
     updateLiveProductIds: string[];
+    onExisting?: 'update' | 'skip';
+    updateFields?: UpdateField[];
     aiFix?: boolean;
     aiFixRound?: number;
   };
@@ -301,7 +322,7 @@ export const studioApi = {
     fetchWithAuth<SearchHit[]>(withOrg(`${STUDIO_API}/search?q=${encodeURIComponent(q)}`, org)),
   resolve: (body: { skus: string[]; targets: StudioTarget[]; organizationId?: string }) =>
     fetchWithAuth<ResolveResult>(`${STUDIO_API}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
-  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; updateLiveProductIds?: string[]; aiFix?: boolean; organizationId?: string }) =>
+  start: (body: { catalogProductIds: string[]; targets: StudioTarget[]; dryRun: boolean; onExisting?: 'update' | 'skip'; updateFields?: UpdateField[]; aiFix?: boolean; organizationId?: string }) =>
     fetchWithAuth<{ runGroupId: string; runs: Array<{ batchId: string; picked: number; notPicked: string[]; waiting: boolean; ebayAccountId: string; marketplaceId: string | null }>; picked: number; notPicked: string[] }>(
       `${STUDIO_API}/runs`,
       { method: 'POST', body: JSON.stringify(body) },
@@ -399,7 +420,9 @@ export const ISSUE_LABEL: Record<string, string> = {
   AI_BILLING: 'AI billing / credit',
   PRICE_MISSING: 'No price',
   QUANTITY_ZERO: 'Quantity 0',
-  LIVE_NOT_LINKED: 'Live but not linked in Omni',
+  LIVE_NOT_LINKED: 'Live, but not safe to update',
+  LIVE_VARIATION: 'Live listing has several sizes or colours',
+  LIVE_CURRENCY: 'Live price is in another currency',
   LIVE_CHECK_FAILED: 'eBay live check failed',
   LIVE_SNAPSHOT_FAILED: 'Could not back up live listing',
   LIVE_PRICE_DIFFERS: 'Update would change the live price',
