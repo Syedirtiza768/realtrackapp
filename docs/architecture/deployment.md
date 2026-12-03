@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio picked policies and location (2026-12-03, main bcce13a2) — current
+## Publish Studio skip the AI check (2026-12-03, main fb59a577) — current
+
+Backend and frontend `studio-skipai-fb59a577-20261203` = `FROM studio-picks-bcce13a2-20261203` with the whole dist /
+html root replaced by the build of main `fb59a577` (LF worktree). Backend compiled diff against live: seven files in
+`fashion-batch-publish/` and migration `1792600000000-FashionStudioSkipAi`, which ran on boot. `compose config` differed
+only in the image lines; the Anthropic env lines and the one-minute order poll are kept. Switched 2026-12-03 14:51 UTC
+after gating on no open Fashion batches, no active BullMQ jobs and no pending publish targets; backend healthy in 15 s,
+site 200. Not yet used on real listings. Folder `/home/ubuntu/realtrackapp-studio-skipai-fb59a577-20261203/`. Rollback:
+recreate each service with its `compose-args-*.rollback.txt` (images also tagged
+`rollback-studio-skipai-fb59a577-20261203`); the migration is additive and can stay.
+
+## Publish Studio picked policies and location (2026-12-03, main bcce13a2)
 
 Backend and frontend `studio-picks-bcce13a2-20261203` = `FROM studio-upsert-fe68f4d9-20261203` with the whole dist /
 html root replaced by the build of main `bcce13a2` (LF worktree). Backend compiled diff against live: five files (four

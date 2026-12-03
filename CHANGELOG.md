@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-03 — Publish Studio: skip the AI check (not released)
+## 2026-12-03 — Publish Studio: skip the AI check (released: main `fb59a577`)
 
 - New option "Skip the AI check" on the Studio page and in "Publish to other stores", and "Run N without the AI check" on a run report. No Claude call, no AI changes; the basic and eBay checks stay.
 - A live run without the AI check needs the person to confirm authenticity (`confirmAuthenticity`, `fashion.review`, `fashion.authenticity.review`). An earlier AI block on the same photos and data still counts.
