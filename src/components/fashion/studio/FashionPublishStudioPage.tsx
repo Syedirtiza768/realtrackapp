@@ -181,7 +181,9 @@ export default function FashionPublishStudioPage() {
   /** Expected work from Omni's records; the run asks eBay itself for each SKU. */
   const updateCount = liveRows.reduce((n, r) => n + (r.liveOn?.length ?? 0), 0);
   const createCount = Math.max(0, runnable.length * targets.length - updateCount);
-  const noFields = onExisting === 'update' && !updateFields.length;
+  /** A policy or location picked in step 1 is sent to live listings too. */
+  const anyPick = targets.some((t) => t.fulfillmentPolicyId || t.paymentPolicyId || t.returnPolicyId || t.merchantLocationKey);
+  const noFields = onExisting === 'update' && !updateFields.length && !anyPick;
   const liveBlocked = !dryRun && !caps?.canAutoPublish;
 
   async function start() {
@@ -194,7 +196,7 @@ export default function FashionPublishStudioPage() {
         dryRun,
         aiFix,
         onExisting,
-        ...(onExisting === 'update' ? { updateFields } : {}),
+        ...(onExisting === 'update' ? { updateFields: updateFields.length ? updateFields : (['policies'] as UpdateField[]) } : {}),
         organizationId: org ?? undefined,
       });
       if (r.runs[0]) navigate(`/fashion/publish-studio/runs/${r.runs[0].batchId}`);
@@ -216,7 +218,7 @@ export default function FashionPublishStudioPage() {
       <section className={card} aria-labelledby="studio-store">
         <h2 id="studio-store" className="text-lg font-semibold">1. Stores, marketplaces and policies</h2>
         <StudioTargetPicker accounts={accounts} value={targets} onChange={setTargets} org={org} canSyncPolicies={canSyncPolicies} />
-        <p className="mt-2 text-xs text-slate-500">“Default” keeps the store’s own setting (and any per-listing override). A choice here applies to every listing of the run on that store.</p>
+        <p className="mt-2 text-xs text-slate-500">A policy or location you pick here goes on every listing of the run on that store, new or already live. With “Default”, new listings get the store’s own setting (or the listing’s own override) and live listings keep what they have on eBay.</p>
       </section>
 
       <section className={card} aria-labelledby="studio-skus">
@@ -301,7 +303,7 @@ export default function FashionPublishStudioPage() {
 
           <fieldset className="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
             <legend className="px-1 font-medium">If a SKU is already live on the store</legend>
-            <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-existing" className="mt-1" checked={onExisting === 'update'} onChange={() => setOnExisting('update')} /><span><strong>Update the listing.</strong> Only the parts ticked here are sent. Everything else stays as it is on eBay.</span></label>
+            <label className="flex items-start gap-2 py-1"><input type="radio" name="studio-existing" className="mt-1" checked={onExisting === 'update'} onChange={() => setOnExisting('update')} /><span><strong>Update the listing.</strong> The parts ticked here are sent, plus any policy or location picked in step 1. Everything else stays as it is on eBay.</span></label>
             {onExisting === 'update' ? (
               <div className="ml-6 mt-1 flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label="Parts to update">
                 {UPDATE_FIELDS.map((f) => (
@@ -311,7 +313,7 @@ export default function FashionPublishStudioPage() {
                 ))}
               </div>
             ) : null}
-            {noFields ? <p className="ml-6 mt-1 text-xs text-red-700">Tick at least one part to update.</p> : null}
+            {noFields ? <p className="ml-6 mt-1 text-xs text-red-700">Tick at least one part to update, or pick a policy or location in step 1.</p> : null}
             <label className="mt-1 flex items-start gap-2 py-1"><input type="radio" name="studio-existing" className="mt-1" checked={onExisting === 'skip'} onChange={() => setOnExisting('skip')} /><span><strong>Leave it alone.</strong> Only SKUs that are not on the store get a new listing.</span></label>
           </fieldset>
 

@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-03 — A picked policy or location also updates live listings
+
+- The first version had a "Policies and location" checkbox, off by default. A policy picked in step 1 was then silently ignored for live listings (and the tracking page had no checkbox at all), while the page said it applied to every listing. With the box ticked, "Default" overwrote live policies with the store default.
+- **Decision (user, 2026-12-03):** picking one is the choice. Picked = sent everywhere; "Default" = live listings keep theirs. The checkbox is gone.
+
 ## 2026-12-03 — Publish Studio creates or updates, Inventory API first
 
 - **User rule:** "If listing doesn't exist create, otherwise update", and use the Inventory API unless the update cannot be done without the Trading API. Replaces the 2026-11-29 rule that live listings are left alone unless ticked one by one.

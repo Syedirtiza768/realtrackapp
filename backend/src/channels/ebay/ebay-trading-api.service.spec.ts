@@ -97,6 +97,17 @@ describe('EbayTradingApiService batch listing operations', () => {
     expect(postTradingRequest).not.toHaveBeenCalled();
   });
 
+  it('revises business policies only when they are given', async () => {
+    const { service, postTradingRequest } = setup('<R><Ack>Success</Ack></R>');
+    await service.reviseFixedPriceItem('store-1', '1', { title: 'T' });
+    expect(postTradingRequest.mock.calls[0][2]).not.toContain('SellerProfiles');
+    await service.reviseFixedPriceItem('store-1', '1', { shippingProfileId: 's1', paymentProfileId: 'p1', returnProfileId: 'r1' });
+    const body = postTradingRequest.mock.calls[1][2] as string;
+    expect(body).toContain('<ShippingProfileID>s1</ShippingProfileID>');
+    expect(body).toContain('<ReturnProfileID>r1</ReturnProfileID>');
+    expect(body).not.toContain('<Title>');
+  });
+
   it('requires explicit business policy IDs instead of letting eBay create legacy policies', async () => {
     const { service, postTradingRequest } = setup('<AddItemsResponse/>');
     const withoutPolicy = {

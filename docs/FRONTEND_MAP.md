@@ -446,7 +446,7 @@ export default defineConfig({
 `src/components/fashion/studio/`: `StudioTargetPicker` (2026-11-30: one dropdown of active store ×
 marketplace targets, select all, one compact row per target with shipping/payment/return/location
 selects, policy sync), `FashionPublishStudioPage` (`/fashion/publish-studio`: targets,
-paste / CSV-XLSX / search tray, resolve table with flags and "What will happen" (Create / Update / Leave alone), the "If a SKU is already live" choice with the parts to update (2026-12-03), mode, cost
+paste / CSV-XLSX / search tray, resolve table with flags and "What will happen" (Create / Update / Leave alone), the "If a SKU is already live" choice with the parts to update (2026-12-03; policies and location come from step 1), mode, cost
 estimate, recent runs), `FashionStudioRunPage` (`/fashion/publish-studio/runs/:id`: stores in this run, totals, grouped
 issues with apply / mark as checked / hold / inline edit, re-check, row details with photos and AI
 sources, CSV, "Track this batch"), `FashionStudioTrackPage` (`/fashion/publish-studio/runs/:id/track`, 2026-11-30:

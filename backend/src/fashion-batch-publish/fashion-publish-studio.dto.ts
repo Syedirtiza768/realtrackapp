@@ -148,7 +148,7 @@ export class StudioStartDto {
     enum: LIVE_UPDATE_FIELDS,
     isArray: true,
     description:
-      'The parts an update sends; every other part keeps its live eBay value. Default: title, description, specifics, photos',
+      'The parts an update sends; every other part keeps its live eBay value. Default: title, description, specifics, photos. A policy or location picked on a target is always sent; send only `policies` to update nothing else',
   })
   @IsOptional()
   @IsArray()

@@ -12,6 +12,7 @@ import {
   offerBody,
   partsFromInventory,
   planLiveUpdate,
+  updateFieldsFor,
   type LiveUpdateField,
 } from './fashion-live-update.rules.js';
 import { FashionLiveUpdateService, type LiveListing } from './fashion-live-update.service.js';
@@ -124,6 +125,20 @@ describe('live update rules', () => {
     expect(dropUnsentIssues(issues, ['price']).map((i) => i.code)).toEqual(['PRICE_MISSING', 'AUTHENTICITY_RISK']);
   });
 
+  it('sends policies exactly when something was picked for the store', () => {
+    expect(updateFieldsFor(['title'], { returnPolicyId: 'r2' })).toEqual(['title', 'policies']);
+    expect(updateFieldsFor(['title', 'policies'], {})).toEqual(['title']);
+    expect(updateFieldsFor(['policies'], { merchantLocationKey: 'KARACHI_PK' })).toEqual(['policies']);
+    expect(updateFieldsFor(['policies'], {})).toEqual([]);
+    expect(updateFieldsFor([], {})).toEqual(DEFAULT_LIVE_UPDATE_FIELDS);
+  });
+
+  it('ignores policy issues of an update unless that one was picked', () => {
+    const issues = ['POLICY_MISSING', 'RETURN_POLICY', 'MERCHANT_LOCATION'].map((code) => ({ code }));
+    expect(dropUnsentIssues(issues, ['title'])).toEqual([]);
+    expect(dropUnsentIssues(issues, ['policies'], { merchantLocationKey: 'K' }).map((i) => i.code)).toEqual(['MERCHANT_LOCATION']);
+  });
+
   it('knows a live offer and a sale price refusal', () => {
     expect(isLiveOffer(liveOffer())).toBe(true);
     expect(isLiveOffer(liveOffer({ listing: { listingId: '1', listingStatus: 'OUT_OF_STOCK' } }))).toBe(true);
@@ -134,7 +149,7 @@ describe('live update rules', () => {
 });
 
 const product = { id: 'p1', sku: 'AV1', title: 'New title', description: '<p>New text</p>' } as CatalogProduct;
-const batch = { id: 'b1', organizationId: 'o1', ebayAccountId: 'acc', marketplaceId: 'EBAY_US', policyOverrides: {} } as unknown as FashionPublishBatch;
+const batch = { id: 'b1', mode: 'studio', organizationId: 'o1', ebayAccountId: 'acc', marketplaceId: 'EBAY_US', policyOverrides: {} } as unknown as FashionPublishBatch;
 
 function setup(
   o: {
@@ -143,6 +158,7 @@ function setup(
     otherOwner?: boolean;
     tradingItems?: Array<{ itemId: string; sku: string; listingStatus: string; site: string | null; title: string | null }>;
     blocking?: string[];
+    picks?: Record<string, string>;
   } = {},
 ) {
   const saved: Array<Record<string, unknown>> = [];
@@ -155,6 +171,7 @@ function setup(
   const db = {
     query: jest.fn((sql: string) => {
       if (sql.includes('SELECT id, offer_id')) return Promise.resolve(o.channel ? [o.channel] : []);
+      if (sql.includes('ebay_business_policies')) return Promise.resolve([{ id: 'f1', name: 'Free shipping' }, { id: 'f9', name: 'Express' }]);
       if (sql.includes('SELECT p.sku FROM')) return Promise.resolve(o.otherOwner ? [{ sku: 'OTHER' }] : []);
       return Promise.resolve([{ sku: 'AV1' }]);
     }),
@@ -186,7 +203,7 @@ function setup(
   const hosted = { find: jest.fn().mockResolvedValue([]) };
   const service = new FashionLiveUpdateService(db as never, inventory as never, trading as never, media as never, builder as never, hosted as never);
   const update = (listing: LiveListing, fields: LiveUpdateField[], dryRun = false, onSnapshot?: jest.Mock) =>
-    service.update({ product, candidate: product, batch, storeId: 'st', listing, fields, dryRun, onSnapshot });
+    service.update({ product, candidate: product, batch: { ...batch, policyOverrides: o.picks ?? {} } as FashionPublishBatch, storeId: 'st', listing, fields, dryRun, onSnapshot });
   return { service, inventory, trading, media, channelRepo, saved, update };
 }
 
@@ -309,14 +326,46 @@ describe('update', () => {
     e.inventory.getOffer.mockResolvedValue(liveOffer({ status: 'UNPUBLISHED' }));
     await expect(e.update(inv(), ['title'])).rejects.toMatchObject({ code: 'LIVE_CHECK_FAILED' });
     const b = setup({ blocking: ['Missing fulfillment, payment, or return policy IDs'] });
-    await expect(b.update(inv(), ['policies'])).rejects.toMatchObject({ code: 'POLICY_MISSING' });
     await expect(b.update(inv(), ['title'])).resolves.toBeTruthy();
+  });
+
+  it('sends a picked policy and location to a live listing and keeps the rest', async () => {
+    const t = setup({ picks: { fulfillmentPolicyId: 'f9', merchantLocationKey: 'KARACHI_PK' } });
+    const r = await t.update(inv(), ['policies']);
+    const offer = t.inventory.updateOffer.mock.calls[0][2] as Partial<EbayOffer>;
+    expect(offer.listingPolicies).toEqual({ fulfillmentPolicyId: 'f9', paymentPolicyId: 'p1', returnPolicyId: 'r1' });
+    expect(offer.merchantLocationKey).toBe('KARACHI_PK');
+    expect(offer.pricingSummary?.price.value).toBe('30.00');
+    expect(t.inventory.createOrReplaceItem).not.toHaveBeenCalled();
+    expect(r.changes).toEqual([
+      { field: 'policies', label: 'Shipping policy', from: 'Free shipping', to: 'Express' },
+      { field: 'policies', label: 'Item location', from: 'AE_Dubai', to: 'KARACHI_PK' },
+    ]);
+  });
+
+  it('never replaces live policies with the store defaults', async () => {
+    const t = setup();
+    const r = await t.update(inv(), ['policies']);
+    expect(r.changes).toEqual([]);
+    expect(t.inventory.updateOffer).not.toHaveBeenCalled();
+  });
+
+  it('sends a picked policy to a Trading listing with its other two policies', async () => {
+    const t = setup({ picks: { returnPolicyId: 'r9', merchantLocationKey: 'KARACHI_PK' } });
+    const details = { ...(await t.trading.getItemDetails()), shippingProfileId: 's1', paymentProfileId: 'p1', returnProfileId: 'r1' };
+    const r = await t.update({ api: 'trading', listingId: '222', details }, ['policies']);
+    expect(t.trading.reviseFixedPriceItem).toHaveBeenCalledWith('st', '222', { shippingProfileId: 's1', paymentProfileId: 'p1', returnProfileId: 'r9' }, 'EBAY_US');
+    expect(r.notes.join()).toMatch(/location stays/);
+    const bare = setup({ picks: { returnPolicyId: 'r9' } });
+    const none = await bare.update({ api: 'trading', listingId: '222', details: await bare.trading.getItemDetails() }, ['policies']);
+    expect(bare.trading.reviseFixedPriceItem).not.toHaveBeenCalled();
+    expect(none.notes.join()).toMatch(/does not use eBay business policies/);
   });
 
   it('uses Trading for a listing with no offer, sending only the chosen parts', async () => {
     const t = setup();
     const details = await t.trading.getItemDetails();
-    const r = await t.update({ api: 'trading', listingId: '222', details }, ['title', 'specifics', 'policies']);
+    const r = await t.update({ api: 'trading', listingId: '222', details }, ['title', 'specifics']);
     expect(t.trading.reviseFixedPriceItem).toHaveBeenCalledWith(
       'st', '222',
       { title: 'New title', itemSpecifics: { Style: ['Casual'], Brand: ['Adidas'], Size: ['M'] } },

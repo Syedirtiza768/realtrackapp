@@ -95,9 +95,9 @@ export const UPDATE_FIELDS = [
   { key: 'photos', label: 'Photos' },
   { key: 'price', label: 'Price' },
   { key: 'quantity', label: 'Quantity' },
-  { key: 'policies', label: 'Policies and location' },
 ] as const;
-export type UpdateField = (typeof UPDATE_FIELDS)[number]['key'];
+/** `policies` has no checkbox: what is picked for a store is sent. */
+export type UpdateField = (typeof UPDATE_FIELDS)[number]['key'] | 'policies';
 export const DEFAULT_UPDATE_FIELDS: UpdateField[] = ['title', 'description', 'specifics', 'photos'];
 
 export type LiveChange = { field: UpdateField; label: string; from: string | null; to: string | null };

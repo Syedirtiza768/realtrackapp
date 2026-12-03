@@ -1,4 +1,5 @@
 import type { EbayInventoryItem, EbayOffer } from '../channels/ebay/ebay-api.types.js';
+import type { StudioPolicyOverrides } from './entities/fashion-publish.entities.js';
 
 /**
  * Publish Studio create-or-update (2026-12-03): a listing that is not live on
@@ -14,12 +15,15 @@ export const LIVE_UPDATE_FIELDS = [
   'photos',
   'price',
   'quantity',
-  /** Shipping, payment and return policy, and item location. */
+  /**
+   * Shipping, payment and return policy, and item location. Never decided by
+   * this list: the ones picked for the store are sent (`updateFieldsFor`).
+   */
   'policies',
 ] as const;
 export type LiveUpdateField = (typeof LIVE_UPDATE_FIELDS)[number];
 
-/** Price, quantity and policies stay as they are on eBay unless chosen. */
+/** Price and quantity stay as they are on eBay unless chosen. */
 export const DEFAULT_LIVE_UPDATE_FIELDS: LiveUpdateField[] = [
   'title',
   'description',
@@ -34,24 +38,44 @@ export function liveUpdateFields(value?: string[] | null): LiveUpdateField[] {
   return chosen.length ? chosen : [...DEFAULT_LIVE_UPDATE_FIELDS];
 }
 
+/**
+ * What an update of this run sends to this store. A policy or location picked
+ * for the store is always sent; "Default" keeps what the listing has on eBay.
+ */
+export function updateFieldsFor(
+  value: string[] | null | undefined,
+  picked: StudioPolicyOverrides,
+): LiveUpdateField[] {
+  const fields = liveUpdateFields(value).filter((f) => f !== 'policies');
+  return Object.values(picked).some(Boolean) ? [...fields, 'policies'] : fields;
+}
+
 /** Issues that only matter for a part of the listing the update leaves alone. */
 const ISSUE_NEEDS: Record<string, LiveUpdateField> = {
   PRICE_MISSING: 'price',
   QUANTITY_ZERO: 'quantity',
-  POLICY_MISSING: 'policies',
-  RETURN_POLICY: 'policies',
-  MERCHANT_LOCATION: 'policies',
   MISSING_REQUIRED_ASPECT: 'specifics',
   MEASUREMENT_UNITS: 'specifics',
+};
+
+/** ... or for a policy or location that was not picked, so the live one stays. */
+const ISSUE_NEEDS_PICK: Record<string, keyof StudioPolicyOverrides> = {
+  RETURN_POLICY: 'returnPolicyId',
+  MERCHANT_LOCATION: 'merchantLocationKey',
 };
 
 export function dropUnsentIssues<T extends { code: string }>(
   issues: T[],
   fields: LiveUpdateField[],
+  picked: StudioPolicyOverrides = {},
 ): T[] {
   return issues.filter((i) => {
     // An update never sends the condition; the live one stays.
     if (i.code === 'CONDITION_MISSING') return false;
+    // A live listing already has policies; only picked ones are replaced.
+    if (i.code === 'POLICY_MISSING') return false;
+    const pick = ISSUE_NEEDS_PICK[i.code];
+    if (pick) return !!picked[pick];
     const needs = ISSUE_NEEDS[i.code];
     return !needs || fields.includes(needs);
   });

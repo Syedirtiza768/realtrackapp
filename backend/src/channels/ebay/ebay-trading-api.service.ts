@@ -65,6 +65,10 @@ export interface TradingBatchAddResult {
 }
 
 export interface TradingFixedPriceRevisionInput {
+  /** Business policies (SellerProfiles); eBay takes the three together. */
+  shippingProfileId?: string;
+  paymentProfileId?: string;
+  returnProfileId?: string;
   title?: string;
   description?: string;
   categoryId?: string;
@@ -210,7 +214,12 @@ function xmlText(value: string): string {
   return escapeXml(value);
 }
 
-function sellerProfilesXml(input: TradingFixedPriceItemInput): string {
+function sellerProfilesXml(
+  input: Pick<
+    TradingFixedPriceItemInput,
+    'paymentProfileId' | 'shippingProfileId' | 'returnProfileId'
+  >,
+): string {
   const profiles = [
     input.paymentProfileId
       ? `    <SellerPaymentProfile><PaymentProfileID>${xmlText(input.paymentProfileId)}</PaymentProfileID></SellerPaymentProfile>`
@@ -866,6 +875,8 @@ ${containers}
       const specifics = itemSpecificsXml(input.itemSpecifics).replace(/^  /gm, '    ');
       fields.push(specifics);
     }
+    const profiles = sellerProfilesXml(input);
+    if (profiles) fields.push(profiles);
     if (fields.length === 0) return;
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <ReviseFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">

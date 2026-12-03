@@ -36,7 +36,7 @@ import {
   type StudioIssue,
 } from './fashion-enrichment.service.js';
 import { FashionLiveUpdateService, LiveUpdateHold, type LiveListing } from './fashion-live-update.service.js';
-import { dropUnsentIssues, liveUpdateFields, type LiveUpdateField, type OnExisting } from './fashion-live-update.rules.js';
+import { dropUnsentIssues, liveUpdateFields, updateFieldsFor, type LiveUpdateField, type OnExisting } from './fashion-live-update.rules.js';
 import { FashionAiFixService } from './fashion-ai-fix.service.js';
 import {
   issuesForFixer,
@@ -575,7 +575,8 @@ export class FashionBatchPublishService {
     const wantsUpdate =
       batch.onExisting === 'update' || (batch.updateLiveProductIds ?? []).includes(product.id);
     const updating = !!live.listing && wantsUpdate;
-    const fields = liveUpdateFields(batch.updateFields);
+    const picked = studioPolicies(batch);
+    const fields = updateFieldsFor(batch.updateFields, picked);
     item.action = null;
     item.changes = null;
     if (live.listing && !wantsUpdate) {
@@ -686,7 +687,7 @@ export class FashionBatchPublishService {
     ];
     // An update keeps the live value of every part it does not send, so e.g. a
     // missing catalogue price does not stop a text update.
-    if (updating) evaluation.issues = dropUnsentIssues(evaluation.issues, fields);
+    if (updating) evaluation.issues = dropUnsentIssues(evaluation.issues, fields, picked);
     if (live.note)
       evaluation.issues = [...evaluation.issues, { code: 'LIVE_CHECK_PARTIAL', severity: 'info', message: live.note }];
     evaluation.decision = decide(evaluation.issues);
@@ -716,7 +717,7 @@ export class FashionBatchPublishService {
       (batch.aiFix && evaluation.decision === 'NEEDS_REVIEW')
     ) {
       const preflight = await this.buildPreflight(candidate, batch);
-      const buildIssues = updating ? dropUnsentIssues(preflight, fields) : preflight;
+      const buildIssues = updating ? dropUnsentIssues(preflight, fields, picked) : preflight;
       if (buildIssues.length) {
         evaluation.issues = [...evaluation.issues, ...buildIssues];
         evaluation.decision = decide(evaluation.issues);

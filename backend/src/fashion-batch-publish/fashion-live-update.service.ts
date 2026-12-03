@@ -67,6 +67,7 @@ export interface LiveUpdateResult {
   snapshot: Record<string, unknown>;
 }
 
+const POLICY_KEYS = ['fulfillmentPolicyId', 'paymentPolicyId', 'returnPolicyId'] as const;
 const TRADING_LOOKUP_TTL_MS = 30 * 60 * 1000;
 const errorText = (e: unknown) =>
   formatEbayApiError(e, e instanceof Error ? e.message : String(e));
@@ -329,6 +330,7 @@ export class FashionLiveUpdateService {
   }): Promise<LiveUpdateResult> {
     const { product, candidate, batch, storeId, listing, fields, dryRun } = params;
     const marketplaceId = batch.marketplaceId!;
+    const picked = studioPolicies(batch);
     const built = await this.builder.build({
       catalogProductId: product.id,
       ebayAccountId: batch.ebayAccountId!,
@@ -337,11 +339,12 @@ export class FashionLiveUpdateService {
       storeId,
       vertical: 'fashion',
       readOnly: true,
-      policyOverrides: { ...studioPolicies(batch) },
+      policyOverrides: { ...picked },
     });
     const blocking = dropUnsentIssues(
       preflightIssuesFromErrors(built.blockingErrors),
       fields,
+      picked,
     );
     if (blocking.length)
       throw new LiveUpdateHold(
@@ -395,6 +398,9 @@ export class FashionLiveUpdateService {
         currency: d.currency,
         quantity:
           d.quantity == null ? null : Math.max(0, d.quantity - (d.quantitySold ?? 0)),
+        fulfillmentPolicyId: d.shippingProfileId,
+        paymentPolicyId: d.paymentProfileId,
+        returnPolicyId: d.returnProfileId,
       };
     }
     if (
@@ -436,21 +442,31 @@ export class FashionLiveUpdateService {
       price: Number.isFinite(req.price) ? req.price : null,
       currency: req.currency ?? current.currency,
       quantity: req.quantity,
-      fulfillmentPolicyId: req.fulfillmentPolicyId ?? null,
-      paymentPolicyId: req.paymentPolicyId ?? null,
-      returnPolicyId: req.returnPolicyId ?? null,
-      merchantLocationKey: req.merchantLocationKey ?? null,
+      // Only what was picked for this store; "Default" keeps the live value.
+      fulfillmentPolicyId: picked.fulfillmentPolicyId ?? null,
+      paymentPolicyId: picked.paymentPolicyId ?? null,
+      returnPolicyId: picked.returnPolicyId ?? null,
+      merchantLocationKey: picked.merchantLocationKey ?? null,
     };
     const notes: string[] = [];
-    let sendFields = fields;
-    if (listing.api === 'trading' && fields.includes('policies')) {
-      sendFields = fields.filter((f) => f !== 'policies');
-      notes.push(
-        'This listing was made outside the Inventory API, so its policies and location stay as they are.',
-      );
+    if (listing.api === 'trading') {
+      if (desired.merchantLocationKey) {
+        desired.merchantLocationKey = null;
+        notes.push(
+          'This listing was made outside the Inventory API, so its location stays as it is.',
+        );
+      }
+      // The Trading API takes the three policies together.
+      const picks = POLICY_KEYS.filter((k) => desired[k]);
+      if (picks.length && POLICY_KEYS.some((k) => !(desired[k] || current[k]))) {
+        for (const k of picks) desired[k] = null;
+        notes.push(
+          'Its policies stay as they are: this listing does not use eBay business policies. Pick a shipping, a payment and a return policy to change them.',
+        );
+      }
     }
-    const plan = planLiveUpdate(current, desired, sendFields, { photosUnhosted });
-    let changes = plan.changes;
+    const plan = planLiveUpdate(current, desired, fields, { photosUnhosted });
+    let changes = await this.namePolicies(plan.changes, batch.ebayAccountId!);
     const snapshot: Record<string, unknown> = {
       capturedAt: new Date().toISOString(),
       api: listing.api,
@@ -522,6 +538,13 @@ export class FashionLiveUpdateService {
             ? { price: s.price, currency: s.currency ?? undefined }
             : {}),
           ...(s.quantity != null ? { quantity: s.quantity } : {}),
+          ...(POLICY_KEYS.some((k) => s[k])
+            ? {
+                shippingProfileId: s.fulfillmentPolicyId ?? current.fulfillmentPolicyId ?? undefined,
+                paymentProfileId: s.paymentPolicyId ?? current.paymentPolicyId ?? undefined,
+                returnProfileId: s.returnPolicyId ?? current.returnPolicyId ?? undefined,
+              }
+            : {}),
         },
         marketplaceId,
       );
@@ -531,6 +554,25 @@ export class FashionLiveUpdateService {
     }
     await this.link(product, batch, listing, plan.send);
     return { ...result, changes };
+  }
+
+  /** The report shows policy names, not eBay's policy numbers. */
+  private async namePolicies(changes: LiveChange[], ebayAccountId: string) {
+    const ids = changes
+      .filter((c) => c.field === 'policies')
+      .flatMap((c) => [c.from, c.to])
+      .filter((v): v is string => !!v);
+    if (!ids.length) return changes;
+    const rows: Array<{ id: string; name: string | null }> = await this.db.query(
+      `SELECT ebay_policy_id AS id, name FROM ebay_business_policies
+        WHERE ebay_account_id = $1 AND ebay_policy_id = ANY($2::text[])`,
+      [ebayAccountId, ids],
+    );
+    const names = new Map(rows.map((r) => [r.id, r.name]));
+    const named = (v: string | null) => (v ? names.get(v) || v : v);
+    return changes.map((c) =>
+      c.field === 'policies' ? { ...c, from: named(c.from), to: named(c.to) } : c,
+    );
   }
 
   /** eBay accepted it; make sure the title and category really landed. */

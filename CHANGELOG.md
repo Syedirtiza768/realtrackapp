@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 — Publish Studio: picked policies and location also update live listings (not released)
+
+- A shipping, payment or return policy or a location picked for a store is sent to new and live listings, from the Studio page and from "Publish to other stores". "Default" keeps what a live listing has on eBay (before, with the box ticked, it was replaced with the store default).
+- The "Policies and location" checkbox is gone. A run can change only policies or location: untick every part and pick them.
+- Listings made outside the Inventory API get picked policies through the Trading API (`reviseFixedPriceItem` takes `SellerProfiles`); their location stays.
+- The report shows policy names instead of numbers.
+
 ## 2026-12-03 — Fashion Publish Studio: create or update (released: main `fe68f4d9`)
 
 - A run creates the listings that are not on the store and updates the ones that are. Choose which parts an update sends; price, quantity and policies are sent only when ticked. "Leave it alone" creates only the missing ones.

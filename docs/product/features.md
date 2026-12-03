@@ -121,8 +121,8 @@ mismatch, or a below-floor price on a protected brand blocks publishing. Spec:
 
 **Create or update** (2026-12-03): give the Studio SKUs; a SKU that is not on the store gets a new listing, a SKU that
 is live gets its listing updated. You tick which parts an update sends (title, description, item specifics and
-category, photos by default; price, quantity, policies and location only if you tick them). Everything else stays
-as it is on eBay. "Leave it alone" creates only the missing ones. The review table says Create / Update / Leave alone
+category, photos by default; price and quantity only if you tick them). A policy or location you pick for the store goes on new
+and live listings; with "Default", live listings keep theirs. Everything else stays as it is on eBay. "Leave it alone" creates only the missing ones. The review table says Create / Update / Leave alone
 per store, and the report shows what changed. A check-only run shows the same without sending anything.
 
 **AI fixes the issues** (2026-12-01): "Let the AI fix the issues it finds" (on by default for new runs) and "Fix N with AI"

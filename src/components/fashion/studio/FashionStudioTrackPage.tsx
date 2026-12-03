@@ -451,7 +451,7 @@ function PublishElsewhere({ org, productIds, canSyncPolicies, onClose, onStarted
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Publish {productIds.length} listing(s) to other stores</h2>
-          <p className="text-xs text-slate-500">Choose one or more stores and marketplaces, with their policies and item location. A listing that is not on a store yet is created; one that is already there gets its title, description, item specifics and photos updated. Stores run one after another.</p>
+          <p className="text-xs text-slate-500">Choose one or more stores and marketplaces, with their policies and item location. A listing that is not on a store yet is created; one that is already there gets its title, description, item specifics and photos updated, plus any policy or location you pick here (“Default” keeps what it has on eBay). Stores run one after another.</p>
         </div>
         <button type="button" className={btn} onClick={onClose} aria-label="Close"><X size={14} /></button>
       </div>

@@ -171,14 +171,16 @@ Asked of eBay for each SKU and store, in this order. The first hit wins.
 
 ### What is sent
 
-`update_fields` on the run: `title`, `description`, `specifics` (with category), `photos`, `price`, `quantity`, `policies` (with location). Default: the first four. **Parts not ticked keep their live value**, and issues about them (for example `PRICE_MISSING`) do not stop the row.
+`update_fields` on the run: `title`, `description`, `specifics` (with category), `photos`, `price`, `quantity`. Default: the first four. **Parts not ticked keep their live value**, and issues about them (for example `PRICE_MISSING`) do not stop the row.
+
+**Policies and location** (changed later on 2026-12-03, `updateFieldsFor`): a shipping, payment or return policy or a location **picked for the store** is always sent, to new and live listings. "Default" keeps what a live listing has on eBay; it never replaces it with the store default. `policies` in `update_fields` decides nothing any more; the page sends only `policies` when nothing is ticked and something is picked, so a run can change just these. The report shows policy names.
 
 - Item specifics are merged: a live specific the catalogue does not have is kept.
 - A missing price and a quantity of 0 are never sent.
 - Nothing different → nothing sent; the row says "Already up to date".
 - Before sending, the live item and offer are read again and saved to `fashion_listing_pipeline.live_snapshot`. If that save fails, nothing is sent.
 - **Inventory:** the changes are laid over the full live item and offer, because eBay replaces whole bodies. The description goes on `offer.listingDescription`. When eBay refuses the price because the listing is in a sale (25019), the offer is sent once more without the price.
-- **Trading:** `ReviseFixedPriceItem` with only the changed parts, for a listing with no Inventory offer. Policies and location are not sent this way.
+- **Trading:** `ReviseFixedPriceItem` with only the changed parts, for a listing with no Inventory offer. A picked policy is sent as `SellerProfiles` together with the listing's other two; if those are unknown (the listing does not use business policies) nothing is sent and the row says so. A location key has no Trading equivalent, so the location stays.
 
 ### Held for a person
 
@@ -226,6 +228,7 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
 
 ## Known limits (2026-12-03, create or update)
 
+- Changing the location of an already live offer (`merchantLocationKey`) has not been tried on real eBay.
 - Not yet run against real eBay. Checked with unit tests (mocked eBay) and in the browser on a local test database, where every eBay call fails. Start with a check-only run on about 10 SKUs.
 - A listing that shares its SKU with a live listing on the store but was made by another tool is updated. A wrong SKU match would change the wrong listing; `live_snapshot` holds its earlier state.
 - Trading calls share the account's daily limit (error 518). One lookup covers 50 SKUs.
@@ -242,5 +245,5 @@ Every route also needs `fashion.access`. `GET /api/fashion/batch-publish/batches
 
 - Not yet run against the live Anthropic API or eBay. Verified locally on an empty database with a fake store: migrations, boot, the UI flow, resolve, runs, grouped report, fix/accept/hold, re-check and the RBAC sync. The AI step and the S3 photo step need production credentials. The first production use should be a check-only run on about 10 SKUs.
 - `LIVE_CHECK_FAILED` stops a row whenever eBay's offer lookup errors. That is safe, but an expired store token stops every row.
-- Outdated 2026-12-03: an update used to re-send policies resolved the normal way. It now keeps the live policies unless "Policies and location" is ticked.
+- Outdated 2026-12-03: an update used to re-send policies resolved the normal way. It now keeps the live policies and location unless one was picked for the store.
 - When the `fashion_admin` role has been customised in production (`roles.is_customized`), the RBAC sync skips it. Grant `fashion.publish.ai_auto` by hand there.
