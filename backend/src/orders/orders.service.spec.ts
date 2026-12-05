@@ -166,6 +166,22 @@ describe('OrdersService (regression)', () => {
     );
   });
 
+  it('importOrder saves a past order without starting stock allocation or sale sync', async () => {
+    orderRepo.findOne.mockResolvedValue(null);
+    await service.importOrder({
+      channel: 'ebay',
+      externalOrderId: 'EB-OLD',
+      financials: { subtotal: '50', total: '60' },
+      items: [{ title: 'Part A', quantity: 1, unitPrice: '50' }],
+      historical: true,
+    });
+    expect(orderRepo.create).toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalledWith(
+      'order.new',
+      expect.anything(),
+    );
+  });
+
   it('importOrder saves the order and its lines in one transaction, with the eBay item number', async () => {
     orderRepo.findOne.mockResolvedValue(null);
     await service.importOrder({

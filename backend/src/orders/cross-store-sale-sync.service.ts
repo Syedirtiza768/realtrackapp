@@ -55,6 +55,7 @@ type OrderRow = {
   id: string;
   channel: string;
   status: string;
+  channel_status?: string | null;
   store_id: string | null;
   external_order_id: string | null;
 };
@@ -160,6 +161,7 @@ export class CrossStoreSaleSyncService {
     const rows = await this.db.query<Array<{ id: string }>>(
       `SELECT id FROM orders
         WHERE channel = 'ebay' AND ordered_at >= $1 AND status NOT IN ('cancelled','refunded')
+          AND COALESCE(channel_status, '') NOT IN ('cancelled','refunded')
         ORDER BY ordered_at LIMIT $2`,
       [since, limit],
     );
@@ -177,11 +179,17 @@ export class CrossStoreSaleSyncService {
   ): Promise<CrossStoreSyncResult[]> {
     const dryRun = !!opts.dryRun;
     const [order] = await this.db.query<OrderRow[]>(
-      `SELECT id, channel, status, store_id, external_order_id FROM orders WHERE id = $1`,
+      `SELECT id, channel, status, channel_status, store_id, external_order_id FROM orders WHERE id = $1`,
       [orderId],
     );
     if (!order || order.channel !== 'ebay') return [];
-    if (['cancelled', 'refunded'].includes(order.status)) return [];
+    // `status` is Omni's own lifecycle (imported eBay orders stay 'pending');
+    // `channel_status` is what eBay reports. Either one cancelled means no sale.
+    if (
+      ['cancelled', 'refunded'].includes(order.status) ||
+      ['cancelled', 'refunded'].includes(order.channel_status ?? '')
+    )
+      return [];
 
     const lines = await this.db.query<LineRow[]>(
       `SELECT id, sku, external_listing_id, title, quantity FROM order_items WHERE order_id = $1 ORDER BY created_at`,

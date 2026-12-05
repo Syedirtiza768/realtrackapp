@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-05 — Past orders are imported for the record, without sale sync
+
+- The 37 missing orders were all placed before their store was added to Omni; the first poll's one-hour look-back is the cause, not the poll itself.
+- **Imported as history, not as sales.** `order.new` drives stock allocation and the cross-store sale sync, which ends or lowers other listings. Doing that now for a September sale could end parts that were restocked or relisted since, so past orders (older than an hour at import) emit nothing. Recent sales still found that way (e.g. `BLA-04369`, sold Dec 1, still live on 9 listings) are reported to a person instead.
+- **Once per store**, marked in `stores.config.orderHistoryBackfilledAt` (no migration). Stores with an expired eBay login are retried on the next boot.
+
 ## 2026-12-05 — Store performance is per vertical, and orders carry eBay's status
 
 - **Per vertical (user, 2026-12-05: "show it separately on every vertical for its own").** One page component, mounted in each workspace with its vertical; the API filters stores by `vertical_config.defaultVertical` and stock by `inventory_items.vertical`. Each page is gated by that vertical's dashboard permission, because Fashion and B&I roles have no `orders.view`.

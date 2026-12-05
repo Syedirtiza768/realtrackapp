@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, MoreThan, Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { Store } from '../channels/entities/store.entity.js';
 import { ConnectedEbayAccount } from '../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { EbayFulfillmentApiService } from '../channels/ebay/ebay-fulfillment-api.service.js';
@@ -56,8 +56,15 @@ export function isExpiredLoginError(err: unknown): boolean {
  *  - Per-store import with since-date windowing
  *  - New orders trigger 'order.new' (emitted by OrdersService.importOrder) for stock allocation
  */
-/** Status refresh / boot backfill window. */
+/** Status refresh / order history backfill window. */
 const STATUS_REFRESH_MAX_DAYS = 90;
+/**
+ * In an order history backfill, orders newer than this are imported as normal
+ * sales (stock + cross-store sync); older ones only for the record.
+ */
+const HISTORY_LIVE_WINDOW_MS = FIRST_RUN_WINDOW_MS;
+/** stores.config key set once a store's order history has been backfilled. */
+export const ORDER_HISTORY_MARKER = 'orderHistoryBackfilledAt';
 /** Boot backfill waits this long so it does not compete with startup. */
 const STATUS_BACKFILL_DELAY_MS = 2 * 60_000;
 
@@ -221,6 +228,11 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
     const store = await this.storeRepo.findOneBy({ id: storeId });
     if (!store) throw new Error(`Store ${storeId} not found`);
 
+    // A store's first poll: bring in the sales it made before joining Omni.
+    if (!store.lastSyncAt && !this.hasOrderHistory(store)) {
+      await this.backfillOrderHistory(store);
+    }
+
     const runStartedAt = new Date();
     const watermark =
       store.lastSyncAt ??
@@ -306,10 +318,11 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
   }
 
   /**
-   * Once after boot: when recent eBay orders of polled stores have no eBay
-   * status yet (imported before 2026-12-05), refresh them. Runs outside the
-   * orders queue so the one-minute poll is never held up. Off switch:
-   * ORDER_STATUS_BACKFILL_ON_BOOT=0.
+   * Once after boot: backfill the order history (last 90 days) of every polled
+   * store that has not had it yet — sales made before the store was added to
+   * Omni were never imported (the first poll only looks back an hour). Runs
+   * outside the orders queue so the one-minute poll is never held up. Off
+   * switch: ORDER_STATUS_BACKFILL_ON_BOOT=0.
    */
   onApplicationBootstrap(): void {
     if (
@@ -318,33 +331,93 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
     )
       return;
     setTimeout(() => {
-      void this.backfillUntrackedStatuses().catch((err: unknown) =>
+      void this.backfillStoresWithoutHistory().catch((err: unknown) =>
         this.logger.warn(
-          `Order status backfill failed: ${err instanceof Error ? err.message : String(err)}`,
+          `Order history backfill failed: ${err instanceof Error ? err.message : String(err)}`,
         ),
       );
     }, STATUS_BACKFILL_DELAY_MS).unref();
   }
 
-  async backfillUntrackedStatuses(): Promise<void> {
+  async backfillStoresWithoutHistory(): Promise<void> {
     const { stores } = await this.resolveStoresToPoll();
-    if (!stores.length) return;
+    for (const store of stores) {
+      if (this.hasOrderHistory(store)) continue;
+      try {
+        await this.backfillOrderHistory(store);
+      } catch (err: unknown) {
+        this.logger.warn(
+          `Order history backfill skipped for ${store.storeName ?? store.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+  }
+
+  private hasOrderHistory(store: Store): boolean {
+    return Boolean(
+      (store.config as Record<string, unknown> | null)?.[ORDER_HISTORY_MARKER],
+    );
+  }
+
+  /**
+   * Bring in a store's eBay orders of the last 90 days: known orders get their
+   * eBay status refreshed, missing ones are imported. A missing order older
+   * than an hour is imported as history only (no stock allocation, no
+   * cross-store sale sync — the sale happened before Omni managed the store);
+   * a newer one as a normal sale. Then marks the store so it runs once.
+   */
+  async backfillOrderHistory(store: Store): Promise<{
+    seen: number;
+    updated: number;
+    importedHistory: number;
+    importedLive: number;
+  }> {
     const since = new Date(
       Date.now() - STATUS_REFRESH_MAX_DAYS * 24 * 60 * 60_000,
     );
-    const untracked = await this.orderRepo.count({
-      where: {
-        channel: 'ebay',
-        channelStatus: IsNull(),
-        orderedAt: MoreThan(since),
-        storeId: In(stores.map((s) => s.id)),
-      },
-    });
-    if (!untracked) return;
-    this.logger.log(
-      `Order status backfill: ${untracked} recent eBay order(s) have no eBay status yet; refreshing`,
+    let seen = 0;
+    let updated = 0;
+    let importedHistory = 0;
+    let importedLive = 0;
+    let offset = 0;
+    const limit = 50;
+    let hasMore = true;
+    while (hasMore) {
+      const page = await this.fulfillmentApi.getOrders(store.id, {
+        filter: `creationdate:[${since.toISOString()}..]`,
+        limit,
+        offset,
+      });
+      const orders = page.orders ?? [];
+      for (const ebayOrder of orders) {
+        seen++;
+        const existing = await this.orderRepo.findOne({
+          where: { channel: 'ebay', externalOrderId: ebayOrder.orderId },
+        });
+        if (existing) {
+          if (await this.applyChannelStatus(existing, ebayOrder)) updated++;
+          continue;
+        }
+        const createdAt = new Date(ebayOrder.creationDate).getTime();
+        const historical = !(
+          Number.isFinite(createdAt) &&
+          createdAt >= Date.now() - HISTORY_LIVE_WINDOW_MS
+        );
+        await this.importSingleOrder(ebayOrder, store, { historical });
+        if (historical) importedHistory++;
+        else importedLive++;
+      }
+      offset += limit;
+      hasMore = orders.length === limit && offset < (page.total ?? 0);
+    }
+    await this.storeRepo.query(
+      `UPDATE stores SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object($2::text, to_jsonb(now())) WHERE id = $1`,
+      [store.id, ORDER_HISTORY_MARKER],
     );
-    await this.refreshRecentOrderStatuses(STATUS_REFRESH_MAX_DAYS);
+    this.logger.log(
+      `Order history for ${store.storeName ?? store.id} (90d): ${seen} eBay order(s), ${updated} status update(s), ${importedHistory} past order(s) imported as history, ${importedLive} recent order(s) imported`,
+    );
+    return { seen, updated, importedHistory, importedLive };
   }
 
   /**
@@ -441,6 +514,7 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
   private async importSingleOrder(
     ebayOrder: EbayOrder,
     store: Store,
+    options: { historical?: boolean } = {},
   ): Promise<boolean> {
     const channelStatus = ebayChannelStatus(ebayOrder);
     const channelStatusDetail = ebayChannelStatusDetail(ebayOrder);
@@ -519,6 +593,7 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
       channelStatus,
       channelStatusDetail,
       channelUpdatedAt,
+      historical: options.historical ?? false,
     });
 
     // OrdersService.importOrder emits 'order.new' (stock allocation) for new orders.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 — Orders from before a store joined Omni (not released yet)
+
+- **Fix:** a store's first order poll only looked back one hour, so sales made before the store was added to Omni were never imported (37 eBay orders in the last 90 days: Salvage Auto Parts, Parts Bazar 360, Motor Supply Company, Artistic Haul, Primewardrobeusa). Each polled store now gets its last 90 days of eBay orders once — after boot for existing stores, on the first poll for new ones. Orders older than an hour are imported **for the record only**: no stock allocation and no cross-store sale sync for a sale that happened before Omni managed the store. Marker: `stores.config.orderHistoryBackfilledAt`.
+- **Fix:** cross-store sale sync skipped cancelled/refunded orders by Omni's own `status`, which stays `pending` for imported eBay orders; it now also checks eBay's `channel_status`.
+- The one-off "untracked status" boot refresh is replaced by this history backfill (it also refreshes known orders' eBay status). Off switch unchanged: `ORDER_STATUS_BACKFILL_ON_BOOT=0`.
+
 ## 2026-12-05 — Store performance in every vertical (released: main `4e470e18`, backend and frontend `store-overview-4e470e18-20261205`)
 
 - New **Store performance** page in Automotive (`/auto-parts/store-overview`), Fashion (`/fashion/store-overview`) and Business & Industrial (`/business-industrial/store-overview`), each for its own stores: active listings per eBay marketplace, listed inventory value, warehouse stock, orders and revenue for 7/30/90/365 days with the previous-period trend, orders by eBay status, open orders to ship, and stores needing attention.

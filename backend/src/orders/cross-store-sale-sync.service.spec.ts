@@ -107,6 +107,8 @@ function setup(opts: {
   >;
   flags?: Record<string, boolean>;
   pushManagedStores?: string[];
+  /** eBay's state of the sold order (orders.channel_status). */
+  orderChannelStatus?: string | null;
 }) {
   const queries: Array<{ sql: string; params: unknown[] }> = [];
   const live = { ...(opts.live ?? {}) };
@@ -119,6 +121,7 @@ function setup(opts: {
             id: 'order-1',
             channel: 'ebay',
             status: 'paid',
+            channel_status: opts.orderChannelStatus ?? null,
             store_id: 'store-a',
             external_order_id: '12-345',
           },
@@ -494,6 +497,21 @@ describe('CrossStoreSaleSyncService', () => {
     expect(t.trading.endFixedPriceItem).not.toHaveBeenCalled();
     expect(t.recorded()).toEqual([]);
     expect(t.mirrorUpdates()).toEqual([]);
+  });
+
+  it('leaves other listings alone when eBay reports the order cancelled or refunded', async () => {
+    for (const orderChannelStatus of ['cancelled', 'refunded']) {
+      const t = setup({
+        targets: [
+          target({ id: 'pl-b', store_id: 'store-c', ebay_item_id: '206' }),
+        ],
+        live: { '206': { quantity: 1, quantitySold: 0 } },
+        orderChannelStatus,
+      });
+      await expect(t.service.syncOrder('order-1')).resolves.toEqual([]);
+      expect(t.trading.getItemDetails).not.toHaveBeenCalled();
+      expect(t.trading.endFixedPriceItem).not.toHaveBeenCalled();
+    }
   });
 
   it('only queues eBay orders, and only while the flag is on', async () => {

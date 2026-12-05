@@ -45,7 +45,12 @@ describe('EbayOrderImportService', () => {
     status: 'active',
     lastSyncAt: null as Date | null,
   };
-  let storeRepo: { find: jest.Mock; findOneBy: jest.Mock; update: jest.Mock };
+  let storeRepo: {
+    find: jest.Mock;
+    findOneBy: jest.Mock;
+    update: jest.Mock;
+    query: jest.Mock;
+  };
   let accountRepo: { find: jest.Mock; findOne: jest.Mock };
   let orderRepo: { findOne: jest.Mock; update: jest.Mock; count: jest.Mock };
   let fulfillmentApi: { getOrders: jest.Mock };
@@ -58,6 +63,7 @@ describe('EbayOrderImportService', () => {
       find: jest.fn(),
       findOneBy: jest.fn(() => Promise.resolve({ ...store })),
       update: jest.fn(() => Promise.resolve(undefined)),
+      query: jest.fn(() => Promise.resolve([])),
     };
     accountRepo = {
       find: jest.fn(() => Promise.resolve([])),
@@ -227,13 +233,84 @@ describe('EbayOrderImportService', () => {
     expect(filter).toMatch(/^creationdate:/);
   });
 
-  it('boot backfill calls eBay only when recent orders lack a status', async () => {
-    storeRepo.find.mockResolvedValue([{ ...store }]);
-    orderRepo.count.mockResolvedValue(0);
+  it('history backfill imports past orders for the record and recent ones as sales', async () => {
+    orderRepo.findOne.mockImplementation(
+      ({ where }: { where: { externalOrderId: string } }) =>
+        Promise.resolve(
+          where.externalOrderId === 'KNOWN'
+            ? { id: 'order-1', channelStatus: null, channelStatusDetail: null }
+            : null,
+        ),
+    );
+    fulfillmentApi.getOrders.mockResolvedValue({
+      orders: [
+        ebayOrder('KNOWN', new Date(Date.now() - 5 * 24 * HOUR).toISOString(), {
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+        ebayOrder('PAST', new Date(Date.now() - 20 * 24 * HOUR).toISOString(), {
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+        ebayOrder(
+          'JUST-NOW',
+          new Date(Date.now() - 10 * 60_000).toISOString(),
+          {
+            orderFulfillmentStatus: 'NOT_STARTED',
+            orderPaymentStatus: 'PAID',
+          },
+        ),
+      ],
+      total: 3,
+    });
 
-    await service.backfillUntrackedStatuses();
+    const result = await service.backfillOrderHistory({ ...store } as never);
+
+    expect(result).toEqual({
+      seen: 3,
+      updated: 1,
+      importedHistory: 1,
+      importedLive: 1,
+    });
+    const calls = ordersService.importOrder.mock.calls as Array<
+      [{ externalOrderId: string; historical: boolean }]
+    >;
+    expect(
+      Object.fromEntries(calls.map(([o]) => [o.externalOrderId, o.historical])),
+    ).toEqual({ PAST: true, 'JUST-NOW': false });
+    expect(storeRepo.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE stores SET config'),
+      ['store-1', 'orderHistoryBackfilledAt'],
+    );
+  });
+
+  it('boot backfill skips stores whose history is already in', async () => {
+    storeRepo.find.mockResolvedValue([
+      {
+        ...store,
+        config: { orderHistoryBackfilledAt: '2026-12-05T00:00:00Z' },
+      },
+    ]);
+
+    await service.backfillStoresWithoutHistory();
 
     expect(fulfillmentApi.getOrders).not.toHaveBeenCalled();
+  });
+
+  it("a store's first poll brings in its order history first", async () => {
+    storeRepo.findOneBy.mockResolvedValue({
+      ...store,
+      lastSyncAt: null,
+      config: {},
+    });
+    fulfillmentApi.getOrders.mockResolvedValue({ orders: [], total: 0 });
+
+    await service.importFromStore('store-1');
+
+    const filters = (
+      fulfillmentApi.getOrders.mock.calls as Array<[string, { filter: string }]>
+    ).map(([, o]) => o.filter.split(':')[0]);
+    expect(filters).toEqual(['creationdate', 'lastmodifieddate']);
   });
 
   it('re-reads a little before the watermark so late-appearing orders are not missed', async () => {

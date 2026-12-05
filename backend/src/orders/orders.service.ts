@@ -272,6 +272,12 @@ export class OrdersService {
     channelStatus?: string | null;
     channelStatusDetail?: Record<string, string | null> | null;
     channelUpdatedAt?: Date | null;
+    /**
+     * A past order brought in for the record (e.g. sales made before the store
+     * was added to Omni). Saved like any order but emits no 'order.new': no
+     * stock allocation and no cross-store sale sync for an old sale.
+     */
+    historical?: boolean;
   }): Promise<Order> {
     // Idempotency: check if order already exists
     const existing = await this.orderRepo.findOne({
@@ -330,8 +336,9 @@ export class OrdersService {
     });
 
     this.logger.log(
-      `Imported order ${savedOrder.id} from ${data.channel}:${data.externalOrderId} (${data.items.length} items)`,
+      `Imported ${data.historical ? 'past ' : ''}order ${savedOrder.id} from ${data.channel}:${data.externalOrderId} (${data.items.length} items)${data.historical ? ' — history only, no stock allocation or cross-store sync' : ''}`,
     );
+    if (data.historical) return savedOrder;
 
     // Stock allocation (StockModule) and legacy inventory listeners react to this.
     this.eventEmitter.emit('order.new', {
