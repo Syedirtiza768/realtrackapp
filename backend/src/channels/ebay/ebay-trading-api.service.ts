@@ -599,6 +599,100 @@ export class EbayTradingApiService {
     };
   }
 
+  /** The eBay login (UserID) of the seller who owns this store's token. */
+  async getSellerLogin(storeId: string): Promise<string | null> {
+    const xml = await this.postTradingRequest(
+      storeId,
+      'GetUser',
+      `<?xml version="1.0" encoding="utf-8"?>
+<GetUserRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <DetailLevel>ReturnSummary</DetailLevel>
+</GetUserRequest>`,
+    );
+    if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+      throw new Error(tagValue(xml, 'LongMessage') ?? 'GetUser failed');
+    }
+    const user = /<User>([\s\S]*?)<\/User>/i.exec(xml)?.[1] ?? '';
+    return tagValue(user, 'UserID');
+  }
+
+  /**
+   * GetSellerEvents: every listing of the seller (all eBay sites) that was
+   * listed, revised, sold or ended between `from` and `to`. One call, no
+   * paging (eBay caps the answer at 3,000 items; callers keep windows short).
+   * Returns the raw XML for the caller to parse.
+   */
+  async getSellerEventsXml(
+    storeId: string,
+    from: Date,
+    to: Date,
+  ): Promise<string> {
+    const xml = await this.postTradingRequest(
+      storeId,
+      'GetSellerEvents',
+      `<?xml version="1.0" encoding="utf-8"?>
+<GetSellerEventsRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+  <ModTimeFrom>${this.formatTradingDate(from)}</ModTimeFrom>
+  <ModTimeTo>${this.formatTradingDate(to)}</ModTimeTo>
+  <NewItemFilter>false</NewItemFilter>
+  <IncludeWatchCount>true</IncludeWatchCount>
+  <DetailLevel>ReturnAll</DetailLevel>
+</GetSellerEventsRequest>`,
+    );
+    if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+      throw new Error(tagValue(xml, 'LongMessage') ?? 'GetSellerEvents failed');
+    }
+    return xml;
+  }
+
+  /**
+   * GetSellerList, full detail (item specifics, category, pictures), one page
+   * of 200. With `startFrom`/`startTo`: listings started in that window (at
+   * most 120 days). Without: every listing still live (ending in the next
+   * 119 days, which covers GTC listings). Returns the raw XML and page count.
+   */
+  async getSellerListDetailXml(
+    storeId: string,
+    options: { startFrom?: Date; startTo?: Date; page?: number },
+  ): Promise<{ xml: string; totalPages: number }> {
+    const page = options.page ?? 1;
+    const now = new Date();
+    const window =
+      options.startFrom && options.startTo
+        ? `<StartTimeFrom>${this.formatTradingDate(options.startFrom)}</StartTimeFrom>
+  <StartTimeTo>${this.formatTradingDate(options.startTo)}</StartTimeTo>`
+        : `<EndTimeFrom>${this.formatTradingDate(now)}</EndTimeFrom>
+  <EndTimeTo>${this.formatTradingDate(new Date(now.getTime() + 119 * 24 * 60 * 60 * 1000))}</EndTimeTo>`;
+    const xml = await this.postTradingRequest(
+      storeId,
+      'GetSellerList',
+      `<?xml version="1.0" encoding="utf-8"?>
+<GetSellerListRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+  ${window}
+  <IncludeWatchCount>true</IncludeWatchCount>
+  <Pagination>
+    <EntriesPerPage>200</EntriesPerPage>
+    <PageNumber>${page}</PageNumber>
+  </Pagination>
+  <DetailLevel>ReturnAll</DetailLevel>
+</GetSellerListRequest>`,
+    );
+    if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+      throw new Error(tagValue(xml, 'LongMessage') ?? 'GetSellerList failed');
+    }
+    const totalPages = Number(tagValue(xml, 'TotalNumberOfPages') ?? '1');
+    return {
+      xml,
+      totalPages:
+        Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1,
+    };
+  }
+
   /**
    * The seller's live listings that carry `sku` (or any of up to 50 SKUs), read from eBay itself
    * (GetSellerList + SKUArray), so it finds listings Omni's mirror has not

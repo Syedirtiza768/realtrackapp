@@ -393,6 +393,10 @@ TypeORM CLI configuration for migrations:
 
 ---
 
+### Fashion Insights Module (`fashion-insights/`) — 2026-12-06
+
+Fashion sales dashboard data: 3Dsellers baseline import (`fashion-insights-import.service.ts`, streamed CSV via `csv-stream.util.ts`), live sync (`fashion-insights-sync.service.ts`: Omni orders + eBay GetSellerEvents/GetSellerList, cron `fashion-insights-sync` hourly at :20 and `fashion-insights-full-sync` Mon 04:40), aggregations (`fashion-insights.service.ts`), batched upserts (`fashion-insights.store.ts`), pure mapping (`fashion-insights.mapper.ts`). Uses `EbayTradingApiService.getSellerLogin / getSellerEventsXml / getSellerListDetailXml`. See [product/fashion-sales-insights.md](product/fashion-sales-insights.md).
+
 ### Orders Module (`orders/`)
 
 **Purpose**: Order management, eBay import

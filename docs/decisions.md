@@ -13,6 +13,16 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-06 — Fashion sales insights: 3Dsellers baseline, kept live from the stores
+
+- **User, 2026-12-06:** build the Fashion dashboard in Omni (prod) from the 3Dsellers export, "use this as baseline and then use the connected stores to sync the latest from ebay so that the dashboard always shows updated information".
+- **Own tables, not the listing mirror.** Prod runs the mirror weekly on purpose (quota; see the 2026-11-24 note) and its delta path sends `ModTimeFrom` to GetSellerList, which that call does not take. The insights sync uses **GetSellerEvents** (eBay's "changed since" call) plus **GetSellerList by start time** for new listings' specifics: ~2 Trading calls per seller per hour, and leaves the mirror schedule alone.
+- **Orders come from Omni's order poll**, not eBay again: the 1-minute poll already holds every Fashion store's orders (user rule: no compromise on order polling, and no second poller).
+- **One order-line key for both sources** (`<eBay order id>:<item id>`): the live poll wins on status/shipping/refunds, the export keeps fee and profit (Omni records no eBay fee for most orders).
+- **Seller login links store ↔ baseline.** Most prod accounts store an `unknown_<ts>` username, so the sync asks eBay once (GetUser) and remembers it in `fashion_market_sellers`.
+- **No buyer PII stored**; the upload is deleted after loading. Ship-to state/country and a salted-by-seller hash of the login only.
+- **Streamed import, one file per request**: a whole-CSV-in-heap import OOM-crashed prod before (2026-11 catalogue import); 25 MB listing files load in < 10 s with < 160 MB RSS.
+
 ## 2026-12-05 — Past orders are imported for the record, without sale sync
 
 - The 37 missing orders were all placed before their store was added to Omni; the first poll's one-hour look-back is the cause, not the poll itself.

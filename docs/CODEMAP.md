@@ -177,6 +177,7 @@ module-name/
 | **inventory** | `inventory/` | `inventory.controller.ts`, `processors/inventory-sync.processor.ts` | Inventory ledger, allocations |
 | **orders** | `orders/` | `orders.controller.ts`, `order-import-ebay.service.ts`, `processors/order-import.processor.ts` | Order management |
 | **dashboard** | `dashboard/` | `dashboard.controller.ts`, `processors/aggregation.processor.ts` | KPIs, audit logs |
+| **fashion-insights** | `fashion-insights/` | `fashion-insights.controller.ts`, `fashion-insights-sync.service.ts` | Fashion sales dashboard: 3Dsellers baseline + live eBay sync (2026-12-06) |
 | **settings** | `settings/` | `settings.controller.ts` | Tenant settings, pricing rules |
 | **client-settings** | `client-settings/` | `client-settings.controller.ts` | White-label branding |
 | **automation** | `automation/` | `automation.controller.ts` | Automation rules |

@@ -64,6 +64,7 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 | inventory | `inventory.controller.ts` | `/inventory` | `inventory.*` |
 | orders | `orders.controller.ts` | `/orders` | `orders.*` |
 | dashboard (store performance) | `dashboard/all-verticals-overview.controller.ts` | `/dashboard/store-overview` | vertical's dashboard permission (see below) |
+| fashion-insights | `fashion-insights/fashion-insights.controller.ts` | `/fashion/insights` | `fashion.dashboard.view`; import/sync `fashion.import` (see below) |
 | dashboard | `dashboard.controller.ts` | `/dashboard` | `dashboard.view` |
 | dashboard (audit) | `dashboard.controller.ts` | `/audit-logs` | `audit.view` |
 | pricing | `pricing-intelligence.controller.ts` | `/pricing` | `pricing.view` |
@@ -112,6 +113,15 @@ Push path for eBay sales (Trading API Platform Notifications). Code: `backend/sr
 
 `main.ts` adds a `text` body parser for `text/xml`, `application/xml` and `application/soap+xml` (2 MB), so XML bodies arrive as a string with `rawBody`.
 
+
+## Fashion sales insights (2026-12-06)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/fashion/insights?days=&account=` | `fashion.access` + `fashion.dashboard.view` | Totals, per-store rows, trend, what sells (brand/type/category/department/size/colour/condition), price bands, listing age, order status, ship-to, stock location, listing health, latest sales, data/sync state. `days` ∈ 30, 90, 180, 365, 0 (= all; else 90). `account` = `<seller login>\|<US\|UK…>` or `all`. Reads only the `fashion_market_*` tables. |
+| POST | `/api/fashion/insights/import` | `fashion.access` + `fashion.import` | multipart `file` (one 3Dsellers .csv, ≤ 150 MB) + optional `exportedAt` (ISO). Streams the file, upserts listings or order lines, deletes the upload. Returns kind, rows, skipped, ended, sellers. |
+| GET | `/api/fashion/insights/imports` | `fashion.dashboard.view` | Last 30 loaded files. |
+| POST | `/api/fashion/insights/sync` | `fashion.access` + `fashion.import` | Runs the live sync now for every Fashion eBay store (orders from Omni, listing changes from eBay). 409 if one is running. Throttled 3/min. |
 
 ## Store performance per vertical (2026-12-05)
 

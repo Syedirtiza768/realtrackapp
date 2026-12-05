@@ -71,6 +71,10 @@ Shared by Auto Parts, Fashion and B&I at `/<workspace>/stock`. Design: [../archi
 Each workspace (Automotive, Fashion, Business & Industrial) has a **Store performance** page for its own stores: how many listings are live on each eBay marketplace, what that stock is listed for, how many orders came in over 7 / 30 / 90 / 365 days compared with the period before, what state those orders are in on eBay (awaiting shipment, shipped, cancelled, refunded…), and which stores need attention (eBay login expired, listing figures not synced for 8 days). Details and decisions: [all-verticals-overview.md](all-verticals-overview.md).
 - Orders now record their eBay status. Sales made before a store joined Omni are brought in once (last 90 days) for the record, without ending or lowering listings elsewhere.
 
+## Fashion sales insights (2026-12-06)
+
+Fashion → **Sales insights** shows how the Fashion eBay stores are selling: sales, profit, eBay fees, sell-through, what sells by brand, type, size, colour and price, listing health and the latest sales. It starts from a 3Dsellers export uploaded on the page and stays current from the connected stores (orders every minute, listing changes every hour). Details: [fashion-sales-insights.md](fashion-sales-insights.md).
+
 ## Cross-store sale sync (2026-11-20)
 
 When a part sells on one eBay store, Omni removes it from every other connected eBay store, in every workspace, within a few minutes of the order import.

@@ -19,6 +19,7 @@ export default function FashionDashboardPage() {
     return () => controller.abort();
   }, [revision]);
   const actions = [
+    ['/fashion/insights', 'Sales insights', 'fashion.dashboard.view'],
     ['/fashion/listings/new', 'Add Item', 'fashion.listings.create'],
     ['/fashion/import', 'Import catalog', 'fashion.import'],
     ['/fashion/review', 'Review authenticity', 'fashion.authenticity.review'],

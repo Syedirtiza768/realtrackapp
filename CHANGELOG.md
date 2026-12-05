@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-06 — Fashion sales insights
+
+- New **Sales insights** page in the Fashion workspace (`/fashion/insights`, `fashion.dashboard.view`): sales, profit before cost of goods, eBay fees, sell-through, stores, what sells (brand / type / category / department / size / colour / condition), price bands, days since listed, order status, repeat buyers, ship-to states, stock location, listing health and latest sales, for 30 days to all time and per store.
+- **Baseline from a 3Dsellers export**, uploaded on the page (`POST /api/fashion/insights/import`, `fashion.import`), streamed from disk; buyer names, addresses and phones are never stored.
+- **Kept current from the connected Fashion stores:** orders from Omni's 1-minute eBay poll (no extra calls); listing changes hourly via eBay `GetSellerEvents` + `GetSellerList` (~2 Trading calls per seller per hour; weekly full pull). Manual `POST /api/fashion/insights/sync`. The shared listing mirror is untouched.
+- Migration `1792800000000-FashionMarketInsights` (4 new tables). Record: `docs/product/fashion-sales-insights.md`.
+
 ## 2026-12-05 — Orders from before a store joined Omni (released: main `f1e04e17`, backend `order-history-f1e04e17-20261205`)
 
 - **Fix:** a store's first order poll only looked back one hour, so sales made before the store was added to Omni were never imported (37 eBay orders in the last 90 days: Salvage Auto Parts, Parts Bazar 360, Motor Supply Company, Artistic Haul, Primewardrobeusa). Each polled store now gets its last 90 days of eBay orders once — after boot for existing stores, on the first poll for new ones. Orders older than an hour are imported **for the record only**: no stock allocation and no cross-store sale sync for a sale that happened before Omni managed the store. Marker: `stores.config.orderHistoryBackfilledAt`.

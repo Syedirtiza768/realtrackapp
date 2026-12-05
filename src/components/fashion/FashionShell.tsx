@@ -16,6 +16,7 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
@@ -23,6 +24,7 @@ import VerticalWorkspaceShell, { type VerticalNavItem } from '../layout/Vertical
 
 const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: LayoutDashboard, label: 'Overview', path: '/fashion', end: true, permission: 'fashion.dashboard.view' },
+  { icon: TrendingUp, label: 'Sales insights', path: '/fashion/insights', permission: 'fashion.dashboard.view' },
   { icon: BarChart3, label: 'Store performance', path: '/fashion/store-overview', permission: 'fashion.dashboard.view' },
   {
     icon: Warehouse,

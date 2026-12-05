@@ -122,6 +122,10 @@ Source of truth: `.env.example` (copy to `.env`). Docker passes these via
 | `PUBLISHED_LISTINGS_SYNC_CRON` | `*/15 * * * *` | Cron for full Trading mirror sync. Use a slower schedule when eBay usage limits are hot. |
 | `PUBLISHED_LISTINGS_SYNC_DISABLED` | `0` | When `1`, cron still registers but the job body no-ops. |
 | `ORDER_IMPORT_CRON` | `*/5 * * * *` | Cron for the eBay order import (Fulfillment API `getOrders`). For accounts subscribed to eBay sale notifications (see `EBAY_PLATFORM_NOTIFICATION_URL`) a sale is pushed within about 15 seconds and this poll is the safety net; for every other account it is still how a sale reaches Omni, so it sets the worst-case delay before a sale shows on **Orders**. Forwarded by `docker-compose.yml`. Was a fixed `*/15` before 2026-11-18. |
+| `FASHION_INSIGHTS_SYNC_CRON` | `20 * * * *` | Fashion sales insights live sync: Omni orders + eBay listing changes (GetSellerEvents/GetSellerList, ~2 Trading calls per Fashion seller per run). Independent of the listing mirror. (2026-12-06) |
+| `FASHION_INSIGHTS_FULL_SYNC_CRON` | `40 4 * * 1` | Weekly full pull of every live Fashion listing (~1 Trading call per 200 listings); marks listings eBay no longer returns as ended. |
+| `FASHION_INSIGHTS_SYNC_DISABLED` | `0` | `1`/`true` turns both Fashion insights crons into no-ops (the page and manual sync still work). |
+| `FASHION_INSIGHTS_UPLOAD_DIR` | OS temp `/fashion-insights` | Where an uploaded 3Dsellers file sits while it loads; deleted right after. |
 | `PUBLISHED_LISTINGS_SOURCE` | `trading` | Sync data source: `trading` (legacy GetSellerList / ActiveList — quota-limited) or `browse` (Browse API seller search — avoids Trading usage limit). Browse mode forces `skipTrading: true` on enrichment. |
 | `PUBLISHED_LISTINGS_SYNC_ACCOUNT_IDS` | _(empty)_ | Comma-separated `connected_ebay_accounts.id` values. When set the scheduled sync only enqueues these accounts (in listed order). Use to restrict to specific stores. |
 | `PUBLISHED_LISTINGS_BROWSE_COUNTRY` | `US` | ISO country code passed as `itemLocationCountry` filter to Browse seller search. |

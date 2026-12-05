@@ -494,6 +494,7 @@ One row per (order line, other listing of the sold SKU), written by `CrossStoreS
 | `RbacFoundation` | 1775400000000 | RBAC tables |
 | `ClientSettings` | 1775400000001 | Client settings |
 | `OrderChannelStatus` | 1792700000000 | `orders.channel_status`, `channel_status_detail`, `channel_updated_at` (2026-12-05; additive, nullable) |
+| `FashionMarketInsights` | 1792800000000 | `fashion_market_listings`, `fashion_market_order_lines`, `fashion_market_sellers`, `fashion_market_imports` (2026-12-06; new tables only) |
 
 ---
 
@@ -573,6 +574,17 @@ Sixteen new tables plus two `order_items` columns. They are listed in [architect
 2026-11-29 additions: `fashion_publish_batches.mode` (`next_n`/`studio`), `update_live_product_ids uuid[]`, `parent_batch_id`; `fashion_listing_pipeline.enrichment_id`, `live_snapshot jsonb`; `fashion_reviews.approval_source` (`human`/`ai_auto`). See [architecture/FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 
 Details: [FASHION_BATCH_PUBLISH.md](architecture/FASHION_BATCH_PUBLISH.md).
+
+## Fashion sales insights tables (2026-12-06)
+
+Module `backend/src/fashion-insights/`; record [product/fashion-sales-insights.md](product/fashion-sales-insights.md).
+
+| Table | Key | Holds |
+|---|---|---|
+| `fashion_market_listings` | `item_id` | One eBay listing of a Fashion seller: seller_id (eBay login), marketplace (US/UK/…), status active/ended, sku, title, url, price, currency, quantity, quantity_sold, start/end/last_sale times, category id/path/leaf, department (normalised), product_type, brand, size, color, condition, item_location, 3Dsellers tags, image_count, specifics_count, watch_count, source `3dsellers`\|`ebay`. Index (seller_id, marketplace, status). |
+| `fashion_market_order_lines` | `line_id` = `<order id>:<item id>` | ordered/paid/shipped, status (awaiting_payment, awaiting_shipment, shipped, cancel_requested, cancelled, refunded, not_tracked), return_status, currency, item_id, sku, title, quantity, line_total, order_total/profit/refund (whole order, repeated per line), fee (line), ship_country, ship_state, buyer_key (hash), shipping_service, store_id, source `3dsellers`\|`omni`\|`both`. **No buyer names, addresses, phones or emails.** |
+| `fashion_market_sellers` | `seller_id` | Seller login → Omni store_id / ebay_account_id / store_name; baseline_at; listings_synced_to and orders_synced_to watermarks; last sync time, status (ok/failed/not_connected), error, changes. |
+| `fashion_market_imports` | uuid | One uploaded 3Dsellers file: name, kind, sellers, marketplaces, rows, skipped, ended, exported_at, status, error, user, times. |
 
 ## Related Documentation
 

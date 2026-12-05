@@ -63,6 +63,7 @@ const ImageDrivePage = lazy(() => import('./components/image-drive/ImageDrivePag
 const FashionLoginPage = lazy(() => import('./components/fashion/FashionLoginPage'));
 const FashionShell = lazy(() => import('./components/fashion/FashionShell'));
 const FashionDashboardPage = lazy(() => import('./components/fashion/FashionDashboardPage'));
+const FashionInsightsPage = lazy(() => import('./components/fashion/FashionInsightsPage'));
 const FashionCatalogPage = lazy(() => import('./components/fashion/FashionCatalogPage'));
 const FashionImportPage = lazy(() => import('./components/fashion/FashionImportPage'));
 const FashionReviewPage = lazy(() => import('./components/fashion/FashionReviewPage'));
@@ -238,6 +239,8 @@ function App() {
                 }>
                    <Route index element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><FashionDashboardPage /></ProtectedRoute>} />
                     <Route path="store-overview" element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><StoreOverviewPage vertical="fashion" /></ProtectedRoute>} />
+                    {/* Sales insights: 3Dsellers baseline + live eBay sync (backend fashion-insights module) */}
+                    <Route path="insights" element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><FashionInsightsPage /></ProtectedRoute>} />
                    <Route path="listings/new" element={<ProtectedRoute permissions={['fashion.listings.create']} loginPath="/fashion/login"><FashionListingEditorPage /></ProtectedRoute>} />
                     {/* Quick capture: phone-first photo slots, batch SKU, measurement chart, background identification */}
                     <Route path="capture" element={<ProtectedRoute permissions={['fashion.listings.create']} loginPath="/fashion/login"><FashionCapturePage /></ProtectedRoute>} />

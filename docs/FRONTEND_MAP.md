@@ -467,6 +467,14 @@ Hold / Release, Edit form, measurement unit buttons, the AI fixer's note per iss
 It reads `GET /api/dashboard/store-overview?vertical=&days=`; each page shows only that vertical's stores.
 See [product/all-verticals-overview.md](product/all-verticals-overview.md).
 
+## Fashion sales insights (2026-12-06)
+
+`src/components/fashion/FashionInsightsPage.tsx` at `/fashion/insights` (`FashionShell` nav "Sales insights",
+`fashion.dashboard.view`; also a shortcut on the Fashion overview). Reads `GET /api/fashion/insights?days=&account=`,
+refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dsellers upload (one `POST
+/api/fashion/insights/import` per file, listings before orders) and "Sync from eBay now". See
+[product/fashion-sales-insights.md](product/fashion-sales-insights.md).
+
 ## Related Documentation
 
 - **API Map**: `/docs/API_MAP.md`

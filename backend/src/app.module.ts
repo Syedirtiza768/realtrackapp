@@ -21,6 +21,7 @@ import { FeatureFlagModule } from './common/feature-flags/feature-flag.module';
 import { AutomationModule } from './automation/automation.module';
 import { TemplateModule } from './templates/template.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { FashionInsightsModule } from './fashion-insights/fashion-insights.module';
 import { FitmentModule } from './fitment/fitment.module';
 import { HealthModule } from './health/health.module';
 import { CatalogImportModule } from './catalog-import/catalog-import.module';
@@ -122,6 +123,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     InventoryModule,
     OrdersModule,
     DashboardModule,
+    FashionInsightsModule,
     SettingsModule,
     NotificationsModule,
     SchedulerModule,
