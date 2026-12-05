@@ -56,6 +56,28 @@ export class Order {
   @Column({ type: 'varchar', length: 30, default: 'pending' })
   status!: string;
 
+  /**
+   * The marketplace's own state of the order (see order-channel-status.util),
+   * e.g. awaiting_shipment / shipped / cancelled. Separate from the internal
+   * lifecycle `status`; null for orders imported before 2026-12-05 until a
+   * status refresh reaches them.
+   */
+  @Column({
+    name: 'channel_status',
+    type: 'varchar',
+    length: 30,
+    nullable: true,
+  })
+  channelStatus!: string | null;
+
+  /** Raw marketplace states behind channelStatus (eBay fulfillment/payment/cancel). */
+  @Column({ name: 'channel_status_detail', type: 'jsonb', nullable: true })
+  channelStatusDetail!: Record<string, string | null> | null;
+
+  /** When the marketplace last changed the order (eBay lastModifiedDate). */
+  @Column({ name: 'channel_updated_at', type: 'timestamptz', nullable: true })
+  channelUpdatedAt!: Date | null;
+
   // ─── Buyer info ───
 
   @Column({

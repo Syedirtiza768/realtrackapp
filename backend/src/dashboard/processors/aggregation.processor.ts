@@ -6,6 +6,7 @@ import { Repository, Between } from 'typeorm';
 import { DashboardService } from '../dashboard.service.js';
 import { SalesRecord } from '../entities/sales-record.entity.js';
 import { DashboardCache } from '../entities/dashboard-cache.entity.js';
+import { AllVerticalsOverviewService } from '../all-verticals-overview.service.js';
 
 @Processor('dashboard', { concurrency: 1 })
 export class AggregationProcessor extends WorkerHost {
@@ -17,6 +18,7 @@ export class AggregationProcessor extends WorkerHost {
     private readonly salesRepo: Repository<SalesRecord>,
     @InjectRepository(DashboardCache)
     private readonly cacheRepo: Repository<DashboardCache>,
+    private readonly allVerticals: AllVerticalsOverviewService,
   ) {
     super();
   }
@@ -28,6 +30,10 @@ export class AggregationProcessor extends WorkerHost {
         await this.dashboardService.getSummary();
         await this.dashboardService.getKpis();
         this.logger.log('Dashboard summary recomputed.');
+        break;
+
+      case 'recompute-all-verticals':
+        await this.allVerticals.computeListingSnapshot();
         break;
 
       case 'daily-sales-rollup':

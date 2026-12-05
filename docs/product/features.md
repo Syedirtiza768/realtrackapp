@@ -66,6 +66,11 @@ Shared by Auto Parts, Fashion and B&I at `/<workspace>/stock`. Design: [../archi
 - Channel quantity per store = linked warehouse stock − buffer + capped supplier quantity. It runs in shadow mode until push is enabled per store.
 - Weighted-average cost, valuation and aging reports, and a CSV-exportable ledger.
 
+## Store performance per vertical (2026-12-05)
+
+Each workspace (Automotive, Fashion, Business & Industrial) has a **Store performance** page for its own stores: how many listings are live on each eBay marketplace, what that stock is listed for, how many orders came in over 7 / 30 / 90 / 365 days compared with the period before, what state those orders are in on eBay (awaiting shipment, shipped, cancelled, refunded…), and which stores need attention (eBay login expired, listing figures not synced for 8 days). Details and decisions: [all-verticals-overview.md](all-verticals-overview.md).
+- Orders now record their eBay status. Older orders show "Not tracked yet" until eBay reports a change or a status refresh runs.
+
 ## Cross-store sale sync (2026-11-20)
 
 When a part sells on one eBay store, Omni removes it from every other connected eBay store, in every workspace, within a few minutes of the order import.

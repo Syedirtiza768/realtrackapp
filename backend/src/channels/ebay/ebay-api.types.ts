@@ -268,6 +268,8 @@ export interface EbayOrder {
   lastModifiedDate: string;
   orderFulfillmentStatus: string;
   orderPaymentStatus: string;
+  /** Present when a cancellation was requested or completed. */
+  cancelStatus?: { cancelState?: string };
   buyer: {
     username: string;
   };

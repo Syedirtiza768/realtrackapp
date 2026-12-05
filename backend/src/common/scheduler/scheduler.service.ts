@@ -228,6 +228,26 @@ export class SchedulerService {
     });
   }
 
+  /* ─── All verticals overview: listing snapshot every hour ─── */
+
+  /**
+   * The overview's listing figures aggregate the whole published-listings
+   * mirror (~30 s on production), so they are computed here, not per request.
+   * Reads the database only; no eBay calls.
+   */
+  @Cron('17 * * * *', { name: 'all-verticals-snapshot' })
+  async scheduleAllVerticalsSnapshot(): Promise<void> {
+    await this.leader.runIfLeader('all-verticals-snapshot', 3300, async () => {
+      const jobId = `all-verticals-snapshot-${Date.now()}`;
+      await this.dashboardQueue.add(
+        'recompute-all-verticals',
+        {},
+        { jobId, removeOnComplete: 24, removeOnFail: 24, attempts: 1 },
+      );
+      this.logger.log(`Enqueued all verticals snapshot: ${jobId}`);
+    });
+  }
+
   /* ─── Dashboard: Daily Sales Rollup at 1:00 AM ─── */
 
   @Cron('0 1 * * *', { name: 'dashboard-daily-rollup' })

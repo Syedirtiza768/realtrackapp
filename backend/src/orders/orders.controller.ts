@@ -132,4 +132,16 @@ export class OrdersController {
     }
     return this.ebayImportService.importFromAllStores();
   }
+
+  @Post('import/ebay/refresh-status')
+  @RequirePermissions('orders.import')
+  @ApiOperation({
+    summary:
+      'Re-read the eBay status of orders created in the last N days (default 90, max 90)',
+  })
+  refreshEbayOrderStatuses(@Query('days') days?: string) {
+    return this.ebayImportService.refreshRecentOrderStatuses(
+      days ? Number(days) : 90,
+    );
+  }
 }

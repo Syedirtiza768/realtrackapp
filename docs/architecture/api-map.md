@@ -63,6 +63,7 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 | integrations/ebay/sellerpundit | `sellerpundit-ebay.controller.ts` | `/integrations/ebay/sellerpundit` | `ebay.view` / `ebay.manage` / `ebay.connect` |
 | inventory | `inventory.controller.ts` | `/inventory` | `inventory.*` |
 | orders | `orders.controller.ts` | `/orders` | `orders.*` |
+| dashboard (store performance) | `dashboard/all-verticals-overview.controller.ts` | `/dashboard/store-overview` | vertical's dashboard permission (see below) |
 | dashboard | `dashboard.controller.ts` | `/dashboard` | `dashboard.view` |
 | dashboard (audit) | `dashboard.controller.ts` | `/audit-logs` | `audit.view` |
 | pricing | `pricing-intelligence.controller.ts` | `/pricing` | `pricing.view` |
@@ -110,6 +111,14 @@ Push path for eBay sales (Trading API Platform Notifications). Code: `backend/sr
 | DELETE | `/api/integrations/ebay/accounts/:id/order-notifications` | same | Disables the three events for the seller; leaves the shared app URL alone. **Changes settings on eBay.** |
 
 `main.ts` adds a `text` body parser for `text/xml`, `application/xml` and `application/soap+xml` (2 MB), so XML bodies arrive as a string with `rawBody`.
+
+
+## Store performance per vertical (2026-12-05)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/dashboard/store-overview?vertical=&days=` | `dashboard.view` / `fashion.dashboard.view` / `business_industrial.dashboard.view` for the vertical asked (403 otherwise) | One vertical's stores: connection state, active listings per eBay site and last sync, listed value per currency and ≈ USD, orders / units / revenue / AOV in the period vs the previous one, orders by eBay status, open orders, warehouse stock (value only with `stock.valuation.view`). No eBay calls: listing figures come from an hourly snapshot (`dashboard_metrics_cache` key `all-verticals:listings`, job `recompute-all-verticals`, cron `all-verticals-snapshot` at :17). `days` ∈ 7, 30, 90, 365 (else 30). |
+| POST | `/api/orders/import/ebay/refresh-status?days=90` | `orders.import` | Re-reads the eBay status of orders created in the last N days (max 90) and imports any missing; one getOrders call per 50 orders per store; the poll watermark is untouched. |
 
 ## Cross-store sale sync (2026-11-20)
 

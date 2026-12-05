@@ -47,7 +47,7 @@ describe('EbayOrderImportService', () => {
   };
   let storeRepo: { find: jest.Mock; findOneBy: jest.Mock; update: jest.Mock };
   let accountRepo: { find: jest.Mock; findOne: jest.Mock };
-  let orderRepo: { findOne: jest.Mock };
+  let orderRepo: { findOne: jest.Mock; update: jest.Mock };
   let fulfillmentApi: { getOrders: jest.Mock };
   let ordersService: { importOrder: jest.Mock };
   let service: EbayOrderImportService;
@@ -63,7 +63,10 @@ describe('EbayOrderImportService', () => {
       find: jest.fn(() => Promise.resolve([])),
       findOne: jest.fn(),
     };
-    orderRepo = { findOne: jest.fn(() => Promise.resolve(null)) };
+    orderRepo = {
+      findOne: jest.fn(() => Promise.resolve(null)),
+      update: jest.fn(() => Promise.resolve(undefined)),
+    };
     fulfillmentApi = { getOrders: jest.fn() };
     ordersService = { importOrder: jest.fn(() => Promise.resolve({})) };
     service = new EbayOrderImportService(
@@ -101,6 +104,88 @@ describe('EbayOrderImportService', () => {
     );
   });
 
+  it('records the eBay status of a new order', async () => {
+    fulfillmentApi.getOrders.mockResolvedValue({
+      orders: [
+        ebayOrder('O1', new Date().toISOString(), {
+          lastModifiedDate: new Date().toISOString(),
+          orderFulfillmentStatus: 'NOT_STARTED',
+          orderPaymentStatus: 'PAID',
+        }),
+      ],
+      total: 1,
+    });
+
+    await service.importFromStore('store-1');
+
+    expect(ordersService.importOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelStatus: 'awaiting_shipment',
+        channelStatusDetail: {
+          fulfillment: 'NOT_STARTED',
+          payment: 'PAID',
+          cancel: null,
+        },
+      }),
+    );
+  });
+
+  it('updates the eBay status of a known order instead of skipping it', async () => {
+    orderRepo.findOne.mockResolvedValue({
+      id: 'order-1',
+      channelStatus: 'awaiting_shipment',
+      channelStatusDetail: {
+        fulfillment: 'NOT_STARTED',
+        payment: 'PAID',
+        cancel: null,
+      },
+    });
+    fulfillmentApi.getOrders.mockResolvedValue({
+      orders: [
+        ebayOrder('O1', new Date(Date.now() - 3 * HOUR).toISOString(), {
+          lastModifiedDate: new Date().toISOString(),
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+      ],
+      total: 1,
+    });
+
+    const result = await service.importFromStore('store-1');
+
+    expect(result.imported).toBe(0);
+    expect(ordersService.importOrder).not.toHaveBeenCalled();
+    expect(orderRepo.update).toHaveBeenCalledWith(
+      'order-1',
+      expect.objectContaining({ channelStatus: 'shipped' }),
+    );
+  });
+
+  it('leaves a known order alone when eBay reports no change', async () => {
+    orderRepo.findOne.mockResolvedValue({
+      id: 'order-1',
+      channelStatus: 'shipped',
+      channelStatusDetail: {
+        fulfillment: 'FULFILLED',
+        payment: 'PAID',
+        cancel: null,
+      },
+    });
+    fulfillmentApi.getOrders.mockResolvedValue({
+      orders: [
+        ebayOrder('O1', new Date().toISOString(), {
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+      ],
+      total: 1,
+    });
+
+    await service.importFromStore('store-1');
+
+    expect(orderRepo.update).not.toHaveBeenCalled();
+  });
+
   it('re-reads a little before the watermark so late-appearing orders are not missed', async () => {
     const lastSyncAt = store.lastSyncAt!;
     fulfillmentApi.getOrders.mockResolvedValue({ orders: [], total: 0 });
@@ -110,7 +195,7 @@ describe('EbayOrderImportService', () => {
     const [[, { filter }]] = fulfillmentApi.getOrders.mock.calls as Array<
       [string, { filter: string }]
     >;
-    const since = new Date(filter.match(/creationdate:\[(.+)\.\.\]/)![1]);
+    const since = new Date(filter.match(/lastmodifieddate:\[(.+)\.\.\]/)![1]);
     expect(since.getTime()).toBe(lastSyncAt.getTime() - 10 * 60_000);
   });
 

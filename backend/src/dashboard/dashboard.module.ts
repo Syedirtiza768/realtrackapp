@@ -11,6 +11,8 @@ import {
   AuditLogController,
 } from './dashboard.controller.js';
 import { AggregationProcessor } from './processors/aggregation.processor.js';
+import { AllVerticalsOverviewService } from './all-verticals-overview.service.js';
+import { AllVerticalsOverviewController } from './all-verticals-overview.controller.js';
 
 @Module({
   imports: [
@@ -22,8 +24,16 @@ import { AggregationProcessor } from './processors/aggregation.processor.js';
     ]),
     BullModule.registerQueue({ name: 'dashboard' }),
   ],
-  controllers: [DashboardController, AuditLogController],
-  providers: [DashboardService, AggregationProcessor],
-  exports: [DashboardService],
+  controllers: [
+    DashboardController,
+    AuditLogController,
+    AllVerticalsOverviewController,
+  ],
+  providers: [
+    DashboardService,
+    AggregationProcessor,
+    AllVerticalsOverviewService,
+  ],
+  exports: [DashboardService, AllVerticalsOverviewService],
 })
 export class DashboardModule {}

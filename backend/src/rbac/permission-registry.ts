@@ -821,6 +821,7 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   preview: 'listings.view',
   'bulk-actions': 'listings.update',
   orders: 'orders.view',
+  'store-overview': 'dashboard.view',
   automation: 'automation.view',
   templates: 'templates.view',
   audit: 'audit.view',

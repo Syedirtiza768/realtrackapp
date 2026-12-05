@@ -235,7 +235,10 @@ export class OrdersService {
   // ─── Import from marketplace ───
 
   private assertLifecycleOwner(order: Order) {
-    if (order.channel === 'motoark') throw new BadRequestException('MotoArk orders must be updated through the signed MotoArk order-events contract');
+    if (order.channel === 'motoark')
+      throw new BadRequestException(
+        'MotoArk orders must be updated through the signed MotoArk order-events contract',
+      );
   }
 
   async importOrder(data: {
@@ -265,6 +268,10 @@ export class OrdersService {
       unitPrice: string;
     }>;
     orderedAt?: Date;
+    /** Marketplace state at import (see order-channel-status.util). */
+    channelStatus?: string | null;
+    channelStatusDetail?: Record<string, string | null> | null;
+    channelUpdatedAt?: Date | null;
   }): Promise<Order> {
     // Idempotency: check if order already exists
     const existing = await this.orderRepo.findOne({
@@ -296,6 +303,9 @@ export class OrdersService {
       currency: data.financials.currency ?? 'USD',
       marketplaceFee: data.financials.fee ?? '0',
       orderedAt: data.orderedAt ?? new Date(),
+      channelStatus: data.channelStatus ?? null,
+      channelStatusDetail: data.channelStatusDetail ?? null,
+      channelUpdatedAt: data.channelUpdatedAt ?? null,
     });
 
     // Order + lines commit together. A line that fails to insert must not leave a

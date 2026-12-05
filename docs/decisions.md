@@ -13,6 +13,14 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-05 — Store performance is per vertical, and orders carry eBay's status
+
+- **Per vertical (user, 2026-12-05: "show it separately on every vertical for its own").** One page component, mounted in each workspace with its vertical; the API filters stores by `vertical_config.defaultVertical` and stock by `inventory_items.vertical`. Each page is gated by that vertical's dashboard permission, because Fashion and B&I roles have no `orders.view`.
+- **Marketplace = the eBay site the listing is live on**, read from the listing URL domain, then the currency. The mirror's `marketplace_id` is the account default, so it put GBP/EUR/AUD/CAD listings under EBAY_MOTORS_US. Euro listings with an `ebay.com` URL are "EUR site (not recorded)" rather than a guess.
+- **Order status lives in new `channel_status` columns, not `status`.** `status` is the app's own lifecycle (state machine, stock reservations on transitions); writing eBay's state into it would bypass those transitions.
+- **Order poll filter changed from `creationdate` to `lastmodifieddate`.** Same one call per store per minute (the order-poll rule stands), but status changes now arrive too. A failed order holds the watermark at its lastModifiedDate.
+- **Listing figures are an hourly snapshot** in `dashboard_metrics_cache`, because the aggregation over ~1.5M mirror rows takes ~30 s on production; a read older than 2 h triggers a background recompute.
+
 ## 2026-12-05 — eBay quota: what was cut and what was kept
 
 - eBay's Application Growth Check needs real daily volumes; the audit found Trading 518s and Taxonomy 429s, mostly from calls repeated for no reason. Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.

@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Boxes,
   ClipboardCheck,
   Database,
@@ -16,6 +17,7 @@ import VerticalWorkspaceShell, { type VerticalNavItem } from '../layout/Vertical
 
 const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: LayoutDashboard, label: 'Overview', path: '/business-industrial', end: true, permission: 'business_industrial.dashboard.view' },
+  { icon: BarChart3, label: 'Store performance', path: '/business-industrial/store-overview', permission: 'business_industrial.dashboard.view' },
   {
     icon: Database,
     label: 'Catalog',

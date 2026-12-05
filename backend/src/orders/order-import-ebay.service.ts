@@ -15,12 +15,16 @@ import type {
   EbayOrder,
   EbayLineItem,
 } from '../channels/ebay/ebay-api.types.js';
+import {
+  ebayChannelStatus,
+  ebayChannelStatusDetail,
+} from './order-channel-status.util.js';
 
 /** First import for a store looks back this far. */
 const FIRST_RUN_WINDOW_MS = 60 * 60_000;
 /**
  * Each run re-reads this far behind the watermark: eBay can surface an order a
- * few minutes after its creationDate. Re-reading is safe — import is idempotent.
+ * few minutes after it changed. Re-reading is safe — import is idempotent.
  */
 const LOOKBACK_MS = 10 * 60_000;
 /** An order that keeps failing holds the watermark back at most this long. */
@@ -198,8 +202,12 @@ export class EbayOrderImportService {
    * Import orders from a specific eBay store since its watermark.
    *
    * stores.last_sync_at is the order-import watermark: every eBay order created
-   * before it has been imported. It only moves past an order once that order is
-   * saved — a failed order holds it back so the next run retries it.
+   * or changed before it has been seen. The poll asks for orders *modified*
+   * since then (a new order's lastModifiedDate is its creation or later), so
+   * one call per store brings both new orders and status changes (paid,
+   * shipped, cancelled, refunded) of known ones. It only moves past an order
+   * once that order is saved — a failed order holds it back so the next run
+   * retries it.
    */
   async importFromStore(
     storeId: string,
@@ -225,7 +233,7 @@ export class EbayOrderImportService {
     let hasMore = true;
 
     while (hasMore) {
-      const filter = `creationdate:[${since.toISOString()}..] `;
+      const filter = `lastmodifieddate:[${since.toISOString()}..]`;
       const page = await this.fulfillmentApi.getOrders(storeId, {
         filter,
         limit,
@@ -243,12 +251,14 @@ export class EbayOrderImportService {
             `Failed to import eBay order ${ebayOrder.orderId} for store ${store.storeName} (will retry next run): ${msg}`,
           );
           errors++;
-          const createdAt = new Date(ebayOrder.creationDate);
+          const changedAt = new Date(
+            ebayOrder.lastModifiedDate ?? ebayOrder.creationDate,
+          );
           if (
-            !Number.isNaN(createdAt.getTime()) &&
-            (!earliestFailure || createdAt < earliestFailure)
+            !Number.isNaN(changedAt.getTime()) &&
+            (!earliestFailure || changedAt < earliestFailure)
           ) {
-            earliestFailure = createdAt;
+            earliestFailure = changedAt;
           }
         }
       }
@@ -290,17 +300,100 @@ export class EbayOrderImportService {
   }
 
   /**
+   * Re-read the eBay state of every order of the active eBay stores created in
+   * the last `days` days, and import any that are missing. One getOrders call
+   * per 50 orders per store; the order-poll watermark is not touched. Used once
+   * to fill in orders imported before their eBay status was recorded.
+   */
+  async refreshRecentOrderStatuses(days: number): Promise<{
+    stores: number;
+    seen: number;
+    updated: number;
+    imported: number;
+    failedStores: Array<{ storeId: string; error: string }>;
+  }> {
+    const windowDays = Math.min(Math.max(Math.floor(days) || 0, 1), 90);
+    const since = new Date(Date.now() - windowDays * 24 * 60 * 60_000);
+    const { stores } = await this.resolveStoresToPoll();
+    let seen = 0;
+    let updated = 0;
+    let imported = 0;
+    const failedStores: Array<{ storeId: string; error: string }> = [];
+    for (const store of stores) {
+      try {
+        let offset = 0;
+        const limit = 50;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await this.fulfillmentApi.getOrders(store.id, {
+            filter: `creationdate:[${since.toISOString()}..]`,
+            limit,
+            offset,
+          });
+          const orders = page.orders ?? [];
+          for (const ebayOrder of orders) {
+            seen++;
+            const before = await this.orderRepo.findOne({
+              select: { id: true, channelStatus: true },
+              where: { channel: 'ebay', externalOrderId: ebayOrder.orderId },
+            });
+            const wasNew = await this.importSingleOrder(ebayOrder, store);
+            if (wasNew) imported++;
+            else if (before?.channelStatus !== ebayChannelStatus(ebayOrder))
+              updated++;
+          }
+          offset += limit;
+          hasMore = orders.length === limit && offset < (page.total ?? 0);
+        }
+      } catch (err: unknown) {
+        failedStores.push({
+          storeId: store.id,
+          error: (err instanceof Error ? err.message : String(err)).slice(
+            0,
+            300,
+          ),
+        });
+      }
+    }
+    this.logger.log(
+      `Order status refresh (${windowDays}d): ${stores.length} store(s), ${seen} order(s) seen, ${updated} updated, ${imported} imported, ${failedStores.length} store(s) failed`,
+    );
+    return { stores: stores.length, seen, updated, imported, failedStores };
+  }
+
+  /**
    * Import a single eBay order. Returns true if it was new (not a duplicate).
+   * A known order only gets its eBay status refreshed.
    */
   private async importSingleOrder(
     ebayOrder: EbayOrder,
     store: Store,
   ): Promise<boolean> {
+    const channelStatus = ebayChannelStatus(ebayOrder);
+    const channelStatusDetail = ebayChannelStatusDetail(ebayOrder);
+    const changedAt = new Date(ebayOrder.lastModifiedDate);
+    const channelUpdatedAt = Number.isNaN(changedAt.getTime())
+      ? null
+      : changedAt;
+
     // Idempotency: check if already imported
     const existing = await this.orderRepo.findOne({
       where: { channel: 'ebay', externalOrderId: ebayOrder.orderId },
     });
-    if (existing) return false;
+    if (existing) {
+      const unchanged =
+        existing.channelStatus === channelStatus &&
+        JSON.stringify(existing.channelStatusDetail ?? null) ===
+          JSON.stringify(channelStatusDetail);
+      if (!unchanged) {
+        await this.orderRepo.update(existing.id, {
+          channelStatus,
+          channelStatusDetail,
+          channelUpdatedAt,
+        });
+      }
+      return false;
+    }
 
     // Extract shipping from fulfillmentStartInstructions
     const shipTo =
@@ -360,6 +453,9 @@ export class EbayOrderImportService {
       },
       items,
       orderedAt: new Date(ebayOrder.creationDate),
+      channelStatus,
+      channelStatusDetail,
+      channelUpdatedAt,
     });
 
     // OrdersService.importOrder emits 'order.new' (stock allocation) for new orders.

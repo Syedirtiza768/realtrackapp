@@ -23,6 +23,7 @@ import VerticalWorkspaceShell, { type VerticalNavItem } from '../layout/Vertical
 
 const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: LayoutDashboard, label: 'Overview', path: '/fashion', end: true, permission: 'fashion.dashboard.view' },
+  { icon: BarChart3, label: 'Store performance', path: '/fashion/store-overview', permission: 'fashion.dashboard.view' },
   {
     icon: Warehouse,
     label: 'Catalog',

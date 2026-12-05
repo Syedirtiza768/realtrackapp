@@ -336,7 +336,10 @@
 | `organizationId` | uuid | Nullable |
 | `channelOrderId` | varchar | Order ID from marketplace |
 | `channel` | varchar | ebay, shopify, etc. |
-| `status` | varchar | pending, processing, shipped, cancelled |
+| `status` | varchar | pending, processing, shipped, cancelled (internal lifecycle) |
+| `channel_status` | varchar(30) | Marketplace state (2026-12-05): awaiting_payment, payment_failed, awaiting_shipment, partly_shipped, shipped, cancel_requested, cancelled, partly_refunded, refunded; null = not tracked yet. See `orders/order-channel-status.util.ts` |
+| `channel_status_detail` | jsonb | Raw eBay states `{ fulfillment, payment, cancel }` |
+| `channel_updated_at` | timestamptz | eBay `lastModifiedDate` of the last change seen |
 | `buyerUsername` | varchar | Customer username |
 | `buyerEmail` | varchar | Customer email |
 | `totalAmount` | numeric(12,2) | Order total |
@@ -490,6 +493,7 @@ One row per (order line, other listing of the sold SKU), written by `CrossStoreS
 | `ListingOptimizationPipeline` | 1775300000000 | Optimization pipeline |
 | `RbacFoundation` | 1775400000000 | RBAC tables |
 | `ClientSettings` | 1775400000001 | Client settings |
+| `OrderChannelStatus` | 1792700000000 | `orders.channel_status`, `channel_status_detail`, `channel_updated_at` (2026-12-05; additive, nullable) |
 
 ---
 

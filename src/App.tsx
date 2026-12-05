@@ -11,6 +11,8 @@ import LandingPage from './components/landing/LandingPage';
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
 // The shell, providers, auth guard and landing page stay in the entry bundle.
 const Dashboard = lazy(() => import('./components/dashboard/Dashboard'));
+// Per-vertical store performance (each vertical sees only its own stores).
+const StoreOverviewPage = lazy(() => import('./components/dashboard/StoreOverviewPage'));
 
 const ListingEditor = lazy(() => import('./components/listings/ListingEditor'));
 const RevisionHistory = lazy(() => import('./components/listings/RevisionHistory'));
@@ -121,6 +123,7 @@ function AutoPartsRoutes() {
 
     return <Suspense fallback={<RouteFallback />}><Routes>
         <Route index element={protect('dashboard.view', <Dashboard />)} />
+        <Route path="store-overview" element={protect('dashboard.view', <StoreOverviewPage vertical="automotive" />)} />
         <Route path="listings/new" element={protect('listings.create', <SingleListingPipeline />)} />
         <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
         <Route path="listings/:id/history" element={protect('listings.view', <RevisionHistory />)} />
@@ -234,6 +237,7 @@ function App() {
                     </ProtectedRoute>
                 }>
                    <Route index element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><FashionDashboardPage /></ProtectedRoute>} />
+                    <Route path="store-overview" element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><StoreOverviewPage vertical="fashion" /></ProtectedRoute>} />
                    <Route path="listings/new" element={<ProtectedRoute permissions={['fashion.listings.create']} loginPath="/fashion/login"><FashionListingEditorPage /></ProtectedRoute>} />
                     {/* Quick capture: phone-first photo slots, batch SKU, measurement chart, background identification */}
                     <Route path="capture" element={<ProtectedRoute permissions={['fashion.listings.create']} loginPath="/fashion/login"><FashionCapturePage /></ProtectedRoute>} />
@@ -270,6 +274,7 @@ function App() {
                     </ProtectedRoute>
                 }>
                    <Route index element={<ProtectedRoute permissions={['business_industrial.dashboard.view']} loginPath="/business-industrial/login"><BusinessIndustrialDashboardPage /></ProtectedRoute>} />
+                    <Route path="store-overview" element={<ProtectedRoute permissions={['business_industrial.dashboard.view']} loginPath="/business-industrial/login"><StoreOverviewPage vertical="business_industrial" /></ProtectedRoute>} />
                     <Route path="catalog" element={<ProtectedRoute permissions={['business_industrial.listings.view']} loginPath="/business-industrial/login"><BusinessIndustrialCatalogWorkspacePage /></ProtectedRoute>} />
                     <Route path="listings" element={<ProtectedRoute permissions={['business_industrial.listings.view']} loginPath="/business-industrial/login"><BusinessIndustrialCatalogWorkspacePage /></ProtectedRoute>} />
                    <Route path="listings/editor" element={<ProtectedRoute permissions={['business_industrial.listings.view']} loginPath="/business-industrial/login"><BusinessIndustrialListingsPage /></ProtectedRoute>} />

@@ -458,6 +458,15 @@ Hold / Release, Edit form, measurement unit buttons, the AI fixer's note per iss
 `batchApi.ts` knows the new states `ENRICHING`, `SKIPPED` and `PAUSED`. See
 [FASHION_PUBLISH_STUDIO.md](architecture/FASHION_PUBLISH_STUDIO.md).
 
+## Store performance pages (2026-12-05)
+
+`src/components/dashboard/StoreOverviewPage.tsx` takes `vertical` and is mounted three times:
+`/auto-parts/store-overview` (`Shell` nav "Store performance", `dashboard.view`),
+`/fashion/store-overview` (`FashionShell`, `fashion.dashboard.view`) and
+`/business-industrial/store-overview` (`BusinessIndustrialShell`, `business_industrial.dashboard.view`).
+It reads `GET /api/dashboard/store-overview?vertical=&days=`; each page shows only that vertical's stores.
+See [product/all-verticals-overview.md](product/all-verticals-overview.md).
+
 ## Related Documentation
 
 - **API Map**: `/docs/API_MAP.md`

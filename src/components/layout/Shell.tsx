@@ -27,6 +27,7 @@ import {
   HardDrive,
   Warehouse,
   SearchCode,
+  BarChart3,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -52,6 +53,13 @@ const NAV_ITEMS: NavItem[] = [
     path: "/",
     permission: "dashboard.view",
     moduleKey: "",
+  },
+  {
+    icon: BarChart3,
+    label: "Store performance",
+    path: "/store-overview",
+    permission: "dashboard.view",
+    moduleKey: "store-overview",
   },
   {
     icon: ShoppingBag,
