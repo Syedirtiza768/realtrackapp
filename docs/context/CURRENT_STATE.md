@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-05, 18:23 UTC (released: origin/main `f1e04e17`; production backend `order-history-f1e04e17-20261205`, frontend `store-overview-4e470e18-20261205`)**: the 37 eBay orders placed before their stores joined Omni are imported as history (no stock allocation or cross-store sync); new stores get their last 90 days the same way. Cross-store sync now skips orders eBay reports cancelled/refunded. Open: `BLA-04369` (BMW X5 tail light, sold 2026-12-01 on Motor Supply Company) is still live on 6 BLACKLINEAUTOPARTS and 3 GMCadiFordRover4*4 listings; 5 stores need an eBay reconnect.
+
 **2026-12-05, evening (released: origin/main `4e470e18`; production backend and frontend `store-overview-4e470e18-20261205`)**: Store performance page in every vertical (`/auto-parts|/fashion|/business-industrial` + `/store-overview`), each for its own stores. Orders now carry eBay's status (`orders.channel_status`); 961 recent orders were filled in after boot, and 37 eBay orders from the last 90 days were found missing from Omni (left alone, not imported). Record: `docs/product/all-verticals-overview.md`.
 
 **2026-12-05 (released: origin/main `6a254788`; production backend `ebay-quota-6a254788-20261205`, frontend still `studio-skipai-fb59a577-20261203`)**: fewer eBay API calls — app-token, Taxonomy, publish policy-list and allowance-check caches, cross-store retries re-query only failed stores, queue retry backoff, generic inventory sync skips eBay. Order polling stays every minute (user rule). Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.

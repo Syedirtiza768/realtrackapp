@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store performance per vertical (2026-12-05, main 4e470e18) — current
+## Order history backfill (2026-12-05, main f1e04e17) — current
+
+Backend only, two releases on the same evening: `order-history-b40dd895-20261205` (18:17 UTC) then
+`order-history-f1e04e17-20261205` (18:23 UTC), each `FROM` the previous image with the whole dist replaced by the build of
+main. The live dist matched the previous build except for the changed files (3, then 1). No migration. On the first boot
+the history backfill imported all 37 missing eBay orders as history (Salvage Auto Parts 12, Parts Bazar 360 10, Motor
+Supply Company 9, Artistic Haul 4, Primewardrobeusa 2), refreshed known orders' eBay status, queued no cross-store sale
+sync, and logged no errors; 5 stores with expired eBay logins were skipped (prime motive, K. Brit Auto Depot - UK, Prime
+Wardrobe De, K. Euro Japan Auto Parts, Business & Industrial eBay store) and are retried on each boot. The second boot
+ran no backfill (markers set). Frontend unchanged (`store-overview-4e470e18-20261205`). Folders
+`/home/ubuntu/realtrackapp-order-history-{b40dd895,f1e04e17}-20261205/`. Rollback: `compose-args-backend.rollback.txt`
+there (images also tagged `rollback-order-history-*`).
+
+## Store performance per vertical (2026-12-05, main 4e470e18)
 
 Backend and frontend `store-overview-4e470e18-20261205` = `FROM ebay-quota-6a254788-20261205` (backend) /
 `FROM studio-skipai-fb59a577-20261203` (frontend) with the whole dist / html root replaced by the build of main

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-05 — Orders from before a store joined Omni (not released yet)
+## 2026-12-05 — Orders from before a store joined Omni (released: main `f1e04e17`, backend `order-history-f1e04e17-20261205`)
 
 - **Fix:** a store's first order poll only looked back one hour, so sales made before the store was added to Omni were never imported (37 eBay orders in the last 90 days: Salvage Auto Parts, Parts Bazar 360, Motor Supply Company, Artistic Haul, Primewardrobeusa). Each polled store now gets its last 90 days of eBay orders once — after boot for existing stores, on the first poll for new ones. Orders older than an hour are imported **for the record only**: no stock allocation and no cross-store sale sync for a sale that happened before Omni managed the store. Marker: `stores.config.orderHistoryBackfilledAt`.
 - **Fix:** cross-store sale sync skipped cancelled/refunded orders by Omni's own `status`, which stays `pending` for imported eBay orders; it now also checks eBay's `channel_status`.
