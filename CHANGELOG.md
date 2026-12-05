@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-05 — Fewer eBay API calls (not released yet)
+## 2026-12-05 — Fewer eBay API calls (released: main `6a254788`, backend `ebay-quota-6a254788-20261205`)
 
 - The eBay application token (Browse, Taxonomy, Analytics) is cached until shortly before it expires instead of requested for every call.
 - Taxonomy: the default category tree id is cached per marketplace, item aspects per category for 24 hours (`EBAY_TAXONOMY_ASPECTS_CACHE_HOURS`). After a 429, Taxonomy calls pause for 30 seconds instead of hitting eBay again.

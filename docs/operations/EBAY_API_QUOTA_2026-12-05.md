@@ -1,8 +1,8 @@
 # eBay API quota audit and reductions (2026-12-05)
 
 Read-only audit of production eBay API use for eBay's Application Growth Check,
-followed by code changes that cut calls the app did not need. Not yet released
-as of this record; see `CHANGELOG.md`.
+followed by code changes that cut calls the app did not need. Released
+2026-12-05 16:58 UTC as backend `ebay-quota-6a254788-20261205` (main `6a254788`).
 
 ## What calls eBay
 

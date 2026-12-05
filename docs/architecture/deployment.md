@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish Studio skip the AI check (2026-12-03, main fb59a577) — current
+## Fewer eBay API calls (2026-12-05, main 6a254788) — current
+
+Backend `ebay-quota-6a254788-20261205` = `FROM studio-skipai-fb59a577-20261203` with the whole dist replaced by the build
+of main `6a254788` (LF worktree, `nest build`). A build of `fb59a577` matched all 745 live compiled files by md5 first;
+the new build differs in exactly the 8 changed files (no migration). The override differs from the previous one only in
+the image line (Anthropic env and the one-minute order poll kept). Switched 2026-12-05 16:58 UTC after gating on no
+active BullMQ jobs, no pending publish targets, no open Fashion batches and no `pg_dump`; healthy at once, order import
+ran every minute afterwards with no ERROR lines, site 200. Frontend unchanged. Folder
+`/home/ubuntu/realtrackapp-ebay-quota-6a254788-20261205/`. Rollback: recreate the backend with
+`compose-args-backend.rollback.txt` there (image also tagged `rollback-ebay-quota-6a254788-20261205`).
+
+## Publish Studio skip the AI check (2026-12-03, main fb59a577)
 
 Backend and frontend `studio-skipai-fb59a577-20261203` = `FROM studio-picks-bcce13a2-20261203` with the whole dist /
 html root replaced by the build of main `fb59a577` (LF worktree). Backend compiled diff against live: seven files in

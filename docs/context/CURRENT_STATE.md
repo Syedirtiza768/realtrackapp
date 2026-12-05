@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-05 (released: origin/main `6a254788`; production backend `ebay-quota-6a254788-20261205`, frontend still `studio-skipai-fb59a577-20261203`)**: fewer eBay API calls — app-token, Taxonomy, publish policy-list and allowance-check caches, cross-store retries re-query only failed stores, queue retry backoff, generic inventory sync skips eBay. Order polling stays every minute (user rule). Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.
+
 **2026-12-03, evening (released: origin/main `fb59a577`; production backend and frontend `studio-skipai-fb59a577-20261203` run it)**: Publish Studio can skip the AI check; live runs then need the person to confirm authenticity. The live Fashion Story run `34cc5132` (1,999 listings) was stopped on the server at about 14:42 UTC: 21 rows done (3 updated), 1,978 paused untouched.
 
 **2026-12-03, later (released: origin/main `bcce13a2`; production ran it until the evening release)**: in Publish Studio a policy or location picked for a store also updates live listings; "Default" keeps the live ones. The "Policies and location" checkbox is gone.
