@@ -117,6 +117,12 @@ policy returns AccessDenied and `/api/storage/serve` maps that to HTTP 404.
   can edit the label after listing. eBay does not let a live ManageBySKU listing
   switch tracking methods; listings created under the old SKU-tracking mode
   must be relisted before their custom label can be changed.
+- eBay quota (2026-12-05): the application token, each marketplace's default
+  category tree id, item aspects per category (24 h), a store's policy lists
+  during publishing (10 min) and the Trading allowance check (60 s) are cached
+  in memory, and a retried cross-store sale sync re-asks eBay only for stores
+  whose SKU lookup failed. See
+  `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.
 - eBay Motors publish validates the stored category against taxonomy before
   creating the inventory offer. A cached or live verified leaf is used when
   available; if taxonomy is unavailable, the service uses the known publishable

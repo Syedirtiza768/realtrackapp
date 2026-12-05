@@ -13,16 +13,33 @@ type AnalyticsResponse = {
   }>;
 };
 
+type PublishCapacity = { remaining: number; limit: number; reset: Date };
+
 @Injectable()
 export class EbayTradingQuotaService {
+  /**
+   * The last Analytics answer, reused for a minute. Every publish submission
+   * checks the allowance; back-to-back submissions don't need a fresh call.
+   */
+  private cached: { value: PublishCapacity; at: number } | null = null;
+  private static readonly CACHE_MS = 60_000;
+
   constructor(private readonly auth: EbayAuthService) {}
 
   /** eBay's application-wide Trading allowance, shared by publishing and reads. */
-  async getPublishCapacity(): Promise<{
-    remaining: number;
-    limit: number;
-    reset: Date;
-  }> {
+  async getPublishCapacity(): Promise<PublishCapacity> {
+    if (
+      this.cached &&
+      Date.now() - this.cached.at < EbayTradingQuotaService.CACHE_MS
+    ) {
+      return { ...this.cached.value };
+    }
+    const value = await this.fetchPublishCapacity();
+    this.cached = { value, at: Date.now() };
+    return { ...value };
+  }
+
+  private async fetchPublishCapacity(): Promise<PublishCapacity> {
     try {
       const token = await this.auth.getApplicationToken();
       const baseUrl = this.auth.getApiConfig().baseUrl;

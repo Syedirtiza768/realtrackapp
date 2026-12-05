@@ -1220,6 +1220,59 @@ describe('EbayPublishService', () => {
     });
   });
 
+  describe('Account API policy lists', () => {
+    const store = {
+      id: 'store-1',
+      storeName: 'My Store',
+      ebayMarketplaceId: 'EBAY_US',
+      config: { marketplace: 'EBAY_US' },
+    };
+    const account = { id: 'acct-1', connectionSource: 'native_oauth' };
+
+    function withSellAccount() {
+      const policy = (id: string) => [
+        { ebayPolicyId: id, name: 'Default', isDefault: true, raw: {} },
+      ];
+      const sellAccount = {
+        listFulfillmentPolicies: jest
+          .fn()
+          .mockResolvedValue(policy('10000000001')),
+        listPaymentPolicies: jest.fn().mockResolvedValue(policy('10000000002')),
+        listReturnPolicies: jest.fn().mockResolvedValue(policy('10000000003')),
+      };
+      (svc as any).sellAccount = sellAccount;
+      return sellAccount;
+    }
+
+    it('fetches the store policy lists once for a run of publishes', async () => {
+      const sellAccount = withSellAccount();
+      const first = await (svc as any).refreshPoliciesFromEbayApi(
+        store,
+        account,
+      );
+      const second = await (svc as any).refreshPoliciesFromEbayApi(
+        store,
+        account,
+      );
+
+      expect(second).toEqual(first);
+      expect(first.fulfillmentPolicyId).toBe('10000000001');
+      expect(sellAccount.listFulfillmentPolicies).toHaveBeenCalledTimes(1);
+      expect(sellAccount.listPaymentPolicies).toHaveBeenCalledTimes(1);
+      expect(sellAccount.listReturnPolicies).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches again after eBay rejected the policies if the lists are not fresh', async () => {
+      const sellAccount = withSellAccount();
+      await (svc as any).refreshPoliciesFromEbayApi(store, account);
+      await (svc as any).refreshPoliciesFromEbayApi(store, account, {
+        maxAgeMs: -1,
+      });
+
+      expect(sellAccount.listFulfillmentPolicies).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('Trading API selection', () => {
     it('ignores the retired EBAY_LISTING_API_MODE for non-fashion listings', () => {
       (svc as any).config = mockConfig({ EBAY_LISTING_API_MODE: 'inventory' });

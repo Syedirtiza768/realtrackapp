@@ -74,6 +74,44 @@ describe('EbayAuthService', () => {
     );
   });
 
+  describe('getApplicationToken', () => {
+    it('reuses one client_credentials token until shortly before it expires', async () => {
+      const httpPost = jest
+        .fn()
+        .mockResolvedValue({
+          data: { access_token: 'app-1', expires_in: 7200 },
+        });
+      (svc as any).http = { post: httpPost };
+
+      const [a, b] = await Promise.all([
+        svc.getApplicationToken(),
+        svc.getApplicationToken(),
+      ]);
+      const c = await svc.getApplicationToken();
+
+      expect([a, b, c]).toEqual(['app-1', 'app-1', 'app-1']);
+      expect(httpPost).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches a new token after invalidation', async () => {
+      const httpPost = jest
+        .fn()
+        .mockResolvedValueOnce({
+          data: { access_token: 'app-1', expires_in: 7200 },
+        })
+        .mockResolvedValueOnce({
+          data: { access_token: 'app-2', expires_in: 7200 },
+        });
+      (svc as any).http = { post: httpPost };
+
+      await svc.getApplicationToken();
+      svc.invalidateApplicationToken();
+
+      await expect(svc.getApplicationToken()).resolves.toBe('app-2');
+      expect(httpPost).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('getApiConfig', () => {
     it('returns production config when EBAY_ENVIRONMENT=PRODUCTION', () => {
       const cfg = svc.getApiConfig();

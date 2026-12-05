@@ -806,16 +806,26 @@ export class ChannelsService {
       return { succeeded: 0, failed: 0 };
     }
 
-    const adapter = this.getAdapter(conn.channel);
-    const tokens = await this.getValidTokens(conn);
+    if (conn.channel === 'ebay') {
+      // eBay quantities are pushed by the StockModule (real stock, offer-level
+      // bulk updates). This generic sync would write the placeholder quantity
+      // below to every linked eBay listing, and its token refresh narrows the
+      // connection's token to the sell.inventory scope. On prod it only ever
+      // produced 401s from revoked connections every 2 hours.
+      return { succeeded: 0, failed: 0 };
+    }
 
     const channelListings = await this.instanceRepo.find({
       where: { connectionId },
     });
 
     if (channelListings.length === 0) {
+      // Nothing to push: don't refresh tokens (an eBay call) for nothing.
       return { succeeded: 0, failed: 0 };
     }
+
+    const adapter = this.getAdapter(conn.channel);
+    const tokens = await this.getValidTokens(conn);
 
     const items = channelListings
       .filter((cl) => cl.externalId)

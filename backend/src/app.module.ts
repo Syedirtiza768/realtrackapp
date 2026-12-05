@@ -102,6 +102,9 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
         },
         defaultJobOptions: {
           attempts: 3,
+          // Without a backoff BullMQ retries at once, so a job that failed on
+          // an eBay rate limit hit eBay again immediately.
+          backoff: { type: 'exponential', delay: 5_000 },
           removeOnComplete: { count: 100 },
           removeOnFail: { count: 200 },
         },

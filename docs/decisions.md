@@ -13,6 +13,14 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-05 — eBay quota: what was cut and what was kept
+
+- eBay's Application Growth Check needs real daily volumes; the audit found Trading 518s and Taxonomy 429s, mostly from calls repeated for no reason. Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.
+- **Order polling stays every minute for every store** (user, 2026-12-05: "no compromise on order polling"), although it is ~20,000 of the ~33,000 daily calls. Do not slow it to save quota.
+- **Image uploads stay per seller account** even though ~40% re-upload an image another store already hosts: `ebay_hosted_images` is account-scoped on purpose.
+- **Caches are in memory, per process.** Lists of policies (10 min), item aspects (24 h), the tree id, the app token and the Trading allowance (60 s) are safe to lose on restart; a restart only costs one fresh fetch each.
+- **The generic channel inventory sync skips eBay.** It sent a placeholder quantity 1 and refreshed tokens with only the `sell.inventory` scope into the row `EbayAuthService` reads; eBay stock belongs to the StockModule.
+
 ## 2026-12-03 — Publish Studio can skip the AI check
 
 - The user stopped a 1,999-listing live run (17 of the first 21 rows came back for review, mostly low AI confidence) and asked for a way past the AI check.

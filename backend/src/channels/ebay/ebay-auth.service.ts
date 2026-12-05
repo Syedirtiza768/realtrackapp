@@ -31,6 +31,11 @@ export class EbayAuthService {
   /** Buffer (in ms) before token expiry to trigger proactive refresh */
   private readonly refreshBufferMs = 30 * 60 * 1000; // 30 minutes
 
+  /** Cached client_credentials token shared by Browse / Taxonomy / Analytics. */
+  private appToken: { value: string; refreshAt: number } | null = null;
+  private appTokenInFlight: Promise<string> | null = null;
+  private static readonly APP_TOKEN_EARLY_RENEW_MS = 10 * 60 * 1000;
+
   constructor(
     private readonly configService: ConfigService,
     private readonly encryption: TokenEncryptionService,
@@ -227,8 +232,39 @@ export class EbayAuthService {
   /**
    * Get a valid Application Token (client_credentials grant).
    * Used for Taxonomy API and Browse API calls that don't require user context.
+   *
+   * The token is cached until shortly before it expires (eBay issues them for
+   * ~2 hours), and concurrent callers share one in-flight request. Before
+   * this cache every Browse / Taxonomy / Analytics call minted its own token,
+   * doubling those calls against the app's OAuth allowance.
    */
   async getApplicationToken(): Promise<string> {
+    const now = Date.now();
+    if (this.appToken && now < this.appToken.refreshAt) {
+      return this.appToken.value;
+    }
+    if (!this.appTokenInFlight) {
+      this.appTokenInFlight = this.fetchApplicationToken()
+        .then((token) => {
+          this.appToken = token;
+          return token.value;
+        })
+        .finally(() => {
+          this.appTokenInFlight = null;
+        });
+    }
+    return this.appTokenInFlight;
+  }
+
+  /** Drop the cached application token (e.g. after eBay rejected it). */
+  invalidateApplicationToken(): void {
+    this.appToken = null;
+  }
+
+  private async fetchApplicationToken(): Promise<{
+    value: string;
+    refreshAt: number;
+  }> {
     const { data } = await this.http.post(
       '/identity/v1/oauth2/token',
       new URLSearchParams({
@@ -243,7 +279,20 @@ export class EbayAuthService {
       },
     );
 
-    return data.access_token;
+    const expiresInSec = Number(data.expires_in);
+    const lifetimeMs =
+      Number.isFinite(expiresInSec) && expiresInSec > 0
+        ? expiresInSec * 1000
+        : 60 * 60 * 1000;
+    // Renew 10 minutes early (or at half-life for unusually short tokens).
+    const earlyMs = Math.min(
+      EbayAuthService.APP_TOKEN_EARLY_RENEW_MS,
+      lifetimeMs / 2,
+    );
+    return {
+      value: data.access_token,
+      refreshAt: Date.now() + lifetimeMs - earlyMs,
+    };
   }
 
   /**

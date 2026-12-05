@@ -83,6 +83,19 @@ export class EbayTaxonomyApiService {
   private circuitOpenUntil = 0;
   private static readonly CIRCUIT_TRIP_THRESHOLD = 2;
   private static readonly CIRCUIT_COOLDOWN_MS = 60_000;
+  private static readonly RATE_LIMIT_COOLDOWN_MS = 30_000;
+  private static readonly ASPECTS_CACHE_MAX = 2_000;
+
+  /** Default category tree id per marketplace (stable; cached for the process). */
+  private readonly treeIdByMarketplace = new Map<string, string>();
+  private readonly treeIdInFlight = new Map<string, Promise<string>>();
+  /** Item aspects per `${treeId}:${categoryId}`, kept for `aspectsTtlMs`. */
+  private readonly aspectsCache = new Map<
+    string,
+    { aspects: EbayAspect[]; expiresAt: number }
+  >();
+  private readonly aspectsInFlight = new Map<string, Promise<EbayAspect[]>>();
+  private readonly aspectsTtlMs: number;
 
   /** eBay US default category tree ID (all categories) */
   static readonly EBAY_US_TREE_ID = '0';
@@ -101,6 +114,11 @@ export class EbayTaxonomyApiService {
       Number(this.config.get('PIPELINE_TAXONOMY_RPS')) ||
       2;
     this.rateLimiter = new TokenBucketRateLimiter(rps);
+    const ttlHours = Number(
+      this.config.get('EBAY_TAXONOMY_ASPECTS_CACHE_HOURS'),
+    );
+    this.aspectsTtlMs =
+      (Number.isFinite(ttlHours) && ttlHours > 0 ? ttlHours : 24) * 3_600_000;
     const apiConfig = this.auth.getApiConfig();
     this.http = axios.create({
       baseURL: `${apiConfig.baseUrl}/commerce/taxonomy/v1`,
@@ -109,6 +127,15 @@ export class EbayTaxonomyApiService {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
+    });
+    // A rejected app token (revoked early) must not stay cached.
+    this.http.interceptors.response.use(undefined, (err: unknown) => {
+      if (
+        (err as { response?: { status?: number } })?.response?.status === 401
+      ) {
+        this.auth.invalidateApplicationToken();
+      }
+      return Promise.reject(err);
     });
   }
 
@@ -194,13 +221,32 @@ export class EbayTaxonomyApiService {
   async getDefaultCategoryTreeId(
     marketplace = EbayTaxonomyApiService.EBAY_US_MARKETPLACE,
   ): Promise<string> {
-    await this.rateLimiter.acquire();
-    const cfg = await this.appHeaders();
-    const { data } = await this.http.get(`/get_default_category_tree_id`, {
-      ...cfg,
-      params: { marketplace_id: marketplace },
-    });
-    return data.categoryTreeId;
+    // A marketplace's default tree id never changes at runtime; cache it for
+    // the life of the process (it used to cost a call + token per request).
+    const cached = this.treeIdByMarketplace.get(marketplace);
+    if (cached) return cached;
+    const pending = this.treeIdInFlight.get(marketplace);
+    if (pending) return pending;
+
+    const request = (async () => {
+      this.throwIfCoolingDown(`getDefaultCategoryTreeId(${marketplace})`);
+      await this.rateLimiter.acquire();
+      const cfg = await this.appHeaders();
+      try {
+        const { data } = await this.http.get(`/get_default_category_tree_id`, {
+          ...cfg,
+          params: { marketplace_id: marketplace },
+        });
+        const treeId = String(data.categoryTreeId);
+        this.treeIdByMarketplace.set(marketplace, treeId);
+        return treeId;
+      } catch (err) {
+        this.noteRateLimit(err);
+        throw err;
+      }
+    })().finally(() => this.treeIdInFlight.delete(marketplace));
+    this.treeIdInFlight.set(marketplace, request);
+    return request;
   }
 
   /**
@@ -310,13 +356,84 @@ export class EbayTaxonomyApiService {
     treeId?: string,
   ): Promise<EbayAspect[]> {
     const id = treeId ?? EbayTaxonomyApiService.EBAY_US_TREE_ID;
-    await this.rateLimiter.acquire();
-    const cfg = await this.appHeaders();
-    const { data } = await this.http.get(
-      `/category_tree/${id}/get_item_aspects_for_category`,
-      { ...cfg, params: { category_id: categoryId } },
+    const key = `${id}:${categoryId}`;
+    const now = Date.now();
+    const cached = this.aspectsCache.get(key);
+    // Hand out copies so a caller that edits its list cannot alter the cache.
+    if (cached && cached.expiresAt > now)
+      return structuredClone(cached.aspects);
+    const pending = this.aspectsInFlight.get(key);
+    if (pending) return pending.then((list) => structuredClone(list));
+
+    // Aspects change rarely; one fetch per category per TTL instead of one
+    // per product. Repeated fetches of the same few categories during fashion
+    // enrichment were what drew eBay's 429s.
+    const request = (async () => {
+      this.throwIfCoolingDown(`getItemAspectsForCategory(${categoryId})`);
+      await this.rateLimiter.acquire();
+      const cfg = await this.appHeaders();
+      try {
+        const { data } = await this.http.get(
+          `/category_tree/${id}/get_item_aspects_for_category`,
+          { ...cfg, params: { category_id: categoryId } },
+        );
+        const aspects = (data.aspects ?? []) as EbayAspect[];
+        this.rememberAspects(key, structuredClone(aspects));
+        return aspects;
+      } catch (err) {
+        this.noteRateLimit(err);
+        throw err;
+      }
+    })().finally(() => this.aspectsInFlight.delete(key));
+    this.aspectsInFlight.set(key, request);
+    return request;
+  }
+
+  private rememberAspects(key: string, aspects: EbayAspect[]): void {
+    this.aspectsCache.delete(key);
+    this.aspectsCache.set(key, {
+      aspects,
+      expiresAt: Date.now() + this.aspectsTtlMs,
+    });
+    // Map keeps insertion order: drop the oldest entries past the cap.
+    while (this.aspectsCache.size > EbayTaxonomyApiService.ASPECTS_CACHE_MAX) {
+      const oldest = this.aspectsCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.aspectsCache.delete(oldest);
+    }
+  }
+
+  /**
+   * Fail fast (no eBay call) while a recent 429 cool-down is in force.
+   * Callers that catch errors (e.g. fashion enrichment) fall back as before.
+   */
+  private throwIfCoolingDown(label: string): void {
+    const now = Date.now();
+    if (now < this.circuitOpenUntil) {
+      throw new Error(
+        `eBay Taxonomy cooling down after a 429 — skipping ${label} for ${this.circuitOpenUntil - now}ms`,
+      );
+    }
+  }
+
+  /** On a 429 outside the retry wrapper, pause Taxonomy calls briefly. */
+  private noteRateLimit(err: unknown): void {
+    const response = (
+      err as {
+        response?: { status?: number; headers?: Record<string, string> };
+      }
+    )?.response;
+    if (response?.status !== 429) return;
+    let waitMs = EbayTaxonomyApiService.RATE_LIMIT_COOLDOWN_MS;
+    const seconds = Number(response.headers?.['retry-after']);
+    if (Number.isFinite(seconds) && seconds > 0) waitMs = seconds * 1000;
+    this.circuitOpenUntil = Math.max(
+      this.circuitOpenUntil,
+      Date.now() + waitMs,
     );
-    return data.aspects ?? [];
+    this.logger.warn(
+      `eBay Taxonomy rate-limited (429) — pausing Taxonomy calls for ${waitMs}ms`,
+    );
   }
 
   // ──────────────────────────── Compatibility Properties ──────────

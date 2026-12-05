@@ -76,6 +76,15 @@ export class EbayBrowseApiService {
         Accept: 'application/json',
       },
     });
+    // A rejected app token (revoked early) must not stay cached.
+    this.http.interceptors.response.use(undefined, (err: unknown) => {
+      if (
+        (err as { response?: { status?: number } })?.response?.status === 401
+      ) {
+        this.auth.invalidateApplicationToken();
+      }
+      return Promise.reject(err);
+    });
     // Default 2 RPS — same as Taxonomy API
     this.rateLimiter = new TokenBucketRateLimiter(2);
   }

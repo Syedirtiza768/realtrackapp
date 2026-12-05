@@ -740,6 +740,34 @@ describe('CrossStoreSaleSyncService live SKU lookup', () => {
     ]);
   });
 
+  it('on retry only asks eBay again for the stores whose lookup failed', async () => {
+    const liveSku: Record<
+      string,
+      Array<{ itemId: string; sku: string }> | Error
+    > = {
+      'store-a': new Error('eBay timeout'),
+      'store-c': [{ itemId: '206', sku: 'BU2-6529' }],
+    };
+    const t = setup({
+      targets: [],
+      liveStores: stores,
+      liveSku,
+      live: { '206': { quantity: 1, quantitySold: 0 } },
+    });
+    await expect(t.service.syncOrder('order-1')).rejects.toThrow();
+    expect(t.trading.findLiveItemsBySku).toHaveBeenCalledTimes(2);
+
+    liveSku['store-a'] = [];
+    t.trading.findLiveItemsBySku.mockClear();
+    await t.service.syncOrder('order-1').catch(() => undefined);
+    expect(t.trading.findLiveItemsBySku).toHaveBeenCalledTimes(1);
+    expect(t.trading.findLiveItemsBySku).toHaveBeenCalledWith(
+      'store-a',
+      'BU2-6529',
+      'EBAY_US',
+    );
+  });
+
   it('can be switched off with CROSS_STORE_SALE_SYNC_LIVE_LOOKUP=0', async () => {
     process.env.CROSS_STORE_SALE_SYNC_LIVE_LOOKUP = '0';
     try {

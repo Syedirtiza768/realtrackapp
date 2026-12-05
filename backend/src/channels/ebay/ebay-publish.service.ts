@@ -21,7 +21,10 @@ import { EbayTaxonomyCacheService } from './ebay-taxonomy-cache.service.js';
 import { EbayAuthService } from './ebay-auth.service.js';
 import { EbayTradingApiService } from './ebay-trading-api.service.js';
 import { capEbayPublishQuantity } from './ebay-publish-quantity.util.js';
-import { EbaySellAccountApiService } from '../../integrations/ebay/services/ebay-sell-account-api.service.js';
+import {
+  EbaySellAccountApiService,
+  type EbayPolicyListItem,
+} from '../../integrations/ebay/services/ebay-sell-account-api.service.js';
 import { EbayPaReturnPolicyService } from '../../integrations/ebay/services/ebay-pa-return-policy.service.js';
 import {
   resolveMarketplaceId,
@@ -278,9 +281,22 @@ interface LeafCategoryResolution {
  *  - Partial success (some stores succeed, others fail)
  *  - Compatibility/fitment data attachment
  */
+type AccountPolicyLists = {
+  fulfill: EbayPolicyListItem[];
+  payment: EbayPolicyListItem[];
+  ret: EbayPolicyListItem[];
+};
+
 @Injectable()
 export class EbayPublishService {
   private readonly logger = new Logger(EbayPublishService.name);
+  /** Account API policy lists per `${storeId}:${marketplaceId}` (see loadAccountPolicyLists). */
+  private readonly policyListMemo = new Map<
+    string,
+    { fetchedAt: number; lists: Promise<AccountPolicyLists> }
+  >();
+  private static readonly POLICY_LIST_TTL_MS = 10 * 60 * 1000;
+  private static readonly POLICY_LIST_REJECTED_MAX_AGE_MS = 60 * 1000;
   private readonly compatibilityCategoryCache = new Map<string, boolean>();
   private readonly leafCategoryCache = new Map<
     string,
@@ -3326,6 +3342,8 @@ export class EbayPublishService {
       requestedFulfillmentPolicyName?: string;
       requestedPaymentPolicyName?: string;
       requestedReturnPolicyName?: string;
+      /** Reuse policy lists fetched at most this long ago (default 10 min). */
+      maxAgeMs?: number;
     },
   ): Promise<{
     fulfillmentPolicyId?: string;
@@ -3339,30 +3357,14 @@ export class EbayPublishService {
     try {
       // Use normal token expiry logic — don't force-refresh from SellerPundit
       // since the token was already refreshed during the earlier publish step.
-      const token = await this.auth.getAccessToken(store.id);
-      const baseUrl = await this.auth.getApiBaseUrlForStore(store.id);
       const marketplaceId = resolveMarketplaceId(store);
-
-      const [fulfill, payment, ret] = await Promise.all([
-        this.sellAccount.listFulfillmentPolicies(
-          token,
-          baseUrl,
-          marketplaceId,
-          controller.signal,
-        ),
-        this.sellAccount.listPaymentPolicies(
-          token,
-          baseUrl,
-          marketplaceId,
-          controller.signal,
-        ),
-        this.sellAccount.listReturnPolicies(
-          token,
-          baseUrl,
-          marketplaceId,
-          controller.signal,
-        ),
-      ]);
+      const { lists, fresh } = await this.loadAccountPolicyLists(
+        store,
+        marketplaceId,
+        controller.signal,
+        options?.maxAgeMs,
+      );
+      const { fulfill, payment, ret } = lists;
       // Prefer an exact match on the originally-requested profile name (e.g.
       // "BLAP shipping policy 3 KG") over eBay's isDefault flag or array order.
       // Without this, a mid-publish policy rejection (see
@@ -3417,6 +3419,7 @@ export class EbayPublishService {
 
       if (
         options?.persist &&
+        fresh &&
         (fulfillmentPolicyId || paymentPolicyId || returnPolicyId)
       ) {
         await this.persistAccountApiPolicies(
@@ -3448,6 +3451,66 @@ export class EbayPublishService {
       return {};
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The store's fulfillment / payment / return policy lists from the eBay
+   * Account API (3 calls), shared for a few minutes per store + marketplace.
+   *
+   * A bulk publish whose requested policy names are missing on a store used
+   * to re-fetch all three lists for every single listing (1,000 refreshes =
+   * 3,000 Account API calls in one 30-minute run on 2026-12-04). Policies do
+   * not change between listings of one run, so one fetch serves the batch.
+   */
+  private async loadAccountPolicyLists(
+    store: Store,
+    marketplaceId: string,
+    signal: AbortSignal,
+    maxAgeMs = EbayPublishService.POLICY_LIST_TTL_MS,
+  ): Promise<{ lists: AccountPolicyLists; fresh: boolean }> {
+    const key = `${store.id}:${marketplaceId}`;
+    const cached = this.policyListMemo.get(key);
+    if (cached && Date.now() - cached.fetchedAt <= maxAgeMs) {
+      return { lists: await cached.lists, fresh: false };
+    }
+
+    const lists = (async (): Promise<AccountPolicyLists> => {
+      // Use normal token expiry logic — don't force-refresh from SellerPundit
+      // since the token was already refreshed during the earlier publish step.
+      const token = await this.auth.getAccessToken(store.id);
+      const baseUrl = await this.auth.getApiBaseUrlForStore(store.id);
+      const [fulfill, payment, ret] = await Promise.all([
+        this.sellAccount.listFulfillmentPolicies(
+          token,
+          baseUrl,
+          marketplaceId,
+          signal,
+        ),
+        this.sellAccount.listPaymentPolicies(
+          token,
+          baseUrl,
+          marketplaceId,
+          signal,
+        ),
+        this.sellAccount.listReturnPolicies(
+          token,
+          baseUrl,
+          marketplaceId,
+          signal,
+        ),
+      ]);
+      return { fulfill, payment, ret };
+    })();
+    const entry = { fetchedAt: Date.now(), lists };
+    this.policyListMemo.set(key, entry);
+    try {
+      return { lists: await lists, fresh: true };
+    } catch (err) {
+      if (this.policyListMemo.get(key) === entry) {
+        this.policyListMemo.delete(key);
+      }
+      throw err;
     }
   }
 
@@ -3953,6 +4016,8 @@ export class EbayPublishService {
         requestedFulfillmentPolicyName: req.requestedFulfillmentPolicyName,
         requestedPaymentPolicyName: req.requestedPaymentPolicyName,
         requestedReturnPolicyName: req.requestedReturnPolicyName,
+        // eBay just rejected the policies: only reuse a very recent fetch.
+        maxAgeMs: EbayPublishService.POLICY_LIST_REJECTED_MAX_AGE_MS,
       });
 
       let returnPolicyId: string | undefined;

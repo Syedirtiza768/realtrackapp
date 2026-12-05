@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-05 — Fewer eBay API calls (not released yet)
+
+- The eBay application token (Browse, Taxonomy, Analytics) is cached until shortly before it expires instead of requested for every call.
+- Taxonomy: the default category tree id is cached per marketplace, item aspects per category for 24 hours (`EBAY_TAXONOMY_ASPECTS_CACHE_HOURS`). After a 429, Taxonomy calls pause for 30 seconds instead of hitting eBay again.
+- Publishing reuses a store's fulfillment, payment and return policy lists for 10 minutes instead of fetching all three for every listing.
+- The Trading allowance check before a publish submission is reused for 60 seconds.
+- Cross-store sale sync: a retry asks eBay again only for the stores whose SKU lookup failed.
+- Queue retries wait (exponential, from 5 seconds) instead of running at once.
+- The 2-hourly generic inventory sync no longer touches eBay connections (it only produced 401s and would have written quantity 1); eBay stock stays with the StockModule.
+- Order polling is unchanged (every minute). Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.
+
 ## 2026-12-03 — Publish Studio: skip the AI check (released: main `fb59a577`)
 
 - New option "Skip the AI check" on the Studio page and in "Publish to other stores", and "Run N without the AI check" on a run report. No Claude call, no AI changes; the basic and eBay checks stay.

@@ -236,6 +236,7 @@ the same frontend origins as `CORS_ORIGIN`. Backend CORS alone is not enough.
 | `PIPELINE_TAXONOMY_RPS` | `2` | Max eBay Taxonomy API requests per second |
 | `PIPELINE_TAXONOMY_DAILY_QUOTA` | `4800` | Daily Taxonomy API budget (eBay Tier-1 limit is 5,000/day) |
 | `EBAY_TAXONOMY_RPS` | `2` | Backend Taxonomy API rate limit (requests/second) |
+| `EBAY_TAXONOMY_ASPECTS_CACHE_HOURS` | `24` | How long item aspects per category stay cached in memory before eBay is asked again |
 | `EBAY_TAXONOMY_CACHE_PATH` | `config/.ebay-taxonomy-suggestions-cache.json` | Shared persistent category suggestion cache |
 | `PIPELINE_VIN_BATCH_CONCURRENCY` | `3` (t3.medium) | Parallel NHTSA VIN decode batches |
 | `PIPELINE_MVL_IMPORT_CONCURRENCY` | `8` | Parallel MVL fitment validation during post-enrichment catalog import (store-based; DB-bound) |

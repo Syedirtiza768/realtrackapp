@@ -89,9 +89,27 @@ type TargetRow = {
  * pushed by the StockModule (`stock_channel_push` + store policy push_enabled)
  * are left to that module.
  */
+type LiveSkuItem = Awaited<
+  ReturnType<EbayTradingApiService['findLiveItemsBySku']>
+>[number];
+
+/** How long a line's successful per-store SKU lookups are reused by retries. */
+const LIVE_LOOKUP_REUSE_MS = 60 * 60 * 1000;
+const LIVE_LOOKUP_MEMO_MAX = 2_000;
+
 @Injectable()
 export class CrossStoreSaleSyncService {
   private readonly logger = new Logger(CrossStoreSaleSyncService.name);
+  /**
+   * Successful live SKU lookups per order line, by store. A retried job (one
+   * store's lookup or one revise failed) only asks eBay again for the stores
+   * that failed, instead of searching every store again. On 2026-11-26 the
+   * repeated all-store lookups helped exhaust the Trading allowance (518).
+   */
+  private readonly liveLookupMemo = new Map<
+    string,
+    { at: number; byStore: Map<string, LiveSkuItem[]> }
+  >();
 
   constructor(
     private readonly db: DataSource,
@@ -363,7 +381,12 @@ export class CrossStoreSaleSyncService {
     // The mirror is refreshed on a schedule (weekly in production), so a
     // listing made since the last refresh is not in it. Ask every connected
     // store on eBay for its live listings of this SKU as well.
-    const live = await this.findLiveTargets(sku, soldItemId, mirrorTargets);
+    const live = await this.findLiveTargets(
+      sku,
+      soldItemId,
+      mirrorTargets,
+      ctx.dryRun ? null : line.id,
+    );
     const targets = [...mirrorTargets, ...live.targets];
     const lookupFailures: CrossStoreSyncResult[] = live.failures.map((f) => ({
       ...lineOutcome('live_lookup_failed'),
@@ -674,6 +697,7 @@ export class CrossStoreSaleSyncService {
     sku: string,
     soldItemId: string | null,
     mirrorTargets: TargetRow[],
+    lineId: string | null = null,
   ): Promise<{
     targets: TargetRow[];
     failures: Array<{ store_id: string; store_name: string; error: string }>;
@@ -704,10 +728,20 @@ export class CrossStoreSaleSyncService {
     );
     if (soldItemId) known.add(soldItemId);
 
+    const memoKey = lineId ? `${lineId}:${sku}` : null;
+    const memo = memoKey ? this.liveLookupMemoFor(memoKey) : null;
     const settled = await Promise.allSettled(
-      stores.map((s) =>
-        this.trading.findLiveItemsBySku(s.store_id, sku, s.marketplace_id),
-      ),
+      stores.map(async (s) => {
+        const reused = memo?.byStore.get(s.store_id);
+        if (reused) return reused;
+        const items = await this.trading.findLiveItemsBySku(
+          s.store_id,
+          sku,
+          s.marketplace_id,
+        );
+        memo?.byStore.set(s.store_id, items);
+        return items;
+      }),
     );
     const targets: TargetRow[] = [];
     const failures: Array<{
@@ -760,6 +794,26 @@ export class CrossStoreSaleSyncService {
       );
     }
     return { targets, failures, okStoreIds };
+  }
+
+  private liveLookupMemoFor(key: string): {
+    at: number;
+    byStore: Map<string, LiveSkuItem[]>;
+  } {
+    const now = Date.now();
+    const existing = this.liveLookupMemo.get(key);
+    if (existing && now - existing.at < LIVE_LOOKUP_REUSE_MS) return existing;
+    const fresh = { at: now, byStore: new Map<string, LiveSkuItem[]>() };
+    this.liveLookupMemo.set(key, fresh);
+    for (const [k, v] of this.liveLookupMemo) {
+      if (
+        this.liveLookupMemo.size <= LIVE_LOOKUP_MEMO_MAX &&
+        now - v.at < LIVE_LOOKUP_REUSE_MS
+      )
+        break;
+      if (k !== key) this.liveLookupMemo.delete(k);
+    }
+    return fresh;
   }
 
   private async record(
