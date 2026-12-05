@@ -118,7 +118,7 @@ Push path for eBay sales (Trading API Platform Notifications). Code: `backend/sr
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET | `/api/dashboard/store-overview?vertical=&days=` | `dashboard.view` / `fashion.dashboard.view` / `business_industrial.dashboard.view` for the vertical asked (403 otherwise) | One vertical's stores: connection state, active listings per eBay site and last sync, listed value per currency and ≈ USD, orders / units / revenue / AOV in the period vs the previous one, orders by eBay status, open orders, warehouse stock (value only with `stock.valuation.view`). No eBay calls: listing figures come from an hourly snapshot (`dashboard_metrics_cache` key `all-verticals:listings`, job `recompute-all-verticals`, cron `all-verticals-snapshot` at :17). `days` ∈ 7, 30, 90, 365 (else 30). |
-| POST | `/api/orders/import/ebay/refresh-status?days=90` | `orders.import` | Re-reads the eBay status of orders created in the last N days (max 90) and imports any missing; one getOrders call per 50 orders per store; the poll watermark is untouched. |
+| POST | `/api/orders/import/ebay/refresh-status?days=90` | `orders.import` | Re-reads the eBay status of orders created in the last N days (max 90) and updates the ones Omni has. Never imports a missing order (an old sale would start a cross-store sale sync); missing ones are only counted. One getOrders call per 50 orders per store; the poll watermark is untouched. The backend also runs this once after boot when recent orders of polled stores have no eBay status (off: `ORDER_STATUS_BACKFILL_ON_BOOT=0`). |
 
 ## Cross-store sale sync (2026-11-20)
 

@@ -4,7 +4,7 @@
 
 - New **Store performance** page in Automotive (`/auto-parts/store-overview`), Fashion (`/fashion/store-overview`) and Business & Industrial (`/business-industrial/store-overview`), each for its own stores: active listings per eBay marketplace, listed inventory value, warehouse stock, orders and revenue for 7/30/90/365 days with the previous-period trend, orders by eBay status, open orders to ship, and stores needing attention.
 - `GET /api/dashboard/store-overview?vertical=&days=`, gated by the vertical's dashboard permission. Listing figures come from an hourly snapshot (no eBay calls, no 30-second query per page load).
-- **Fix:** imported eBay orders stayed `pending` forever. Orders now record eBay's own status (`channel_status`, `channel_status_detail`, `channel_updated_at`; migration `1792700000000-OrderChannelStatus`). The one-minute order poll asks for orders *modified* since the watermark, so status changes come in the same single call per store. `POST /api/orders/import/ebay/refresh-status?days=90` fills in older orders.
+- **Fix:** imported eBay orders stayed `pending` forever. Orders now record eBay's own status (`channel_status`, `channel_status_detail`, `channel_updated_at`; migration `1792700000000-OrderChannelStatus`). The one-minute order poll asks for orders *modified* since the watermark, so status changes come in the same single call per store. Older orders are filled in once after boot (and on demand with `POST /api/orders/import/ebay/refresh-status?days=90`); the refresh only updates orders Omni has and never imports missing ones.
 - Record: `docs/product/all-verticals-overview.md`.
 
 ## 2026-12-05 — Fewer eBay API calls (released: main `6a254788`, backend `ebay-quota-6a254788-20261205`)

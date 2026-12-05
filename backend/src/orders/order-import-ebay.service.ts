@@ -2,10 +2,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnApplicationBootstrap,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { In, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { Store } from '../channels/entities/store.entity.js';
 import { ConnectedEbayAccount } from '../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { EbayFulfillmentApiService } from '../channels/ebay/ebay-fulfillment-api.service.js';
@@ -55,8 +56,13 @@ export function isExpiredLoginError(err: unknown): boolean {
  *  - Per-store import with since-date windowing
  *  - New orders trigger 'order.new' (emitted by OrdersService.importOrder) for stock allocation
  */
+/** Status refresh / boot backfill window. */
+const STATUS_REFRESH_MAX_DAYS = 90;
+/** Boot backfill waits this long so it does not compete with startup. */
+const STATUS_BACKFILL_DELAY_MS = 2 * 60_000;
+
 @Injectable()
-export class EbayOrderImportService {
+export class EbayOrderImportService implements OnApplicationBootstrap {
   private readonly logger = new Logger(EbayOrderImportService.name);
   /** Stores whose eBay login failed: when it failed and when to try again. In memory only. */
   private readonly loginExpired = new Map<
@@ -300,24 +306,70 @@ export class EbayOrderImportService {
   }
 
   /**
-   * Re-read the eBay state of every order of the active eBay stores created in
-   * the last `days` days, and import any that are missing. One getOrders call
-   * per 50 orders per store; the order-poll watermark is not touched. Used once
-   * to fill in orders imported before their eBay status was recorded.
+   * Once after boot: when recent eBay orders of polled stores have no eBay
+   * status yet (imported before 2026-12-05), refresh them. Runs outside the
+   * orders queue so the one-minute poll is never held up. Off switch:
+   * ORDER_STATUS_BACKFILL_ON_BOOT=0.
+   */
+  onApplicationBootstrap(): void {
+    if (
+      process.env.NODE_ENV === 'test' ||
+      process.env.ORDER_STATUS_BACKFILL_ON_BOOT === '0'
+    )
+      return;
+    setTimeout(() => {
+      void this.backfillUntrackedStatuses().catch((err: unknown) =>
+        this.logger.warn(
+          `Order status backfill failed: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    }, STATUS_BACKFILL_DELAY_MS).unref();
+  }
+
+  async backfillUntrackedStatuses(): Promise<void> {
+    const { stores } = await this.resolveStoresToPoll();
+    if (!stores.length) return;
+    const since = new Date(
+      Date.now() - STATUS_REFRESH_MAX_DAYS * 24 * 60 * 60_000,
+    );
+    const untracked = await this.orderRepo.count({
+      where: {
+        channel: 'ebay',
+        channelStatus: IsNull(),
+        orderedAt: MoreThan(since),
+        storeId: In(stores.map((s) => s.id)),
+      },
+    });
+    if (!untracked) return;
+    this.logger.log(
+      `Order status backfill: ${untracked} recent eBay order(s) have no eBay status yet; refreshing`,
+    );
+    await this.refreshRecentOrderStatuses(STATUS_REFRESH_MAX_DAYS);
+  }
+
+  /**
+   * Re-read the eBay state of orders the polled eBay stores received in the
+   * last `days` days (max 90) and update the ones Omni already has. It never
+   * imports a missing order: importing an old sale now would start a
+   * cross-store sale sync for it. Missing orders are only counted. One
+   * getOrders call per 50 orders per store; the poll watermark is untouched.
    */
   async refreshRecentOrderStatuses(days: number): Promise<{
     stores: number;
     seen: number;
     updated: number;
-    imported: number;
+    missing: number;
     failedStores: Array<{ storeId: string; error: string }>;
   }> {
-    const windowDays = Math.min(Math.max(Math.floor(days) || 0, 1), 90);
+    const windowDays = Math.min(
+      Math.max(Math.floor(days) || 0, 1),
+      STATUS_REFRESH_MAX_DAYS,
+    );
     const since = new Date(Date.now() - windowDays * 24 * 60 * 60_000);
     const { stores } = await this.resolveStoresToPoll();
     let seen = 0;
     let updated = 0;
-    let imported = 0;
+    let missing = 0;
     const failedStores: Array<{ storeId: string; error: string }> = [];
     for (const store of stores) {
       try {
@@ -333,14 +385,14 @@ export class EbayOrderImportService {
           const orders = page.orders ?? [];
           for (const ebayOrder of orders) {
             seen++;
-            const before = await this.orderRepo.findOne({
-              select: { id: true, channelStatus: true },
+            const existing = await this.orderRepo.findOne({
               where: { channel: 'ebay', externalOrderId: ebayOrder.orderId },
             });
-            const wasNew = await this.importSingleOrder(ebayOrder, store);
-            if (wasNew) imported++;
-            else if (before?.channelStatus !== ebayChannelStatus(ebayOrder))
-              updated++;
+            if (!existing) {
+              missing++;
+              continue;
+            }
+            if (await this.applyChannelStatus(existing, ebayOrder)) updated++;
           }
           offset += limit;
           hasMore = orders.length === limit && offset < (page.total ?? 0);
@@ -356,9 +408,30 @@ export class EbayOrderImportService {
       }
     }
     this.logger.log(
-      `Order status refresh (${windowDays}d): ${stores.length} store(s), ${seen} order(s) seen, ${updated} updated, ${imported} imported, ${failedStores.length} store(s) failed`,
+      `Order status refresh (${windowDays}d): ${stores.length} store(s), ${seen} order(s) seen, ${updated} updated, ${missing} not in Omni (left alone), ${failedStores.length} store(s) failed`,
     );
-    return { stores: stores.length, seen, updated, imported, failedStores };
+    return { stores: stores.length, seen, updated, missing, failedStores };
+  }
+
+  /** Save eBay's current state on a known order; true when it changed. */
+  private async applyChannelStatus(
+    existing: Order,
+    ebayOrder: EbayOrder,
+  ): Promise<boolean> {
+    const channelStatus = ebayChannelStatus(ebayOrder);
+    const channelStatusDetail = ebayChannelStatusDetail(ebayOrder);
+    const unchanged =
+      existing.channelStatus === channelStatus &&
+      JSON.stringify(existing.channelStatusDetail ?? null) ===
+        JSON.stringify(channelStatusDetail);
+    if (unchanged) return false;
+    const changedAt = new Date(ebayOrder.lastModifiedDate);
+    await this.orderRepo.update(existing.id, {
+      channelStatus,
+      channelStatusDetail,
+      channelUpdatedAt: Number.isNaN(changedAt.getTime()) ? null : changedAt,
+    });
+    return true;
   }
 
   /**
@@ -381,17 +454,7 @@ export class EbayOrderImportService {
       where: { channel: 'ebay', externalOrderId: ebayOrder.orderId },
     });
     if (existing) {
-      const unchanged =
-        existing.channelStatus === channelStatus &&
-        JSON.stringify(existing.channelStatusDetail ?? null) ===
-          JSON.stringify(channelStatusDetail);
-      if (!unchanged) {
-        await this.orderRepo.update(existing.id, {
-          channelStatus,
-          channelStatusDetail,
-          channelUpdatedAt,
-        });
-      }
+      await this.applyChannelStatus(existing, ebayOrder);
       return false;
     }
 

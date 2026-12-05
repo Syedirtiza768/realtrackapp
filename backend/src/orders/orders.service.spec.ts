@@ -160,7 +160,10 @@ describe('OrdersService (regression)', () => {
     expect(orderRepo.create).toHaveBeenCalled();
     expect(itemRepo.save).toHaveBeenCalledTimes(1);
     // Stock allocation (StockModule) listens for this on every new order.
-    expect(events.emit).toHaveBeenCalledWith('order.new', expect.objectContaining({ orderId: result.id, channel: 'shopify' }));
+    expect(events.emit).toHaveBeenCalledWith(
+      'order.new',
+      expect.objectContaining({ orderId: result.id, channel: 'shopify' }),
+    );
   });
 
   it('importOrder saves the order and its lines in one transaction, with the eBay item number', async () => {
@@ -239,7 +242,11 @@ describe('OrdersService (regression)', () => {
     orderRepo.findOneBy.mockResolvedValue(order);
     orderRepo.save.mockImplementation((o) => Promise.resolve(o));
     await service.transitionStatus('order-1', 'cancelled', 'buyer asked');
-    expect(events.emit).toHaveBeenCalledWith('order.cancelled', { orderId: 'order-1', channel: 'ebay', reason: 'buyer asked' });
+    expect(events.emit).toHaveBeenCalledWith('order.cancelled', {
+      orderId: 'order-1',
+      channel: 'ebay',
+      reason: 'buyer asked',
+    });
   });
 
   /* ─── Shipping ─── */
@@ -346,10 +353,18 @@ describe('OrdersService (regression)', () => {
   });
 
   it('requires the signed lifecycle contract for MotoArk status, shipment and refund changes', async () => {
-    orderRepo.findOneBy.mockResolvedValue(mockOrder({ channel: 'motoark', status: 'processing' }));
-    await expect(service.transitionStatus('order-1', 'cancelled')).rejects.toThrow('MotoArk order-events');
-    await expect(service.updateShipping('order-1', { trackingNumber: 'TRACK' })).rejects.toThrow('MotoArk order-events');
-    await expect(service.processRefund('order-1', { amount: '1.00' })).rejects.toThrow('MotoArk order-events');
+    orderRepo.findOneBy.mockResolvedValue(
+      mockOrder({ channel: 'motoark', status: 'processing' }),
+    );
+    await expect(
+      service.transitionStatus('order-1', 'cancelled'),
+    ).rejects.toThrow('MotoArk order-events');
+    await expect(
+      service.updateShipping('order-1', { trackingNumber: 'TRACK' }),
+    ).rejects.toThrow('MotoArk order-events');
+    await expect(
+      service.processRefund('order-1', { amount: '1.00' }),
+    ).rejects.toThrow('MotoArk order-events');
     expect(orderRepo.save).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
   });

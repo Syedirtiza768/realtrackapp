@@ -47,7 +47,7 @@ describe('EbayOrderImportService', () => {
   };
   let storeRepo: { find: jest.Mock; findOneBy: jest.Mock; update: jest.Mock };
   let accountRepo: { find: jest.Mock; findOne: jest.Mock };
-  let orderRepo: { findOne: jest.Mock; update: jest.Mock };
+  let orderRepo: { findOne: jest.Mock; update: jest.Mock; count: jest.Mock };
   let fulfillmentApi: { getOrders: jest.Mock };
   let ordersService: { importOrder: jest.Mock };
   let service: EbayOrderImportService;
@@ -66,6 +66,7 @@ describe('EbayOrderImportService', () => {
     orderRepo = {
       findOne: jest.fn(() => Promise.resolve(null)),
       update: jest.fn(() => Promise.resolve(undefined)),
+      count: jest.fn(() => Promise.resolve(0)),
     };
     fulfillmentApi = { getOrders: jest.fn() };
     ordersService = { importOrder: jest.fn(() => Promise.resolve({})) };
@@ -184,6 +185,55 @@ describe('EbayOrderImportService', () => {
     await service.importFromStore('store-1');
 
     expect(orderRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('status refresh updates known orders and never imports missing ones', async () => {
+    storeRepo.find.mockResolvedValue([{ ...store }]);
+    orderRepo.findOne.mockImplementation(
+      ({ where }: { where: { externalOrderId: string } }) =>
+        Promise.resolve(
+          where.externalOrderId === 'KNOWN'
+            ? { id: 'order-1', channelStatus: null, channelStatusDetail: null }
+            : null,
+        ),
+    );
+    fulfillmentApi.getOrders.mockResolvedValue({
+      orders: [
+        ebayOrder('KNOWN', new Date().toISOString(), {
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+        ebayOrder('OLD-MISSING', new Date().toISOString(), {
+          orderFulfillmentStatus: 'FULFILLED',
+          orderPaymentStatus: 'PAID',
+        }),
+      ],
+      total: 2,
+    });
+
+    const result = await service.refreshRecentOrderStatuses(90);
+
+    expect(result).toEqual(
+      expect.objectContaining({ seen: 2, updated: 1, missing: 1 }),
+    );
+    expect(ordersService.importOrder).not.toHaveBeenCalled();
+    expect(orderRepo.update).toHaveBeenCalledWith(
+      'order-1',
+      expect.objectContaining({ channelStatus: 'shipped' }),
+    );
+    const [[, { filter }]] = fulfillmentApi.getOrders.mock.calls as Array<
+      [string, { filter: string }]
+    >;
+    expect(filter).toMatch(/^creationdate:/);
+  });
+
+  it('boot backfill calls eBay only when recent orders lack a status', async () => {
+    storeRepo.find.mockResolvedValue([{ ...store }]);
+    orderRepo.count.mockResolvedValue(0);
+
+    await service.backfillUntrackedStatuses();
+
+    expect(fulfillmentApi.getOrders).not.toHaveBeenCalled();
   });
 
   it('re-reads a little before the watermark so late-appearing orders are not missed', async () => {

@@ -236,6 +236,8 @@ the same frontend origins as `CORS_ORIGIN`. Backend CORS alone is not enough.
 | `PIPELINE_TAXONOMY_RPS` | `2` | Max eBay Taxonomy API requests per second |
 | `PIPELINE_TAXONOMY_DAILY_QUOTA` | `4800` | Daily Taxonomy API budget (eBay Tier-1 limit is 5,000/day) |
 | `EBAY_TAXONOMY_RPS` | `2` | Backend Taxonomy API rate limit (requests/second) |
+| `ORDER_STATUS_BACKFILL_ON_BOOT` | on | `0` stops the one-off eBay order status refresh that runs 2 minutes after boot when recent orders have no eBay status |
+| `OVERVIEW_FX_USD_<CUR>` | reference rate | Units of `<CUR>` per USD for the Store performance page's approximate USD totals (falls back to `EBAY_FX_USD_<CUR>`, then a built-in reference rate) |
 | `EBAY_TAXONOMY_ASPECTS_CACHE_HOURS` | `24` | How long item aspects per category stay cached in memory before eBay is asked again |
 | `EBAY_TAXONOMY_CACHE_PATH` | `config/.ebay-taxonomy-suggestions-cache.json` | Shared persistent category suggestion cache |
 | `PIPELINE_VIN_BATCH_CONCURRENCY` | `3` (t3.medium) | Parallel NHTSA VIN decode batches |

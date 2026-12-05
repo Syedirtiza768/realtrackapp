@@ -137,7 +137,7 @@ export class OrdersController {
   @RequirePermissions('orders.import')
   @ApiOperation({
     summary:
-      'Re-read the eBay status of orders created in the last N days (default 90, max 90)',
+      'Re-read the eBay status of known orders created in the last N days (default 90, max 90); never imports missing orders',
   })
   refreshEbayOrderStatuses(@Query('days') days?: string) {
     return this.ebayImportService.refreshRecentOrderStatuses(
