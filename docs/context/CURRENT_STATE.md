@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-05, evening (released: origin/main `4e470e18`; production backend and frontend `store-overview-4e470e18-20261205`)**: Store performance page in every vertical (`/auto-parts|/fashion|/business-industrial` + `/store-overview`), each for its own stores. Orders now carry eBay's status (`orders.channel_status`); 961 recent orders were filled in after boot, and 37 eBay orders from the last 90 days were found missing from Omni (left alone, not imported). Record: `docs/product/all-verticals-overview.md`.
+
 **2026-12-05 (released: origin/main `6a254788`; production backend `ebay-quota-6a254788-20261205`, frontend still `studio-skipai-fb59a577-20261203`)**: fewer eBay API calls — app-token, Taxonomy, publish policy-list and allowance-check caches, cross-store retries re-query only failed stores, queue retry backoff, generic inventory sync skips eBay. Order polling stays every minute (user rule). Record: `docs/operations/EBAY_API_QUOTA_2026-12-05.md`.
 
 **2026-12-03, evening (released: origin/main `fb59a577`; production backend and frontend `studio-skipai-fb59a577-20261203` run it)**: Publish Studio can skip the AI check; live runs then need the person to confirm authenticity. The live Fashion Story run `34cc5132` (1,999 listings) was stopped on the server at about 14:42 UTC: 21 rows done (3 updated), 1,978 paused untouched.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-05 — Store performance in every vertical (not released yet)
+## 2026-12-05 — Store performance in every vertical (released: main `4e470e18`, backend and frontend `store-overview-4e470e18-20261205`)
 
 - New **Store performance** page in Automotive (`/auto-parts/store-overview`), Fashion (`/fashion/store-overview`) and Business & Industrial (`/business-industrial/store-overview`), each for its own stores: active listings per eBay marketplace, listed inventory value, warehouse stock, orders and revenue for 7/30/90/365 days with the previous-period trend, orders by eBay status, open orders to ship, and stores needing attention.
 - `GET /api/dashboard/store-overview?vertical=&days=`, gated by the vertical's dashboard permission. Listing figures come from an hourly snapshot (no eBay calls, no 30-second query per page load).

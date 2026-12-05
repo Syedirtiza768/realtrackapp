@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fewer eBay API calls (2026-12-05, main 6a254788) — current
+## Store performance per vertical (2026-12-05, main 4e470e18) — current
+
+Backend and frontend `store-overview-4e470e18-20261205` = `FROM ebay-quota-6a254788-20261205` (backend) /
+`FROM studio-skipai-fb59a577-20261203` (frontend) with the whole dist / html root replaced by the build of main
+`4e470e18` (LF worktree). Before the switch: a build of `fb59a577` matched all 203 live frontend asset names, and the new
+backend build differed from live in exactly the 13 changed files. Migration `1792700000000-OrderChannelStatus` (three
+nullable `orders` columns) was run by hand with the new image before the switch. Overrides differ only in the image lines
+(Anthropic env and the one-minute order poll kept). Switched 2026-12-05 17:52 UTC after the usual gates; backend healthy,
+site and `/fashion/store-overview` 200, the new API 401 without a token. The boot backfill refreshed eBay status on 961 of
+998 recent orders in 30 s (37 eBay orders from the last 90 days are not in Omni and were left alone; 5 stores could not be
+read). The listing snapshot was queued once by hand (`recompute-all-verticals`, 78 rows in 49 s) instead of waiting for
+the :17 cron. Folder `/home/ubuntu/realtrackapp-store-overview-4e470e18-20261205/`. Rollback: recreate each service with
+its `compose-args-*.rollback.txt` (images also tagged `rollback-store-overview-4e470e18-20261205`); the migration is
+additive and can stay.
+
+## Fewer eBay API calls (2026-12-05, main 6a254788)
 
 Backend `ebay-quota-6a254788-20261205` = `FROM studio-skipai-fb59a577-20261203` with the whole dist replaced by the build
 of main `6a254788` (LF worktree, `nest build`). A build of `fb59a577` matched all 745 live compiled files by md5 first;
