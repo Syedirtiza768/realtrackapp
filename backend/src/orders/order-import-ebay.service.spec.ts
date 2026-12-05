@@ -172,10 +172,11 @@ describe('EbayOrderImportService', () => {
     orderRepo.findOne.mockResolvedValue({
       id: 'order-1',
       channelStatus: 'shipped',
+      // Key order as Postgres jsonb returns it (shorter keys first).
       channelStatusDetail: {
-        fulfillment: 'FULFILLED',
-        payment: 'PAID',
         cancel: null,
+        payment: 'PAID',
+        fulfillment: 'FULFILLED',
       },
     });
     fulfillmentApi.getOrders.mockResolvedValue({

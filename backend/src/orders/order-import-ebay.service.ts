@@ -493,10 +493,14 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
   ): Promise<boolean> {
     const channelStatus = ebayChannelStatus(ebayOrder);
     const channelStatusDetail = ebayChannelStatusDetail(ebayOrder);
+    // Compare field by field: jsonb read back from Postgres has its keys in
+    // a different order, so comparing JSON strings always saw a change.
+    const before = existing.channelStatusDetail ?? {};
     const unchanged =
       existing.channelStatus === channelStatus &&
-      JSON.stringify(existing.channelStatusDetail ?? null) ===
-        JSON.stringify(channelStatusDetail);
+      Object.keys(channelStatusDetail).every(
+        (k) => (before[k] ?? null) === channelStatusDetail[k],
+      );
     if (unchanged) return false;
     const changedAt = new Date(ebayOrder.lastModifiedDate);
     await this.orderRepo.update(existing.id, {

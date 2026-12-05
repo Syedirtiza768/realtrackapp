@@ -18,6 +18,7 @@ needs that level of ceremony.
 - The 37 missing orders were all placed before their store was added to Omni; the first poll's one-hour look-back is the cause, not the poll itself.
 - **Imported as history, not as sales.** `order.new` drives stock allocation and the cross-store sale sync, which ends or lowers other listings. Doing that now for a September sale could end parts that were restocked or relisted since, so past orders (older than an hour at import) emit nothing. Recent sales still found that way (e.g. `BLA-04369`, sold Dec 1, still live on 9 listings) are reported to a person instead.
 - **Once per store**, marked in `stores.config.orderHistoryBackfilledAt` (no migration). Stores with an expired eBay login are retried on the next boot.
+- **Compare eBay status field by field, not as JSON text.** Postgres returns jsonb keys in its own order (shorter keys first), so a JSON-string comparison saw every re-read order as changed and rewrote it on every poll.
 
 ## 2026-12-05 — Store performance is per vertical, and orders carry eBay's status
 
