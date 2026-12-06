@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion insights order-key fix (2026-12-06 00:26 UTC, main 8c5b763e) — current
+## Fashion insights profitability + unique SKUs (2026-12-06 03:43 UTC, main cecfcda0) — current
+
+Backend and frontend `fashion-insights-cecfcda0-20261206` = `FROM fashion-insights-5a80f1d8-20261206` + whole dist; only
+`fashion-insights/fashion-insights.service.js` differed from the previous backend, `compose config` only in the image lines
+(override keeps the ANTHROPIC env lines; order poll still `* * * * *`). Switched at the user's explicit "Switch now" while the
+Sunday 03:00 `published-listings-sync` run was active (2 of 14 accounts done); the account in progress
+(`ddee56fa…`) was interrupted and is left to BullMQ's stalled-job retry. Read-only smoke first (`compose run` with the new
+dist mounted, `/home/ubuntu/fi-smoke-20261206/fi-smoke.cjs`): ~1.5–1.9 s per insights call. Folder
+`/home/ubuntu/realtrackapp-fashion-insights-cecfcda0-20261206/`; rollback args there, tags `rollback-fashion-insights-cecfcda0-20261206`.
+
+Before it, 02:50 UTC: `fashion-insights-5a80f1d8-20261206` (layout fixes, finer listing-age bands), same recipe, folder
+`/home/ubuntu/realtrackapp-fashion-insights-5a80f1d8-20261206/`.
+
+## Fashion insights order-key fix (2026-12-06 00:26 UTC, main 8c5b763e)
 
 Backend `fashion-insights-8c5b763e-20261206` = `FROM fashion-insights-23d93e8a-20261206` + whole dist of main `8c5b763e`; only
 `fashion-insights/fashion-insights-sync.service.js` differed from live, `compose config` only in the image line. Frontend
