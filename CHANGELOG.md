@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased — eBay Marketplace Account Deletion endpoint (branch `feat/ebay-account-deletion`)
+## 2026-12-06 — eBay Marketplace Account Deletion endpoint (released 10:36 UTC: branch `feat/ebay-account-deletion` c180ddd8, backend `ebay-account-deletion-c180ddd8-20261206`; not yet on `main`)
 
 - New public `GET`/`POST /api/ebay/account-deletion`. GET answers eBay's challenge (SHA-256 of challenge + `EBAY_VERIFICATION_TOKEN` + endpoint URL; 200 `application/json`). POST verifies `x-ebay-signature` against eBay's public key (412 if it does not verify, 500 if the key cannot be fetched) and queues `MARKETPLACE_ACCOUNT_DELETION` notifications once per notification id (204).
 - Migration `1792900000000-EbayAccountDeletionRequests` (new table `ebay_account_deletion_requests`); feature flag `ebay_account_deletion_erasure` seeded off. No erasure runs.
-- Needs `EBAY_VERIFICATION_TOKEN` passed to the backend container (compose override) before eBay's portal check.
+- `EBAY_VERIFICATION_TOKEN` is passed to the backend container by the release's compose override; later backend recreates must keep it.
 - Found: `POST /api/channels/webhooks/ebay` accepts unsigned requests (`docs/KNOWN_GAPS_AND_RISKS.md` R17).
 - Record, buyer-data map and proposed erasure plan: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
 

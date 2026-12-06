@@ -1,6 +1,8 @@
 # eBay Marketplace Account Deletion (2026-12-06)
 
-Status: **built on branch `feat/ebay-account-deletion`, not deployed.** The
+Status: **live on production since 2026-12-06 10:36 UTC** (backend image
+`realtrackapp-backend:ebay-account-deletion-c180ddd8-20261206`, branch
+`feat/ebay-account-deletion` c180ddd8, not yet merged to `main`). The
 erasure plan below is a **proposal awaiting the owner's approval**; no erasure
 code exists.
 
@@ -86,3 +88,16 @@ Runs only with `ebay_account_deletion_erasure` on. It works one request at a tim
 5. **Connected seller (separate approval).** If `ebay_user_id` or `ebay_username` matches a `connected_ebay_accounts` row: delete its OAuth tokens, mark the account and store disconnected, and anonymise the identifiers. This stops publishing for that store, so it needs a human decision per case. Note that 12 of 14 active accounts store `unknown_<ts>` placeholders instead of the login, so matching there is unreliable.
 6. **Close the request.** Set `status='completed'` and `processed_at`, and clear `ebay_username`, `ebay_user_id` and `eias_token` on the queue row. Keep notification id, dates and status as the audit trail. On error, set `status='failed'` and `last_error` (no personal data), and retry later.
 7. **Backups.** The DB is irreversible only after older dumps age out. Document the dump retention period, or purge dumps older than it.
+
+## Release record (2026-12-06)
+
+- Switched 10:36 UTC, after the weekly `published-listings-sync` drained (owner's go-ahead: "Switch after the sync").
+- Image = `FROM fashion-insights-24aca70e-20261206` + whole `dist/` of c180ddd8. Release dir
+  `/home/ubuntu/realtrackapp-ebay-account-deletion-c180ddd8-20261206/` (`switch.sh`, `rollback.sh`, `check-live.sh`, RELEASE.md).
+  Rollback tag `realtrackapp-backend:rollback-ebay-account-deletion-c180ddd8-20261206`.
+- Its override sets `EBAY_VERIFICATION_TOKEN` and keeps `ANTHROPIC_API_KEY` / `FASHION_STUDIO_WEB_SEARCH`; the order-poll-1min override stays in the `-f` list.
+  **Every later backend recreate must keep `EBAY_VERIFICATION_TOKEN`**, or eBay's challenge returns 503.
+- Checks after the switch: container healthy; migration `1792900000000` ran on boot; both routes mapped;
+  live GET through the public URL returned 200 `application/json` with the expected hash; unsigned POST returned 412;
+  queue table empty; flag `ebay_account_deletion_erasure` off; order poll running.
+- Remaining: the owner saves the endpoint URL and token in the eBay developer portal and sends eBay's test notification.
