@@ -136,7 +136,7 @@ const DIMENSIONS: { key: keyof Insights['dimensions']; label: string; noun: stri
     { key: 'conditions', label: 'Condition', noun: 'Condition' },
 ];
 
-const COUNTRY: Record<string, string> = { US: 'United States', GB: 'United Kingdom', AE: 'UAE', PK: 'Pakistan', DE: 'Germany', CA: 'Canada', AU: 'Australia', '—': 'Unknown' };
+const COUNTRY: Record<string, string> = { US: 'United States', GB: 'United Kingdom', AE: 'UAE', PK: 'Pakistan', DE: 'Germany', CA: 'Canada', AU: 'Australia', FR: 'France', IT: 'Italy', ES: 'Spain', IE: 'Ireland', NL: 'Netherlands', NO: 'Norway', MD: 'Moldova', MX: 'Mexico', CL: 'Chile', ZA: 'South Africa', '—': 'Unknown' };
 
 /* ── Formatting ── */
 
@@ -201,7 +201,7 @@ function BarList({ rows, ariaLabel, labelWidth = '9rem' }: { rows: { key: string
     return (
         <ul className="space-y-2" aria-label={ariaLabel}>
             {rows.map((r) => (
-                <li key={r.key} className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: `minmax(6rem, ${labelWidth}) minmax(0, 1fr) 4.5rem` }} title={r.hint ?? `${r.label}: ${r.valueLabel}`}>
+                <li key={r.key} className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: `minmax(3rem, ${labelWidth}) minmax(3rem, 1fr) minmax(2.5rem, auto)` }} title={r.hint ?? `${r.label}: ${r.valueLabel}`}>
                     <span className="truncate text-slate-700 dark:text-slate-300">{r.label}</span>
                     <span className="h-3 rounded-sm bg-slate-100 dark:bg-slate-800" aria-hidden="true">
                         <span className="block h-3 rounded-r" style={{ width: `${r.value > 0 ? Math.max(1.5, (r.value / max) * 100) : 0}%`, backgroundColor: 'var(--brand-primary)' }} />
@@ -437,7 +437,8 @@ export default function FashionInsightsPage() {
                 eyebrow="Fashion"
                 title="Sales insights"
                 subtitle="Sales, profit, stock and listing health for every Fashion eBay store. Starts from the 3Dsellers export; after that, orders come in live from Omni's eBay order poll and listing changes are pulled from eBay every hour."
-            >
+            />
+            <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="fi-account">Store</label>
                 <select
                     id="fi-account"
@@ -474,7 +475,7 @@ export default function FashionInsightsPage() {
                     <RefreshCw size={15} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
                     Refresh
                 </button>
-            </WorkspacePageHeader>
+            </div>
 
             {error ? <ErrorState message={error} onRetry={load} /> : null}
             {loading && !data ? <LoadingPlaceholder label="Loading Fashion insights" rows={6} /> : null}
@@ -675,6 +676,7 @@ export default function FashionInsightsPage() {
                         <Section title="Order status" description={`Orders placed in the ${periodLabel === 'all time' ? 'whole record' : `last ${periodLabel}`}, by where they stand on eBay.`}>
                             <BarList
                                 ariaLabel="Orders by status"
+                                labelWidth="8rem"
                                 rows={data.orderStatuses.map((s) => ({ key: s.status, label: s.label, value: s.orders, valueLabel: num(s.orders), hint: `${s.label}: ${num(s.orders)} orders, ≈ ${usd(s.salesUsd)}` }))}
                             />
                             <p className="mt-3 text-xs text-slate-500">
@@ -682,7 +684,7 @@ export default function FashionInsightsPage() {
                             </p>
                         </Section>
                         <Section title="Where buyers are" description="Top ship-to states and countries.">
-                            <BarList ariaLabel="Orders by ship-to state" labelWidth="7rem" rows={data.shipTo.states.map((s) => ({ key: `${s.country}-${s.state}`, label: s.state, value: s.orders, valueLabel: num(s.orders) }))} />
+                            <BarList ariaLabel="Orders by ship-to state" labelWidth="5rem" rows={data.shipTo.states.map((s) => ({ key: `${s.country}-${s.state}`, label: s.state, value: s.orders, valueLabel: num(s.orders) }))} />
                             {data.shipTo.countries.length > 1 ? (
                                 <p className="mt-3 text-xs text-slate-500">{data.shipTo.countries.map((c) => `${COUNTRY[c.country] ?? c.country} ${c.orders}`).join(' · ')}</p>
                             ) : null}

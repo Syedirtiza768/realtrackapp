@@ -17,8 +17,9 @@ filter and a 30 / 90 / 180 / 365-day / all-time period:
 - **What sells** by brand, item type, category, department, size, colour and condition: items sold in the
   period (order lines, plus listings the export marks sold that no order line explains), sales, still listed,
   average list price and sell-through = sold ÷ (sold + still listed).
-- **Sell-through by price band** (USD), **days since listed or relisted** (eBay restarts a GTC listing's start
-  on each relist, so this is not true stock age), **order status**, **repeat buyers**, **ship-to states**,
+- **Sell-through by price band** (USD), **days since listed or relisted** in 0–7 / 8–14 / 15–30 / 31–90 / over 90
+  day bands (eBay restarts a GTC listing's start on each relist, so this is not true stock age; on 2026-12-06 about
+  17,400 of the 23,299 active listings had started in the week of 23 Nov, after the late-November relists), **order status**, **repeat buyers**, **ship-to states**,
   **stock location** (item location country: US / AE / PK / GB), **listing health** (missing brand, size,
   colour, department, type, SKU; under 3 photos; 3Dsellers "Low Views" / "stale check" tags), **latest sales**.
 - **Data and sync:** how many listings/order lines came from the export vs. live, last sync, per-store sync

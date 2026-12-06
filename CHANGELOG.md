@@ -6,6 +6,7 @@
 - **Baseline from a 3Dsellers export**, uploaded on the page (`POST /api/fashion/insights/import`, `fashion.import`), streamed from disk; buyer names, addresses and phones are never stored.
 - **Kept current from the connected Fashion stores:** orders from Omni's 1-minute eBay poll (no extra calls); listing changes hourly via eBay `GetSellerEvents` + `GetSellerList` (~2 Trading calls per seller per hour; weekly full pull). Manual `POST /api/fashion/insights/sync`. The shared listing mirror is untouched.
 - **Fix (same day):** older Omni orders have no eBay item id, so their lines were keyed by SKU and counted twice next to the baseline line; the item id now comes from the baseline line or the seller's listing with that SKU.
+- **Polish (same day, after the first look in the browser):** the store and period controls sit on their own row (the title column was squeezed to a sliver beside them); the order-status bars were crushed to nothing in the narrow column and now get the room; "days since listed" uses 0–7 / 8–14 / 15–30 / 31–90 / over 90 days, because almost every active listing was (re)started in late November and the old 0–30 bucket held 23,272 of 23,299; more ship-to country names (Moldova, Norway, Spain, Mexico, Chile, South Africa, …).
 - Migration `1792800000000-FashionMarketInsights` (4 new tables). Record: `docs/product/fashion-sales-insights.md`.
 
 ## 2026-12-05 — Orders from before a store joined Omni (released: main `f1e04e17`, backend `order-history-f1e04e17-20261205`)

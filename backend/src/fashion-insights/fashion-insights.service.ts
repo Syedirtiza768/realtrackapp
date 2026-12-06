@@ -32,11 +32,11 @@ const PRICE_BANDS: Array<[number, number | null, string]> = [
 ];
 
 const AGE_BUCKETS: Array<[number, number | null, string]> = [
-  [0, 30, '0–30 days'],
-  [30, 60, '31–60 days'],
-  [60, 90, '61–90 days'],
-  [90, 180, '91–180 days'],
-  [180, null, 'Over 180 days'],
+  [0, 7, '0–7 days'],
+  [7, 14, '8–14 days'],
+  [14, 30, '15–30 days'],
+  [30, 90, '31–90 days'],
+  [90, null, 'Over 90 days'],
 ];
 
 type Num = string | number | null;
