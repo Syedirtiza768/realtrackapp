@@ -1,6 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion sales insights (2026-12-05 23:29 UTC, main 23d93e8a) — current
+## Fashion insights order-key fix (2026-12-06 00:26 UTC, main 8c5b763e) — current
+
+Backend `fashion-insights-8c5b763e-20261206` = `FROM fashion-insights-23d93e8a-20261206` + whole dist of main `8c5b763e`; only
+`fashion-insights/fashion-insights-sync.service.js` differed from live, `compose config` only in the image line. Frontend
+unchanged (`fashion-insights-23d93e8a-20261206`). After the switch, the 200 Omni order lines keyed by SKU (the
+double-counted ones) were deleted and `fashion_market_sellers.orders_synced_to` reset, so the next hourly sync recopied
+every Omni order with the item-id key. Checked after the 01:20 UTC sync: 0 orders double-counted, 285 orders matched in
+both sources, 11 export-only, 14 live-only; Artistic Haul applied 992 eBay revisions in that hour. Folder `/home/ubuntu/realtrackapp-fashion-insights-8c5b763e-20261206/`; rollback
+`compose-args-backend.rollback.txt` there (image tag `rollback-fashion-insights-8c5b763e-20261206`).
+
+## Fashion sales insights (2026-12-05 23:29 UTC, main 23d93e8a)
 
 Backend and frontend `fashion-insights-23d93e8a-20261206` = `FROM order-history-f1e04e17-20261205` (backend) /
 `FROM store-overview-4e470e18-20261205` (frontend) with the whole dist / html root replaced by the build of main
