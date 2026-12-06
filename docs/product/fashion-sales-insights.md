@@ -38,6 +38,14 @@ filter and a 30 / 90 / 180 / 365-day / all-time period:
   17,400 of the 23,299 active listings had started in the week of 23 Nov, after the late-November relists), **order status**, **repeat buyers**, **ship-to states**,
   **stock location** (item location country: US / AE / PK / GB), **listing health** (missing brand, size,
   colour, department, type, SKU; under 3 photos; 3Dsellers "Low Views" / "stale check" tags), **latest sales**.
+- **Store by store** (added 2026-12-06, user ask: "along with consolidated section also provide store wise section
+  with every store's own listings and numbers"): one panel per store (seller × eBay site) that has listings, below the
+  consolidated sections — active listings (in stock / quantity 0), unique SKUs (only here / also elsewhere), listed
+  value and average price, sold and sell-through, orders and sales, eBay fees, profit and margin (same estimate rules),
+  to ship / returns, top 5 brands and item types (sold, sales, still listed), listing health (no size / colour / brand,
+  under 3 photos, Low Views, watchers, listed in the last 7 days, median days since listed), ships-from countries and
+  the 5 latest sales. "Show only this store" sets the page's store filter. Order-only site rows (e.g. Artistic Haul ·
+  eBay Germany) are a one-line note. Code: `buildStoreViews` + the `storeViews` field.
 - **Data and sync:** how many listings/order lines were imported vs. live, last sync, per-store sync errors.
   Since 2026-12-06 (user ask) the page never names 3Dsellers and the reload panel and loaded-files list are hidden;
   the upload only appears while the tables are empty. `POST /api/fashion/insights/import` still works.

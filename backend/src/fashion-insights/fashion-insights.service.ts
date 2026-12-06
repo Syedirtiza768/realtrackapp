@@ -264,6 +264,105 @@ export function buildSkuSummary(
   };
 }
 
+/** Per-store extras (top brands / types, listing health, stock location, latest sales), keyed by account. */
+export function buildStoreViews(input: {
+  brands: Row[];
+  types: Row[];
+  health: Row[];
+  locations: Row[];
+  recent: Row[];
+}) {
+  type View = {
+    brands: { name: string; sold: number; salesUsd: number; active: number }[];
+    types: { name: string; sold: number; salesUsd: number; active: number }[];
+    health: {
+      inStock: number;
+      outOfStock: number;
+      noBrand: number;
+      noSize: number;
+      noColor: number;
+      fewPhotos: number;
+      lowViews: number;
+      watched: number;
+      new7d: number;
+      avgPriceUsd: number | null;
+      medianAgeDays: number | null;
+    } | null;
+    locations: { country: string; active: number }[];
+    recent: {
+      orderedAt: Date;
+      orderId: string;
+      itemId: string | null;
+      title: string | null;
+      sku: string | null;
+      amount: number;
+      currency: string;
+      profit: number | null;
+      status: string;
+      statusLabel: string;
+      url: string | null;
+    }[];
+  };
+  const views = new Map<string, View>();
+  const view = (r: Row) => {
+    const key = accountKey(String(r.seller_id), String(r.marketplace));
+    let v = views.get(key);
+    if (!v) {
+      v = { brands: [], types: [], health: null, locations: [], recent: [] };
+      views.set(key, v);
+    }
+    return v;
+  };
+  const dim = (r: Row) => ({
+    name: String(r.name),
+    sold: n(r.sold as Num),
+    salesUsd: round2(n(r.sales as Num)),
+    active: n(r.active as Num),
+  });
+  const byRank = (a: Row, b: Row) => n(a.rn as Num) - n(b.rn as Num);
+  for (const r of [...input.brands].sort(byRank)) view(r).brands.push(dim(r));
+  for (const r of [...input.types].sort(byRank)) view(r).types.push(dim(r));
+  for (const r of input.health) {
+    const h = r as Record<string, Num>;
+    view(r).health = {
+      inStock: n(h.in_stock),
+      outOfStock: n(h.out_of_stock),
+      noBrand: n(h.no_brand),
+      noSize: n(h.no_size),
+      noColor: n(h.no_color),
+      fewPhotos: n(h.few_photos),
+      lowViews: n(h.low_views),
+      watched: n(h.watched),
+      new7d: n(h.new_7d),
+      avgPriceUsd: h.avg_price_usd === null ? null : round2(n(h.avg_price_usd)),
+      medianAgeDays:
+        h.median_age_days === null ? null : Math.round(n(h.median_age_days)),
+    };
+  }
+  for (const r of input.locations)
+    view(r).locations.push({
+      country: String(r.country),
+      active: n(r.active as Num),
+    });
+  for (const v of views.values())
+    v.locations.sort((a, b) => b.active - a.active);
+  for (const r of [...input.recent].sort(byRank))
+    view(r).recent.push({
+      orderedAt: r.ordered_at as Date,
+      orderId: String(r.order_id),
+      itemId: (r.item_id as string | null) ?? null,
+      title: (r.title as string | null) ?? null,
+      sku: (r.sku as string | null) ?? null,
+      amount: round2(n(r.line_total as Num)),
+      currency: String(r.currency),
+      profit: r.profit === null ? null : round2(n(r.profit as Num)),
+      status: String(r.status),
+      statusLabel: STATUS_LABELS[String(r.status)] ?? String(r.status),
+      url: (r.url as string | null) ?? null,
+    });
+  return Object.fromEntries(views);
+}
+
 export function parseAccountKey(
   key: string | undefined | null,
 ): { sellerId: string; marketplace: string } | null {
@@ -384,6 +483,43 @@ export class FashionInsightsService {
       });
     };
 
+    /** Top 5 of a listing column per store: sold in the period and still listed. */
+    const storeDimension = (column: 'brand' | 'product_type') => {
+      const key =
+        column === 'brand' ? `lower(trim(l."brand"))` : `l."product_type"`;
+      const label =
+        column === 'brand'
+          ? `mode() WITHIN GROUP (ORDER BY l."brand")`
+          : `max(l."product_type")`;
+      return this.db.query(
+        `WITH ${soldCte},
+         act AS (
+           SELECT l."seller_id", l."marketplace", ${key} AS k, ${label} AS name, count(*) AS active
+             FROM "fashion_market_listings" l
+            WHERE ${lScope} AND l."status" = 'active' AND l."${column}" IS NOT NULL
+            GROUP BY 1, 2, 3
+         ),
+         sb AS (
+           SELECT l."seller_id", l."marketplace", ${key} AS k, ${label} AS name,
+                  sum(s.units) AS sold, sum(s.sales_usd) AS sales
+             FROM sold s JOIN "fashion_market_listings" l ON l."item_id" = s."item_id"
+            WHERE l."${column}" IS NOT NULL
+            GROUP BY 1, 2, 3
+         ),
+         j AS (
+           SELECT COALESCE(a."seller_id", b."seller_id") AS seller_id, COALESCE(a."marketplace", b."marketplace") AS marketplace,
+                  COALESCE(a.name, b.name) AS name, COALESCE(a.active, 0) AS active,
+                  COALESCE(b.sold, 0) AS sold, COALESCE(b.sales, 0) AS sales
+             FROM act a FULL JOIN sb b
+               ON a."seller_id" = b."seller_id" AND a."marketplace" = b."marketplace" AND a.k = b.k
+         )
+         SELECT * FROM (
+           SELECT j.*, row_number() OVER (PARTITION BY seller_id, marketplace ORDER BY sold DESC, active DESC) AS rn FROM j
+         ) x WHERE rn <= 5`,
+        params,
+      );
+    };
+
     const bucket =
       days === 0 || days > 180 ? 'month' : days > 31 ? 'week' : 'day';
 
@@ -479,6 +615,11 @@ export class FashionInsightsService {
       skuSummaryRows,
       skuStoreRows,
       skuWatchRows,
+      storeBrandRows,
+      storeTypeRows,
+      storeHealthRows,
+      storeLocationRows,
+      storeRecentRows,
     ] = (await Promise.all([
       this.db.query(
         `SELECT l."seller_id", l."marketplace",
@@ -741,6 +882,45 @@ export class FashionInsightsService {
           LIMIT 25`,
         params,
       ),
+      storeDimension('brand'),
+      storeDimension('product_type'),
+      this.db.query(
+        `SELECT l."seller_id", l."marketplace",
+                count(*) FILTER (WHERE COALESCE(l."quantity", 1) > 0) AS in_stock,
+                count(*) FILTER (WHERE l."quantity" = 0) AS out_of_stock,
+                count(*) FILTER (WHERE l."brand" IS NULL) AS no_brand,
+                count(*) FILTER (WHERE l."size" IS NULL) AS no_size,
+                count(*) FILTER (WHERE l."color" IS NULL) AS no_color,
+                count(*) FILTER (WHERE l."image_count" < 3) AS few_photos,
+                count(*) FILTER (WHERE l."tags" ILIKE '%low views%') AS low_views,
+                count(*) FILTER (WHERE l."watch_count" > 0) AS watched,
+                count(*) FILTER (WHERE l."start_time" >= now() - interval '7 days') AS new_7d,
+                avg(${usdPrice}) AS avg_price_usd,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (now() - l."start_time")) / 86400) AS median_age_days
+           FROM "fashion_market_listings" l
+          WHERE ${lScope} AND l."status" = 'active'
+          GROUP BY 1, 2`,
+        params.slice(0, 2),
+      ),
+      this.db.query(
+        `SELECT l."seller_id", l."marketplace", COALESCE(l."item_location", '—') AS country, count(*) AS active
+           FROM "fashion_market_listings" l
+          WHERE ${lScope} AND l."status" = 'active'
+          GROUP BY 1, 2, 3`,
+        params.slice(0, 2),
+      ),
+      this.db.query(
+        `SELECT * FROM (
+           SELECT ol."seller_id", ol."marketplace", ol."ordered_at", ol."order_id", ol."item_id",
+                  COALESCE(ol."title", l."title") AS title, COALESCE(ol."sku", l."sku") AS sku,
+                  ol."line_total", ol."currency", ol."profit", ol."status", l."url",
+                  row_number() OVER (PARTITION BY ol."seller_id", ol."marketplace" ORDER BY ol."ordered_at" DESC) AS rn
+             FROM "fashion_market_order_lines" ol
+             LEFT JOIN "fashion_market_listings" l ON l."item_id" = ol."item_id"
+            WHERE ${oScope}
+         ) x WHERE rn <= 5`,
+        params.slice(0, 2),
+      ),
     ])) as unknown[];
 
     /* ── Accounts (seller × marketplace) ── */
@@ -940,6 +1120,13 @@ export class FashionInsightsService {
       skuStoreRows as Acc[],
       skuWatchRows as Acc[],
     );
+    const storeViews = buildStoreViews({
+      brands: storeBrandRows as Acc[],
+      types: storeTypeRows as Acc[],
+      health: storeHealthRows as Acc[],
+      locations: storeLocationRows as Acc[],
+      recent: storeRecentRows as Acc[],
+    });
 
     const lastSync =
       (sellerRows as Acc[])
@@ -966,6 +1153,7 @@ export class FashionInsightsService {
       accounts,
       profitability,
       skus,
+      storeViews,
       trend: fillTrendGaps(
         (trendRows as Acc[]).map((r) => ({
           bucket: new Date(r.bucket as string).toISOString(),

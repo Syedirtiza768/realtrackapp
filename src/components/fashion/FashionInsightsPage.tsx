@@ -49,6 +49,27 @@ type Account = {
     };
 };
 
+type StoreDim = { name: string; sold: number; salesUsd: number; active: number };
+type StoreView = {
+    brands: StoreDim[];
+    types: StoreDim[];
+    health: {
+        inStock: number;
+        outOfStock: number;
+        noBrand: number;
+        noSize: number;
+        noColor: number;
+        fewPhotos: number;
+        lowViews: number;
+        watched: number;
+        new7d: number;
+        avgPriceUsd: number | null;
+        medianAgeDays: number | null;
+    } | null;
+    locations: { country: string; active: number }[];
+    recent: { orderedAt: string; orderId: string; itemId: string | null; title: string | null; sku: string | null; amount: number; currency: string; profit: number | null; status: string; statusLabel: string; url: string | null }[];
+};
+
 type ProfitFigures = {
     orders: number;
     salesUsd: number;
@@ -106,6 +127,7 @@ type Insights = {
         stores: { key: string; skus: number; exclusive: number; shared: number; soldSkus: number; soldUnits: number; soldShared: number }[];
         stillListed: { sku: string; title: string | null; url: string | null; lastSoldAt: string; soldOn: string[]; listedOn: string[]; listings: number }[];
     };
+    storeViews: Record<string, StoreView>;
     trend: { bucket: string; orders: number; units: number; salesUsd: number; profitUsd: number }[];
     dimensions: Record<'brands' | 'productTypes' | 'departments' | 'categories' | 'conditions' | 'sizes' | 'colors', Dim[]>;
     priceBands: { label: string; active: number; sold: number }[];
@@ -588,6 +610,180 @@ function SkuSection({ data, periodLabel, accountLabel }: { data: Insights; perio
                 </div>
             ) : null}
         </Section>
+    );
+}
+
+/* ── Store by store ── */
+
+function StoreDimTable({ title, noun, rows }: { title: string; noun: string; rows: StoreDim[] }) {
+    return (
+        <div>
+            <h4 className="mb-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">{title}</h4>
+            {rows.length ? (
+                <table className="w-full text-sm">
+                    <thead className="text-left text-xs text-slate-500">
+                        <tr>
+                            <th scope="col" className="py-1 pr-2 font-medium">{noun}</th>
+                            <th scope="col" className="py-1 pr-2 text-right font-medium">Sold</th>
+                            <th scope="col" className="py-1 pr-2 text-right font-medium">Sales</th>
+                            <th scope="col" className="py-1 text-right font-medium">Listed</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {rows.map((r) => (
+                            <tr key={r.name}>
+                                <td className="max-w-[9rem] truncate py-1 pr-2 text-slate-800 dark:text-slate-200" title={r.name}>{r.name}</td>
+                                <td className="py-1 pr-2 text-right tabular-nums">{num(r.sold)}</td>
+                                <td className="py-1 pr-2 text-right tabular-nums">{r.salesUsd ? `≈ ${usd(r.salesUsd)}` : '—'}</td>
+                                <td className="py-1 text-right tabular-nums">{num(r.active)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            ) : (
+                <p className="text-sm text-slate-500">Nothing yet.</p>
+            )}
+        </div>
+    );
+}
+
+function StoreCard({ a, data, periodLabel, onFocus }: { a: Account; data: Insights; periodLabel: string; onFocus: () => void }) {
+    const p = data.profitability.accounts.find((x) => x.key === a.key);
+    const s = data.skus.stores.find((x) => x.key === a.key);
+    const v = data.storeViews[a.key];
+    const h = v?.health;
+    const placed = a.orders - a.cancelled;
+    const healthRows: [string, number | string][] = h
+        ? [
+              ['No size', h.noSize],
+              ['No colour', h.noColor],
+              ['No brand', h.noBrand],
+              ['Under 3 photos', h.fewPhotos],
+              ['Tagged Low Views', h.lowViews],
+              ['With watchers', h.watched],
+              ['Listed in the last 7 days', h.new7d],
+              ['Median days since listed', h.medianAgeDays ?? '—'],
+          ]
+        : [];
+    return (
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900" aria-label={`${a.storeName ?? a.sellerId} · ${a.marketplaceLabel}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        {a.storeName ?? a.sellerId} <span className="font-normal text-slate-500">· {a.marketplaceLabel}</span>
+                    </h3>
+                    <p className="text-xs text-slate-500">{a.sellerId}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <SyncBadge account={a} />
+                    {data.account === 'all' ? (
+                        <button type="button" onClick={onFocus} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                            Show only this store
+                        </button>
+                    ) : null}
+                </div>
+            </div>
+
+            <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <MiniStat label="Active listings" value={num(a.activeListings)} detail={h ? `${num(h.inStock)} in stock · ${num(h.outOfStock)} at quantity 0` : undefined} />
+                <MiniStat label="Unique SKUs in stock" value={s ? num(s.skus) : '—'} detail={s ? `${num(s.exclusive)} only on this store · ${num(s.shared)} also elsewhere` : undefined} />
+                <MiniStat
+                    label="Listed value"
+                    value={`≈ ${usd(a.activeValueUsd, true)}`}
+                    detail={`${a.currency && a.currency !== 'USD' ? `${money(a.activeValue, a.currency)} · ` : ''}avg ${h?.avgPriceUsd != null ? usd(h.avgPriceUsd) : '—'}`}
+                />
+                <MiniStat label={`Sold · ${periodLabel}`} value={num(a.soldUnits)} detail={`${pct(a.sellThrough)} sell-through`} />
+                <MiniStat label="Orders · sales" value={`${num(placed)} · ≈ ${usd(a.salesUsd, true)}`} detail={a.avgOrderUsd !== null ? `avg order ${usd(a.avgOrderUsd)}` : undefined} />
+                <MiniStat
+                    label="eBay fees"
+                    value={p ? `≈ ${usd(p.feesUsd + p.estFeesUsd, true)}` : '—'}
+                    detail={p && p.feeRate !== null ? `${pct(p.feeRate)} of sales${p.estFeesUsd ? ' · part estimated' : ''}` : undefined}
+                />
+                <MiniStat
+                    label="Profit"
+                    value={p ? `≈ ${usd(p.profitUsd, true)}` : '—'}
+                    detail={p ? `${pct(p.margin)} margin${p.estimatedOrders ? ` · ${num(p.estimatedOrders)} of ${num(p.orders)} orders estimated` : ''}` : undefined}
+                />
+                <MiniStat
+                    label="To ship · returns"
+                    value={`${num(a.awaitingShipment)} · ${num(a.returns)}`}
+                    tone={a.awaitingShipment ? 'warn' : undefined}
+                    detail={`${num(a.cancelled)} cancelled · ≈ ${usd(a.refundsUsd)} refunded`}
+                />
+            </dl>
+
+            <div className="mt-5 grid gap-6 lg:grid-cols-3">
+                <StoreDimTable title="Top brands" noun="Brand" rows={v?.brands ?? []} />
+                <StoreDimTable title="Top item types" noun="Type" rows={v?.types ?? []} />
+                <div>
+                    <h4 className="mb-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">Listing health</h4>
+                    <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                        {healthRows.map(([label, value]) => (
+                            <div key={label} className="flex justify-between gap-2 py-1">
+                                <dt className="text-slate-600 dark:text-slate-300">{label}</dt>
+                                <dd className="tabular-nums text-slate-900 dark:text-slate-100">{typeof value === 'number' ? num(value) : value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                    {v?.locations.length ? (
+                        <p className="mt-2 text-xs text-slate-500">Ships from: {v.locations.map((l) => `${COUNTRY[l.country] ?? l.country} ${num(l.active)}`).join(' · ')}</p>
+                    ) : null}
+                </div>
+            </div>
+
+            {v?.recent.length ? (
+                <div className="mt-5">
+                    <h4 className="mb-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">Latest sales</h4>
+                    <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                        {v.recent.map((r) => (
+                            <li key={`${r.orderId}-${r.itemId}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5">
+                                <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-slate-200" title={r.title ?? undefined}>
+                                    {r.url ? (
+                                        <a href={r.url} target="_blank" rel="noreferrer" className="hover:underline">
+                                            {r.title ?? r.itemId}
+                                        </a>
+                                    ) : (
+                                        (r.title ?? r.itemId)
+                                    )}
+                                    {r.sku ? <span className="ml-1.5 text-xs text-slate-500">{r.sku}</span> : null}
+                                </span>
+                                <span className="whitespace-nowrap text-xs text-slate-500">
+                                    {dateFmt(r.orderedAt, true)} · {r.statusLabel}
+                                </span>
+                                <span className="w-28 whitespace-nowrap text-right tabular-nums">
+                                    {money(r.amount, r.currency)}
+                                    {r.profit !== null ? <span className="ml-1 text-xs text-slate-500">({money(r.profit, r.currency)})</span> : null}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
+        </article>
+    );
+}
+
+function StoreBreakdown({ data, periodLabel, accountLabel, onFocus }: { data: Insights; periodLabel: string; accountLabel: (key: string) => string; onFocus: (key: string) => void }) {
+    const visible = data.accounts.filter((a) => (data.account === 'all' || a.key === data.account) && a.activeListings + a.endedListings > 0);
+    const orderOnly = data.accounts.filter((a) => (data.account === 'all' || a.key === data.account) && a.activeListings + a.endedListings === 0 && a.orders > 0);
+    return (
+        <section aria-labelledby="store-by-store" className="space-y-4">
+            <div>
+                <h2 id="store-by-store" className="text-lg font-semibold text-slate-900 dark:text-slate-100">Store by store</h2>
+                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                    Each store's own listings and numbers for the {periodLabel === 'all time' ? 'whole record' : `last ${periodLabel}`}. Profit, fees and SKU figures use the same rules as the sections above.
+                </p>
+            </div>
+            {visible.map((a) => (
+                <StoreCard key={a.key} a={a} data={data} periodLabel={periodLabel} onFocus={() => onFocus(a.key)} />
+            ))}
+            {orderOnly.length ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Orders placed through other eBay sites, with no listings of their own:{' '}
+                    {orderOnly.map((a) => `${accountLabel(a.key)} ${num(a.orders - a.cancelled)} order${a.orders - a.cancelled === 1 ? '' : 's'} ≈ ${usd(a.salesUsd)}`).join(' · ')}.
+                </p>
+            ) : null}
+        </section>
     );
 }
 
@@ -1093,6 +1289,16 @@ export default function FashionInsightsPage() {
                             <EmptyState title="No sales yet" />
                         )}
                     </Section>
+
+                    <StoreBreakdown
+                        data={data}
+                        periodLabel={periodLabel}
+                        accountLabel={accountLabel}
+                        onFocus={(key) => {
+                            setAccount(key);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                    />
 
                     <Section
                         title="Data and sync"

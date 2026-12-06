@@ -1,6 +1,7 @@
 import {
   buildProfitability,
   buildSkuSummary,
+  buildStoreViews,
 } from './fashion-insights.service';
 
 describe('buildProfitability', () => {
@@ -121,5 +122,53 @@ describe('buildSkuSummary', () => {
     expect(s.sellThrough).toBe(20);
     expect(s.stillListed[0].soldOn).toEqual(['shop|US']);
     expect(s.stillListed[0].listedOn).toEqual(['other|US', 'shop|US']);
+  });
+});
+
+describe('buildStoreViews', () => {
+  it('groups rows per store, keeps rank order and sorts locations', () => {
+    const v = buildStoreViews({
+      brands: [
+        {
+          seller_id: 'shop',
+          marketplace: 'US',
+          name: 'Nike',
+          sold: 2,
+          sales: 50,
+          active: 9,
+          rn: 2,
+        },
+        {
+          seller_id: 'shop',
+          marketplace: 'US',
+          name: 'Lacoste',
+          sold: 5,
+          sales: 90,
+          active: 3,
+          rn: 1,
+        },
+      ],
+      types: [],
+      health: [
+        {
+          seller_id: 'shop',
+          marketplace: 'US',
+          in_stock: 10,
+          out_of_stock: 1,
+          avg_price_usd: null,
+          median_age_days: 12.4,
+        },
+      ],
+      locations: [
+        { seller_id: 'shop', marketplace: 'US', country: 'US', active: 2 },
+        { seller_id: 'shop', marketplace: 'US', country: 'AE', active: 8 },
+      ],
+      recent: [],
+    });
+    const s = v['shop|US'];
+    expect(s.brands.map((b) => b.name)).toEqual(['Lacoste', 'Nike']);
+    expect(s.locations[0].country).toBe('AE');
+    expect(s.health?.medianAgeDays).toBe(12);
+    expect(s.health?.avgPriceUsd).toBeNull();
   });
 });
