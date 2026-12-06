@@ -1,10 +1,11 @@
 # Changelog
 
-## 2026-12-06 — Fashion sales insights
+## 2026-12-06 — Fashion sales insights (released: main `23d93e8a`, backend and frontend `fashion-insights-23d93e8a-20261206`)
 
 - New **Sales insights** page in the Fashion workspace (`/fashion/insights`, `fashion.dashboard.view`): sales, profit before cost of goods, eBay fees, sell-through, stores, what sells (brand / type / category / department / size / colour / condition), price bands, days since listed, order status, repeat buyers, ship-to states, stock location, listing health and latest sales, for 30 days to all time and per store.
 - **Baseline from a 3Dsellers export**, uploaded on the page (`POST /api/fashion/insights/import`, `fashion.import`), streamed from disk; buyer names, addresses and phones are never stored.
 - **Kept current from the connected Fashion stores:** orders from Omni's 1-minute eBay poll (no extra calls); listing changes hourly via eBay `GetSellerEvents` + `GetSellerList` (~2 Trading calls per seller per hour; weekly full pull). Manual `POST /api/fashion/insights/sync`. The shared listing mirror is untouched.
+- **Fix (same day):** older Omni orders have no eBay item id, so their lines were keyed by SKU and counted twice next to the baseline line; the item id now comes from the baseline line or the seller's listing with that SKU.
 - Migration `1792800000000-FashionMarketInsights` (4 new tables). Record: `docs/product/fashion-sales-insights.md`.
 
 ## 2026-12-05 — Orders from before a store joined Omni (released: main `f1e04e17`, backend `order-history-f1e04e17-20261205`)

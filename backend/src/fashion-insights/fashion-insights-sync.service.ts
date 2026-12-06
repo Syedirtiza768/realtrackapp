@@ -446,14 +446,30 @@ export class FashionInsightsSyncService {
               o."ordered_at", o."paid_at", o."shipped_at", o."currency", o."total_amount",
               o."marketplace_fee", o."refund_amount", o."shipping_country", o."shipping_state",
               o."buyer_username", o."shipping_method",
-              oi."external_listing_id" AS item_id, oi."sku", oi."title", oi."quantity", oi."total_price",
+              -- Older Omni imports have no eBay item id. Without it the line key
+              -- would differ from the baseline's, counting the order twice, so
+              -- take it from the baseline line of the same order (same SKU, or
+              -- its only line), else from the seller's listing with that SKU.
+              COALESCE(
+                NULLIF(oi."external_listing_id", ''),
+                (SELECT b."item_id" FROM "fashion_market_order_lines" b
+                  WHERE b."order_id" = o."external_order_id" AND b."item_id" IS NOT NULL
+                    AND (b."sku" = oi."sku"
+                         OR (SELECT count(*) FROM "fashion_market_order_lines" c
+                              WHERE c."order_id" = o."external_order_id") = 1)
+                  LIMIT 1),
+                (SELECT l."item_id" FROM "fashion_market_listings" l
+                  WHERE l."seller_id" = $3 AND l."sku" = oi."sku"
+                  ORDER BY (l."status" = 'active') DESC, l."updated_at" DESC LIMIT 1)
+              ) AS item_id,
+              oi."sku", oi."title", oi."quantity", oi."total_price",
               GREATEST(o."updated_at", COALESCE(o."channel_updated_at", o."updated_at")) AS changed_at
          FROM "orders" o
          JOIN "order_items" oi ON oi."order_id" = o."id"
         WHERE o."store_id" = ANY($1) AND o."channel" = 'ebay'
           AND ($2::timestamptz IS NULL OR GREATEST(o."updated_at", COALESCE(o."channel_updated_at", o."updated_at")) > $2)
         ORDER BY o."id", oi."id"`,
-      [links.map((l) => l.storeId), since],
+      [links.map((l) => l.storeId), since, sellerId],
     );
     let syncedTo: Date | null = null;
     const seenOrders = new Set<string>();

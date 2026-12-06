@@ -36,7 +36,9 @@ USD totals use the same reference exchange rates as Store performance (`OVERVIEW
    `baseline_at`: the live sync replays eBay changes from one hour before it. Reloading a file is idempotent; an
    **active** file marks that seller+site's earlier baseline listings that are missing from it as ended.
 2. **Orders, live** — copied from Omni's own eBay order poll (every minute, user rule) for every Fashion store,
-   no extra eBay calls. The same eBay order id + item id is one line whichever source wrote it: the live poll
+   no extra eBay calls. The same eBay order id + item id is one line whichever source wrote it (older Omni
+   orders carry no item id: it is taken from the baseline line of the same order and SKU, else from the seller's
+   listing with that SKU, so the order is not counted twice): the live poll
    owns status, shipping and refunds; the export keeps fee, profit and return status.
 3. **Listings, live** — `fashion-insights-sync.service.ts`, hourly at :20 (`FASHION_INSIGHTS_SYNC_CRON`), for
    each Fashion eBay store whose account is connected:
@@ -76,6 +78,11 @@ is deleted as soon as it is loaded.
   its listings stay at the last sync until it is reconnected.
 
 ## First load (2026-12-06)
+
+First live sync 00:20 UTC: 38 listing changes across the three stores; Prime Wardrobe De reported as needing a
+reconnect. It also showed 193 orders counted twice (Omni lines keyed by SKU, see above) — fixed in the next release
+by the item-id fallback; the SKU-keyed rows were deleted and the orders recopied.
+
 
 All 12 files of the 2026-12-06 export (4 sellers/sites: artistichaulusa US + UK, thefashionstory US,
 primewardrobeusa US): 49,275 listing rows (48,977 distinct items, 23,308 active) and 298 order lines, 0 rows

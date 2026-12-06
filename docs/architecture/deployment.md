@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Order history backfill (2026-12-05, main f1e04e17) — current
+## Fashion sales insights (2026-12-05 23:29 UTC, main 23d93e8a) — current
+
+Backend and frontend `fashion-insights-23d93e8a-20261206` = `FROM order-history-f1e04e17-20261205` (backend) /
+`FROM store-overview-4e470e18-20261205` (frontend) with the whole dist / html root replaced by the build of main
+`23d93e8a` (LF worktree). An md5 diff of every compiled backend JS against the live container showed only the 15 changed
+or new files (`app.module`, `ebay-trading-api.service`, `fashion-insights/*`, the migration). `compose config` old vs new
+differed only in the image line (order-poll-1min and the ANTHROPIC env lines kept). Migration
+`1792800000000-FashionMarketInsights` ran on boot (4 new tables). Before the switch: no pg_dump or long query, no other
+node process in the backend, no active BullMQ jobs; the new image's modules loaded with `--network none`.
+After boot the 3Dsellers export of 2026-12-06 was loaded as the baseline with a one-off `docker exec` script (direct
+postgres, `application_name=fashion-insights-baseline`): 48,977 listings (23,308 active), 298 order lines, 0 rejected;
+the CSV copies were deleted from the container, the server and this PC's scratch space. The hourly Fashion insights sync
+(`FASHION_INSIGHTS_SYNC_CRON`, default `20 * * * *`) then keeps it current. Folder
+`/home/ubuntu/realtrackapp-fashion-insights-23d93e8a-20261206/` (args, rollback args, overrides, `cmp/`). Rollback:
+`compose-args-{backend,frontend}.rollback.txt` there (images tagged `rollback-fashion-insights-23d93e8a-20261206`); the new
+tables can stay (nothing else reads them). Never `cat cfg*.yml` there: they hold expanded live secrets (chmod 600).
+
+## Order history backfill (2026-12-05, main f1e04e17)
 
 Backend only, two releases on the same evening: `order-history-b40dd895-20261205` (18:17 UTC) then
 `order-history-f1e04e17-20261205` (18:23 UTC), each `FROM` the previous image with the whole dist replaced by the build of
