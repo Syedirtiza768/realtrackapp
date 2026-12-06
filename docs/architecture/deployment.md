@@ -1,6 +1,14 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion insights profitability + unique SKUs (2026-12-06 03:43 UTC, main cecfcda0) — current
+## Fashion insights store-by-store panels (2026-12-06 03:55 UTC, main 24aca70e) — current
+
+Backend and frontend `fashion-insights-24aca70e-20261206` = `FROM fashion-insights-cecfcda0-20261206` + whole dist; only
+`fashion-insights.service.js` differed, `compose config` only in the image lines. Switched at the user's explicit "Switch now"
+while the Sunday mirror run was still active (it moved on to the next account; the two interrupted accounts retry when their
+~2 h job locks expire). Folder `/home/ubuntu/realtrackapp-fashion-insights-24aca70e-20261206/`; rollback args there, tags
+`rollback-fashion-insights-24aca70e-20261206`.
+
+## Fashion insights profitability + unique SKUs (2026-12-06 03:43 UTC, main cecfcda0)
 
 Backend and frontend `fashion-insights-cecfcda0-20261206` = `FROM fashion-insights-5a80f1d8-20261206` + whole dist; only
 `fashion-insights/fashion-insights.service.js` differed from the previous backend, `compose config` only in the image lines
