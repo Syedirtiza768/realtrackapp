@@ -2,7 +2,7 @@
 
 Status: **live on production since 2026-12-06 10:36 UTC** (backend image
 `realtrackapp-backend:ebay-account-deletion-c180ddd8-20261206`, branch
-`feat/ebay-account-deletion` c180ddd8, not yet merged to `main`). The
+`feat/ebay-account-deletion` c180ddd8, on `main` since 2026-12-06 as `b535d1ba`). The
 erasure plan below is a **proposal awaiting the owner's approval**; no erasure
 code exists.
 
