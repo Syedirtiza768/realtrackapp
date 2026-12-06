@@ -11,7 +11,23 @@ filter and a 30 / 90 / 180 / 365-day / all-time period:
 - **Headline:** sales (order value incl. shipping and tax, cancelled excluded) and average order; profit before
   cost of goods (3Dsellers' figure — only baseline orders carry it); eBay fees and fee rate (orders with a
   known fee); active listings and listed value; sell-through; orders to ship, returns, cancellations, refunds.
-- **Sales over time** per day / week / month (empty buckets shown as zero), hover for orders and profit.
+- **Sales over time** per day / week / month (empty buckets shown as zero), hover for orders and recorded profit.
+- **Profitability** (added 2026-12-06, user ask "give overall picture of profitability"): kept orders only
+  (not cancelled, not refunded) — sales, eBay fees, "shipping, item cost and tax" (sales − fees − profit), profit,
+  margin, profit per order, loss-making and refunded orders; a sales split bar; per-store and top-15-brand tables
+  (brand profit = order profit split by line value). Profit is the figure recorded at sale: after eBay fees and
+  shipping, and after item cost only where one was entered (most Artistic Haul US orders, ~40% margin; The Fashion
+  Story / Primewardrobeusa ~84% because no item cost is on record). Live orders carry no fee or profit, so they are
+  estimated from the same store's recorded fee rate and margin (all-store rate when the store has none) and flagged
+  "N of M orders estimated". Code: `buildProfitability` in `fashion-insights.service.ts`.
+- **Unique SKUs** (added 2026-12-06, user ask: "SKUs are repeated across stores"): SKUs normalised as upper-case
+  without spaces; listings at quantity 0 left out. Unique SKUs in stock and listings per SKU, stock value counting one
+  unit per SKU at its lowest price (vs every listing), SKUs sold and sell-through by SKU, SKUs on 2+ stores priced
+  > 5% apart, stores-per-SKU bars, per-store table (only here / also elsewhere / share of shared-SKU sales) and a
+  **"sold in this period but still listed"** list (oversell check). With a store selected, the section covers the SKUs
+  that store lists or sold, across every store. First look (90 days): 9,541 SKUs behind 22,786 in-stock listings
+  (2.39 per SKU), ≈ $475K stock value vs ≈ $1.19M counting every listing, 12 sold SKUs still live on another store.
+  Code: `buildSkuSummary`.
 - **Stores** table: active, listed value (≈ USD and local currency), sold, sell-through, orders, sales, fees,
   profit, average order, to ship, and whether the store is *Live*, *Baseline only*, needs a reconnect or failed.
 - **What sells** by brand, item type, category, department, size, colour and condition: items sold in the
@@ -22,8 +38,9 @@ filter and a 30 / 90 / 180 / 365-day / all-time period:
   17,400 of the 23,299 active listings had started in the week of 23 Nov, after the late-November relists), **order status**, **repeat buyers**, **ship-to states**,
   **stock location** (item location country: US / AE / PK / GB), **listing health** (missing brand, size,
   colour, department, type, SKU; under 3 photos; 3Dsellers "Low Views" / "stale check" tags), **latest sales**.
-- **Data and sync:** how many listings/order lines came from the export vs. live, last sync, per-store sync
-  errors, the loaded files, and the upload for a fresh 3Dsellers export.
+- **Data and sync:** how many listings/order lines were imported vs. live, last sync, per-store sync errors.
+  Since 2026-12-06 (user ask) the page never names 3Dsellers and the reload panel and loaded-files list are hidden;
+  the upload only appears while the tables are empty. `POST /api/fashion/insights/import` still works.
 
 USD totals use the same reference exchange rates as Store performance (`OVERVIEW_FX_USD_<CUR>` /
 `EBAY_FX_USD_<CUR>` override them).

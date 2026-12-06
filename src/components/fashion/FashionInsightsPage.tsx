@@ -49,6 +49,24 @@ type Account = {
     };
 };
 
+type ProfitFigures = {
+    orders: number;
+    salesUsd: number;
+    feesUsd: number;
+    estFeesUsd: number;
+    feeRate: number | null;
+    recordedProfitUsd: number;
+    recordedOrders: number;
+    estProfitUsd: number;
+    estimatedOrders: number;
+    margin: number | null;
+    profitPerOrderUsd: number | null;
+    lossOrders: number;
+    lossUsd: number;
+    refundedOrders: number;
+    refundedUsd: number;
+};
+
 type Insights = {
     generatedAt: string;
     period: { days: number; from: string | null; bucket: 'day' | 'week' | 'month' };
@@ -60,6 +78,34 @@ type Insights = {
         feeRate: number | null;
     };
     accounts: Account[];
+    profitability: {
+        totals: ProfitFigures & {
+            allFeesUsd: number;
+            profitUsd: number | null;
+            otherCostsUsd: number | null;
+        };
+        accounts: (ProfitFigures & { key: string; profitUsd: number; otherCostsUsd: number | null })[];
+        brands: { name: string; units: number; salesUsd: number; margin: number | null; profitUsd: number | null; profitPerItemUsd: number | null; lossOrders: number }[];
+    };
+    skus: {
+        activeSkus: number;
+        activeListings: number;
+        listingsPerSku: number | null;
+        byStoreCount: { one: number; two: number; threePlus: number };
+        priceDiffers: number;
+        uniqueValueUsd: number;
+        listedValueUsd: number;
+        soldSkus: number;
+        soldUnits: number;
+        soldSalesUsd: number;
+        soldSharedSkus: number;
+        sellThrough: number | null;
+        soldStillListed: number;
+        noSkuListings: number;
+        outOfStockListings: number;
+        stores: { key: string; skus: number; exclusive: number; shared: number; soldSkus: number; soldUnits: number; soldShared: number }[];
+        stillListed: { sku: string; title: string | null; url: string | null; lastSoldAt: string; soldOn: string[]; listedOn: string[]; listings: number }[];
+    };
     trend: { bucket: string; orders: number; units: number; salesUsd: number; profitUsd: number }[];
     dimensions: Record<'brands' | 'productTypes' | 'departments' | 'categories' | 'conditions' | 'sizes' | 'colors', Dim[]>;
     priceBands: { label: string; active: number; sold: number }[];
@@ -232,7 +278,7 @@ function TrendChart({ points, bucket }: { points: Insights['trend']; bucket: Ins
                 </span>
                 <span className="tabular-nums text-slate-700 dark:text-slate-300">≈ {usd(p.salesUsd)} sales</span>
                 <span className="tabular-nums text-slate-500">{num(p.orders)} orders · {num(p.units)} items</span>
-                {p.profitUsd ? <span className="tabular-nums text-slate-500">≈ {usd(p.profitUsd)} profit (3Dsellers)</span> : null}
+                {p.profitUsd ? <span className="tabular-nums text-slate-500">≈ {usd(p.profitUsd)} recorded profit</span> : null}
             </div>
             <div className="flex gap-2">
                 <div className="flex h-48 flex-col justify-between py-0.5 text-right text-[11px] tabular-nums text-slate-400" aria-hidden="true">
@@ -276,11 +322,273 @@ function TrendChart({ points, bucket }: { points: Insights['trend']; bucket: Ins
 
 function SyncBadge({ account }: { account: Account }) {
     const s = account.sync;
-    if (!s.connected && !s.lastSyncAt) return <Badge variant="secondary">Baseline only</Badge>;
+    if (!s.connected && !s.lastSyncAt) return <Badge variant="secondary">Not connected</Badge>;
     if (s.status === 'ok') return <Badge variant="success">Live · {ago(s.lastSyncAt)}</Badge>;
     if (s.status === 'not_connected') return <Badge variant="warning">Reconnect store</Badge>;
     if (s.status === 'failed') return <Badge variant="destructive">Sync failed</Badge>;
     return <Badge variant="secondary">Waiting for first sync</Badge>;
+}
+
+/* ── Profitability ── */
+
+const th = 'px-3 py-2 text-right font-medium';
+const td = 'px-3 py-2 text-right tabular-nums';
+const tableHead = 'border-y border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400';
+
+function MiniStat({ label, value, detail, tone }: { label: string; value: string; detail?: string; tone?: 'warn' }) {
+    return (
+        <div>
+            <dt className="text-sm text-slate-500 dark:text-slate-400">{label}</dt>
+            <dd className={`mt-1 text-xl font-semibold tabular-nums ${tone === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'}`}>{value}</dd>
+            {detail ? <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{detail}</dd> : null}
+        </div>
+    );
+}
+
+function ProfitabilitySection({ data, periodLabel, accountLabel }: { data: Insights; periodLabel: string; accountLabel: (key: string) => string }) {
+    const p = data.profitability;
+    const t = p.totals;
+    if (!t.orders) {
+        return (
+            <Section title="Profitability" description="Where each sales dollar goes.">
+                <EmptyState title="No kept orders in this period" />
+            </Section>
+        );
+    }
+    const parts =
+        t.profitUsd !== null
+            ? [
+                  { key: 'profit', label: 'Profit', value: Math.max(0, t.profitUsd), color: 'var(--brand-primary)' },
+                  { key: 'fees', label: 'eBay fees', value: t.allFeesUsd, color: '#64748b' },
+                  { key: 'other', label: 'Shipping, item cost and tax', value: t.otherCostsUsd ?? 0, color: '#cbd5e1' },
+              ]
+            : [];
+    const whole = parts.reduce((s, x) => s + x.value, 0) || 1;
+    return (
+        <Section
+            title="Profitability"
+            description={`Orders placed in the ${periodLabel === 'all time' ? 'whole record' : `last ${periodLabel}`} that were not cancelled or refunded. Hover the bar for amounts.`}
+        >
+            <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <MiniStat label="Sales kept" value={`≈ ${usd(t.salesUsd, true)}`} detail={`${num(t.orders)} orders`} />
+                <MiniStat label="eBay fees" value={`≈ ${usd(t.allFeesUsd, true)}`} detail={t.feeRate !== null ? `${pct(t.feeRate)} of sales` : undefined} />
+                <MiniStat label="Shipping, item cost, tax" value={t.otherCostsUsd !== null ? `≈ ${usd(t.otherCostsUsd, true)}` : '—'} detail="what is left between sales, fees and profit" />
+                <MiniStat label="Profit" value={t.profitUsd !== null ? `≈ ${usd(t.profitUsd, true)}` : '—'} detail={t.margin !== null ? `${pct(t.margin)} margin` : undefined} />
+                <MiniStat label="Profit per order" value={t.profitPerOrderUsd !== null ? usd(t.profitPerOrderUsd) : '—'} />
+                <MiniStat
+                    label="Loss-making · refunded"
+                    value={`${num(t.lossOrders)} · ${num(t.refundedOrders)}`}
+                    tone={t.lossOrders ? 'warn' : undefined}
+                    detail={`${t.lossOrders ? `≈ ${usd(-t.lossUsd)} lost · ` : ''}≈ ${usd(t.refundedUsd)} refunded`}
+                />
+            </dl>
+
+            {parts.length ? (
+                <div className="mt-5">
+                    <div className="flex h-4 w-full gap-[2px] overflow-hidden rounded" role="img" aria-label={parts.map((x) => `${x.label} ${pct((x.value / whole) * 100)}`).join(', ')}>
+                        {parts.map((x) =>
+                            x.value > 0 ? <span key={x.key} title={`${x.label}: ≈ ${usd(x.value)} (${pct((x.value / whole) * 100)} of sales)`} style={{ width: `${(x.value / whole) * 100}%`, backgroundColor: x.color }} /> : null,
+                        )}
+                    </div>
+                    <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                        {parts.map((x) => (
+                            <li key={x.key} className="inline-flex items-center gap-1.5">
+                                <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: x.color }} aria-hidden="true" />
+                                {x.label} {pct((x.value / whole) * 100)}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
+
+            <div className="mt-5 grid gap-6 xl:grid-cols-2">
+                <div className="-mx-5 overflow-x-auto xl:mx-0">
+                    <table className="w-full min-w-[640px] text-sm">
+                        <caption className="px-5 pb-2 text-left text-sm font-semibold text-slate-800 xl:px-0 dark:text-slate-200">By store</caption>
+                        <thead className={tableHead}>
+                            <tr>
+                                <th scope="col" className="px-5 py-2 font-medium xl:pl-3">Store</th>
+                                <th scope="col" className={th}>Orders</th>
+                                <th scope="col" className={th}>Sales</th>
+                                <th scope="col" className={th}>Fees</th>
+                                <th scope="col" className={th}>Ship · cost</th>
+                                <th scope="col" className={th}>Profit</th>
+                                <th scope="col" className={th}>Margin</th>
+                                <th scope="col" className="px-5 py-2 text-right font-medium xl:pr-3">Per order</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {p.accounts.map((a) => (
+                                <tr key={a.key}>
+                                    <td className="px-5 py-2 xl:pl-3">
+                                        <div className="font-medium text-slate-800 dark:text-slate-200">{accountLabel(a.key)}</div>
+                                        {a.estimatedOrders ? <div className="text-xs text-slate-500">{num(a.estimatedOrders)} of {num(a.orders)} orders estimated</div> : null}
+                                    </td>
+                                    <td className={td}>{num(a.orders)}</td>
+                                    <td className={td}>≈ {usd(a.salesUsd)}</td>
+                                    <td className={td}>
+                                        ≈ {usd(a.feesUsd + a.estFeesUsd)}
+                                        {a.feeRate !== null ? <div className="text-xs text-slate-500">{pct(a.feeRate)}</div> : null}
+                                    </td>
+                                    <td className={td}>{a.otherCostsUsd !== null ? `≈ ${usd(a.otherCostsUsd)}` : '—'}</td>
+                                    <td className={`${td} font-medium`}>≈ {usd(a.profitUsd)}</td>
+                                    <td className={td}>{pct(a.margin)}</td>
+                                    <td className="px-5 py-2 text-right tabular-nums xl:pr-3">{a.profitPerOrderUsd !== null ? usd(a.profitPerOrderUsd) : '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="-mx-5 overflow-x-auto xl:mx-0">
+                    <table className="w-full min-w-[520px] text-sm">
+                        <caption className="px-5 pb-2 text-left text-sm font-semibold text-slate-800 xl:px-0 dark:text-slate-200">By brand (top 15 by sales)</caption>
+                        <thead className={tableHead}>
+                            <tr>
+                                <th scope="col" className="px-5 py-2 font-medium xl:pl-3">Brand</th>
+                                <th scope="col" className={th}>Sold</th>
+                                <th scope="col" className={th}>Sales</th>
+                                <th scope="col" className={th}>Profit</th>
+                                <th scope="col" className={th}>Margin</th>
+                                <th scope="col" className="px-5 py-2 text-right font-medium xl:pr-3">Per item</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {p.brands.map((b) => (
+                                <tr key={b.name}>
+                                    <td className="max-w-[12rem] truncate px-5 py-2 font-medium text-slate-800 xl:pl-3 dark:text-slate-200" title={b.name}>
+                                        {b.name}
+                                        {b.lossOrders ? <span className="ml-1 text-xs font-normal text-amber-700 dark:text-amber-400">{b.lossOrders} at a loss</span> : null}
+                                    </td>
+                                    <td className={td}>{num(b.units)}</td>
+                                    <td className={td}>≈ {usd(b.salesUsd)}</td>
+                                    <td className={td}>{b.profitUsd !== null ? `≈ ${usd(b.profitUsd)}` : '—'}</td>
+                                    <td className={td}>{pct(b.margin)}</td>
+                                    <td className="px-5 py-2 text-right tabular-nums xl:pr-3">{b.profitPerItemUsd !== null ? usd(b.profitPerItemUsd) : '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                Profit is the figure recorded at sale: after eBay fees and shipping, and after item cost only where a cost was entered (most Artistic Haul US orders), so stores without item costs show a higher margin.
+                Orders that arrived live without a fee or profit figure ({num(t.estimatedOrders)} here) are estimated from the same store's own fee rate and margin. Refunded and cancelled orders are left out.
+            </p>
+        </Section>
+    );
+}
+
+/* ── Unique SKUs ── */
+
+function SkuSection({ data, periodLabel, accountLabel }: { data: Insights; periodLabel: string; accountLabel: (key: string) => string }) {
+    const s = data.skus;
+    const totalSharedSold = s.stores.reduce((x, r) => x + r.soldShared, 0);
+    const scoped = data.account !== 'all';
+    const period = periodLabel === 'all time' ? 'all time' : `last ${periodLabel}`;
+    return (
+        <Section
+            title="Unique SKUs"
+            description={`The same item is often listed on several stores. Here every SKU counts once, so stock, value and sell-through describe real items${scoped ? ' (SKUs this store lists or sold, across every store)' : ''}. Listings at quantity 0 are left out.`}
+        >
+            <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <MiniStat label="Unique SKUs in stock" value={num(s.activeSkus)} detail={`${num(s.activeListings)} listings · ${s.listingsPerSku ?? '—'} per SKU`} />
+                <MiniStat label="Stock value, one per SKU" value={`≈ ${usd(s.uniqueValueUsd, true)}`} detail={`vs ≈ ${usd(s.listedValueUsd, true)} counting every listing`} />
+                <MiniStat label={`SKUs sold · ${period}`} value={num(s.soldSkus)} detail={`${num(s.soldUnits)} units · ≈ ${usd(s.soldSalesUsd, true)}`} />
+                <MiniStat label="Sell-through by SKU" value={pct(s.sellThrough)} detail="SKUs sold ÷ (sold + in stock)" />
+                <MiniStat label="Priced differently" value={num(s.priceDiffers)} detail="SKUs on 2+ stores, prices > 5% apart" />
+                <MiniStat
+                    label="Sold, still listed"
+                    value={num(s.soldStillListed)}
+                    tone={s.soldStillListed ? 'warn' : undefined}
+                    detail={s.soldStillListed ? 'check stock: listed after a sale' : 'no sold SKU is still listed'}
+                />
+            </dl>
+
+            <div className="mt-5 grid gap-6 lg:grid-cols-3">
+                <div>
+                    <h3 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Stores each SKU is listed on</h3>
+                    <BarList
+                        ariaLabel="Unique SKUs by number of stores"
+                        labelWidth="6rem"
+                        rows={[
+                            { key: '1', label: '1 store', value: s.byStoreCount.one, valueLabel: num(s.byStoreCount.one) },
+                            { key: '2', label: '2 stores', value: s.byStoreCount.two, valueLabel: num(s.byStoreCount.two) },
+                            { key: '3', label: '3+ stores', value: s.byStoreCount.threePlus, valueLabel: num(s.byStoreCount.threePlus) },
+                        ]}
+                    />
+                    {s.outOfStockListings ? <p className="mt-3 text-xs text-slate-500">{num(s.outOfStockListings)} active listings at quantity 0 not counted.</p> : null}
+                </div>
+                <div className="-mx-5 overflow-x-auto lg:col-span-2 lg:mx-0">
+                    <table className="w-full min-w-[600px] text-sm">
+                        <caption className="px-5 pb-2 text-left text-sm font-semibold text-slate-800 lg:px-0 dark:text-slate-200">By store</caption>
+                        <thead className={tableHead}>
+                            <tr>
+                                <th scope="col" className="px-5 py-2 font-medium lg:pl-3">Store</th>
+                                <th scope="col" className={th}>SKUs in stock</th>
+                                <th scope="col" className={th}>Only here</th>
+                                <th scope="col" className={th}>Also elsewhere</th>
+                                <th scope="col" className={th}>SKUs sold</th>
+                                <th scope="col" className="px-5 py-2 text-right font-medium lg:pr-3">Share of shared-SKU sales</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {s.stores.map((r) => (
+                                <tr key={r.key}>
+                                    <td className="px-5 py-2 font-medium text-slate-800 lg:pl-3 dark:text-slate-200">{accountLabel(r.key)}</td>
+                                    <td className={td}>{num(r.skus)}</td>
+                                    <td className={td}>{num(r.exclusive)}</td>
+                                    <td className={td}>{num(r.shared)}</td>
+                                    <td className={td}>{num(r.soldSkus)}</td>
+                                    <td className="px-5 py-2 text-right tabular-nums lg:pr-3">{totalSharedSold ? pct((r.soldShared / totalSharedSold) * 100) : '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {s.stillListed.length ? (
+                <div className="-mx-5 mt-6 overflow-x-auto">
+                    <table className="w-full min-w-[760px] text-sm">
+                        <caption className="px-5 pb-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200">Sold in this period but still listed (latest 25)</caption>
+                        <thead className={tableHead}>
+                            <tr>
+                                <th scope="col" className="px-5 py-2 font-medium">SKU · item</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Sold on</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Still listed on</th>
+                                <th scope="col" className="px-5 py-2 text-right font-medium">Last sold</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {s.stillListed.map((r) => (
+                                <tr key={r.sku} className="align-top">
+                                    <td className="max-w-[24rem] px-5 py-2">
+                                        <div className="font-medium text-slate-800 dark:text-slate-200">{r.sku}</div>
+                                        <div className="truncate text-xs text-slate-500" title={r.title ?? undefined}>
+                                            {r.url ? (
+                                                <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                                                    {r.title ?? 'Open listing'}
+                                                    <ExternalLink size={11} aria-hidden="true" />
+                                                </a>
+                                            ) : (
+                                                r.title
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">{r.soldOn.map(accountLabel).join(', ')}</td>
+                                    <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
+                                        {r.listedOn.map(accountLabel).join(', ')}
+                                        {r.listings > r.listedOn.length ? ` (${r.listings} listings)` : ''}
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-2 text-right text-slate-600 dark:text-slate-300">{dateFmt(r.lastSoldAt, true)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : null}
+        </Section>
+    );
 }
 
 /* ── Baseline upload ── */
@@ -324,7 +632,7 @@ function BaselineUpload({ onDone }: { onDone: () => void }) {
                     style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
                 >
                     <Upload size={15} aria-hidden="true" />
-                    {busy ? 'Loading…' : 'Load 3Dsellers files'}
+                    {busy ? 'Loading…' : 'Load export files'}
                 </button>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     Select the listings_*_active/ended.csv and orders_*_all.csv files together. Loading again replaces older figures. Buyer names, addresses and phone numbers in the order files are not stored.
@@ -416,6 +724,7 @@ export default function FashionInsightsPage() {
     };
 
     const t = data?.totals;
+    const pt = data?.profitability.totals;
     const accountLabel = useCallback(
         (key: string) => {
             const a = data?.accounts.find((x) => x.key === key);
@@ -436,7 +745,7 @@ export default function FashionInsightsPage() {
             <WorkspacePageHeader
                 eyebrow="Fashion"
                 title="Sales insights"
-                subtitle="Sales, profit, stock and listing health for every Fashion eBay store. Starts from the 3Dsellers export; after that, orders come in live from Omni's eBay order poll and listing changes are pulled from eBay every hour."
+                subtitle="Sales, profit, stock and listing health for every Fashion eBay store. Orders come in live from Omni's eBay order poll and listing changes are pulled from eBay every hour."
             />
             <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="fi-account">Store</label>
@@ -481,8 +790,8 @@ export default function FashionInsightsPage() {
             {loading && !data ? <LoadingPlaceholder label="Loading Fashion insights" rows={6} /> : null}
 
             {data && !hasData ? (
-                <Section title="Load the baseline" description="No Fashion sales data yet. Load the 3Dsellers export once; the connected stores keep it current from then on.">
-                    {canManage ? <BaselineUpload onDone={load} /> : <p className="text-sm text-slate-500">Ask a Fashion administrator (Fashion import permission) to load the 3Dsellers export.</p>}
+                <Section title="Load the baseline" description="No Fashion sales data yet. Load the export files once; the connected stores keep it current from then on.">
+                    {canManage ? <BaselineUpload onDone={load} /> : <p className="text-sm text-slate-500">Ask a Fashion administrator (Fashion import permission) to load the export files.</p>}
                 </Section>
             ) : null}
 
@@ -505,12 +814,20 @@ export default function FashionInsightsPage() {
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
                         <StatTile label={`Sales · ${periodLabel}`} value={`≈ ${usd(t.salesUsd, true)}`} detail={`${num(t.orders - t.cancelled)} orders · avg ${t.avgOrderUsd !== null ? usd(t.avgOrderUsd) : '—'}`} />
                         <StatTile
-                            label="Profit before cost of goods"
-                            value={t.profitOrders ? `≈ ${usd(t.profitUsd, true)}` : '—'}
-                            detail={t.profitOrders ? `3Dsellers figure, ${num(t.profitOrders)} of ${num(t.orders)} orders` : 'Only 3Dsellers orders carry profit'}
+                            label="Profit"
+                            value={pt && pt.profitUsd !== null ? `≈ ${usd(pt.profitUsd, true)}` : '—'}
+                            detail={pt && pt.margin !== null ? `${pct(pt.margin)} margin · ${usd(pt.profitPerOrderUsd ?? 0)} per order` : 'No profit figures in this period'}
                         />
-                        <StatTile label="eBay fees" value={t.feeOrders ? `≈ ${usd(t.feesUsd, true)}` : '—'} detail={t.feeRate !== null ? `${pct(t.feeRate)} of sales on ${num(t.feeOrders)} orders with a known fee` : 'No fee data in this period'} />
-                        <StatTile label="Active listings" value={num(t.activeListings)} detail={`≈ ${usd(t.activeValueUsd, true)} listed · ${num(t.endedListings)} ended on record`} />
+                        <StatTile
+                            label="eBay fees"
+                            value={pt && pt.allFeesUsd ? `≈ ${usd(pt.allFeesUsd, true)}` : '—'}
+                            detail={pt && pt.feeRate !== null ? `${pct(pt.feeRate)} of sales${pt.estFeesUsd ? ` · ≈ ${usd(pt.estFeesUsd)} estimated` : ''}` : 'No fee data in this period'}
+                        />
+                        <StatTile
+                            label="Active listings"
+                            value={num(t.activeListings)}
+                            detail={`${num(data.skus.activeSkus)} unique SKUs · ≈ ${usd(t.activeValueUsd, true)} listed`}
+                        />
                         <StatTile label={`Sell-through · ${periodLabel}`} value={pct(t.sellThrough)} detail={`${num(t.soldUnits)} items sold vs ${num(t.activeListings)} still listed`} />
                         <StatTile
                             label="To ship · returns"
@@ -523,6 +840,8 @@ export default function FashionInsightsPage() {
                     <Section title="Sales over time" description={`Order value per ${data.period.bucket} (items, shipping and tax), cancelled orders excluded. Hover a column for orders and profit.`}>
                         <TrendChart points={data.trend} bucket={data.period.bucket} />
                     </Section>
+
+                    <ProfitabilitySection data={data} periodLabel={periodLabel} accountLabel={accountLabel} />
 
                     {/* Stores */}
                     <Section title="Stores" description="Each eBay seller per marketplace. Live = orders and listing changes are flowing in from the connected Omni store.">
@@ -557,7 +876,6 @@ export default function FashionInsightsPage() {
                                             </td>
                                             <td className="px-3 py-3" title={a.sync.error ?? undefined}>
                                                 <SyncBadge account={a} />
-                                                {a.sync.baselineAt ? <div className="mt-1 text-xs text-slate-500">Baseline {dateFmt(a.sync.baselineAt)}</div> : null}
                                             </td>
                                             <td className="px-3 py-3 text-right tabular-nums">{num(a.activeListings)}</td>
                                             <td className="px-3 py-3 text-right tabular-nums">
@@ -585,10 +903,12 @@ export default function FashionInsightsPage() {
                         </div>
                     </Section>
 
+                    <SkuSection data={data} periodLabel={periodLabel} accountLabel={accountLabel} />
+
                     {/* What sells */}
                     <Section
                         title="What sells"
-                        description={`Items sold in the ${periodLabel === 'all time' ? 'whole record' : `last ${periodLabel}`} (orders, plus sold listings from the export) against what is still listed. Sell-through = sold ÷ (sold + still listed).`}
+                        description={`Items sold in the ${periodLabel === 'all time' ? 'whole record' : `last ${periodLabel}`} (orders, plus listings marked sold) against what is still listed. Sell-through = sold ÷ (sold + still listed).`}
                         action={
                             <div className="flex flex-wrap gap-1" role="tablist" aria-label="Group by">
                                 {DIMENSIONS.map((d) => (
@@ -694,7 +1014,7 @@ export default function FashionInsightsPage() {
                         </Section>
                     </div>
 
-                    <Section title="Listing health" description="Active listings missing what Fashion buyers filter on, or flagged by the 3Dsellers tags.">
+                    <Section title="Listing health" description="Active listings missing what Fashion buyers filter on, or tagged Low Views or stale.">
                         <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                             {[
                                 ['No brand', data.quality.missingBrand],
@@ -776,7 +1096,7 @@ export default function FashionInsightsPage() {
 
                     <Section
                         title="Data and sync"
-                        description="Where these figures come from. The 3Dsellers export is the starting point; connected stores add every change since."
+                        description="Where these figures come from: the connected eBay stores, synced every hour, and Omni's order poll."
                         action={
                             canManage ? (
                                 <button
@@ -793,13 +1113,13 @@ export default function FashionInsightsPage() {
                     >
                         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                             <div>
-                                <dt className="text-slate-500">Listings from 3Dsellers · kept live by eBay</dt>
+                                <dt className="text-slate-500">Listings imported · updated live from eBay</dt>
                                 <dd className="mt-1 font-semibold tabular-nums">
                                     {num(data.data.listings['3dsellers'] ?? 0)} · {num(data.data.listings.ebay ?? 0)}
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-slate-500">Order lines: export only · live only · both</dt>
+                                <dt className="text-slate-500">Order lines imported · live · both</dt>
                                 <dd className="mt-1 font-semibold tabular-nums">
                                     {num(data.data.orders['3dsellers'] ?? 0)} · {num(data.data.orders.omni ?? 0)} · {num(data.data.orders.both ?? 0)}
                                 </dd>
@@ -824,25 +1144,6 @@ export default function FashionInsightsPage() {
                                     </li>
                                 ))}
                             </ul>
-                        ) : null}
-                        {canManage ? (
-                            <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-                                <h3 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Reload a 3Dsellers export</h3>
-                                <BaselineUpload onDone={load} />
-                            </div>
-                        ) : null}
-                        {data.imports.length ? (
-                            <details className="mt-4">
-                                <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-300">Loaded files ({data.imports.length})</summary>
-                                <ul className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-400">
-                                    {data.imports.map((i) => (
-                                        <li key={i.id}>
-                                            <span className="font-medium">{i.fileName}</span> · {i.status === 'completed' ? `${num(i.rows)} rows${i.ended ? `, ${num(i.ended)} ended` : ''}` : `${i.status}${i.error ? `: ${i.error}` : ''}`} · loaded {dateFmt(i.startedAt, true)}
-                                            {i.exportedAt ? ` · exported ${dateFmt(i.exportedAt, true)}` : ''}
-                                        </li>
-                                    ))}
-                                </ul>
-                            </details>
                         ) : null}
                     </Section>
                 </>

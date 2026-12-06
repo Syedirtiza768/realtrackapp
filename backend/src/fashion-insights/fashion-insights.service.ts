@@ -103,6 +103,167 @@ export function fillTrendGaps(
   return out;
 }
 
+type Row = Record<string, unknown>;
+const rate = (part: number, base: number): number | null =>
+  base > 0 ? part / base : null;
+
+/**
+ * Profit picture for kept orders (not cancelled, not refunded). Profit is recorded
+ * for imported orders (after eBay fees, shipping and any item cost on record);
+ * live orders carry neither fee nor profit, so those are estimated from the same
+ * store's recorded fee rate and margin (the all-store rate when a store has none).
+ */
+export function buildProfitability(rows: Row[], brandRows: Row[]) {
+  const get = (r: Row, k: string) => n(r[k] as Num);
+  const all = (k: string) => rows.reduce((t, r) => t + get(r, k), 0);
+  const overallFeeRate = rate(all('fees_usd'), all('fee_base_usd'));
+  const overallMargin = rate(all('profit_usd'), all('profit_base_usd'));
+
+  const accounts = rows.map((r) => {
+    const sales = get(r, 'sales_usd');
+    const feeRate =
+      rate(get(r, 'fees_usd'), get(r, 'fee_base_usd')) ?? overallFeeRate;
+    const margin =
+      rate(get(r, 'profit_usd'), get(r, 'profit_base_usd')) ?? overallMargin;
+    const estFees = feeRate !== null ? get(r, 'no_fee_sales_usd') * feeRate : 0;
+    const estProfit =
+      margin !== null ? get(r, 'no_profit_sales_usd') * margin : 0;
+    const profit = get(r, 'profit_usd') + estProfit;
+    const orders = get(r, 'orders');
+    return {
+      key: accountKey(String(r.seller_id), String(r.marketplace)),
+      orders,
+      salesUsd: round2(sales),
+      feesUsd: round2(get(r, 'fees_usd')),
+      estFeesUsd: round2(estFees),
+      feeRate: feeRate === null ? null : round2(feeRate * 100),
+      recordedProfitUsd: round2(get(r, 'profit_usd')),
+      recordedOrders: get(r, 'profit_orders'),
+      estProfitUsd: round2(estProfit),
+      estimatedOrders: get(r, 'no_profit_orders'),
+      profitUsd: round2(profit),
+      /** Order value left after fees and profit: shipping labels, item cost where recorded, tax. */
+      otherCostsUsd:
+        margin !== null
+          ? round2(Math.max(0, sales - get(r, 'fees_usd') - estFees - profit))
+          : null,
+      margin:
+        sales > 0 && margin !== null ? round2((profit / sales) * 100) : null,
+      profitPerOrderUsd:
+        orders > 0 && margin !== null ? round2(profit / orders) : null,
+      lossOrders: get(r, 'loss_orders'),
+      lossUsd: round2(get(r, 'loss_usd')),
+      refundedOrders: get(r, 'refunded_orders'),
+      refundedUsd: round2(get(r, 'refunded_usd')),
+    };
+  });
+  accounts.sort((a, b) => b.profitUsd - a.profitUsd);
+
+  const sum = (f: (a: (typeof accounts)[number]) => number) =>
+    round2(accounts.reduce((t, a) => t + f(a), 0));
+  const sales = sum((a) => a.salesUsd);
+  const profit = sum((a) => a.profitUsd);
+  const fees = sum((a) => a.feesUsd + a.estFeesUsd);
+  const orders = sum((a) => a.orders);
+  const known = overallMargin !== null;
+  const totals = {
+    orders,
+    salesUsd: sales,
+    feesUsd: sum((a) => a.feesUsd),
+    estFeesUsd: sum((a) => a.estFeesUsd),
+    allFeesUsd: fees,
+    feeRate: sales > 0 ? round2((fees / sales) * 100) : null,
+    recordedProfitUsd: sum((a) => a.recordedProfitUsd),
+    recordedOrders: sum((a) => a.recordedOrders),
+    estProfitUsd: sum((a) => a.estProfitUsd),
+    estimatedOrders: sum((a) => a.estimatedOrders),
+    profitUsd: known ? profit : null,
+    margin: known && sales > 0 ? round2((profit / sales) * 100) : null,
+    profitPerOrderUsd: known && orders > 0 ? round2(profit / orders) : null,
+    otherCostsUsd: known ? round2(Math.max(0, sales - fees - profit)) : null,
+    lossOrders: sum((a) => a.lossOrders),
+    lossUsd: sum((a) => a.lossUsd),
+    refundedOrders: sum((a) => a.refundedOrders),
+    refundedUsd: sum((a) => a.refundedUsd),
+  };
+
+  const brands = brandRows.map((r) => {
+    const s = get(r, 'sales_usd');
+    const m = rate(get(r, 'profit_usd'), get(r, 'profit_base_usd'));
+    const units = get(r, 'units');
+    return {
+      name: String(r.name),
+      units,
+      salesUsd: round2(s),
+      margin: m === null ? null : round2(m * 100),
+      profitUsd: m === null ? null : round2(s * m),
+      profitPerItemUsd: m === null || !units ? null : round2((s * m) / units),
+      lossOrders: get(r, 'loss_orders'),
+    };
+  });
+
+  return { totals, accounts, brands };
+}
+
+/** Unique-SKU view: listings collapse to one item per SKU across every store. */
+export function buildSkuSummary(
+  s: Record<string, Num>,
+  storeRows: Row[],
+  watchRows: Row[],
+) {
+  const activeSkus = n(s.active_skus);
+  const activeListings = n(s.active_listings);
+  const soldSkus = n(s.sold_skus);
+  const list = (v: unknown): string[] =>
+    Array.isArray(v)
+      ? v.map(String)
+      : typeof v === 'string'
+        ? v.replace(/[{}"]/g, '').split(',').filter(Boolean)
+        : [];
+  return {
+    activeSkus,
+    activeListings,
+    listingsPerSku: activeSkus ? round2(activeListings / activeSkus) : null,
+    byStoreCount: {
+      one: n(s.one_store),
+      two: n(s.two_stores),
+      threePlus: n(s.three_plus),
+    },
+    priceDiffers: n(s.price_differs),
+    uniqueValueUsd: round2(n(s.unique_value_usd)),
+    listedValueUsd: round2(n(s.listed_value_usd)),
+    soldSkus,
+    soldUnits: n(s.sold_units),
+    soldSalesUsd: round2(n(s.sold_sales_usd)),
+    soldSharedSkus: n(s.sold_shared_skus),
+    sellThrough:
+      activeSkus + soldSkus
+        ? round2((soldSkus / (activeSkus + soldSkus)) * 100)
+        : null,
+    soldStillListed: n(s.still_listed_after_sale),
+    noSkuListings: n(s.no_sku_listings),
+    outOfStockListings: n(s.out_of_stock_listings),
+    stores: storeRows.map((r) => ({
+      key: String(r.acct),
+      skus: n(r.skus as Num),
+      exclusive: n(r.exclusive as Num),
+      shared: n(r.shared as Num),
+      soldSkus: n(r.sold_skus as Num),
+      soldUnits: n(r.sold_units as Num),
+      soldShared: n(r.sold_shared as Num),
+    })),
+    stillListed: watchRows.map((r) => ({
+      sku: String(r.sku),
+      title: (r.title as string | null) ?? null,
+      url: (r.url as string | null) ?? null,
+      lastSoldAt: r.last_sold as Date,
+      soldOn: list(r.sold_accts),
+      listedOn: list(r.accts),
+      listings: n(r.listings as Num),
+    })),
+  };
+}
+
 export function parseAccountKey(
   key: string | undefined | null,
 ): { sellerId: string; marketplace: string } | null {
@@ -226,6 +387,69 @@ export class FashionInsightsService {
     const bucket =
       days === 0 || days > 180 ? 'month' : days > 31 ? 'week' : 'day';
 
+    /* ── Profitability: one row per order, refunded and cancelled orders left out ── */
+    const kept = `o.status NOT IN ('cancelled', 'refunded')`;
+    const orderCte = `
+      o AS (
+        SELECT ol."seller_id", ol."marketplace", ol."order_id", max(ol."currency") AS currency,
+               max(ol."status") AS status, COALESCE(max(ol."order_total"), sum(ol."line_total")) AS total,
+               sum(ol."line_total") AS items, sum(ol."fee") AS fee, count(ol."fee") AS fee_lines,
+               max(ol."profit") AS profit
+          FROM "fashion_market_order_lines" ol
+         WHERE ${oScope} AND ol."ordered_at" >= $3
+         GROUP BY 1, 2, 3
+      )`;
+    const oUsd = (expr: string) => this.usd(fx, expr, 'o.currency');
+
+    /* ── Unique SKUs: the same item is often listed on several stores ── */
+    const skuKey = (expr: string) =>
+      `NULLIF(regexp_replace(upper(${expr}), '\\s+', '', 'g'), '')`;
+    const skuCte = `
+      a AS (
+        SELECT ${skuKey('l."sku"')} AS k, l."seller_id" || '|' || l."marketplace" AS acct,
+               l."item_id", ${usdPrice} AS price_usd, l."start_time"
+          FROM "fashion_market_listings" l
+         WHERE l."status" = 'active' AND COALESCE(l."quantity", 1) > 0
+      ),
+      ever AS (
+        SELECT ${skuKey('l."sku"')} AS k, count(DISTINCT l."seller_id" || '|' || l."marketplace") AS stores_ever
+          FROM "fashion_market_listings" l
+         GROUP BY 1
+      ),
+      s AS (
+        SELECT ${skuKey('COALESCE(ol."sku", l."sku")')} AS k, ol."seller_id" || '|' || ol."marketplace" AS acct,
+               ol."quantity" AS units, ${usdLine} AS sales_usd, ol."ordered_at"
+          FROM "fashion_market_order_lines" ol
+          LEFT JOIN "fashion_market_listings" l ON l."item_id" = ol."item_id"
+         WHERE ol."ordered_at" >= $3 AND ol."status" NOT IN ('cancelled', 'refunded')
+      ),
+      scope_k AS (
+        SELECT k FROM a WHERE k IS NOT NULL AND ($1::text IS NULL OR acct = $1 || '|' || $2)
+        UNION
+        SELECT k FROM s WHERE k IS NOT NULL AND ($1::text IS NULL OR acct = $1 || '|' || $2)
+      ),
+      pa AS (
+        SELECT k, count(*) AS listings, count(DISTINCT acct) AS stores, min(price_usd) AS min_p,
+               max(price_usd) AS max_p, sum(price_usd) AS listed_value, min(start_time) AS first_start,
+               array_agg(DISTINCT acct) AS accts, (array_agg(item_id ORDER BY start_time DESC))[1] AS sample_item
+          FROM a WHERE k IS NOT NULL GROUP BY k
+      ),
+      ps AS (
+        SELECT k, sum(units) AS units, sum(sales_usd) AS sales, max(ordered_at) AS last_sold,
+               array_agg(DISTINCT acct) AS sold_accts
+          FROM s WHERE k IS NOT NULL GROUP BY k
+      ),
+      per AS (
+        SELECT sk.k, COALESCE(pa.listings, 0) AS listings, COALESCE(pa.stores, 0) AS stores, pa.min_p, pa.max_p,
+               pa.listed_value, pa.first_start, pa.accts, pa.sample_item,
+               COALESCE(ps.units, 0) AS units, ps.sales, ps.last_sold, ps.sold_accts,
+               COALESCE(ever.stores_ever, 0) AS stores_ever
+          FROM scope_k sk
+          LEFT JOIN pa ON pa.k = sk.k
+          LEFT JOIN ps ON ps.k = sk.k
+          LEFT JOIN ever ON ever.k = sk.k
+      )`;
+
     const [
       accountRows,
       sellerRows,
@@ -250,6 +474,11 @@ export class FashionInsightsService {
       recentRows,
       sourceRows,
       importRows,
+      profitRows,
+      brandProfitRows,
+      skuSummaryRows,
+      skuStoreRows,
+      skuWatchRows,
     ] = (await Promise.all([
       this.db.query(
         `SELECT l."seller_id", l."marketplace",
@@ -416,6 +645,101 @@ export class FashionInsightsService {
         `SELECT "id", "file_name", "kind", "seller_ids", "marketplaces", "row_count", "skipped_count",
                 "ended_count", "exported_at", "status", "error", "started_at", "finished_at"
            FROM "fashion_market_imports" ORDER BY "started_at" DESC LIMIT 20`,
+      ),
+      this.db.query(
+        `WITH ${orderCte}
+         SELECT o."seller_id", o."marketplace",
+                count(*) FILTER (WHERE ${kept}) AS orders,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE ${kept}), 0) AS sales_usd,
+                COALESCE(sum(${oUsd('o.fee')}) FILTER (WHERE ${kept} AND o.fee_lines > 0), 0) AS fees_usd,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE ${kept} AND o.fee_lines > 0), 0) AS fee_base_usd,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE ${kept} AND o.fee_lines = 0), 0) AS no_fee_sales_usd,
+                COALESCE(sum(${oUsd('o.profit')}) FILTER (WHERE ${kept} AND o.profit IS NOT NULL), 0) AS profit_usd,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE ${kept} AND o.profit IS NOT NULL), 0) AS profit_base_usd,
+                count(*) FILTER (WHERE ${kept} AND o.profit IS NOT NULL) AS profit_orders,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE ${kept} AND o.profit IS NULL), 0) AS no_profit_sales_usd,
+                count(*) FILTER (WHERE ${kept} AND o.profit IS NULL) AS no_profit_orders,
+                count(*) FILTER (WHERE ${kept} AND o.profit < 0) AS loss_orders,
+                COALESCE(sum(${oUsd('o.profit')}) FILTER (WHERE ${kept} AND o.profit < 0), 0) AS loss_usd,
+                count(*) FILTER (WHERE o.status = 'refunded') AS refunded_orders,
+                COALESCE(sum(${oUsd('o.total')}) FILTER (WHERE o.status = 'refunded'), 0) AS refunded_usd
+           FROM o GROUP BY 1, 2`,
+        params,
+      ),
+      this.db.query(
+        `WITH ${orderCte}
+         SELECT lower(trim(l."brand")) AS k, mode() WITHIN GROUP (ORDER BY l."brand") AS name,
+                sum(ol."quantity") AS units,
+                sum(${oUsd('o.total * ol."line_total" / NULLIF(o.items, 0)')}) AS sales_usd,
+                sum(${oUsd('o.profit * ol."line_total" / NULLIF(o.items, 0)')}) FILTER (WHERE o.profit IS NOT NULL) AS profit_usd,
+                sum(${oUsd('o.total * ol."line_total" / NULLIF(o.items, 0)')}) FILTER (WHERE o.profit IS NOT NULL) AS profit_base_usd,
+                count(DISTINCT o."order_id") FILTER (WHERE o.profit < 0) AS loss_orders
+           FROM "fashion_market_order_lines" ol
+           JOIN o ON o."order_id" = ol."order_id" AND o."seller_id" = ol."seller_id" AND o."marketplace" = ol."marketplace"
+           JOIN "fashion_market_listings" l ON l."item_id" = ol."item_id"
+          WHERE ${kept} AND l."brand" IS NOT NULL AND o.items > 0
+          GROUP BY 1
+          ORDER BY 4 DESC NULLS LAST
+          LIMIT 15`,
+        params,
+      ),
+      this.db.query(
+        `WITH ${skuCte}
+         SELECT count(*) FILTER (WHERE listings > 0) AS active_skus,
+                COALESCE(sum(listings), 0) AS active_listings,
+                count(*) FILTER (WHERE stores = 1) AS one_store,
+                count(*) FILTER (WHERE stores = 2) AS two_stores,
+                count(*) FILTER (WHERE stores >= 3) AS three_plus,
+                count(*) FILTER (WHERE stores >= 2 AND max_p > min_p * 1.05) AS price_differs,
+                COALESCE(sum(min_p), 0) AS unique_value_usd,
+                COALESCE(sum(listed_value), 0) AS listed_value_usd,
+                count(*) FILTER (WHERE units > 0) AS sold_skus,
+                COALESCE(sum(units), 0) AS sold_units,
+                COALESCE(sum(sales), 0) AS sold_sales_usd,
+                count(*) FILTER (WHERE units > 0 AND stores_ever >= 2) AS sold_shared_skus,
+                count(*) FILTER (WHERE units > 0 AND listings > 0) AS still_listed_after_sale,
+                (SELECT count(*) FROM "fashion_market_listings" l
+                  WHERE l."status" = 'active' AND COALESCE(l."quantity", 1) > 0 AND ${skuKey('l."sku"')} IS NULL
+                    AND ($1::text IS NULL OR (l."seller_id" = $1 AND l."marketplace" = $2))) AS no_sku_listings,
+                (SELECT count(*) FROM "fashion_market_listings" l
+                  WHERE l."status" = 'active' AND l."quantity" = 0
+                    AND ($1::text IS NULL OR (l."seller_id" = $1 AND l."marketplace" = $2))) AS out_of_stock_listings
+           FROM per`,
+        params,
+      ),
+      this.db.query(
+        `WITH ${skuCte},
+         store_k AS (SELECT DISTINCT acct, k FROM a WHERE k IN (SELECT k FROM scope_k)),
+         sold_k AS (SELECT acct, k, sum(units) AS units FROM s WHERE k IN (SELECT k FROM scope_k) GROUP BY 1, 2),
+         act AS (
+           SELECT sk.acct, count(*) AS skus,
+                  count(*) FILTER (WHERE pa.stores = 1) AS exclusive,
+                  count(*) FILTER (WHERE pa.stores >= 2) AS shared
+             FROM store_k sk JOIN pa ON pa.k = sk.k GROUP BY 1
+         ),
+         sold AS (
+           SELECT sd.acct, count(*) AS sold_skus, sum(sd.units) AS sold_units,
+                  count(*) FILTER (WHERE COALESCE(ever.stores_ever, 1) >= 2) AS sold_shared
+             FROM sold_k sd LEFT JOIN ever ON ever.k = sd.k GROUP BY 1
+         )
+         SELECT COALESCE(act.acct, sold.acct) AS acct, COALESCE(act.skus, 0) AS skus,
+                COALESCE(act.exclusive, 0) AS exclusive, COALESCE(act.shared, 0) AS shared,
+                COALESCE(sold.sold_skus, 0) AS sold_skus, COALESCE(sold.sold_units, 0) AS sold_units,
+                COALESCE(sold.sold_shared, 0) AS sold_shared
+           FROM act FULL JOIN sold ON sold.acct = act.acct
+          ORDER BY 2 DESC`,
+        params,
+      ),
+      this.db.query(
+        `WITH ${skuCte}
+         SELECT per.k AS sku, per.units, per.last_sold, per.sold_accts, per.accts, per.listings,
+                l."title", l."url"
+           FROM per
+           LEFT JOIN "fashion_market_listings" l ON l."item_id" = per.sample_item
+          WHERE per.units > 0 AND per.listings > 0
+          ORDER BY per.last_sold DESC
+          LIMIT 25`,
+        params,
       ),
     ])) as unknown[];
 
@@ -607,6 +931,16 @@ export class FashionInsightsService {
       }
     }
 
+    const profitability = buildProfitability(
+      profitRows as Acc[],
+      brandProfitRows as Acc[],
+    );
+    const skus = buildSkuSummary(
+      ((skuSummaryRows as Acc[])[0] ?? {}) as Record<string, Num>,
+      skuStoreRows as Acc[],
+      skuWatchRows as Acc[],
+    );
+
     const lastSync =
       (sellerRows as Acc[])
         .map((s) => s.last_sync_at as Date | null)
@@ -630,6 +964,8 @@ export class FashionInsightsService {
       },
       totals,
       accounts,
+      profitability,
+      skus,
       trend: fillTrendGaps(
         (trendRows as Acc[]).map((r) => ({
           bucket: new Date(r.bucket as string).toISOString(),
