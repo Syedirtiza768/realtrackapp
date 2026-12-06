@@ -64,6 +64,11 @@ export class FeatureFlagModule implements OnModuleInit {
         'Enable Business & Industrial and Fashion catalog workflows',
         false,
       ],
+      [
+        'ebay_account_deletion_erasure',
+        'Erase local data for eBay users who closed their eBay account (Marketplace Account Deletion queue). Off until the erasure plan is approved.',
+        false,
+      ],
     ];
 
     try {

@@ -256,6 +256,11 @@ export class EbayAuthService {
     return this.appTokenInFlight;
   }
 
+  /** REST API host for the configured environment (production or sandbox). */
+  getApiBaseUrl(): string {
+    return this.config.baseUrl;
+  }
+
   /** Drop the cached application token (e.g. after eBay rejected it). */
   invalidateApplicationToken(): void {
     this.appToken = null;

@@ -153,3 +153,7 @@ See `docs/FULL_SYSTEM_AUDIT_AND_ROADMAP.md` (prior audit) and
 [/docs/handover/risk-register.md](../handover/risk-register.md):
 TEXT-typed price/quantity columns, missing foreign keys, dual channel-mapping
 tables, and some tables historically created outside migrations.
+
+## eBay account deletion queue (2026-12-06)
+
+`ebay_account_deletion_requests` (migration `1792900000000-EbayAccountDeletionRequests`) holds verified eBay Marketplace Account Deletion notifications as `pending`. It stores the eBay username, user id and EIAS token needed for erasure. Details and the buyer-data map: `docs/DATABASE_MAP.md`, `docs/operations/EBAY_ACCOUNT_DELETION.md`.

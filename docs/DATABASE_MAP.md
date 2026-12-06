@@ -495,6 +495,7 @@ One row per (order line, other listing of the sold SKU), written by `CrossStoreS
 | `ClientSettings` | 1775400000001 | Client settings |
 | `OrderChannelStatus` | 1792700000000 | `orders.channel_status`, `channel_status_detail`, `channel_updated_at` (2026-12-05; additive, nullable) |
 | `FashionMarketInsights` | 1792800000000 | `fashion_market_listings`, `fashion_market_order_lines`, `fashion_market_sellers`, `fashion_market_imports` (2026-12-06; new tables only) |
+| `EbayAccountDeletionRequests` | 1792900000000 | `ebay_account_deletion_requests` (2026-12-06; new table only) |
 
 ---
 
@@ -585,6 +586,14 @@ Module `backend/src/fashion-insights/`; record [product/fashion-sales-insights.m
 | `fashion_market_order_lines` | `line_id` = `<order id>:<item id>` | ordered/paid/shipped, status (awaiting_payment, awaiting_shipment, shipped, cancel_requested, cancelled, refunded, not_tracked), return_status, currency, item_id, sku, title, quantity, line_total, order_total/profit/refund (whole order, repeated per line), fee (line), ship_country, ship_state, buyer_key (hash), shipping_service, store_id, source `3dsellers`\|`omni`\|`both`. **No buyer names, addresses, phones or emails.** |
 | `fashion_market_sellers` | `seller_id` | Seller login → Omni store_id / ebay_account_id / store_name; baseline_at; listings_synced_to and orders_synced_to watermarks; last sync time, status (ok/failed/not_connected), error, changes. |
 | `fashion_market_imports` | uuid | One uploaded 3Dsellers file: name, kind, sellers, marketplaces, rows, skipped, ended, exported_at, status, error, user, times. |
+
+## eBay account deletion queue (2026-12-06)
+
+| Table | Key | Contents |
+|-------|-----|----------|
+| `ebay_account_deletion_requests` | uuid; unique `notification_id` | One verified eBay Marketplace Account Deletion notification: topic, schema_version, event/publish dates, publish_attempt_count, `ebay_username`, `ebay_user_id`, `eias_token` (**personal data, never logged; to be cleared on completion**), status (`pending` on insert → processing/completed/failed), received_at, processed_at, last_error. Index (status, received_at). |
+
+Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) and not implemented yet. Data map of buyer personal data and the proposed plan: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
 
 ## Related Documentation
 

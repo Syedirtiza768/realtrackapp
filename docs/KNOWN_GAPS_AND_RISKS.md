@@ -164,6 +164,14 @@ placeholder-ID seller with no cached policies still cannot be matched.
 
 ## Medium Priority Issues
 
+### R17: `POST /api/channels/webhooks/ebay` does not verify signatures (found 2026-12-06)
+
+The controller takes the `x-ebay-signature` header but never checks it: any unsigned POST is logged to `channel_webhook_logs` and passed to `InventorySyncService.processEbayInventoryWebhook`. Confirmed on prod 2026-12-06 (an unsigned `{}` returned 200 and wrote one log row, id `3ecff398-…`). Nothing legitimate appears to call it (that was the only eBay row ever logged). Fix: verify like `/api/ebay/account-deletion` does, or remove the route.
+
+### R18: eBay account deletion erasure not implemented (2026-12-06)
+
+`/api/ebay/account-deletion` queues notifications but nothing erases data yet; the plan in `docs/operations/EBAY_ACCOUNT_DELETION.md` awaits approval. Until it runs, buyer usernames and addresses for deleted eBay users stay in `orders` and `merge_backup_20261118_orders`.
+
 ### R6: TEXT-Typed Price Columns
 
 **Status**: Partially fixed  

@@ -39,6 +39,7 @@ import { MotorsIntelligenceModule } from './motors-intelligence/motors-intellige
 import { OpenAiModule } from './common/openai/openai.module';
 import { PricingIntelligenceModule } from './pricing-intelligence/pricing-intelligence.module';
 import { EbayIntegrationsModule } from './integrations/ebay/ebay-integrations.module';
+import { EbayAccountDeletionModule } from './integrations/ebay/account-deletion/ebay-account-deletion.module';
 import { ClientSettingsModule } from './client-settings/client-settings.module.js';
 import { PublishedListingsModule } from './published-listings/published-listings.module.js';
 import { TeamsModule } from './teams/teams.module.js';
@@ -134,6 +135,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     OpenAiModule,
     PricingIntelligenceModule,
     EbayIntegrationsModule,
+    EbayAccountDeletionModule,
     ClientSettingsModule,
     PublishedListingsModule,
     TeamsModule,

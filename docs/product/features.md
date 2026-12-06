@@ -66,6 +66,10 @@ Shared by Auto Parts, Fashion and B&I at `/<workspace>/stock`. Design: [../archi
 - Channel quantity per store = linked warehouse stock − buffer + capped supplier quantity. It runs in shadow mode until push is enabled per store.
 - Weighted-average cost, valuation and aging reports, and a CSV-exportable ledger.
 
+## eBay Marketplace Account Deletion (2026-12-06, not yet deployed)
+
+eBay compliance endpoint `https://app.omnicoreholding.com/api/ebay/account-deletion`: answers eBay's verification challenge and queues signed account-deletion notifications (`ebay_account_deletion_requests`, status `pending`). Data erasure is behind feature flag `ebay_account_deletion_erasure` (off) and waits for an approved plan. Record: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
+
 ## Store performance per vertical (2026-12-05)
 
 Each workspace (Automotive, Fashion, Business & Industrial) has a **Store performance** page for its own stores: how many listings are live on each eBay marketplace, what that stock is listed for, how many orders came in over 7 / 30 / 90 / 365 days compared with the period before, what state those orders are in on eBay (awaiting shipment, shipped, cancelled, refunded…), and which stores need attention (eBay login expired, listing figures not synced for 8 days). Details and decisions: [all-verticals-overview.md](all-verticals-overview.md).

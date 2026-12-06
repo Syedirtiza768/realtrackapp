@@ -340,6 +340,8 @@ TypeORM CLI configuration for migrations:
 
 ### eBay Integration Module (`integrations/ebay/`)
 
+- `account-deletion/` (2026-12-06): `EbayAccountDeletionModule` — `GET`/`POST /api/ebay/account-deletion` (challenge + signed Marketplace Account Deletion notifications), `EbayNotificationPublicKeyService` (getPublicKey cache), entity `ebay_account_deletion_requests`. See `docs/operations/EBAY_ACCOUNT_DELETION.md`.
+
 **Purpose**: eBay OAuth, multi-store, sync
 
 | File | Purpose |

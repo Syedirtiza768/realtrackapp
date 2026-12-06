@@ -60,6 +60,7 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 | integrations/ebay | `integrations-ebay.controller.ts` | `/integrations/ebay` | `ebay.view` |
 | integrations/ebay | `ebay-multi-store.controller.ts` | `/ebay` | `ebay.view` |
 | integrations/ebay | `ebay-platform-notifications.controller.ts` | `/integrations/ebay` | `platform-notifications` public (signature-checked); `accounts/:id/order-notifications` `ebay.notifications.manage` |
+| integrations/ebay/account-deletion | `ebay-account-deletion.controller.ts` | `/ebay` | `account-deletion` GET/POST public (challenge token / `x-ebay-signature`) |
 | integrations/ebay/sellerpundit | `sellerpundit-ebay.controller.ts` | `/integrations/ebay/sellerpundit` | `ebay.view` / `ebay.manage` / `ebay.connect` |
 | inventory | `inventory.controller.ts` | `/inventory` | `inventory.*` |
 | orders | `orders.controller.ts` | `/orders` | `orders.*` |
@@ -99,6 +100,15 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 
 
 Responses are cached in Redis for `PARTS_SEARCH_CACHE_TTL_SECONDS` (default 30 s; part detail ≥ 120 s), keyed separately for internal and public. Degraded answers are never cached.
+
+## eBay Marketplace Account Deletion (2026-12-06, not yet deployed)
+
+Code: `backend/src/integrations/ebay/account-deletion/`. Full record: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/api/ebay/account-deletion?challenge_code=X` | Public, not throttled | 200 `application/json` `{"challengeResponse": sha256hex(X + EBAY_VERIFICATION_TOKEN + endpoint URL)}`. 400 without `challenge_code`, 503 when the token is not configured. |
+| POST | `/api/ebay/account-deletion` | Public, not throttled; `x-ebay-signature` verified (ECDSA, eBay public key) | 412 for a missing/invalid signature, 500 if eBay's public key cannot be fetched (eBay retries), 204 once a `MARKETPLACE_ACCOUNT_DELETION` notification is queued in `ebay_account_deletion_requests` (`pending`; duplicates by notification id are acknowledged and not stored again). Other topics: 204, not stored. |
 
 ## eBay sale notifications (2026-11-18)
 

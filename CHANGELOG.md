@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — eBay Marketplace Account Deletion endpoint (branch `feat/ebay-account-deletion`)
+
+- New public `GET`/`POST /api/ebay/account-deletion`. GET answers eBay's challenge (SHA-256 of challenge + `EBAY_VERIFICATION_TOKEN` + endpoint URL; 200 `application/json`). POST verifies `x-ebay-signature` against eBay's public key (412 if it does not verify, 500 if the key cannot be fetched) and queues `MARKETPLACE_ACCOUNT_DELETION` notifications once per notification id (204).
+- Migration `1792900000000-EbayAccountDeletionRequests` (new table `ebay_account_deletion_requests`); feature flag `ebay_account_deletion_erasure` seeded off. No erasure runs.
+- Needs `EBAY_VERIFICATION_TOKEN` passed to the backend container (compose override) before eBay's portal check.
+- Found: `POST /api/channels/webhooks/ebay` accepts unsigned requests (`docs/KNOWN_GAPS_AND_RISKS.md` R17).
+- Record, buyer-data map and proposed erasure plan: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
+
 ## 2026-12-06 — Fashion sales insights (released: main `23d93e8a`, backend and frontend `fashion-insights-23d93e8a-20261206`)
 
 - New **Sales insights** page in the Fashion workspace (`/fashion/insights`, `fashion.dashboard.view`): sales, profit before cost of goods, eBay fees, sell-through, stores, what sells (brand / type / category / department / size / colour / condition), price bands, days since listed, order status, repeat buyers, ship-to states, stock location, listing health and latest sales, for 30 days to all time and per store.

@@ -197,6 +197,7 @@ health() { }
 - `/api/auth/register`
 - `/api/integrations/ebay/callback`
 - `POST /api/integrations/ebay/platform-notifications` — eBay sale notifications (SOAP). No JWT and no throttling (`@SkipThrottle`); trust comes from `NotificationSignature` = `Base64(MD5(Timestamp + EBAY_DEV_ID + EBAY_CLIENT_ID + EBAY_CLIENT_SECRET))`, compared in constant time, plus a 10-minute window on `Timestamp` against replays. A valid notification only queues an order re-import (idempotent), never writes order data from the payload.
+- `GET`/`POST /api/ebay/account-deletion` — eBay Marketplace Account Deletion (2026-12-06, not yet deployed). No JWT, no throttling. GET answers eBay's challenge with SHA-256(challenge + `EBAY_VERIFICATION_TOKEN` + endpoint URL); fails closed (503) without a valid token. POST verifies `x-ebay-signature` (ECDSA over the body with eBay's public key from the Notification API, cached 1 h, unknown key ids remembered 5 min so forged ids do not fan out into eBay calls) and answers 412 when it does not verify. Valid notifications only insert a `pending` row; nothing is erased. Personal data in the payload is stored, never logged.
 - `/api/client-settings/branding/public`
 
 ### @RequirePermissions(...)
