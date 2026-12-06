@@ -1,8 +1,9 @@
 # Changelog
 
-## 2026-12-06 — Fashion menu without Overview and Store performance
+## 2026-12-06 — Fashion menu without Overview and Store performance (released: main `afcb005d`, frontend `fashion-hide-overview-afcb005d-20261206`)
 
 - The Fashion workspace no longer shows **Overview** or **Store performance** (owner's request). `/fashion` now opens the first Fashion page the user may see (Sales insights for most roles); `/fashion/store-overview` redirects there. Auto Parts and Business & Industrial are unchanged. Frontend only; no backend or permission change.
+- Release: frontend image = `FROM fashion-insights-24aca70e-20261206` + new `dist/`; dir `/home/ubuntu/realtrackapp-fashion-hide-overview-afcb005d-20261206/` (`switch.sh`, `rollback.sh`, args); rollback tag `realtrackapp-frontend:rollback-fashion-hide-overview-afcb005d-20261206`. Prod frontend == main `afcb005d`; backend unchanged (`ebay-account-deletion-c180ddd8-20261206`).
 
 ## 2026-12-06 — eBay Marketplace Account Deletion endpoint (released 10:36 UTC: branch `feat/ebay-account-deletion` c180ddd8, backend `ebay-account-deletion-c180ddd8-20261206`; on `main` as `b535d1ba`, so prod backend == main)
 
