@@ -62,7 +62,8 @@ const PublishedListingDetailPage = lazy(() => import('./components/published-lis
 const ImageDrivePage = lazy(() => import('./components/image-drive/ImageDrivePage'));
 const FashionLoginPage = lazy(() => import('./components/fashion/FashionLoginPage'));
 const FashionShell = lazy(() => import('./components/fashion/FashionShell'));
-const FashionDashboardPage = lazy(() => import('./components/fashion/FashionDashboardPage'));
+// `/fashion` opens the first Fashion menu page the user may see (Overview hidden 2026-12-06).
+const FashionHomeRedirect = lazy(() => import('./components/fashion/FashionHomeRedirect'));
 const FashionInsightsPage = lazy(() => import('./components/fashion/FashionInsightsPage'));
 const FashionCatalogPage = lazy(() => import('./components/fashion/FashionCatalogPage'));
 const FashionImportPage = lazy(() => import('./components/fashion/FashionImportPage'));
@@ -237,8 +238,9 @@ function App() {
                         <FashionShell><Suspense fallback={<RouteFallback />}><Outlet /></Suspense></FashionShell>
                     </ProtectedRoute>
                 }>
-                   <Route index element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><FashionDashboardPage /></ProtectedRoute>} />
-                    <Route path="store-overview" element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><StoreOverviewPage vertical="fashion" /></ProtectedRoute>} />
+                   <Route index element={<FashionHomeRedirect />} />
+                    {/* Store performance is hidden for Fashion (2026-12-06); old links go to the Fashion home. */}
+                    <Route path="store-overview" element={<Navigate to="/fashion" replace />} />
                     {/* Sales insights: 3Dsellers baseline + live eBay sync (backend fashion-insights module) */}
                     <Route path="insights" element={<ProtectedRoute permissions={['fashion.dashboard.view']} loginPath="/fashion/login"><FashionInsightsPage /></ProtectedRoute>} />
                    <Route path="listings/new" element={<ProtectedRoute permissions={['fashion.listings.create']} loginPath="/fashion/login"><FashionListingEditorPage /></ProtectedRoute>} />
@@ -266,7 +268,7 @@ function App() {
                     <Route path="users" element={<ProtectedRoute permissions={['fashion.users.manage']} loginPath="/fashion/login"><FashionUsersPage /></ProtectedRoute>} />
                     <Route path="incidents" element={<ProtectedRoute permissions={['fashion.incidents.manage']} loginPath="/fashion/login"><FashionIncidentsPage /></ProtectedRoute>} />
                     <Route path="settings" element={<ProtectedRoute permissions={['fashion.settings.manage']} loginPath="/fashion/login"><FashionSettingsPage /></ProtectedRoute>} />
-                    <Route path="*" element={<div><h1 className="text-2xl font-semibold">Fashion page not found</h1><Link to="/fashion" className="mt-4 inline-block text-pink-600">Return to overview</Link></div>} />
+                    <Route path="*" element={<div><h1 className="text-2xl font-semibold">Fashion page not found</h1><Link to="/fashion" className="mt-4 inline-block text-pink-600">Return to Fashion home</Link></div>} />
                 </Route>
 
                 {/* Business & Industrial uses a dedicated Outlet-based route tree so every

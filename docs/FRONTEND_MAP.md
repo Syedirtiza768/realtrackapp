@@ -462,15 +462,24 @@ Hold / Release, Edit form, measurement unit buttons, the AI fixer's note per iss
 
 `src/components/dashboard/StoreOverviewPage.tsx` takes `vertical` and is mounted three times:
 `/auto-parts/store-overview` (`Shell` nav "Store performance", `dashboard.view`),
-`/fashion/store-overview` (`FashionShell`, `fashion.dashboard.view`) and
+`/fashion/store-overview` (hidden for Fashion since 2026-12-06: the route now redirects to `/fashion`; see below) and
 `/business-industrial/store-overview` (`BusinessIndustrialShell`, `business_industrial.dashboard.view`).
 It reads `GET /api/dashboard/store-overview?vertical=&days=`; each page shows only that vertical's stores.
 See [product/all-verticals-overview.md](product/all-verticals-overview.md).
 
+## Fashion home without Overview or Store performance (2026-12-06)
+
+At the owner's request the Fashion menu no longer shows **Overview** (`/fashion`, `FashionDashboardPage`) or
+**Store performance** (`/fashion/store-overview`). The menu lives in `src/components/fashion/fashionNav.ts`
+(`FASHION_NAV`, used by `FashionShell`). `/fashion` renders `FashionHomeRedirect`, which opens the first menu item
+the user's permissions allow (Sales insights for anyone with `fashion.dashboard.view`), so login, the workspace
+switcher and the landing page still work. `/fashion/store-overview` redirects to `/fashion`. `FashionDashboardPage.tsx`
+is kept but not routed; Auto Parts and B&I keep their Overview and Store performance pages.
+
 ## Fashion sales insights (2026-12-06)
 
 `src/components/fashion/FashionInsightsPage.tsx` at `/fashion/insights` (`FashionShell` nav "Sales insights",
-`fashion.dashboard.view`; also a shortcut on the Fashion overview). Reads `GET /api/fashion/insights?days=&account=`,
+`fashion.dashboard.view`; the first Fashion menu item, so `/fashion` opens it). Reads `GET /api/fashion/insights?days=&account=`,
 refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dsellers upload (one `POST
 /api/fashion/insights/import` per file, listings before orders) and "Sync from eBay now". See
 [product/fashion-sales-insights.md](product/fashion-sales-insights.md).

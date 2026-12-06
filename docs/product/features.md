@@ -72,7 +72,7 @@ eBay compliance endpoint `https://app.omnicoreholding.com/api/ebay/account-delet
 
 ## Store performance per vertical (2026-12-05)
 
-Each workspace (Automotive, Fashion, Business & Industrial) has a **Store performance** page for its own stores: how many listings are live on each eBay marketplace, what that stock is listed for, how many orders came in over 7 / 30 / 90 / 365 days compared with the period before, what state those orders are in on eBay (awaiting shipment, shipped, cancelled, refunded…), and which stores need attention (eBay login expired, listing figures not synced for 8 days). Details and decisions: [all-verticals-overview.md](all-verticals-overview.md).
+Automotive and Business & Industrial each have a **Store performance** page for their own stores (Fashion had one too until 2026-12-06, when the owner asked to hide Fashion's Overview and Store performance pages; `/fashion` now opens Sales insights): how many listings are live on each eBay marketplace, what that stock is listed for, how many orders came in over 7 / 30 / 90 / 365 days compared with the period before, what state those orders are in on eBay (awaiting shipment, shipped, cancelled, refunded…), and which stores need attention (eBay login expired, listing figures not synced for 8 days). Details and decisions: [all-verticals-overview.md](all-verticals-overview.md).
 - Orders now record their eBay status. Sales made before a store joined Omni are brought in once (last 90 days) for the record, without ending or lowering listings elsewhere.
 
 ## Fashion sales insights (2026-12-06)
