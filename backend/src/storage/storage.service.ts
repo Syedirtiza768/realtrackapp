@@ -69,8 +69,20 @@ export class StorageService {
     const accessKey = this.config.get<string>('AWS_ACCESS_KEY_ID')?.trim();
     const secretKey = this.config.get<string>('AWS_SECRET_ACCESS_KEY')?.trim();
     // Omit credentials → AWS SDK uses default chain (env, profile, EC2/ECS IAM role).
+    // Bounded S3 connection pool. The SDK default is 50 sockets with no
+    // timeouts: on 2026-12-07 every slot was held by an image response whose
+    // HTTP client had gone away, ~9,700 requests queued behind them, and
+    // /api/storage/serve hung until nginx ran out of connections (500s on the
+    // whole app). socketTimeout destroys a socket that sits idle (e.g. a body
+    // nobody reads) and so returns its slot; connectionTimeout bounds the TCP
+    // connect. The serve path also destroys the body when its client leaves.
     this.s3 = new S3Client({
       region,
+      requestHandler: {
+        connectionTimeout: 5_000,
+        socketTimeout: 30_000,
+        httpsAgent: { keepAlive: true, maxSockets: 200 },
+      },
       ...(accessKey && secretKey
         ? {
             credentials: {
@@ -171,7 +183,10 @@ export class StorageService {
    * Stream an object from S3. Returns the response metadata + readable stream.
    * Caller is responsible for piping the stream and destroying on error.
    */
-  async getObjectStream(key: string): Promise<{
+  async getObjectStream(
+    key: string,
+    options: { abortSignal?: AbortSignal } = {},
+  ): Promise<{
     stream: NodeJS.ReadableStream;
     contentType: string;
     contentLength: number | undefined;
@@ -181,7 +196,9 @@ export class StorageService {
       Bucket: this.bucket,
       Key: key,
     });
-    const response = await this.s3.send(command);
+    const response = await this.s3.send(command, {
+      abortSignal: options.abortSignal,
+    });
     return {
       stream: response.Body as NodeJS.ReadableStream,
       contentType: response.ContentType ?? 'application/octet-stream',

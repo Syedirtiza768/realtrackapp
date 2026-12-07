@@ -15,6 +15,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { pipeline, type Readable } from 'stream';
 import { InjectQueue } from '@nestjs/bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -455,6 +456,8 @@ export class StorageController {
       await this.streamObject(s3Key, res);
       return;
     } catch (err: any) {
+      // Client left before S3 answered: nothing to send, nothing to log.
+      if (res.destroyed) return;
       const code = err?.$metadata?.httpStatusCode;
       const isMissing = code === 404 || err?.name === 'NoSuchKey';
       if (!isMissing) {
@@ -606,8 +609,27 @@ export class StorageController {
    * headers. Throws on missing object (NoSuchKey) so the caller can react.
    */
   private async streamObject(s3Key: string, res: Response): Promise<void> {
-    const { stream, contentType, contentLength, etag } =
-      await this.storageService.getObjectStream(s3Key);
+    // The HTTP client (nginx, eBay's image fetcher, a browser) can leave at
+    // any time. Abort the S3 request if it leaves before S3 answers, and
+    // destroy the S3 body if it leaves mid-stream: a bare `body.pipe(res)`
+    // keeps an unread body alive, which holds one of the S3 client's pooled
+    // sockets for good (2026-12-07 outage, see docs/decisions.md).
+    const abort = new AbortController();
+    const onClientGone = () => abort.abort();
+    res.once('close', onClientGone);
+    let object: Awaited<ReturnType<StorageService['getObjectStream']>>;
+    try {
+      object = await this.storageService.getObjectStream(s3Key, {
+        abortSignal: abort.signal,
+      });
+    } finally {
+      res.off('close', onClientGone);
+    }
+    const { stream, contentType, contentLength, etag } = object;
+    if (res.destroyed || res.writableEnded) {
+      (stream as unknown as Readable).destroy?.();
+      return;
+    }
 
     res.set({
       'Content-Type': contentType,
@@ -617,11 +639,18 @@ export class StorageController {
       'Access-Control-Allow-Origin': '*',
     });
 
-    // The S3 SDK returns a Node.js Readable stream — pipe it directly
-    // to the Express response for zero-copy streaming.
+    // The S3 SDK returns a Node.js Readable stream. pipeline() (unlike
+    // pipe()) destroys the S3 body when the response closes early or either
+    // side errors, so the pooled socket is always released.
     const body = stream as any;
     if (typeof body?.pipe === 'function') {
-      body.pipe(res);
+      pipeline(body as Readable, res, (err) => {
+        // Mostly clients that left mid-image (eBay's fetchers do it a lot);
+        // debug only, so it does not flood the log.
+        if (err) {
+          this.logger.debug(`S3 stream ended early for key=${s3Key}: ${err.message}`);
+        }
+      });
     } else {
       // Fallback: buffer and send (shouldn't happen with S3 GetObject)
       const chunks: Buffer[] = [];

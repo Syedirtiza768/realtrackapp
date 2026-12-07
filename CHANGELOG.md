@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-07 — Fix: app-wide 500s (Publish Studio tracking page etc.) from leaked S3 image sockets
+
+- `GET /api/storage/serve/*` piped S3 bodies with `body.pipe(res)`. When a client (mostly eBay's image fetchers)
+  disconnected mid-image, the S3 body was never destroyed and held one of the S3 client's 50 pooled sockets for
+  good. Once all 50 leaked, image requests queued forever (9,685 queued at the worst point). nginx then ran out of
+  `worker_connections` and returned 500 on every route, including
+  `GET /api/fashion/publish-studio/runs/:id/tracking`.
+- `backend/src/storage/storage.controller.ts` `streamObject`: `stream.pipeline` plus an abort of the S3 request
+  when the client leaves first. `backend/src/storage/storage.service.ts`: the S3 client has `connectionTimeout`
+  5 s, `socketTimeout` 30 s and `maxSockets` 200; `getObjectStream` takes an optional `abortSignal`.
+  See docs/decisions.md (2026-12-07).
+
 ## 2026-12-07 — Fix: Publish Studio run start failed with "request entity too large" (released 18:25 UTC: main `c5c441be`, backend `json-limit-c5c441be-20261207`; frontend unchanged)
 
 - Backend image = `FROM studio-5000-f45e0056-20261207` + whole dist; only `main.js` differs. Same override env lines;

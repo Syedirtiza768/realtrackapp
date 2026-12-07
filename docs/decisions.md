@@ -13,6 +13,29 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-07 — Image proxy must release S3 sockets when the client leaves
+
+From about 20:48 UTC on 2026-12-07 the whole app answered 500s. The first report was the Publish Studio
+tracking page. The host nginx was logging "768 worker_connections are not enough", and 1,500+
+connections sat open to the backend while its CPU stayed idle. The backend's S3 client logged
+"socket usage at capacity=50 and 9685 additional requests are enqueued", yet only 3 TCP sockets to
+S3 existed. eBay's image fetchers (216.113.184.x, 66.211.183.x, 66.135.223.x) were pulling BLA-*
+auto-parts photos through `/api/storage/serve` in bulk. Many of them dropped the connection
+mid-image. `streamObject` used a bare `body.pipe(res)`, which leaves the S3 body unread and never
+destroyed when the response closes. So each dropped request kept one of the SDK's 50 pooled sockets
+forever. After 50 drops every later image request waited in the SDK queue, nginx held each one until
+its 60 s timeout, and nginx ran out of connections for every route. Earlier that evening the same
+queue had also driven the backend into a heap OOM restart (20:55 UTC).
+
+**Fix.** `streamObject` uses `stream.pipeline` (destroys the S3 body when the response closes or
+errors) and aborts the S3 `GetObject` if the client leaves before S3 answers. The S3 client now has
+`connectionTimeout` 5 s, `socketTimeout` 30 s (an idle socket, such as an unread body, is destroyed
+and its slot returned) and `maxSockets` 200. A local test (slow fake S3, pool of 2, clients that
+leave after 300 ms) hangs every later request with the old code and serves them with the new code.
+
+**Not changed:** the host nginx `worker_connections 768` (2 workers) is still low for public image
+traffic. Raising it is a host config change, not part of this release.
+
 ## 2026-12-07 — MCP server: own OAuth server, tools call the existing API in-process
 
 The user asked for an MCP server for this app that Claude or ChatGPT can connect to after
