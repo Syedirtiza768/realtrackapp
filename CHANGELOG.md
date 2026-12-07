@@ -1,6 +1,14 @@
 # Changelog
 
-## 2026-12-07 — Fix: app-wide 500s (Publish Studio tracking page etc.) from leaked S3 image sockets
+## 2026-12-07 — Fix: app-wide 500s (Publish Studio tracking page etc.) from leaked S3 image sockets (released 21:31 UTC: branch `fix/s3-stream-leak` `4903c0dc`, backend `s3-leak-4903c0dc-20261207`; frontend unchanged)
+
+- Backend image = `FROM json-limit-c5c441be-20261207` + whole dist; only `storage/storage.{controller,service}.js`
+  differ. Same override env lines (ANTHROPIC_API_KEY, FASHION_STUDIO_WEB_SEARCH, EBAY_VERIFICATION_TOKEN); order poll
+  still every minute. Dir `/home/ubuntu/realtrackapp-s3-leak-4903c0dc-20261207/`; rollback tag
+  `rollback-s3-leak-4903c0dc-20261207`. No migration. Switched with 3 `fashion-batch-publish` jobs "active": all three
+  had been stuck in IMAGES_PROCESSING on the same S3 pool since 21:11, and BullMQ re-ran them; they published at 21:33.
+  Checked on prod after the switch: images 200 in 0.03–0.13 s (were hanging past 20 s), no nginx connection alerts or
+  upstream timeouts, no SDK socket warnings, the tracking API returns 200, and the publish queue drains again.
 
 - `GET /api/storage/serve/*` piped S3 bodies with `body.pipe(res)`. When a client (mostly eBay's image fetchers)
   disconnected mid-image, the S3 body was never destroyed and held one of the S3 client's 50 pooled sockets for
