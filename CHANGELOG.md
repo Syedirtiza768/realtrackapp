@@ -1,6 +1,11 @@
 # Changelog
 
-## 2026-12-07 — Fix: Publish Studio run start failed with "request entity too large" (not yet released)
+## 2026-12-07 — Fix: Publish Studio run start failed with "request entity too large" (released 18:25 UTC: main `c5c441be`, backend `json-limit-c5c441be-20261207`; frontend unchanged)
+
+- Backend image = `FROM studio-5000-f45e0056-20261207` + whole dist; only `main.js` differs. Same override env lines;
+  order poll still every minute. Checked on prod: a 200 KB body (5,000 UUIDs) to `POST …/publish-studio/runs` now
+  reaches auth (401, was 413); a 6 MB body is still 413. Dir `/home/ubuntu/realtrackapp-json-limit-c5c441be-20261207/`;
+  rollback tag `rollback-json-limit-c5c441be-20261207`. No migration.
 
 - `POST /api/fashion/publish-studio/runs` with ~3,470 catalogue IDs (135 KB) hit Express's default 100 KB JSON
   body limit (413, `PayloadTooLargeError`). `backend/src/main.ts` now registers the JSON parser with `limit: '5mb'`
