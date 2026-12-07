@@ -13,6 +13,7 @@ import { ENRICHMENT_SYSTEM_PROMPT, listingDataForPrompt } from './fashion-enrich
 import {
   baseSku,
   groupIssues,
+  groupStart,
   trackStatus,
   measurementSummary,
   measurementUnit,
@@ -777,5 +778,20 @@ describe('trackStatus (batch tracking)', () => {
     expect(trackStatus(done('READY', true), null).status).toBe('checked');
     expect(trackStatus(done('ENRICHING'), null).status).toBe('failed');
     expect(trackStatus(null, null).status).toBe('not_started');
+  });
+});
+
+describe('groupStart (batch tracking)', () => {
+  const at = (s: string) => new Date(`2026-12-05T19:${s}Z`);
+  it('counts from the earliest batch of the run group', () => {
+    const root = at('20:00.902');
+    const group = [{ createdAt: at('19:58.636') }, { createdAt: at('20:00.422') }, { createdAt: root }];
+    expect(groupStart(root, group)).toEqual(at('19:58.636'));
+  });
+  it('keeps the root start when it is the earliest or the group has no times', () => {
+    const root = at('19:58.000');
+    expect(groupStart(root, [{ createdAt: at('20:00.000') }])).toEqual(root);
+    expect(groupStart(root, [{}, { createdAt: null }])).toEqual(root);
+    expect(groupStart(root, [])).toEqual(root);
   });
 });

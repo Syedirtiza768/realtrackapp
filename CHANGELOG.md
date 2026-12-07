@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-07 — Publish Studio tracking counts the whole run group
+
+- **Fix:** the batch tracking page (`GET /api/fashion/publish-studio/runs/:id/tracking`) counted
+  only batches created at or after the opened batch. A multi-store run creates its batches one
+  after another, so a sibling batch can start a moment earlier; its rows showed **Not started**
+  although they had been checked. Run d60a836b showed 19 such rows (14 needing a fix, 4 failed,
+  1 already live), whose batches d324bfb5 and 64a61ef3 began 2.3 s and 0.5 s before it.
+- The cutoff is now the earliest batch of the run group (`groupStart()` in
+  `fashion-studio.rules.ts`), for both the per-listing state and the run history. No API shape
+  change, except that run-group entries in the run report also carry `createdAt`.
+
 ## 2026-12-07 — MCP server for Claude and ChatGPT (released 15:57 UTC: main `82e42dc3`, backend and frontend `mcp-82e42dc3-20261207`)
 
 - New **MCP server** at `POST /api/mcp`, Streamable HTTP with stateless JSON responses and

@@ -601,6 +601,23 @@ const IN_PROGRESS_STATES = new Set([
 ]);
 
 /**
+ * Start of a run group for batch tracking: the earliest batch in it. A
+ * multi-store run creates its batches one after another, so the batch a person
+ * opens can start a moment after its siblings (2026-12-05: d324bfb5 and
+ * 64a61ef3 began 2.3 s and 0.5 s before d60a836b, and 19 of their rows showed
+ * "Not started").
+ */
+export function groupStart(
+  rootCreatedAt: Date,
+  group: ReadonlyArray<{ createdAt?: Date | null }>,
+): Date {
+  let start = rootCreatedAt;
+  for (const g of group)
+    if (g.createdAt && +g.createdAt < +start) start = g.createdAt;
+  return start;
+}
+
+/**
  * Status of a listing on a target from its newest Studio item there and its
  * newest published eBay item there. A listing stays "published" while a later
  * update run is being checked or needs a fix (`updatePending`).

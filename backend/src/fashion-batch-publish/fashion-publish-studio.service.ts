@@ -41,6 +41,7 @@ import {
   measurementSummary,
   baseSku,
   groupIssues,
+  groupStart,
   isOpenIssue,
   trackStatus,
   type TrackStatus,
@@ -588,7 +589,11 @@ export class FashionPublishStudioService {
     const top = root;
     const group = top.runGroupId
       ? await this.runGroup(top)
-      : [{ id: top.id, ebayAccountId: top.ebayAccountId, marketplaceId: top.marketplaceId }];
+      : [{ id: top.id, ebayAccountId: top.ebayAccountId, marketplaceId: top.marketplaceId, createdAt: top.createdAt }];
+    // A multi-store run creates its batches one after another, so a sibling can
+    // start a moment before the batch that was opened. Count from the earliest
+    // one; from `top.createdAt`, the sibling's rows showed "Not started".
+    const since = groupStart(top.createdAt, group);
     const targets: Array<{ ebayAccountId: string; marketplaceId: string | null }> = [];
     for (const g of group)
       if (
@@ -609,7 +614,7 @@ export class FashionPublishStudioService {
     if (!pids.length)
       return { root: { id: top.id, createdAt: top.createdAt, dryRun: top.dryRun, requestedCount: 0 }, live: false, totals: [], rows: [], runs: [] };
 
-    // Newest Studio item per listing and target since the batch started.
+    // Newest Studio item per listing and target since the run group started.
     const latest: Array<{
       pid: string; acc: string; mp: string | null; state: string; batchId: string;
       error: string | null; at: Date; dryRun: boolean; batchStatus: string;
@@ -623,7 +628,7 @@ export class FashionPublishStudioService {
         WHERE b.organization_id = $1
           AND i.catalog_product_id = ANY($2::uuid[]) AND b.created_at >= $3
         ORDER BY i.catalog_product_id, b.ebay_account_id, b.marketplace_id, i.created_at DESC`,
-      [org, pids, top.createdAt],
+      [org, pids, since],
     );
     // Newest eBay listing per listing and target, any time, any Fashion batch
     // (Studio or the older Publish batches screen).
@@ -672,7 +677,7 @@ export class FashionPublishStudioService {
           AND EXISTS (SELECT 1 FROM fashion_publish_batch_items i
                        WHERE i.batch_id = b.id AND i.catalog_product_id = ANY($2::uuid[]))
         ORDER BY b.created_at`,
-      [org, pids, top.createdAt],
+      [org, pids, since],
     );
 
     const names = await this.storeNames([
@@ -820,6 +825,7 @@ export class FashionPublishStudioService {
       dryRun: m.dryRun,
       ebayAccountId: m.ebayAccountId,
       marketplaceId: m.marketplaceId,
+      createdAt: m.createdAt,
       policyOverrides: m.policyOverrides ?? {},
       requestedCount: m.requestedProductIds?.length ?? 0,
       counts: Object.fromEntries(
