@@ -20,6 +20,10 @@ async function bootstrap() {
     type: ['text/xml', 'application/xml', 'application/soap+xml'],
     limit: '2mb',
   });
+  // JSON bodies default to 100 KB. Publish Studio starts a run with up to
+  // 5,000 catalogue UUIDs (~195 KB), so allow 5 MB. Nest then skips its own
+  // default JSON parser; rawBody is still kept for webhook HMAC checks.
+  app.useBodyParser('json', { limit: '5mb' });
 
   if (process.env.REDIS_SOCKET_ADAPTER === 'true') {
     const pubClient = app.get<Redis>(APP_REDIS);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — Fix: Publish Studio run start failed with "request entity too large" (not yet released)
+
+- `POST /api/fashion/publish-studio/runs` with ~3,470 catalogue IDs (135 KB) hit Express's default 100 KB JSON
+  body limit (413, `PayloadTooLargeError`). `backend/src/main.ts` now registers the JSON parser with `limit: '5mb'`
+  (`app.useBodyParser('json', …)`; Nest skips its own default JSON parser, `rawBody` still kept). Applies to every
+  JSON route. The entry below was wrong to cite a 2 MB JSON limit: that limit is only for the XML text parser.
+
 ## 2026-12-07 — Publish Studio takes up to 5,000 SKUs (released 18:01 UTC: main `f45e0056`, backend `studio-5000-f45e0056-20261207`; frontend unchanged)
 
 - Backend image = `FROM track-group-486b7352-20261207` + whole dist of main `f45e0056`; only
@@ -11,7 +18,8 @@
 - `MAX_RESOLVE_SKUS` and the `StudioResolveDto.skus` / `StudioStartDto.catalogProductIds` caps go from 2,000 to 5,000
   (`backend/src/fashion-batch-publish/fashion-publish-studio.{service,dto}.ts`). The page reads the cap from
   `GET capabilities` (`maxSkus`), so the frontend needs no rebuild. Resolve and start use batched `ANY($n)` queries,
-  and 5,000 SKUs stay well under the 2 MB JSON body limit.
+  and 5,000 SKUs stay well under the 2 MB JSON body limit. (Corrected 2026-12-07: JSON was capped at 100 KB, so
+  starting a run with more than ~2,600 IDs failed until the fix above.)
 
 ## 2026-12-07 — Publish Studio tracking counts the whole run group (released: main `486b7352`, backend `track-group-486b7352-20261207`; frontend unchanged)
 
