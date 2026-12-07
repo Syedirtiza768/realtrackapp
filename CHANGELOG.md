@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-07 — Publish Studio tracking counts the whole run group
+## 2026-12-07 — Publish Studio tracking counts the whole run group (released: main `486b7352`, backend `track-group-486b7352-20261207`; frontend unchanged)
 
 - **Fix:** the batch tracking page (`GET /api/fashion/publish-studio/runs/:id/tracking`) counted
   only batches created at or after the opened batch. A multi-store run creates its batches one
@@ -10,6 +10,11 @@
 - The cutoff is now the earliest batch of the run group (`groupStart()` in
   `fashion-studio.rules.ts`), for both the per-listing state and the run history. No API shape
   change, except that run-group entries in the run report also carry `createdAt`.
+- Release: image FROM `mcp-82e42dc3-20261207` + whole dist (only the 2 changed compiled files
+  differ from live); override keeps the Anthropic and eBay env lines; release folder
+  `/home/ubuntu/realtrackapp-track-group-486b7352-20261207/` (`switch-backend.sh`,
+  `rollback-backend.sh`, RELEASE.md). Verified: run d60a836b now shows 1,094 published, 15 needs
+  fix, 4 failed, 1 skipped and none "Not started".
 
 ## 2026-12-07 — MCP server for Claude and ChatGPT (released 15:57 UTC: main `82e42dc3`, backend and frontend `mcp-82e42dc3-20261207`)
 
