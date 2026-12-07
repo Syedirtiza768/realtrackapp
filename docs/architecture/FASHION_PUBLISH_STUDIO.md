@@ -212,7 +212,7 @@ An API client that does not send `onExisting` gets `skip`: live listings are lef
 | GET | `capabilities` | `fashion.listings.view` | AI key configured, can auto-publish, limits (`maxTargets` 20), model |
 | GET | `locations` | `fashion.listings.view` | Where items can be: every enabled eBay merchant location of the user's active Fashion stores (live, cached 5 min per store), with `accountIds` that already have each; `errors[]` per unreadable store; 502 only when none can be read |
 | GET | `search?q=` | `fashion.listings.view` | Catalogue search for the tray (50 rows) |
-| POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 2,000); `targets[]`; `liveOn[]` per row lists the chosen targets it is live on |
+| POST | `resolve` | `fashion.listings.view` | SKUs → rows, flags, cost estimate (max 5,000 since 2026-12-07; was 2,000); `targets[]`; `liveOn[]` per row lists the chosen targets it is live on |
 | POST | `runs` | `fashion.publish` (+ `fashion.publish.ai_auto` when not `dryRun`) | Start run(s): one batch per target, later targets `waiting`; returns `runGroupId` and `runs[]`. `onExisting` (`update` \| `skip`, default `skip`) and `updateFields[]`, `skipAi` and `confirmAuthenticity` (2026-12-03) |
 | GET | `runs` | `fashion.listings.view` | Last 50 studio batches with state counts and store name |
 | GET | `runs/:id` | `fashion.listings.view` | Report: totals, rows, grouped issues, `group[]` (every target of the run in order) |

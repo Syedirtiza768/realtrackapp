@@ -163,7 +163,7 @@ A part sold on one eBay store is ended (or its quantity lowered) on every other 
 ## Fashion Publish Studio (2026-11-29)
 
 `/api/fashion/publish-studio/*`: `GET capabilities`, `GET search?q=`, `POST resolve` (SKUs → rows,
-max 2,000; `targets[]` since 2026-11-30), `POST runs` (live runs also need `fashion.publish.ai_auto`;
+max 5,000 since 2026-12-07; `targets[]` since 2026-11-30), `POST runs` (live runs also need `fashion.publish.ai_auto`;
 `targets[]` = store + marketplace + optional shipping/payment/return policy IDs, run one after another),
 `GET runs`, `GET runs/:id` (adds `group[]`), `GET locations` (where items can be: enabled eBay merchant
 locations of all Fashion stores, live; targets may carry `merchantLocationKey`, copied to the store

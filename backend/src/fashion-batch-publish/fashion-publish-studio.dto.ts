@@ -57,10 +57,10 @@ const TARGETS_DOC = {
 };
 
 export class StudioResolveDto {
-  @ApiProperty({ type: [String], maxItems: 2000 })
+  @ApiProperty({ type: [String], maxItems: 5000 })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(2000)
+  @ArrayMaxSize(5000)
   @IsString({ each: true })
   @MaxLength(120, { each: true })
   skus!: string[];
@@ -92,10 +92,10 @@ export class StudioResolveDto {
 }
 
 export class StudioStartDto {
-  @ApiProperty({ type: [String], maxItems: 2000 })
+  @ApiProperty({ type: [String], maxItems: 5000 })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(2000)
+  @ArrayMaxSize(5000)
   @IsUUID('all', { each: true })
   catalogProductIds!: string[];
 

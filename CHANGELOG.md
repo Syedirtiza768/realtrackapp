@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — Publish Studio takes up to 5,000 SKUs (not yet released)
+
+- `MAX_RESOLVE_SKUS` and the `StudioResolveDto.skus` / `StudioStartDto.catalogProductIds` caps go from 2,000 to 5,000
+  (`backend/src/fashion-batch-publish/fashion-publish-studio.{service,dto}.ts`). The page reads the cap from
+  `GET capabilities` (`maxSkus`), so the frontend needs no rebuild. Resolve and start use batched `ANY($n)` queries,
+  and 5,000 SKUs stay well under the 2 MB JSON body limit.
+
 ## 2026-12-07 — Publish Studio tracking counts the whole run group (released: main `486b7352`, backend `track-group-486b7352-20261207`; frontend unchanged)
 
 - **Fix:** the batch tracking page (`GET /api/fashion/publish-studio/runs/:id/tracking`) counted

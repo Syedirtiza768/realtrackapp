@@ -50,7 +50,7 @@ import {
   type StudioTarget,
 } from './fashion-studio.rules.js';
 
-export const MAX_RESOLVE_SKUS = 2000;
+export const MAX_RESOLVE_SKUS = 5000;
 
 /** Rough Haiku 5.5 cost per AI check: tokens (~$0.004) + 2 web searches ($0.01 each). */
 const APPROX_USD_PER_CHECK = 0.024;
