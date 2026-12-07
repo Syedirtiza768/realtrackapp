@@ -1,6 +1,6 @@
 # MCP server for AI assistants (Claude, ChatGPT)
 
-**Added:** 2026-12-07 · **Code:** `backend/src/mcp/` · **Migration:** `1793000000000-McpOAuth`
+**Added:** 2026-12-07 · **Live on prod:** 2026-12-07 15:57 UTC (main `82e42dc3`) · **Code:** `backend/src/mcp/` · **Migration:** `1793000000000-McpOAuth`
 
 Omni Core exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so
 an AI assistant can read the user's Omni Core data. A user adds the connector in the

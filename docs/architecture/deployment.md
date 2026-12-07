@@ -1,6 +1,37 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion insights store-by-store panels (2026-12-06 03:55 UTC, main 24aca70e) — current
+## MCP server for Claude and ChatGPT (2026-12-07 15:57 UTC, main 82e42dc3) — current
+
+Backend:
+- Image `realtrackapp-backend:mcp-82e42dc3-20261207` = `FROM ebay-account-deletion-c180ddd8-20261206` + the whole
+  dist of main `82e42dc3`.
+- Compiled diff against live: `app.module`, `main` and `permission-registry` changed, one `.d.ts` changed, and 42 new
+  files (`src/mcp/*` and the migration).
+- Migration `1793000000000-McpOAuth` ran on boot.
+
+Frontend:
+- Image `realtrackapp-frontend:mcp-82e42dc3-20261207` = `FROM fashion-hide-overview-afcb005d-20261206` + the new
+  `docker/nginx.conf`, which forwards `/.well-known/oauth-*` to the backend. The dist is unchanged. `nginx -t` passed on
+  `realtrackapp_default`.
+- The host nginx sends `/api/*` straight to the backend and `/` to this container, so the `/.well-known` paths depend on
+  the container config.
+
+Rollout:
+- `compose config` differed only in the image lines.
+- The switch waited for one active cross-store sync job to finish.
+- After the switch, `mcp.connect` was granted by hand to `super_admin` and `admin`. Both are customized roles, so registry
+  sync would not add it.
+- Smoke test, all over the public URL:
+  - The discovery JSON returned.
+  - `POST /api/mcp` returned 401 with `resource_metadata`.
+  - The evil redirect was refused.
+  - The official MCP SDK client completed discovery and registration and reached the sign-in page. Its test client row was
+    deleted afterwards.
+
+Folder: `/home/ubuntu/realtrackapp-mcp-82e42dc3-20261207/`, with `switch-*.sh`, `rollback-*.sh`, the args and
+RELEASE.md. Rollback tags are `rollback-mcp-82e42dc3-20261207`. Guide: [MCP_SERVER.md](MCP_SERVER.md).
+
+## Fashion insights store-by-store panels (2026-12-06 03:55 UTC, main 24aca70e)
 
 Backend and frontend `fashion-insights-24aca70e-20261206` = `FROM fashion-insights-cecfcda0-20261206` + whole dist; only
 `fashion-insights.service.js` differed, `compose config` only in the image lines. Switched at the user's explicit "Switch now"

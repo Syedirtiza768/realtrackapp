@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-07 — MCP server for Claude and ChatGPT (not yet released)
+## 2026-12-07 — MCP server for Claude and ChatGPT (released 15:57 UTC: main `82e42dc3`, backend and frontend `mcp-82e42dc3-20261207`)
 
 - New **MCP server** at `POST /api/mcp`, Streamable HTTP with stateless JSON responses and
   protocol 2024-11-05 through 2025-11-25.
@@ -25,6 +25,8 @@
   `/.well-known/oauth-authorization-server*` to the backend. A release needs both a backend
   and a frontend image.
 - Guide: `docs/architecture/MCP_SERVER.md`.
+- Release: `mcp.connect` was granted on prod to `super_admin` (1 user) and `admin` (15 users). The migration ran on boot.
+  Release dir `/home/ubuntu/realtrackapp-mcp-82e42dc3-20261207/`; rollback tags `rollback-mcp-82e42dc3-20261207`.
 
 ## 2026-12-06 — Fashion menu without Overview and Store performance (released: main `afcb005d`, frontend `fashion-hide-overview-afcb005d-20261206`)
 
