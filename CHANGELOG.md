@@ -1,6 +1,12 @@
 # Changelog
 
-## 2026-12-07 — Publish Studio takes up to 5,000 SKUs (not yet released)
+## 2026-12-07 — Publish Studio takes up to 5,000 SKUs (released 18:01 UTC: main `f45e0056`, backend `studio-5000-f45e0056-20261207`; frontend unchanged)
+
+- Backend image = `FROM track-group-486b7352-20261207` + whole dist of main `f45e0056`; only
+  `fashion-publish-studio.{service,dto}.js` differ from the previous live dist. Override keeps `ANTHROPIC_API_KEY`,
+  `FASHION_STUDIO_WEB_SEARCH`, `EBAY_VERIFICATION_TOKEN`; order poll still every minute. Release dir
+  `/home/ubuntu/realtrackapp-studio-5000-f45e0056-20261207/` (`switch-backend.sh`, `rollback-backend.sh`); rollback tag
+  `rollback-studio-5000-f45e0056-20261207`. No migration.
 
 - `MAX_RESOLVE_SKUS` and the `StudioResolveDto.skus` / `StudioStartDto.catalogProductIds` caps go from 2,000 to 5,000
   (`backend/src/fashion-batch-publish/fashion-publish-studio.{service,dto}.ts`). The page reads the cap from
