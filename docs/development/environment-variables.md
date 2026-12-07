@@ -199,6 +199,18 @@ Publishes listings into partsbazar360.com. Feature is off until the key is set. 
 Presigned browser uploads require S3 bucket CORS (`PUT` + `Content-Type`) for
 the same frontend origins as `CORS_ORIGIN`. Backend CORS alone is not enough.
 
+## MCP server (AI assistant connector, 2026-12-07)
+
+All of these are optional.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MCP_PUBLIC_BASE_URL` | `FRONTEND_BASE_URL`, then `https://app.omnicoreholding.com` in production (`http://localhost:$PORT` otherwise) | Public origin used for the OAuth issuer, the resource (`<base>/api/mcp`) and every metadata URL. Must be the https URL that clients reach. |
+| `MCP_OAUTH_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,chat.openai.com` | Hosts (and their subdomains) accepted for https redirect URIs at client registration. Loopback is always allowed. `*` allows any https host. |
+| `MCP_ACCESS_TOKEN_TTL_SECONDS` | `3600` | Lifetime of MCP access tokens. |
+| `MCP_REFRESH_TOKEN_TTL_DAYS` | `30` | Lifetime of MCP refresh tokens (rotated on each use). |
+| `MCP_INTERNAL_API_BASE` | `http://127.0.0.1:$PORT/api` | Where tool calls send their in-process API requests. |
+
 ## Node / runtime
 
 | Var | Default | Purpose |

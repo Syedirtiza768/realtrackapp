@@ -356,3 +356,23 @@ Design: [../architecture/WAREHOUSE_INVENTORY.md](../architecture/WAREHOUSE_INVEN
 ## Fashion capture services (2026-10-09)
 
 FashionIntakeController exposes protected capture, warehouse, batch/SKU, generated-image, retry, Catalog handoff, and activity-report APIs. FashionIntakeService stores capture state on catalog_products, writes handoff audit rows, and executes filtered report/CSV queries. FashionIntakeProcessor runs the fashion-intake-analysis BullMQ queue. FashionIntakeImagesService renders branded charts/banners and stores them as WebP. FashionWarehouse and FashionSkuCounter are registered in VerticalsModule and created by migration 1791000000000-CreateFashionIntake.
+
+## MCP module (2026-12-07)
+
+`McpModule` (`backend/src/mcp/mcp.module.ts`) imports `AuthModule` (for `JwtService` and
+`AuthAuditService`), `RbacModule`, and TypeORM for `McpOAuthClient`, `McpOAuthToken` and `User`.
+
+| File | Role |
+|---|---|
+| `mcp.controller.ts` | `POST /api/mcp`; bearer check and JSON-RPC dispatch, batches included |
+| `mcp-oauth.controller.ts` | well-known metadata, register, authorize (page and submit), token, revoke |
+| `mcp-oauth.service.ts` | registration, user sign-in, PKCE codes, token issue/rotate/revoke, access-token checks |
+| `mcp-consent-page.ts` | the sign-in/consent HTML |
+| `mcp-server.service.ts` | `initialize`, `ping`, `tools/list`, `tools/call` |
+| `mcp-tools.service.ts` | the read-only tool catalog and permission filtering |
+| `mcp-internal-api.ts` | in-process GET as the user (two-minute JWT) |
+| `mcp-args.ts` | argument validation |
+| `mcp-output.ts` | output sanitizing |
+| `mcp.config.ts` | base URL, TTLs, redirect allowlist |
+
+See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).

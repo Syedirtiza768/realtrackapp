@@ -146,3 +146,12 @@ migration and are processed by the dedicated BullMQ worker.
 - `FashionWarehouse` (`backend/src/verticals/entities/fashion-warehouse.entity.ts`, table `fashion_warehouses`) — organization stock locations offered at quick capture. Not linked to eBay merchant locations.
 - `FashionSkuCounter` (`backend/src/verticals/entities/fashion-sku-counter.entity.ts`, table `fashion_sku_counters`) — per-organization, per-batch last issued SKU number.
 See docs/architecture/FASHION_QUICK_CAPTURE.md.
+
+## MCP connector entities (2026-12-07)
+
+- `McpOAuthClient` (`backend/src/mcp/entities/mcp-oauth-client.entity.ts`) → `mcp_oauth_clients`.
+- `McpOAuthToken` (`backend/src/mcp/entities/mcp-oauth-token.entity.ts`) → `mcp_oauth_tokens`.
+  Holds only the sha256 of each token; `kind` is `access` or `refresh`; `grantId` groups the
+  tokens of one connection.
+
+See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).

@@ -51,6 +51,7 @@ this.
   [[planning/INVENTORY_AND_WAREHOUSE_PLAN|planning/INVENTORY_AND_WAREHOUSE_PLAN.md]]
 
 - [Fashion batch publish](architecture/FASHION_BATCH_PUBLISH.md): "Publish next N" with S3 image variants, counterfeit/VeRO check, review queue and batch publishing (2026-11-09)
+- [MCP server for AI assistants](architecture/MCP_SERVER.md): Claude / ChatGPT connector at `/api/mcp` with Omni Core sign-in (OAuth), read-only tools, `mcp.connect` permission (2026-12-07)
 
 ## Pre-existing deep-dive docs (not rewritten here — dates matter)
 The `docs/` tree has multiple generations of architecture documentation. When two

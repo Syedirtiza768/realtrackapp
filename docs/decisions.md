@@ -13,6 +13,36 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-07 — MCP server: own OAuth server, tools call the existing API in-process
+
+The user asked for an MCP server for this app that Claude or ChatGPT can connect to after
+authenticating.
+
+**OAuth server inside the backend.** Both assistants' connector flows expect OAuth 2.1 with
+dynamic client registration and PKCE, and the app has no external identity provider. Users
+therefore sign in with their Omni Core password on a server-rendered page, with no SPA change.
+The MCP tokens are separate opaque tokens, not app JWTs: a long-lived token sitting at OpenAI
+or Anthropic must not unlock the whole `/api`, and it has to be revocable per connection.
+
+**Tools mirror the REST API.** Every tool makes an in-process GET to the existing API with a
+two-minute JWT for the user, rather than reimplementing queries. That keeps RBAC, workspace
+and store scoping, throttling and DTO validation identical to the web app, so tools cannot
+drift from it.
+
+**Read-only in v1, by choice.** Publishing and price changes hit live eBay accounts.
+
+**Hand-written protocol.** The stateless JSON-RPC subset (`initialize`, `ping`, `tools/list`,
+`tools/call`) is written by hand instead of adding `@modelcontextprotocol/sdk`. A new runtime
+dependency breaks the prod overlay-image recipe (see the 2026-11-29 release notes). The
+official SDK client was used to verify compatibility instead.
+
+**Redirect-host allowlist.** Open registration with any redirect would let anyone phish a
+code; the consent page still shows the return host.
+
+**Root issuer.** Clients look for `/.well-known/oauth-authorization-server` at the root. With
+the issuer at the root, that path is the right one without any path-insertion rules, but it
+needs the nginx `/.well-known/oauth-*` forward.
+
 ## 2026-12-06 — Fashion sales insights: 3Dsellers baseline, kept live from the stores
 
 - **User, 2026-12-06:** build the Fashion dashboard in Omni (prod) from the 3Dsellers export, "use this as baseline and then use the connected stores to sync the latest from ebay so that the dashboard always shows updated information".

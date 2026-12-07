@@ -355,3 +355,19 @@ Twelve `stock.*` keys are registered in `permission-registry.ts` (module `stock`
 The sidebar module key `stock` maps to `stock.view`.
 
 Users are scoped per warehouse through `user_warehouse_assignments`: no rows means all warehouses, and any rows restrict the user to those warehouses. Adjustments and count variances above `STOCK_ADJUST_APPROVAL_QTY` units need `stock.adjust.approve`. See [WAREHOUSE_INVENTORY.md](WAREHOUSE_INVENTORY.md#8-rbac).
+
+## AI assistant connector permission (2026-12-07)
+
+`mcp.connect` ("Connect AI assistants", module `mcp`) is granted by default to `super_admin`
+and `admin`. A user needs it to approve a Claude or ChatGPT connection at
+`/api/mcp/oauth/authorize`, and it is checked again on every `POST /api/mcp`.
+
+The connection then sees only what the user's other permissions allow:
+- `tools/list` hides tools the user cannot use.
+- Every tool call goes through the normal `PermissionsGuard`.
+
+Prod `super_admin` and `admin` are customized roles, so the permission must be granted by
+hand (SQL in [MCP_SERVER.md](MCP_SERVER.md)).
+
+MCP OAuth tokens are separate from the web app's JWTs. They are opaque, stored hashed in
+`mcp_oauth_tokens`, and accepted only at `/api/mcp`.

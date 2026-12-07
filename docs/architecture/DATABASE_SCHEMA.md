@@ -410,3 +410,21 @@ Legacy `inventory_ledger`, `inventory_events`, `inventory_movements` and `store_
 ## Fashion capture additions (2026-10-09)
 
 Migration 1791000000000-CreateFashionIntake adds organization-scoped fashion_warehouses and fashion_sku_counters. SKU counter uniqueness is scoped to organization and batch. Captured listing content is saved to the existing catalog_products table; capture source, batch, warehouse, photo-role, identification, uploader, and Catalog handoff metadata live in vertical_attributes JSONB. Explicit Catalog handoffs also append fashion.intake.catalog_added to listing_action_logs. No separate intake product table is used.
+
+## MCP connector OAuth (2026-12-07)
+
+Migration `1793000000000-McpOAuth` adds two tables:
+- `mcp_oauth_clients` — dynamically registered OAuth clients (Claude, ChatGPT, …).
+  - `client_id` is unique.
+  - `client_secret_hash` holds a sha256 and is null for public clients.
+  - Also stores `redirect_uris` (jsonb) and `token_endpoint_auth_method`.
+- `mcp_oauth_tokens` — opaque access and refresh tokens, stored only as hashes.
+  - `token_hash` is a unique sha256.
+  - `kind` is `access` or `refresh`.
+  - Also stores `client_id`, `scope`, `resource`, `expires_at`, `revoked_at` and `last_used_at`.
+  - `user_id` references `users`, with ON DELETE CASCADE.
+  - `grant_id` is shared by all tokens of one connection, so a connection can be revoked at once.
+  - Indexed on `grant_id` and on (`user_id`, `created_at`).
+
+Authorization codes are kept in Redis (`mcp:oauth:code:*`, 10 minutes), not in Postgres.
+See [MCP_SERVER.md](MCP_SERVER.md).

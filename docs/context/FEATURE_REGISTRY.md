@@ -214,3 +214,18 @@ app health, Fashion SPA routes, and the additive database tables were verified.
 The phone-first capture flow stores every accepted source photo as WebP, assigns slot roles and a batch SKU, and queues Fashion identification in the background. Operators can continue capturing while jobs run, review results in Intake, and explicitly add eligible processed items to the shared Catalog. The full activity report includes uploader and Catalog-adder counts, item details, filters, review and publication status, destination stores, policies, and CSV export. Store and per-store shipping/payment/return policy selection happens from Catalog publish.
 ### B&I full-root intake concurrency (2026-09-16)
 Business & Industrial Drive intake runs up to two root jobs concurrently in production. Within each root, two folders and four image downloads per folder run concurrently with bounded download retries. A folder is detected and drafted immediately after its complete image set is retained; failed images keep that folder retryable and prevent a partial draft. Asset ingestion remains idempotent by intake job and source path; no marketplace publishing is performed by intake.
+
+## AI assistant connector — MCP server (2026-12-07)
+
+Claude, ChatGPT and other MCP clients connect to `https://app.omnicoreholding.com/api/mcp`.
+The user signs in with their Omni Core account through OAuth. The assistant then gets
+read-only tools for:
+- catalog search and items (automotive, fashion, business & industrial)
+- orders
+- eBay listings and stores
+- stock
+- dashboard and sales
+- ChatGPT-style `search` / `fetch`
+
+Access needs `mcp.connect`. Code: `backend/src/mcp/`. Guide:
+[../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).

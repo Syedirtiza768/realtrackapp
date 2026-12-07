@@ -1028,3 +1028,21 @@ All routes below use the global /api prefix and Fashion RBAC. Capture drafts rem
 | POST | /api/fashion/listings/photos/banner | fashion.listings.create | Apply a text banner to an organization-owned image copy. |
 
 The Fashion Catalog publisher accepts a storePolicies array alongside listingIds and storeIds. Each selected store must appear exactly once and may supply fulfillment, payment, and return policy names. The existing durable eBay bulk publish job stores the selected overrides on each target.
+
+## MCP server for AI assistants (2026-12-07)
+
+The MCP endpoint is public to the JWT guard, because it takes its own OAuth tokens:
+- `POST /api/mcp` — Streamable HTTP, JSON-RPC: `initialize`, `ping`, `tools/list`, `tools/call`.
+  Answers 401 with `WWW-Authenticate: Bearer resource_metadata=…` when no valid MCP token is sent.
+- `GET` and `DELETE /api/mcp` return 405.
+
+OAuth endpoints:
+- `GET /.well-known/oauth-protected-resource[/api/mcp]` and
+  `GET /.well-known/oauth-authorization-server` sit at the site root, outside the `api` prefix.
+- `POST /api/mcp/oauth/register` (RFC 7591).
+- `GET` and `POST /api/mcp/oauth/authorize` — server-rendered sign-in and consent page.
+- `POST /api/mcp/oauth/token` — `authorization_code` with PKCE S256, and `refresh_token`.
+- `POST /api/mcp/oauth/revoke`.
+
+Tools are read-only and call the GET routes above as the signed-in user. Details:
+[MCP_SERVER.md](MCP_SERVER.md).

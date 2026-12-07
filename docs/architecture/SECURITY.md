@@ -244,3 +244,29 @@ lifecycle transition and fails closed for published, quarantined, or manual-revi
 records. The quick view never renders private review evidence or serialized
 unit secrets. Fashion bulk publish requires approved products and dedicated
 Fashion stores; B&I publish retains its existing compliance and incident gates.
+
+## MCP connector controls (2026-12-07)
+
+- `/api/mcp` takes only its own opaque OAuth tokens:
+  - Stored hashed; access tokens last 1 hour and refresh tokens 30 days, rotated on use.
+  - Re-checked on every request: the user is active, has no pending forced password change,
+    and still holds `mcp.connect`.
+- Authorization codes:
+  - PKCE S256 is mandatory.
+  - Codes are single use (Redis GET+DEL) and bound to the client and the redirect URI.
+- Redirect URIs at dynamic registration are limited to `claude.ai`, `claude.com`, `chatgpt.com`,
+  `chat.openai.com` and loopback, so an attacker cannot register a client that ships codes to
+  their own host. Override with `MCP_OAUTH_REDIRECT_HOSTS`.
+- The consent page:
+  - Has no scripts, a `default-src 'none'` CSP and `X-Frame-Options: DENY`.
+  - Shows the return host.
+  - Audits `mcp.connect_login_failed`, `mcp.connect_denied` and `mcp.connect_approved`.
+- Tools are read-only. They call the regular API in-process with a two-minute JWT for the
+  user, so RBAC, workspace and store scoping, throttling and validation are unchanged.
+- Credential-like fields are stripped from tool output at any depth. Orders embed the channel
+  connection's encrypted tokens.
+- Known exposure: orders and dashboard endpoints are not workspace-scoped. A connected user
+  with `orders.view` lets the assistant read all orders, including buyer contact details.
+  The consent page says so.
+
+See [MCP_SERVER.md](MCP_SERVER.md).

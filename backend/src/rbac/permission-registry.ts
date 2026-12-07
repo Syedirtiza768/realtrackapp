@@ -436,6 +436,15 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   ),
   p('audit.view', 'View audit trail', 'audit', MANAGER_UP),
 
+  // ── AI assistant connector (MCP) ──
+  p(
+    'mcp.connect',
+    'Connect AI assistants',
+    'mcp',
+    SUPER_AND_ADMIN,
+    'Sign in from Claude, ChatGPT or another MCP client at /api/mcp. The assistant gets read-only tools that act with this user’s own permissions.',
+  ),
+
   // ── Motors intelligence ──
   p('motors.view', 'View motors intelligence', 'motors', READ_ONLY),
   p('motors.manage', 'Manage motors products', 'motors', READ_WRITE),

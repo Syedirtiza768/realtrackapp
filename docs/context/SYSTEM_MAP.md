@@ -279,3 +279,15 @@ changing payload or permission contracts.
 ## Fashion Quick Capture (2026-10-09)
 
 FashionCapturePage uploads fixed photo slots to organization storage as WebP, creates an intake record, and queues fashion-intake-analysis. FashionIntakeProcessor delegates image identification and persists suggested fields without replacing confirmed operator values. FashionIntakePage is the review and Catalog handoff screen; FashionActivityReportPage exposes filtered item provenance and publication outcomes. FashionPublishModal selects active Fashion stores and their policies after Catalog selection. Fashion warehouse/SKU tables are added by migration 1791000000000-CreateFashionIntake.
+
+## MCP server (2026-12-07)
+
+`backend/src/mcp/` contains:
+- `McpController` — `POST /api/mcp`.
+- `McpOAuthController` — OAuth, plus the `/.well-known/oauth-*` routes, which `main.ts`
+  excludes from the `api` prefix and `docker/nginx.conf` forwards to the backend.
+- `McpOAuthService` — clients, codes in Redis, tokens in Postgres.
+- `McpToolsService` and `McpInternalApi` — tools that call the regular API in-process as the user.
+- `McpServerService` — JSON-RPC.
+
+See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).

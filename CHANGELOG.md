@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-07 — MCP server for Claude and ChatGPT (not yet released)
+
+- New **MCP server** at `POST /api/mcp`, Streamable HTTP with stateless JSON responses and
+  protocol 2024-11-05 through 2025-11-25.
+- Users add Omni Core as a connector in Claude (custom connector), Claude Code or ChatGPT
+  (developer-mode connector), then sign in on an Omni Core sign-in and consent page.
+- **OAuth 2.1:** RFC 9728 and RFC 8414 discovery at `/.well-known/oauth-*`, RFC 7591 dynamic
+  registration limited to Claude, ChatGPT and loopback redirect hosts, PKCE S256, single-use
+  codes in Redis, and opaque hashed tokens (1 hour access, 30 day refresh, rotated) that work
+  only at `/api/mcp`.
+- **16 read-only tools** acting as the signed-in user through the regular API, so permissions,
+  workspaces and store access apply unchanged:
+  - catalog search and items for automotive, fashion and B&I
+  - orders and order stats
+  - eBay listings and stores
+  - stock summary, items and item detail
+  - dashboard and sales report
+  - `search` / `fetch` for ChatGPT
+- Credential fields are stripped from tool output.
+- New permission `mcp.connect` (default `super_admin`, `admin`; prod roles need a manual grant).
+- Migration `1793000000000-McpOAuth` adds the tables `mcp_oauth_clients` and `mcp_oauth_tokens`.
+- `docker/nginx.conf` now forwards `/.well-known/oauth-protected-resource*` and
+  `/.well-known/oauth-authorization-server*` to the backend. A release needs both a backend
+  and a frontend image.
+- Guide: `docs/architecture/MCP_SERVER.md`.
+
 ## 2026-12-06 — Fashion menu without Overview and Store performance (released: main `afcb005d`, frontend `fashion-hide-overview-afcb005d-20261206`)
 
 - The Fashion workspace no longer shows **Overview** or **Store performance** (owner's request). `/fashion` now opens the first Fashion page the user may see (Sales insights for most roles); `/fashion/store-overview` redirects there. Auto Parts and Business & Industrial are unchanged. Frontend only; no backend or permission change.

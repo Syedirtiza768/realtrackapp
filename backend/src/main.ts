@@ -1,9 +1,10 @@
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
 import { AppModule } from './app.module';
+import { MCP_WELL_KNOWN_PATHS } from './mcp/mcp-oauth.controller.js';
 import { APP_REDIS } from './common/redis/app-redis.constants.js';
 import { RedisIoAdapter } from './common/redis/redis-io.adapter.js';
 import type Redis from 'ioredis';
@@ -45,7 +46,13 @@ async function bootstrap() {
     : defaultCorsOrigins;
   app.enableCors({ origin: corsOrigins });
 
-  app.setGlobalPrefix('api');
+  // OAuth discovery documents for the MCP connector must sit at the site root.
+  app.setGlobalPrefix('api', {
+    exclude: MCP_WELL_KNOWN_PATHS.map((path) => ({
+      path,
+      method: RequestMethod.GET,
+    })),
+  });
 
   // Global validation pipe (D3 fix)
   app.useGlobalPipes(
