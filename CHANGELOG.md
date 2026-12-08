@@ -10,8 +10,24 @@
 - 11:39 UTC: `/etc/nginx/nginx.conf` now has `worker_connections 8192`, `worker_rlimit_nofile 32768` and
   `keepalive_timeout 15s` (default was 75 s). Backup: `/etc/nginx/nginx.conf.bak-20261208-conn-exhaustion`.
   Client connections fell from ~1,390 to ~600, with no alerts since.
-- Open: the backend's S3 pool stalls under eBay image bursts with few real sockets. The cause is not proven.
+- The backend's S3 pool stalls under eBay image bursts with few real sockets. The cause is not proven.
   See docs/decisions.md (2026-12-08).
+
+## 2026-12-08 — Fix: image proxy can no longer fill nginx; transient S3 errors are 503, not a cached 404 (released 11:51 UTC: `c20448b3`, backend `s3-pools-c20448b3-20261208`; frontend unchanged)
+
+- Backend image = `FROM s3-leak-4903c0dc-20261207` + whole dist; only `storage/storage.{controller,service}.js`
+  and the new `storage/s3-pool.js` differ. Override = previous with only the image line changed (ANTHROPIC_API_KEY,
+  FASHION_STUDIO_WEB_SEARCH, EBAY_VERIFICATION_TOKEN kept); order poll still every minute. No migration, no BullMQ job
+  active at the switch. Dir `/home/ubuntu/realtrackapp-s3-pools-c20448b3-20261208/`; rollback `./rollback-backend.sh`
+  (tag `rollback-s3-pools-c20448b3-20261208`). Checked after the switch: images 200 in 0.07–0.08 s, a missing image 404,
+  `/api/fashion/insights` reachable, no errors, pool warnings or nginx alerts.
+- `backend/src/storage/storage.service.ts`: `getObjectStream` uses its own S3 client and pool (`maxAttempts: 1`), so
+  public image bursts don't share slots with publish jobs. A body idle for 30 s is destroyed. Both pools log
+  `S3 <pool> pool under pressure: inUse= connecting= waitingForDns= free= queued=` every 15 s while under pressure
+  (`backend/src/storage/s3-pool.ts`).
+- `backend/src/storage/storage.controller.ts` `serve()`: transient S3 errors answer 503 + `Retry-After: 10` +
+  `Cache-Control: no-store` (was a 404 that nginx cached for 1 min). Past 300 open image requests, it answers 503 at
+  once. Failure logs are batched to one line per 10 s.
 
 ## 2026-12-07 — Fix: app-wide 500s (Publish Studio tracking page etc.) from leaked S3 image sockets (released 21:31 UTC: branch `fix/s3-stream-leak` `4903c0dc`, backend `s3-leak-4903c0dc-20261207`; frontend unchanged)
 
