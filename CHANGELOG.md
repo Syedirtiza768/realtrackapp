@@ -1,6 +1,18 @@
 # Changelog
 
-## 2026-12-08 — Fix: catalog bulk publish showed listings as failed that the server published (not yet released)
+## 2026-12-08 — Fix: catalog bulk publish showed listings as failed that the server published (main `d73d6f9f`; frontend released 15:14 UTC, backend staged)
+
+- Release dir `/home/ubuntu/realtrackapp-publish-poll-d73d6f9f-20261208/` (`switch-*.sh`, `rollback-*.sh`, args and
+  rollback args built from each container's own `-f` list, backend override = previous with only the image line changed,
+  so ANTHROPIC_API_KEY / EBAY_VERIFICATION_TOKEN / order-poll-1min are kept). Images = live image + whole new dist.
+  Rollback tags `rollback-publish-poll-d73d6f9f-20261208`. No migration.
+- Frontend `realtrackapp-frontend:publish-poll-d73d6f9f-20261208` (FROM `mcp-82e42dc3-20261207`, keeps its nginx.conf)
+  live 15:14 UTC. After hash normalisation, 205 of 206 assets match the previous live bundle; only `CatalogManager`
+  (holds the panel) differs. `/.well-known/oauth-*` still answers 200.
+- Backend `realtrackapp-backend:publish-poll-d73d6f9f-20261208` (FROM `s3-pools-c20448b3-20261208`); a dist md5 diff
+  shows only `ebay-listing-publish.processor.js` changed. Not switched at release time because the Artistic Haul Studio
+  run was draining `fashion-batch-publish` (3 active, ~200 waiting). `auto-switch.sh` in the release dir switches it once
+  that queue is empty and no BullMQ job is active (gives up after 4 h); outcome in `auto-switch.log`.
 
 - Report: "Publishing complete (partial) — 41 published, 149 failed", every failed row reading
   "Could not read publish progress". Prod job `0c0e0a1f` (14:06 UTC, 190 listings × 2 stores) actually finished
