@@ -1,4 +1,5 @@
 import {
+  EbayListingPublishProcessor,
   extractExistingEbayListingId,
   isTransientPublishFailure,
 } from './ebay-listing-publish.processor.js';
@@ -67,5 +68,50 @@ describe('extractExistingEbayListingId', () => {
     expect(
       extractExistingEbayListingId('Invalid category ID 33707'),
     ).toBeNull();
+  });
+});
+
+describe('EbayListingPublishProcessor.linkCatalogEbayItemId', () => {
+  type Linker = {
+    productRepo: { update: jest.Mock };
+    logger: { warn: jest.Mock };
+    linkCatalogEbayItemId(productId: string, itemId: string): Promise<void>;
+  };
+  const makeProcessor = (update: jest.Mock): Linker => {
+    const processor = Object.create(
+      EbayListingPublishProcessor.prototype,
+    ) as Linker;
+    processor.productRepo = { update };
+    processor.logger = { warn: jest.fn() };
+    return processor;
+  };
+
+  it('stores the eBay item id on the catalog product', async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    await makeProcessor(update).linkCatalogEbayItemId('p1', '820453455141');
+    expect(update).toHaveBeenCalledWith('p1', { ebayItemId: '820453455141' });
+  });
+
+  it('does not fail the target when another product already holds the item id', async () => {
+    const collision = Object.assign(
+      new Error(
+        'duplicate key value violates unique constraint "idx_catalog_ebay_item_id"',
+      ),
+      { driverError: { code: '23505' } },
+    );
+    const processor = makeProcessor(jest.fn().mockRejectedValue(collision));
+    await expect(
+      processor.linkCatalogEbayItemId('p1', '820453455141'),
+    ).resolves.toBeUndefined();
+    expect(processor.logger.warn).toHaveBeenCalled();
+  });
+
+  it('still throws other database errors', async () => {
+    const processor = makeProcessor(
+      jest.fn().mockRejectedValue(Object.assign(new Error('boom'), { code: '57P01' })),
+    );
+    await expect(
+      processor.linkCatalogEbayItemId('p1', '820453455141'),
+    ).rejects.toThrow('boom');
   });
 });

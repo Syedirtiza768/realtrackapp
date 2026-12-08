@@ -58,13 +58,16 @@ export interface StoreProgress {
   error?: string;
 }
 
-/** Per-listing status for bulk mode. `partial` = some stores ok, some failed. */
+/** Per-listing status for bulk mode. `partial` = some stores ok, some failed.
+ *  `unknown` = the browser lost contact with the server before this listing
+ *  finished; the server-side job keeps running, so it is NOT a failure. */
 export type ListingPublishStatus =
   | 'pending'
   | 'publishing'
   | 'success'
   | 'partial'
-  | 'failed';
+  | 'failed'
+  | 'unknown';
 
 export interface ListingProgress {
   listingId: string;
@@ -101,6 +104,34 @@ function waitForPoll(delayMs: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, delayMs));
 }
 
+const POLL_INTERVAL_MS = 3_000;
+const POLL_MAX_BACKOFF_MS = 30_000;
+/** Keep retrying progress reads this long before giving up on a job that
+ *  keeps running server-side (Wi-Fi drop, laptop sleep, nginx restart). */
+const POLL_GIVE_UP_MS = 15 * 60_000;
+
+/** A 4xx (other than timeout/rate limit) will not fix itself by retrying. */
+function isPermanentPollError(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return (
+    typeof status === 'number' &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429
+  );
+}
+
+/** A `skipped` target whose listing is already live on that store counts as
+ *  published: the server found the existing eBay listing instead of
+ *  creating a duplicate. */
+function isLiveTarget(row: DurableBulkPublishTarget): boolean {
+  return (
+    row.status === 'success' ||
+    (row.status === 'skipped' && !!row.resultPayload?.duplicateExistingListingId)
+  );
+}
+
 /* ── Component ────────────────────────────────────────────── */
 
 export default function PublishProgressPanel({ job, onDismiss }: Props) {
@@ -108,6 +139,8 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [overallStatus, setOverallStatus] = useState<'publishing' | 'complete'>('publishing');
+  /** Set while progress reads are failing and being retried. */
+  const [pollIssue, setPollIssue] = useState<string | null>(null);
 
   const isBulk = job.mode === 'bulk';
 
@@ -288,16 +321,18 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
             const pending = rows.some(
               (row) => row.status === 'pending' || row.status === 'processing',
             );
-            const successStores = rows.filter((row) => row.status === 'success').length;
+            const successStores = rows.filter(isLiveTarget).length;
             const failedStores =
-              rows.filter((row) => row.status === 'failed' || row.status === 'skipped')
-                .length + extraFailed;
+              rows.filter(
+                (row) =>
+                  (row.status === 'failed' || row.status === 'skipped') && !isLiveTarget(row),
+              ).length + extraFailed;
             const storeResults: PublishResult[] = rows
-              .filter((row) => row.status === 'success' || row.status === 'failed')
+              .filter((row) => isLiveTarget(row) || row.status === 'failed')
               .map((row) => ({
                 storeId: row.storeId ?? row.ebayAccountId,
                 storeName: row.storeName ?? row.ebayAccountId,
-                success: row.status === 'success',
+                success: isLiveTarget(row),
                 offerId: row.resultPayload?.offerId,
                 listingId: row.resultPayload?.listingId,
                 error:
@@ -332,45 +367,67 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
         return;
       }
 
-      try {
-        while (!cancelled) {
-          const targets = (
+      // The publish runs server-side (BullMQ); this loop only reads progress.
+      // A failed read (network blip, laptop sleep, proxy restart) must not mark
+      // listings as failed — retry with backoff, and if contact is lost for
+      // good, report the unfinished listings as "not confirmed", never failed.
+      let failingSince = 0;
+      let consecutiveFailures = 0;
+      while (!cancelled) {
+        let targets: DurableBulkPublishTarget[];
+        try {
+          targets = (
             await Promise.all(
               submissions.map((s) => fetchDurableBulkPublishTargets(s.jobId, s.orgId)),
             )
           ).flat();
+        } catch (err: unknown) {
           if (cancelled) return;
-          const byListing = new Map<string, DurableBulkPublishTarget[]>();
-          for (const target of targets) {
-            const sourceId = target.resultPayload?.sourceListingId;
-            if (!sourceId) continue;
-            const rows = byListing.get(sourceId) ?? [];
-            rows.push(target);
-            byListing.set(sourceId, rows);
+          const msg = err instanceof Error ? err.message : 'Unknown error';
+          if (!failingSince) failingSince = Date.now();
+          consecutiveFailures += 1;
+          if (isPermanentPollError(err) || Date.now() - failingSince > POLL_GIVE_UP_MS) {
+            setPollIssue(null);
+            setListingProgress((prev) =>
+              prev.map((lp) =>
+                lp.status === 'pending' || lp.status === 'publishing'
+                  ? {
+                      ...lp,
+                      status: 'unknown',
+                      error: `Not confirmed — lost contact with the server (${msg}). The publish keeps running on the server; check the store before publishing this again.`,
+                    }
+                  : lp,
+              ),
+            );
+            return;
           }
-          applyRows(byListing);
-
-          const pendingTargets = targets.some(
-            (target) => target.status === 'pending' || target.status === 'processing',
+          setPollIssue(`Connection lost (${msg}) — retrying…`);
+          await waitForPoll(
+            Math.min(POLL_MAX_BACKOFF_MS, POLL_INTERVAL_MS * 2 ** (consecutiveFailures - 1)),
           );
-          if (!pendingTargets && targets.length >= totalTargets) break;
-          await waitForPoll(3_000);
+          continue;
         }
-      } catch (err: unknown) {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : 'Unknown error';
-        setListingProgress((prev) =>
-          prev.map((lp) =>
-            lp.status === 'pending' || lp.status === 'publishing'
-              ? {
-                  ...lp,
-                  status: 'failed',
-                  failedStores: storeIdArray.length,
-                  error: `Could not read publish progress: ${msg}`,
-                }
-              : lp,
-          ),
+        if (failingSince) {
+          failingSince = 0;
+          consecutiveFailures = 0;
+          setPollIssue(null);
+        }
+        const byListing = new Map<string, DurableBulkPublishTarget[]>();
+        for (const target of targets) {
+          const sourceId = target.resultPayload?.sourceListingId;
+          if (!sourceId) continue;
+          const rows = byListing.get(sourceId) ?? [];
+          rows.push(target);
+          byListing.set(sourceId, rows);
+        }
+        applyRows(byListing);
+
+        const pendingTargets = targets.some(
+          (target) => target.status === 'pending' || target.status === 'processing',
         );
+        if (!pendingTargets && targets.length >= totalTargets) break;
+        await waitForPoll(POLL_INTERVAL_MS);
       }
     };
 
@@ -397,21 +454,24 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
       const success = listingProgress.filter((l) => l.status === 'success').length;
       const partial = listingProgress.filter((l) => l.status === 'partial').length;
       const failed = listingProgress.filter((l) => l.status === 'failed').length;
-      const completed = success + partial + failed;
-      return { total, success, partial, failed, completed };
+      const unknown = listingProgress.filter((l) => l.status === 'unknown').length;
+      const completed = success + partial + failed + unknown;
+      return { total, success, partial, failed, unknown, completed };
     }
     const total = storeProgress.length;
     const success = storeProgress.filter((s) => s.status === 'success').length;
     const failed = storeProgress.filter((s) => s.status === 'failed').length;
-    return { total, success, partial: 0, failed, completed: success + failed };
+    return { total, success, partial: 0, failed, unknown: 0, completed: success + failed };
   }, [isBulk, listingProgress, storeProgress]);
 
-  const { total, success, partial, failed, completed } = counts;
+  const { total, success, partial, failed, unknown, completed } = counts;
   const unit = isBulk ? 'listing' : 'store';
   const pct = total > 0 ? (completed / total) * 100 : 0;
 
-  const allSuccess = overallStatus === 'complete' && failed === 0 && partial === 0;
-  const allFailed = overallStatus === 'complete' && success === 0 && partial === 0 && failed > 0;
+  const allSuccess =
+    overallStatus === 'complete' && failed === 0 && partial === 0 && unknown === 0;
+  const allFailed =
+    overallStatus === 'complete' && success === 0 && partial === 0 && unknown === 0 && failed > 0;
   const hasIssues = overallStatus === 'complete' && !allSuccess;
 
   /* ── Per-store aggregate for the summary (bulk) ─────────── */
@@ -431,7 +491,10 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
   }, [isBulk, job.stores, listingProgress]);
 
   const problemListings = useMemo(
-    () => listingProgress.filter((l) => l.status === 'failed' || l.status === 'partial'),
+    () =>
+      listingProgress.filter(
+        (l) => l.status === 'failed' || l.status === 'partial' || l.status === 'unknown',
+      ),
     [listingProgress],
   );
 
@@ -466,13 +529,23 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
                   : 'Published successfully'
                 : allFailed
                   ? 'Publishing failed'
-                  : 'Publishing complete (partial)'}
+                  : unknown > 0
+                    ? 'Lost contact with the server — publish still running there'
+                    : 'Publishing complete (partial)'}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+          <p
+            className={`text-xs mt-0.5 truncate ${
+              overallStatus === 'publishing' && pollIssue
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
             {overallStatus === 'publishing'
-              ? `${completed} of ${total} ${unit}${total !== 1 ? 's' : ''} processed`
+              ? pollIssue
+                ? `${completed} of ${total} ${unit}${total !== 1 ? 's' : ''} processed · ${pollIssue}`
+                : `${completed} of ${total} ${unit}${total !== 1 ? 's' : ''} processed`
               : isBulk
-                ? `${success} published${partial > 0 ? `, ${partial} partial` : ''}${failed > 0 ? `, ${failed} failed` : ''}`
+                ? `${success} published${partial > 0 ? `, ${partial} partial` : ''}${failed > 0 ? `, ${failed} failed` : ''}${unknown > 0 ? `, ${unknown} not confirmed` : ''}`
                 : `${success} succeeded, ${failed} failed`}
           </p>
         </div>
@@ -591,7 +664,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
                       ? 'bg-emerald-50 dark:bg-emerald-950/20'
                       : lp.status === 'failed'
                         ? 'bg-red-50 dark:bg-red-950/20'
-                        : lp.status === 'partial'
+                        : lp.status === 'partial' || lp.status === 'unknown'
                           ? 'bg-amber-50 dark:bg-amber-950/20'
                           : lp.status === 'publishing'
                             ? 'bg-blue-50 dark:bg-blue-950/20'
@@ -643,6 +716,15 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
                       <span className="truncate">{lp.error ?? 'Failed'}</span>
                     </span>
                   )}
+                  {lp.status === 'unknown' && (
+                    <span
+                      className="flex items-center gap-1 text-amber-600 dark:text-amber-400 shrink-0"
+                      title={lp.error}
+                    >
+                      <AlertTriangle size={12} />
+                      <span>Not confirmed</span>
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -669,6 +751,9 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
                     <SummaryStat label="Published" value={success} tone="success" />
                     {isBulk && <SummaryStat label="Partial" value={partial} tone="warn" />}
                     <SummaryStat label="Failed" value={failed} tone="danger" />
+                    {unknown > 0 && (
+                      <SummaryStat label="Not confirmed" value={unknown} tone="warn" />
+                    )}
                   </div>
 
                   {/* Per-store breakdown (bulk) */}
@@ -711,7 +796,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
                             key={lp.listingId}
                             className="flex items-start gap-2 text-xs"
                           >
-                            {lp.status === 'partial' ? (
+                            {lp.status === 'partial' || lp.status === 'unknown' ? (
                               <AlertTriangle size={12} className="text-amber-500 shrink-0 mt-0.5" />
                             ) : (
                               <XCircle size={12} className="text-red-500 shrink-0 mt-0.5" />

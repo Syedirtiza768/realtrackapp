@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-08 — Bulk publish progress: a lost poll is "not confirmed", never "failed"
+
+The publish itself runs server-side in BullMQ; the panel only reads progress. A read failure
+therefore says nothing about the listings, and calling them failed invites the user to publish
+them again. The panel retries for up to 15 minutes and then labels unfinished rows "Not
+confirmed". The item-id write onto `catalog_products` is bookkeeping: its unique index can
+collide when two catalog rows describe the same eBay item, and that must not flip a live
+listing to failed (2026-12-08: 9 targets).
+
 ## 2026-12-08 — Host nginx: 8,192 connections per worker, 15 s keep-alive (eBay image fetchers)
 
 On 2026-12-08 the app went down again: "Failed to fetch" on every page (first report: Fashion

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-08 — Fix: catalog bulk publish showed listings as failed that the server published (not yet released)
+
+- Report: "Publishing complete (partial) — 41 published, 149 failed", every failed row reading
+  "Could not read publish progress". Prod job `0c0e0a1f` (14:06 UTC, 190 listings × 2 stores) actually finished
+  372 of 380 targets live; the earlier job `1598adee` (13:49 UTC) finished 184 of 190. The browser's progress
+  read after 14:09:26 UTC never reached nginx (a client-side network drop), and the panel's poll loop treated
+  that one failed read as the end: it stamped every unfinished listing "failed" while the BullMQ job kept running.
+- `src/components/catalog/PublishProgressPanel.tsx`: a failed progress read is retried with backoff (3 s → 30 s)
+  and shown as "Connection lost — retrying…". Only a permanent 4xx or 15 minutes without contact stops the loop,
+  and then unfinished listings show **Not confirmed** (amber), never failed. A `skipped` target whose item was
+  already live on that store (`resultPayload.duplicateExistingListingId`) now counts as published.
+- `backend/src/integrations/ebay/processors/ebay-listing-publish.processor.ts`: saving the eBay item id onto
+  `catalog_products.ebay_item_id` (unique index `idx_catalog_ebay_item_id`) is best-effort. When another catalog
+  row already holds that item id, it logs a warning instead of marking a live listing "failed" with
+  `duplicate key value violates unique constraint "idx_catalog_ebay_item_id"` (9 targets across the two jobs,
+  all already live on eBay).
+- Remaining genuine failure in those jobs: 1 × eBay 291 "You are not allowed to revise ended listings".
+
 ## 2026-12-08 — Fix: "Failed to fetch" on every page (Fashion Sales insights etc.) from host nginx connection exhaustion (host config only, 11:39 UTC; backend and frontend images unchanged)
 
 - Host nginx ran out of `worker_connections` (2 × 768) again from 03:05 UTC, and nonstop 10:56–11:34 UTC.

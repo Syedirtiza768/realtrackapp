@@ -71,6 +71,9 @@ export interface DurableBulkPublishTarget {
     sourceListingId?: string;
     offerId?: string;
     listingId?: string;
+    /** Set on `skipped` targets: the item was already live on this store. */
+    duplicateExistingListingId?: string;
+    warnings?: string[];
   } | null;
   errorPayload: { message?: string; errors?: string[] } | null;
 }

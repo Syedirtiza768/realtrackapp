@@ -109,6 +109,18 @@ in manual review; do not force-retry them until title selection is fixed.
 
 ## High Priority Issues
 
+### R20: Bulk Publish Progress Marked Running Listings as Failed After One Network Blip
+
+**Type**: Reliability bug (UI reporting)
+**Severity**: High
+**Status**: Resolved in code (2026-12-08), not yet released
+
+**Description**: `PublishProgressPanel` polls `GET /api/ebay/listing-jobs/:id/targets` every 3 s while the durable BullMQ job publishes. Any single failed read (Wi-Fi drop, sleep, proxy restart) ended the loop and marked every unfinished listing "failed — Could not read publish progress", although the server kept publishing. On 2026-12-08 this showed 149 of 190 listings failed for a job that published 372 of 380 store targets. Separately, a successful or already-live target was marked failed when `catalog_products.ebay_item_id` (unique) was already held by another catalog row.
+
+**Resolution**: Retry progress reads with backoff; give up only on a permanent 4xx or 15 min without contact, and then show "Not confirmed", not failed. Count already-live `skipped` targets as published. Make the item-id write in `EbayListingPublishProcessor.linkCatalogEbayItemId` ignore unique violations (23505).
+
+**Files**: `src/components/catalog/PublishProgressPanel.tsx`, `src/lib/publishApi.ts`, `backend/src/integrations/ebay/processors/ebay-listing-publish.processor.ts`
+
 ### R19: Catalog Bulk Publish Used the User's Default Workspace
 
 **Type**: Reliability bug

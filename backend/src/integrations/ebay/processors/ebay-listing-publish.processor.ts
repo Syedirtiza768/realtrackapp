@@ -301,9 +301,7 @@ export class EbayListingPublishProcessor extends WorkerHost {
         ch.lastErrorMessage = null;
         await this.channelRepo.save(ch);
         if (r.listingId) {
-          await this.productRepo.update(catalogProductId, {
-            ebayItemId: r.listingId,
-          });
+          await this.linkCatalogEbayItemId(catalogProductId, r.listingId);
         }
         // A quarantine/edit may commit while the remote publish request is in flight.
         if (isFashion) {
@@ -354,11 +352,10 @@ export class EbayListingPublishProcessor extends WorkerHost {
               },
               errorPayload: null,
             });
-            if (existingListingId) {
-              await this.productRepo.update(catalogProductId, {
-                ebayItemId: existingListingId,
-              });
-            }
+            await this.linkCatalogEbayItemId(
+              catalogProductId,
+              existingListingId,
+            );
             this.logger.warn(
               `Skipped duplicate publish target ${target.id}: eBay listing ${existingListingId} is already published in channel ${existingChannel.id}`,
             );
@@ -411,6 +408,29 @@ export class EbayListingPublishProcessor extends WorkerHost {
       });
       await this.refreshJobStatus(listingJob.id);
       throw err;
+    }
+  }
+
+  /**
+   * Best-effort: remember the eBay item id on the catalog product.
+   * `catalog_products.ebay_item_id` is unique, and one eBay listing can
+   * already be linked to another catalog row (duplicate SKU rows), so the
+   * write may collide. The listing is live either way — a collision here
+   * must not turn a published (or already-live) target into a failure.
+   */
+  private async linkCatalogEbayItemId(
+    catalogProductId: string,
+    ebayItemId: string,
+  ): Promise<void> {
+    try {
+      await this.productRepo.update(catalogProductId, { ebayItemId });
+    } catch (err: unknown) {
+      // TypeORM's QueryFailedError carries the Postgres code on itself and on driverError.
+      const e = err as { code?: unknown; driverError?: { code?: unknown } } | null;
+      if ((e?.code ?? e?.driverError?.code) !== '23505') throw err;
+      this.logger.warn(
+        `Catalog product ${catalogProductId} not linked to eBay item ${ebayItemId}: another catalog product already holds that item id`,
+      );
     }
   }
 
