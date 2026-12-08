@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -12,6 +12,13 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, randomUUID } from 'crypto';
+import type { IncomingMessage } from 'http';
+import {
+  TrackedHttpsAgent,
+  s3PoolStats,
+  s3PoolUnderPressure,
+  type S3PoolStats,
+} from './s3-pool.js';
 import type {
   CatalogVariantJobData,
   DriveVariantJobData,
@@ -32,9 +39,16 @@ export interface MirroredRemoteImage {
 }
 
 @Injectable()
-export class StorageService {
+export class StorageService implements OnModuleDestroy {
   private readonly logger = new Logger(StorageService.name);
+  /** Client for jobs and internal reads/writes (SDK default 3 attempts). */
   private readonly s3: S3Client;
+  /** Client for public image streams (getObjectStream): own pool, 1 attempt. */
+  private readonly streamS3: S3Client;
+  private readonly jobAgent: TrackedHttpsAgent;
+  private readonly streamAgent: TrackedHttpsAgent;
+  private readonly poolMonitor: NodeJS.Timeout;
+  private static readonly STREAM_IDLE_TIMEOUT_MS = 30_000;
   private readonly bucket: string;
   /** Normalized key prefix, e.g. `mhn/` for s3://bucket/mhn/ — empty if unset */
   private readonly keyPrefix: string;
@@ -69,29 +83,70 @@ export class StorageService {
     const accessKey = this.config.get<string>('AWS_ACCESS_KEY_ID')?.trim();
     const secretKey = this.config.get<string>('AWS_SECRET_ACCESS_KEY')?.trim();
     // Omit credentials → AWS SDK uses default chain (env, profile, EC2/ECS IAM role).
-    // Bounded S3 connection pool. The SDK default is 50 sockets with no
+    const credentials =
+      accessKey && secretKey
+        ? { accessKeyId: accessKey, secretAccessKey: secretKey }
+        : undefined;
+    // Bounded S3 connection pools. The SDK default is 50 sockets with no
     // timeouts: on 2026-12-07 every slot was held by an image response whose
     // HTTP client had gone away, ~9,700 requests queued behind them, and
     // /api/storage/serve hung until nginx ran out of connections (500s on the
-    // whole app). socketTimeout destroys a socket that sits idle (e.g. a body
-    // nobody reads) and so returns its slot; connectionTimeout bounds the TCP
+    // whole app). connectionTimeout bounds the wait for a slot plus the TCP
     // connect. The serve path also destroys the body when its client leaves.
+    //
+    // Two pools (2026-12-08): public image streams (eBay's fetchers pull
+    // thousands of listing photos right after a publish) get their own pool
+    // and no SDK retries, so a burst cannot starve publish jobs and a stalled
+    // GET fails after 5 s instead of ~15 s. Jobs keep the default 3 attempts.
+    this.jobAgent = new TrackedHttpsAgent({ keepAlive: true, maxSockets: 200 });
+    this.streamAgent = new TrackedHttpsAgent({
+      keepAlive: true,
+      maxSockets: 200,
+    });
+    const requestHandler = (httpsAgent: TrackedHttpsAgent) => ({
+      connectionTimeout: 5_000,
+      socketTimeout: 30_000,
+      httpsAgent,
+    });
     this.s3 = new S3Client({
       region,
-      requestHandler: {
-        connectionTimeout: 5_000,
-        socketTimeout: 30_000,
-        httpsAgent: { keepAlive: true, maxSockets: 200 },
-      },
-      ...(accessKey && secretKey
-        ? {
-            credentials: {
-              accessKeyId: accessKey,
-              secretAccessKey: secretKey,
-            },
-          }
-        : {}),
+      requestHandler: requestHandler(this.jobAgent),
+      ...(credentials ? { credentials } : {}),
     });
+    this.streamS3 = new S3Client({
+      region,
+      maxAttempts: 1,
+      requestHandler: requestHandler(this.streamAgent),
+      ...(credentials ? { credentials } : {}),
+    });
+    this.poolMonitor = setInterval(() => this.logPoolPressure(), 15_000);
+    this.poolMonitor.unref();
+  }
+
+  onModuleDestroy(): void {
+    clearInterval(this.poolMonitor);
+    this.s3.destroy();
+    this.streamS3.destroy();
+  }
+
+  /** Live socket counts of both S3 pools (see s3-pool.ts). */
+  s3PoolStats(): { jobs: S3PoolStats; streams: S3PoolStats } {
+    return {
+      jobs: s3PoolStats(this.jobAgent),
+      streams: s3PoolStats(this.streamAgent),
+    };
+  }
+
+  private logPoolPressure(): void {
+    const stats = this.s3PoolStats();
+    for (const [pool, s] of Object.entries(stats)) {
+      if (!s3PoolUnderPressure(s)) continue;
+      this.logger.warn(
+        `S3 ${pool} pool under pressure: inUse=${s.inUse}/${s.maxSockets} ` +
+          `connecting=${s.connecting} waitingForDns=${s.waitingForDns} ` +
+          `free=${s.free} queued=${s.queued}`,
+      );
+    }
   }
 
   getBucket(): string {
@@ -182,6 +237,11 @@ export class StorageService {
   /**
    * Stream an object from S3. Returns the response metadata + readable stream.
    * Caller is responsible for piping the stream and destroying on error.
+   *
+   * Uses the stream pool (one attempt, so a timeout reaches the caller after
+   * 5 s). A body that receives nothing for 30 s is destroyed, which returns
+   * its socket to the pool: the SDK's own socketTimeout is only armed while it
+   * waits for the response headers, not while the body is read.
    */
   async getObjectStream(
     key: string,
@@ -196,9 +256,15 @@ export class StorageService {
       Bucket: this.bucket,
       Key: key,
     });
-    const response = await this.s3.send(command, {
+    const response = await this.streamS3.send(command, {
       abortSignal: options.abortSignal,
     });
+    const body = response.Body as unknown as Partial<IncomingMessage>;
+    if (typeof body?.setTimeout === 'function') {
+      body.setTimeout(StorageService.STREAM_IDLE_TIMEOUT_MS, () =>
+        body.destroy?.(new Error(`S3 body idle for 30 s: ${key}`)),
+      );
+    }
     return {
       stream: response.Body as NodeJS.ReadableStream,
       contentType: response.ContentType ?? 'application/octet-stream',

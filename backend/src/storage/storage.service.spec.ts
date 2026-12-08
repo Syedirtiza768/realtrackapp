@@ -65,3 +65,47 @@ describe('StorageService.mirroredObjectKey', () => {
     );
   });
 });
+
+describe('StorageService S3 pools', () => {
+  const makeService = () =>
+    new StorageService(
+      {
+        get: (key: string, fallback?: string) =>
+          key.includes('REGION') ? 'us-east-1' : fallback,
+      } as unknown as ConfigService,
+      { add: () => Promise.resolve() } as unknown as import('bullmq').Queue,
+    );
+
+  it('streams public images through their own client, one attempt, and kills a body idle for 30 s', async () => {
+    const svc = makeService();
+    const internals = svc as unknown as {
+      s3: { send: jest.Mock };
+      streamS3: { send: jest.Mock; config: { maxAttempts: () => Promise<number> } };
+    };
+    const body = { setTimeout: jest.fn(), destroy: jest.fn() };
+    const jobSend = jest.spyOn(internals.s3, 'send');
+    const streamSend = jest
+      .spyOn(internals.streamS3, 'send')
+      .mockResolvedValue({ Body: body, ContentType: 'image/webp' } as never);
+
+    const out = await svc.getObjectStream('mhn/a.webp');
+
+    expect(streamSend).toHaveBeenCalledTimes(1);
+    expect(jobSend).not.toHaveBeenCalled();
+    expect(await internals.streamS3.config.maxAttempts()).toBe(1);
+    expect(out.contentType).toBe('image/webp');
+    expect(body.setTimeout).toHaveBeenCalledWith(30_000, expect.any(Function));
+    body.setTimeout.mock.calls[0][1]();
+    expect(body.destroy).toHaveBeenCalledWith(expect.any(Error));
+    svc.onModuleDestroy();
+  });
+
+  it('reports both pools, each capped at 200 sockets', () => {
+    const svc = makeService();
+    const stats = svc.s3PoolStats();
+    expect(stats.jobs.maxSockets).toBe(200);
+    expect(stats.streams.maxSockets).toBe(200);
+    expect(stats.streams.queued).toBe(0);
+    svc.onModuleDestroy();
+  });
+});

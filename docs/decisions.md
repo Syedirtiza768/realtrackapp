@@ -13,6 +13,62 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-08 — Host nginx: 8,192 connections per worker, 15 s keep-alive (eBay image fetchers)
+
+On 2026-12-08 the app went down again: "Failed to fetch" on every page (first report: Fashion
+Sales insights). The host nginx logged "768 worker_connections are not enough": 255 alerts at
+03:05 UTC, then nonstop 10:56–11:34 UTC (about 470,000 lines). The backend kept answering
+`/api/health` in a few ms.
+
+**What filled nginx.** Two things together:
+
+1. **Idle eBay keep-alives.** About 1,375 of the ~1,390 client connections on :443 came from eBay's
+   image fetchers (216.113.184.x, 66.135.223.x, 66.211.183.x, 66.135.202.x). Most were idle
+   (median 10 s since their last request) and nginx kept them for its default 75 s. With
+   2 workers × 768 = 1,536 slots, that left about 150 free.
+2. **Slow image proxy during bursts.** `/api/storage/serve` requests took about 5 s each, because the
+   backend's S3 client hit its 5 s `connectionTimeout` before getting a socket. 759 requests were in
+   flight at once, each holding an nginx client slot and an upstream slot. The failures came in
+   bursts (03:06, 10:56–10:59, 11:14–11:34) that lined up with publishing, when eBay pulls the new
+   listings' photos.
+
+**S3 pool, still not fully explained.** During the 11:2x burst, only about 13 established and
+55 CLOSE-WAIT TCP sockets to S3 existed (pool limit 200), and the backend opened just 11 new TCP
+connections in 10 s with no SYN retries. A separate Node process in the same container, with
+the same client settings, did 250 parallel GETs of the failing keys in under 3 s. DNS lookups
+took 1–14 ms. So S3, the network and DNS were all healthy, but the running backend's pool behaved
+as if it were full. 2026-12-07 showed the same signature: "capacity=50" with 3 TCP sockets.
+That suggests slots held by something with no TCP socket yet, such as a connect waiting on a DNS
+lookup in libuv's 4-thread pool behind image work. This is unproven: attaching the inspector to
+the live process was not allowed. A backend restart (11:33:47 UTC, same image) cleared it at once:
+images took 30–75 ms again.
+
+**Fix (host config, `/etc/nginx/nginx.conf`, reloaded 11:39 UTC).** `worker_connections 768` →
+`8192`, `worker_rlimit_nofile 32768` (workers had a soft limit of 1,024 files), and
+`keepalive_timeout 15s` in `http {}`. Client connections dropped from ~1,390 to ~600 within a
+minute, with no new alerts. Backup: `/etc/nginx/nginx.conf.bak-20261208-conn-exhaustion`.
+Rollback: copy the backup back, then `sudo nginx -t && sudo systemctl reload nginx`.
+
+**Code fix (backend `s3-pools-*-20261208`, see CHANGELOG).**
+
+- `serve()` used to turn any non-404 S3 error into a 404, and nginx caches 404s for 1 min
+  (`proxy_cache_valid 404 1m`). So eBay was told that photos which exist were gone. It now
+  answers 503 with `Retry-After: 10` and `Cache-Control: no-store`, which nginx does not cache.
+- Over 300 open image requests, `serve()` answers 503 at once instead of queueing, so a burst
+  can't hold thousands of nginx slots again.
+- `getObjectStream` (public images, parts-search downloads) uses its own S3 client and pool with
+  `maxAttempts: 1`, so an eBay photo burst can't starve publish jobs, and a stalled GET fails after
+  5 s instead of ~15 s with SDK retries.
+- Both pools use `TrackedHttpsAgent` (`storage/s3-pool.ts`). Every 15 s it logs `S3 <pool> pool
+  under pressure: inUse= connecting= waitingForDns= free= queued=` when anything queues or the
+  pool is 80% used. The next stall will show whether the slots sit in DNS lookups (the libuv
+  theory) or elsewhere. A test with a lookup that never answers shows such a socket taking a slot
+  and queueing the next request.
+- A body that receives nothing for 30 s is destroyed. The SDK's own `socketTimeout` is armed only
+  until the response headers arrive (smithy defers it 3 s and clears it on resolve), so it never
+  covered an unread body.
+- Failure logs are batched to one line per 10 s with a count (there were 25,000+ lines an hour).
+
 ## 2026-12-07 — Image proxy must release S3 sockets when the client leaves
 
 From about 20:48 UTC on 2026-12-07 the whole app answered 500s. The first report was the Publish Studio
@@ -34,7 +90,8 @@ and its slot returned) and `maxSockets` 200. A local test (slow fake S3, pool of
 leave after 300 ms) hangs every later request with the old code and serves them with the new code.
 
 **Not changed:** the host nginx `worker_connections 768` (2 workers) is still low for public image
-traffic. Raising it is a host config change, not part of this release.
+traffic. Raising it is a host config change, not part of this release. *(Outdated 2026-12-08: raised
+to 8,192. See the 2026-12-08 entry, which also shows the pool stalled again with this fix live.)*
 
 ## 2026-12-07 — MCP server: own OAuth server, tools call the existing API in-process
 

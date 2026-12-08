@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-08 — Fix: "Failed to fetch" on every page (Fashion Sales insights etc.) from host nginx connection exhaustion (host config only, 11:39 UTC; backend and frontend images unchanged)
+
+- Host nginx ran out of `worker_connections` (2 × 768) again from 03:05 UTC, and nonstop 10:56–11:34 UTC.
+  About 1,375 idle keep-alive connections from eBay's image fetchers, plus ~750 slow `/api/storage/serve`
+  requests (5 s S3 connection timeouts in the backend), filled every slot.
+- 11:33:47 UTC: `docker restart realtrackapp-backend-1` (same image `s3-leak-4903c0dc-20261207`, no recreate).
+  Images went back to 30–75 ms. No Studio batch was running.
+- 11:39 UTC: `/etc/nginx/nginx.conf` now has `worker_connections 8192`, `worker_rlimit_nofile 32768` and
+  `keepalive_timeout 15s` (default was 75 s). Backup: `/etc/nginx/nginx.conf.bak-20261208-conn-exhaustion`.
+  Client connections fell from ~1,390 to ~600, with no alerts since.
+- Open: the backend's S3 pool stalls under eBay image bursts with few real sockets. The cause is not proven.
+  See docs/decisions.md (2026-12-08).
+
 ## 2026-12-07 — Fix: app-wide 500s (Publish Studio tracking page etc.) from leaked S3 image sockets (released 21:31 UTC: branch `fix/s3-stream-leak` `4903c0dc`, backend `s3-leak-4903c0dc-20261207`; frontend unchanged)
 
 - Backend image = `FROM json-limit-c5c441be-20261207` + whole dist; only `storage/storage.{controller,service}.js`

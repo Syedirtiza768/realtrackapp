@@ -13,6 +13,7 @@ import {
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { pipeline, type Readable } from 'stream';
@@ -73,6 +74,10 @@ export class StorageController {
   /** Per-original in-flight dedup: collapses concurrent variant requests. */
   private readonly variantGenInflight = new Map<string, Promise<boolean>>();
   private activeVariantGen = 0;
+  /** Most public image requests open at once; beyond this, 503 at once. */
+  private static readonly MAX_SERVE_IN_FLIGHT = 300;
+  private serveInFlight = 0;
+  private serveFailures = { count: 0, loggedAt: 0 };
 
   constructor(
     private readonly storageService: StorageService,
@@ -440,6 +445,20 @@ export class StorageController {
       throw new NotFoundException('Missing S3 key');
     }
 
+    // Overload guard: past this many open image requests, answer 503 at once
+    // instead of queueing. A queued request holds an nginx client slot and an
+    // upstream slot; on 2026-12-08 ~750 of them filled nginx and took the
+    // whole app down (docs/decisions.md). 503s are not cached by nginx, and
+    // eBay's fetchers retry them.
+    if (this.serveInFlight >= StorageController.MAX_SERVE_IN_FLIGHT) {
+      this.noteServeFailure(s3Key, 'too many image requests in flight');
+      this.throwUnavailable(res);
+    }
+    this.serveInFlight++;
+    res.once('close', () => {
+      this.serveInFlight--;
+    });
+
     // Direct callers may still request the stored .jpg/.png URL. Redirect
     // those requests to the sibling WebP object when it exists so the
     // response URL and cache key match the representation being served.
@@ -461,8 +480,10 @@ export class StorageController {
       const code = err?.$metadata?.httpStatusCode;
       const isMissing = code === 404 || err?.name === 'NoSuchKey';
       if (!isMissing) {
-        this.logger.warn(`S3 serve failed for key=${s3Key}: ${err?.message}`);
-        throw new NotFoundException(`Image not found: ${s3Key}`);
+        // Timeouts and S3 errors are transient. A 404 here would be cached by
+        // nginx for a minute and tell eBay that an existing photo is gone.
+        this.noteServeFailure(s3Key, err?.message ?? String(err));
+        this.throwUnavailable(res);
       }
     }
 
@@ -591,6 +612,30 @@ export class StorageController {
 
     const base = s3Key.slice(0, -'.webp'.length);
     return StorageController.WEBP_FALLBACK_EXTS.map((ext) => base + ext);
+  }
+
+  /** 503 with Retry-After and no-store, so nginx does not cache it. */
+  private throwUnavailable(res: Response): never {
+    res.set({ 'Retry-After': '10', 'Cache-Control': 'no-store' });
+    throw new ServiceUnavailableException(
+      'Image temporarily unavailable, retry shortly',
+    );
+  }
+
+  /**
+   * Log serve failures at most once per 10 s with a count. During a burst
+   * there can be thousands a minute (25,000+/h on 2026-12-08).
+   */
+  private noteServeFailure(s3Key: string, reason: string): void {
+    const now = Date.now();
+    this.serveFailures.count++;
+    if (now - this.serveFailures.loggedAt < 10_000) return;
+    const { count } = this.serveFailures;
+    this.serveFailures = { count: 0, loggedAt: now };
+    this.logger.warn(
+      `S3 serve failed ${count}x in the last 10 s (inFlight=${this.serveInFlight}); ` +
+        `latest key=${s3Key}: ${reason}`,
+    );
   }
 
   private redirectToKey(s3Key: string, res: Response): void {
