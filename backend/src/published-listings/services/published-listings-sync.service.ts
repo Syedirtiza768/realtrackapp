@@ -279,16 +279,8 @@ export class PublishedListingsSyncService {
         const useBrowse =
           (process.env.PUBLISHED_LISTINGS_SOURCE || 'trading').toLowerCase() ===
           'browse';
-        const syncMode = payload.syncMode ?? 'full';
-        const modifiedSince =
-          syncMode === 'delta' && account.lastSuccessfulSyncAt
-            ? account.lastSuccessfulSyncAt
-            : undefined;
-        if (modifiedSince) {
-          this.logger.log(
-            `Delta sync for ${account.accountDisplayName}: fetching listings modified since ${modifiedSince.toISOString()}`,
-          );
-        }
+        // GetSellerList cannot filter by modification time, so a delta sync
+        // fetches the same live set as a full sync; it only skips the prune.
         const tradingResult = useBrowse
           ? await this.syncFromBrowseApi(
               account,
@@ -303,7 +295,6 @@ export class PublishedListingsSyncService {
               accountMarketplaceId,
               seenKeys,
               channelByListing,
-              modifiedSince,
             );
         processed += tradingResult.processed;
         created += tradingResult.created;
@@ -1061,7 +1052,6 @@ export class PublishedListingsSyncService {
     marketplaceId: string | null,
     seenKeys: Set<string>,
     channelByListing: Map<string, EbayListingChannel>,
-    modifiedSince?: Date,
   ): Promise<{
     processed: number;
     created: number;
@@ -1085,14 +1075,22 @@ export class PublishedListingsSyncService {
     let enrichUsed = 0;
 
     try {
-      const items = await this.tradingApi.getAllLiveListings(
+      const live = await this.tradingApi.getAllLiveListings(
         storeId,
         marketplaceId,
-        modifiedSince,
       );
-      // Successful Trading response (including a legitimately empty seller) —
-      // safe to prune unseen actives and advance lastSuccessfulSyncAt.
-      liveFetchOk = true;
+      const items = live.items;
+      // Only a complete GetSellerList set (including a legitimately empty
+      // seller) may prune unseen actives and advance lastSuccessfulSyncAt.
+      // An ActiveList-only fallback stops near 25,000 items: pruning against
+      // it would end every live listing past that cap.
+      liveFetchOk = live.complete;
+      if (!live.complete) {
+        warnings.push({
+          source: 'trading_api',
+          message: `Live set incomplete (${items.length} item(s), GetSellerList failed or capped) — no prune`,
+        });
+      }
       const mp = marketplaceId ?? 'EBAY_US';
 
       for (const item of items) {

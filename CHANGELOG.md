@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 — Fix: the listing mirror marks ended listings again (full sync was starved by the delta schedule)
+
+- `published-listings-scheduler.service.ts`: the delta and full schedules each take their own leader lock. Before, production's delta cron (`0 3 * * 0`) fired in the same minute as the full sync and won the shared lock, so only deltas ran from 2026-10-25. Either cron accepts `off`. The lock TTL is 720 s (it was 720,000 s).
+- `ebay-trading-api.service.ts`: `getSellerList` always sends the EndTime window, because GetSellerList has no ModTime filter and the delta's `ModTimeFrom`-only request failed. `getAllLiveListings` returns `{ items, complete }`, and ActiveList is merged only for stores under its 25k cap.
+- `published-listings-sync.service.ts`: it prunes unseen rows as ended, and advances `lastSuccessfulSyncAt`, only when the live set is complete. An ActiveList-only fallback (25k cap) no longer prunes.
+- Production: `PUBLISHED_LISTINGS_SYNC_CRON=off`; the full sync stays weekly (Sunday 03:00). See docs/decisions.md 2026-12-10.
+
 ## 2026-12-08 — Fix: catalog bulk publish showed listings as failed that the server published (main `d73d6f9f`; frontend released 15:14 UTC, backend 15:28 UTC)
 
 - Release dir `/home/ubuntu/realtrackapp-publish-poll-d73d6f9f-20261208/` (`switch-*.sh`, `rollback-*.sh`, args and

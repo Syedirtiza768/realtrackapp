@@ -419,6 +419,8 @@ function parseItems(xml: string): TradingSellerListItem[] {
  */
 @Injectable()
 export class EbayTradingApiService {
+  /** GetMyeBaySelling ActiveList never returns more than about this many items. */
+  static readonly ACTIVE_LIST_CAP = 25_000;
   private readonly logger = new Logger(EbayTradingApiService.name);
   private readonly http: AxiosInstance;
 
@@ -541,7 +543,6 @@ export class EbayTradingApiService {
       page?: number;
       entriesPerPage?: number;
       marketplaceId?: string | null;
-      modifiedSince?: Date;
     } = {},
   ): Promise<{
     items: TradingSellerListItem[];
@@ -551,15 +552,14 @@ export class EbayTradingApiService {
   }> {
     const page = options.page ?? 1;
     const entriesPerPage = Math.min(options.entriesPerPage ?? 200, 200);
+    // GetSellerList has no modification-time filter: every request must carry
+    // an EndTime or StartTime window (< 120 days). A ModTimeFrom-only request
+    // fails, which is why "delta" syncs fell back to the 25k-capped ActiveList.
     const now = new Date();
     const endFrom = this.formatTradingDate(now);
     const endTo = this.formatTradingDate(
       new Date(now.getTime() + 119 * 24 * 60 * 60 * 1000),
     );
-
-    const modTimeFilter = options.modifiedSince
-      ? `<ModTimeFrom>${this.formatTradingDate(options.modifiedSince)}</ModTimeFrom>`
-      : '';
 
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <GetSellerListRequest xmlns="urn:ebay:apis:eBLBaseComponents">
@@ -567,7 +567,8 @@ export class EbayTradingApiService {
   <WarningLevel>High</WarningLevel>
   <GranularityLevel>Coarse</GranularityLevel>
   <IncludeWatchCount>true</IncludeWatchCount>
-  ${modTimeFilter || `<EndTimeFrom>${endFrom}</EndTimeFrom>\n  <EndTimeTo>${endTo}</EndTimeTo>`}
+  <EndTimeFrom>${endFrom}</EndTimeFrom>
+  <EndTimeTo>${endTo}</EndTimeTo>
   <Pagination>
     <EntriesPerPage>${entriesPerPage}</EntriesPerPage>
     <PageNumber>${page}</PageNumber>
@@ -1268,16 +1269,15 @@ ${fieldsXml}
   async getAllSellerListListings(
     storeId: string,
     marketplaceId?: string | null,
-    modifiedSince?: Date,
-  ): Promise<TradingSellerListItem[]> {
+  ): Promise<{ items: TradingSellerListItem[]; complete: boolean }> {
     const byId = new Map<string, TradingSellerListItem>();
+    let complete = true;
     let page = 1;
     for (;;) {
       const result = await this.getSellerList(storeId, {
         page,
         entriesPerPage: 200,
         marketplaceId,
-        modifiedSince,
       });
       for (const item of result.items) {
         if (item.listingStatus.toLowerCase() !== 'active') continue;
@@ -1289,67 +1289,82 @@ ${fieldsXml}
         this.logger.warn(
           `Trading API GetSellerList pagination capped at page 1000 for store ${storeId}`,
         );
+        complete = false;
         break;
       }
     }
-    return [...byId.values()];
+    return { items: [...byId.values()], complete };
   }
 
   /**
    * Canonical live listing set for published-listings sync.
-   * Uses GetSellerList for completeness; merges ActiveList when it adds IDs
-   * (small stores / race coverage). Never treats ActiveList alone as complete
-   * for hard-gate count matching against eBay storefronts.
+   *
+   * GetSellerList (EndTime window) is the only complete source. ActiveList is
+   * hard-capped around 25,000 items, so it is merged only for race coverage on
+   * small stores, and used alone only as a fallback when GetSellerList fails.
+   * `complete` is true only when GetSellerList paged to the end: callers must
+   * not prune "unseen" listings as ended unless it is true.
    */
   async getAllLiveListings(
     storeId: string,
     marketplaceId?: string | null,
-    modifiedSince?: Date,
-  ): Promise<TradingSellerListItem[]> {
+  ): Promise<{ items: TradingSellerListItem[]; complete: boolean }> {
     const byId = new Map<string, TradingSellerListItem>();
+    let complete = false;
+    let sellerListCount: number | null = null;
 
     try {
       const sellerList = await this.getAllSellerListListings(
         storeId,
         marketplaceId,
-        modifiedSince,
       );
-      for (const item of sellerList) byId.set(item.itemId, item);
+      for (const item of sellerList.items) byId.set(item.itemId, item);
+      sellerListCount = sellerList.items.length;
+      complete = sellerList.complete;
       this.logger.log(
-        `GetSellerList returned ${sellerList.length} active listing(s) for store ${storeId}`,
+        `GetSellerList returned ${sellerList.items.length} active listing(s) for store ${storeId}${
+          sellerList.complete ? '' : ' (incomplete: page cap reached)'
+        }`,
       );
     } catch (e) {
       this.logger.warn(
         `GetSellerList failed for store ${storeId}: ${
           e instanceof Error ? e.message : String(e)
-        } — falling back to ActiveList only`,
+        } — falling back to ActiveList only (incomplete; no prune)`,
       );
     }
 
-    try {
-      const activeList = await this.getAllActiveListings(
-        storeId,
-        marketplaceId,
-      );
-      let added = 0;
-      for (const item of activeList) {
-        if (!byId.has(item.itemId)) {
-          byId.set(item.itemId, item);
-          added += 1;
+    // ActiveList stops near 25,000 items: on a large store it cannot add
+    // anything GetSellerList missed, and paging it costs ~125 calls.
+    const mergeActiveList =
+      sellerListCount === null ||
+      sellerListCount < EbayTradingApiService.ACTIVE_LIST_CAP;
+    if (mergeActiveList) {
+      try {
+        const activeList = await this.getAllActiveListings(
+          storeId,
+          marketplaceId,
+        );
+        let added = 0;
+        for (const item of activeList) {
+          if (!byId.has(item.itemId)) {
+            byId.set(item.itemId, item);
+            added += 1;
+          }
         }
+        this.logger.log(
+          `ActiveList returned ${activeList.length} active listing(s) for store ${storeId} (${added} new after merge)`,
+        );
+      } catch (e) {
+        if (byId.size === 0) throw e;
+        this.logger.warn(
+          `ActiveList merge skipped for store ${storeId}: ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
       }
-      this.logger.log(
-        `ActiveList returned ${activeList.length} active listing(s) for store ${storeId} (${added} new after merge)`,
-      );
-    } catch (e) {
-      if (byId.size === 0) throw e;
-      this.logger.warn(
-        `ActiveList merge skipped for store ${storeId}: ${
-          e instanceof Error ? e.message : String(e)
-        }`,
-      );
     }
 
-    return [...byId.values()];
+    return { items: [...byId.values()], complete };
   }
 }

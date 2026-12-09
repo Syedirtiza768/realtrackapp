@@ -123,3 +123,80 @@ describe('EbayTradingApiService batch listing operations', () => {
     expect(postTradingRequest).not.toHaveBeenCalled();
   });
 });
+
+describe('EbayTradingApiService live listing set', () => {
+  const item = (id: string) => ({ itemId: id, listingStatus: 'Active' });
+
+  function setup() {
+    const service = new EbayTradingApiService({
+      getApiConfig: jest
+        .fn()
+        .mockReturnValue({ baseUrl: 'https://api.ebay.com' }),
+    } as never);
+    const s = service as unknown as {
+      getSellerList: jest.Mock;
+      getAllActiveListings: jest.Mock;
+      postTradingRequest: jest.Mock;
+    };
+    s.getSellerList = jest.fn();
+    s.getAllActiveListings = jest.fn().mockResolvedValue([]);
+    return { service, s };
+  }
+
+  it('is complete when GetSellerList pages to the end', async () => {
+    const { service, s } = setup();
+    s.getSellerList
+      .mockResolvedValueOnce({ items: [item('1'), item('2')], hasMore: true })
+      .mockResolvedValueOnce({ items: [item('3')], hasMore: false });
+    s.getAllActiveListings.mockResolvedValue([item('4')]);
+
+    const live = await service.getAllLiveListings('store-1', 'EBAY_MOTORS_US');
+
+    expect(live.complete).toBe(true);
+    expect(live.items.map((i) => i.itemId).sort()).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('falls back to ActiveList but reports incomplete when GetSellerList fails', async () => {
+    const { service, s } = setup();
+    s.getSellerList.mockRejectedValue(new Error('usage limit'));
+    s.getAllActiveListings.mockResolvedValue([item('9')]);
+
+    const live = await service.getAllLiveListings('store-1', 'EBAY_MOTORS_US');
+
+    expect(live.complete).toBe(false);
+    expect(live.items.map((i) => i.itemId)).toEqual(['9']);
+  });
+
+  it('skips the capped ActiveList merge on stores at or above 25,000 listings', async () => {
+    const { service, s } = setup();
+    const many = Array.from({ length: 25_000 }, (_, n) => item(String(n)));
+    s.getSellerList.mockResolvedValue({ items: many, hasMore: false });
+
+    const live = await service.getAllLiveListings('store-1', 'EBAY_MOTORS_US');
+
+    expect(live.complete).toBe(true);
+    expect(s.getAllActiveListings).not.toHaveBeenCalled();
+  });
+
+  it('always sends an EndTime window (GetSellerList has no ModTime filter)', async () => {
+    const service = new EbayTradingApiService({
+      getApiConfig: jest
+        .fn()
+        .mockReturnValue({ baseUrl: 'https://api.ebay.com' }),
+    } as never);
+    const post = jest
+      .fn()
+      .mockResolvedValue(
+        '<GetSellerListResponse><Ack>Success</Ack><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages></PaginationResult></GetSellerListResponse>',
+      );
+    (service as unknown as { postTradingRequest: jest.Mock }).postTradingRequest =
+      post;
+
+    await service.getSellerList('store-1', { page: 1 });
+
+    const body = String(post.mock.calls[0][2]);
+    expect(body).toContain('<EndTimeFrom>');
+    expect(body).toContain('<EndTimeTo>');
+    expect(body).not.toContain('ModTimeFrom');
+  });
+});

@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-09-29
+**Last reviewed:** 2026-12-10
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,21 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-10 — Published-listings sync: separate locks per mode, no ModTime GetSellerList, prune only on a complete live set
+
+**Problem.** The listing mirror had not marked anything ended since late October. 45,966 of the 51,058 "active" rows that PartsBazar360 uses had not synced in over a week, and on eBay those listings had sold or been ended ("item is no longer available"). Three causes:
+1. Production sets `PUBLISHED_LISTINGS_SYNC_CRON=0 3 * * 0` (the delta schedule, slowed for usage limits), which is the same minute as the full-sync default. Both schedules took the one leader lock `published-listings-sync`. The delta won, and the full sync was skipped every week. The BullMQ jobs from 2026-12-06 are all `syncMode: delta`.
+2. Delta mode sent `GetSellerList` with only `ModTimeFrom`. GetSellerList has no modification-time filter: every request needs an EndTime or StartTime window under 120 days. The call failed and fell back to `ActiveList`, which stops at 25,000 items, so runs "completed" with exactly 25,000. A delta never prunes and never advances `lastSuccessfulSyncAt`, so the mirror kept every ended row as active.
+3. In a full sync the same fallback counted as a trustworthy live set (`liveFetchOk = true`). If GetSellerList failed, a store over 25,000 would have had everything past the ActiveList cap pruned as ended.
+
+**Decision.**
+- One lock per mode (`published-listings-sync-delta` / `-full`). The lock TTL is 720 s; the old `12 * 60_000` was passed as seconds (8.3 days).
+- `getSellerList` always sends the EndTime window. A delta is now the same fetch as a full sync without the prune.
+- `getAllLiveListings` returns `{ items, complete }`. `complete` is true only when GetSellerList paged to the end. Only a complete set may prune or advance the watermark. ActiveList is merged only for stores under its 25k cap, because on bigger stores it adds nothing and costs about 125 calls.
+- Either cron may be set to `off`.
+
+**Production config (2026-12-10).** `PUBLISHED_LISTINGS_SYNC_CRON=off`: the delta cannot see ended listings, and it only spent quota. `PUBLISHED_LISTINGS_FULL_SYNC_CRON` keeps the weekly Sunday 03:00 default until Trading API headroom is known.
 
 ## 2026-12-08 — Bulk publish progress: a lost poll is "not confirmed", never "failed"
 

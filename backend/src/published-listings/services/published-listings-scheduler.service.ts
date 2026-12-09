@@ -6,6 +6,12 @@ import { SchedulerLeaderService } from '../../common/scheduler/scheduler-leader.
 import { ConnectedEbayAccount } from '../../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { PublishedListingsSyncService } from './published-listings-sync.service.js';
 
+/** `off` disables one schedule; @Cron still needs a valid expression to register. */
+const NEVER = '0 0 1 1 *';
+const DELTA_CRON = process.env.PUBLISHED_LISTINGS_SYNC_CRON ?? '*/15 * * * *';
+const FULL_CRON = process.env.PUBLISHED_LISTINGS_FULL_SYNC_CRON ?? '0 3 * * 0';
+const isOff = (expr: string) => expr.trim().toLowerCase() === 'off';
+
 @Injectable()
 export class PublishedListingsSchedulerService {
   private readonly logger = new Logger(PublishedListingsSchedulerService.name);
@@ -18,18 +24,20 @@ export class PublishedListingsSchedulerService {
   ) {}
 
   /** Delta sync: fetch only listings modified since lastSuccessfulSyncAt. */
-  @Cron(process.env.PUBLISHED_LISTINGS_SYNC_CRON ?? '*/15 * * * *', {
+  @Cron(isOff(DELTA_CRON) ? NEVER : DELTA_CRON, {
     name: 'published-listings-sync',
   })
   async scheduleDeltaSync(): Promise<void> {
+    if (isOff(DELTA_CRON)) return;
     await this.runSync('delta');
   }
 
   /** Full sync: enumerate all listings + prune ended. Default weekly Sunday 3am. */
-  @Cron(process.env.PUBLISHED_LISTINGS_FULL_SYNC_CRON ?? '0 3 * * 0', {
+  @Cron(isOff(FULL_CRON) ? NEVER : FULL_CRON, {
     name: 'published-listings-full-sync',
   })
   async scheduleFullSync(): Promise<void> {
+    if (isOff(FULL_CRON)) return;
     await this.runSync('full');
   }
 
@@ -41,9 +49,12 @@ export class PublishedListingsSchedulerService {
       this.logger.debug('Published listings sync cron disabled via env');
       return;
     }
+    // One lock per mode: with a shared lock, a delta and a full schedule that
+    // fire in the same minute race, and the loser is silently skipped (prod
+    // ran only deltas from 2026-10-25, so nothing was ever pruned as ended).
     await this.leader.runIfLeader(
-      'published-listings-sync',
-      12 * 60_000,
+      `published-listings-sync-${mode}`,
+      12 * 60,
       async () => {
         const scopedIds = (
           process.env.PUBLISHED_LISTINGS_SYNC_ACCOUNT_IDS || ''
