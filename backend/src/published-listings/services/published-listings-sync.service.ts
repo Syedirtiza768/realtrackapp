@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Repository, Brackets } from 'typeorm';
+import { Repository, Brackets, QueryRunner } from 'typeorm';
 import type { Queue } from 'bullmq';
 import { ConnectedEbayAccount } from '../../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { EbayListingChannel } from '../../integrations/ebay/entities/ebay-listing-channel.entity.js';
@@ -311,35 +311,20 @@ export class PublishedListingsSyncService {
         // Never prune (or advance the live watermark) when Trading failed —
         // rate-limit / auth errors return 0 items and would wipe every active row.
         if (tradingResult.liveFetchOk && !isDelta) {
-          const endedCount = await this.markUnseenActiveAsEnded(
+          const prune = await this.markUnseenActiveAsEnded(
             account.id,
             accountMarketplaceId,
             seenKeys,
+            storeId,
           );
-          if (endedCount > 0) {
-            this.logger.log(
-              `Marked ${endedCount} previously-active listing(s) as ended for ${account.accountDisplayName}`,
-            );
-          }
-
-          const liveCount = seenKeys.size;
-          const remainingActive = await this.listingRepo.count({
-            where: {
-              ebayAccountId: account.id,
-              marketplaceId: accountMarketplaceId,
-              listingStatus: 'active',
-              isTestListing: false,
-            },
-          });
-          if (remainingActive > liveCount) {
-            const extra = await this.markUnseenActiveAsEnded(
-              account.id,
-              accountMarketplaceId,
-              seenKeys,
-            );
-            this.logger.warn(
-              `Hard-gate prune for ${account.accountDisplayName}: DB had ${remainingActive} active vs ${liveCount} live; ended ${extra} more`,
-            );
+          this.logger.log(
+            `Prune for ${account.accountDisplayName}: ${prune.unseen} unseen; ended ${prune.ended}, still live ${prune.keptLive}, revived ${prune.revived}, unverified kept ${prune.unverified} (${prune.calls} SKU call(s))`,
+          );
+          if (prune.unverified > 0) {
+            warnings.push({
+              source: 'prune',
+              message: `${prune.unverified} unseen listing(s) could not be checked on eBay (no SKU, lookup failed or over the cap) — left as they were`,
+            });
           }
         } else if (!tradingResult.liveFetchOk) {
           failed += 1;
@@ -1481,85 +1466,136 @@ export class PublishedListingsSyncService {
     return enriched;
   }
 
+  /**
+   * Ends active listings a full sync did not see, after asking eBay about
+   * them. A multi-hour GetSellerList run can miss live listings (on
+   * 2026-12-10 Blackline's run missed ~37% of the 15,967 it ended), so each
+   * unseen listing is looked up by SKU first: still live -> kept; gone ->
+   * ended; not checkable -> left alone. The same lookup covers listings ended
+   * in the last PRUNE_REVIVE_DAYS days and makes live ones active again, which
+   * undoes earlier false prunes.
+   */
   private async markUnseenActiveAsEnded(
     ebayAccountId: string,
     marketplaceId: string,
     seenKeys: Set<string>,
-  ): Promise<number> {
-    // The prune previously did `find()` (SELECT id, ebay_item_id, marketplace_id)
-    // then batched UPDATEs by id. On large bloated mirrors (Blackline: 150k active
-    // rows across a 1.5GB / 78k-block heap) that SELECT degenerated into a lossy
-    // bitmap heap scan taking 58s — exceeding the pool's 30s statement_timeout
-    // and aborting the whole sync AFTER the 124k-row upsert loop had finished.
-    //
-    // Fix: select ONLY columns present in the partial index
-    // idx_epl_active_acct_mp_item (ebay_item_id, marketplace_id) so the planner
-    // can serve the read from the index alone (index-only scan, ~77ms when the
-    // visibility map is set). Then batch-UPDATE the unseen rows by (account,
-    // marketplace, ebay_item_id) which resolves via the unique index
-    // uq_epl_account_item (~60ms/batch) instead of scanning the whole heap. The
-    // whole prune runs in a transaction with a raised statement_timeout + work_mem
-    // so even a visibility-map-stale fallback (heap fetches for visibility, ~24s)
-    // never hits the global 30s limit.
+    storeId?: string,
+  ): Promise<{
+    unseen: number;
+    ended: number;
+    keptLive: number;
+    revived: number;
+    unverified: number;
+    calls: number;
+  }> {
+    // Reads select only (ebay_item_id, sku, listing_status) and writes batch
+    // by (account, marketplace, ebay_item_id) via uq_epl_account_item: the old
+    // find()+UPDATE-by-id form degenerated into a 58s heap scan on Blackline.
     const prefix = marketplaceId + ':';
+    const reviveDays = Math.max(
+      0,
+      Number(process.env.PUBLISHED_LISTINGS_PRUNE_REVIVE_DAYS ?? '8') || 0,
+    );
+    const verifyMax = Math.max(
+      0,
+      Number(process.env.PUBLISHED_LISTINGS_PRUNE_VERIFY_MAX ?? '60000') || 0,
+    );
+    const verifyOn =
+      Boolean(storeId) &&
+      (process.env.PUBLISHED_LISTINGS_PRUNE_VERIFY ?? 'on').toLowerCase() !==
+        'off';
+
+    const rows = (await this.withLongStatement(async (qr) =>
+      qr.query(
+        `SELECT "ebay_item_id", coalesce("sku", '') AS sku, "listing_status"
+           FROM "ebay_published_listings"
+          WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
+            AND "ebay_item_id" IS NOT NULL AND "is_test_listing" = false
+            AND ("listing_status" = 'active'
+                 OR ($3::int > 0 AND "listing_status" = 'ended'
+                     AND "last_synced_at" >= now() - make_interval(days => $3::int)))`,
+        [ebayAccountId, marketplaceId, verifyOn ? reviveDays : 0],
+      ),
+    )) as { ebay_item_id: string; sku: string; listing_status: string }[];
+
+    const unseen = rows.filter((r) => !seenKeys.has(prefix + r.ebay_item_id));
+    const unseenActive = unseen.filter((r) => r.listing_status === 'active');
+    const unseenEnded = unseen.filter((r) => r.listing_status === 'ended');
+    const result = {
+      unseen: unseenActive.length,
+      ended: 0,
+      keptLive: 0,
+      revived: 0,
+      unverified: 0,
+      calls: 0,
+    };
+    if (unseen.length === 0) return result;
+
+    let toEnd: string[];
+    let toRevive: string[] = [];
+    if (!verifyOn) {
+      toEnd = unseenActive.map((r) => r.ebay_item_id);
+    } else {
+      // Active rows first: they are the ones a missed check would end.
+      const lookup = [...unseenActive, ...unseenEnded]
+        .filter((r) => r.sku)
+        .slice(0, verifyMax)
+        .map((r) => ({ itemId: r.ebay_item_id, sku: r.sku }));
+      const { live, checked, calls } =
+        await this.tradingApi.findLiveItemIdsBySku(
+          storeId as string,
+          lookup,
+          marketplaceId,
+        );
+      result.calls = calls;
+      toEnd = [];
+      for (const r of unseenActive) {
+        if (live.has(r.ebay_item_id)) result.keptLive += 1;
+        else if (checked.has(r.ebay_item_id)) toEnd.push(r.ebay_item_id);
+        else result.unverified += 1;
+      }
+      toRevive = unseenEnded
+        .filter((r) => live.has(r.ebay_item_id))
+        .map((r) => r.ebay_item_id);
+    }
+
+    const now = new Date();
+    const BATCH_SIZE = 2000;
+    await this.withLongStatement(async (qr) => {
+      for (const [ids, status] of [
+        [toEnd, 'ended'],
+        [toRevive, 'active'],
+      ] as const) {
+        for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+          await qr.query(
+            `UPDATE "ebay_published_listings"
+                SET "listing_status" = $5, "last_synced_at" = $3, "updated_at" = $3
+              WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
+                AND "ebay_item_id" = ANY($4::text[])
+                AND "is_test_listing" = false`,
+            [ebayAccountId, marketplaceId, now, ids.slice(i, i + BATCH_SIZE), status],
+          );
+        }
+      }
+    });
+    result.ended = toEnd.length;
+    result.revived = toRevive.length;
+    return result;
+  }
+
+  /** Runs `fn` in a transaction with a 300s statement timeout. */
+  private async withLongStatement<T>(
+    fn: (qr: QueryRunner) => Promise<T>,
+  ): Promise<T> {
     const queryRunner = this.listingRepo.manager.connection.createQueryRunner();
     await queryRunner.connect();
     try {
       await queryRunner.startTransaction();
       await queryRunner.query(`SET LOCAL statement_timeout = '300s'`);
       await queryRunner.query(`SET LOCAL work_mem = '64MB'`);
-
-      const activeRows = (await queryRunner.query(
-        `SELECT "ebay_item_id" FROM "ebay_published_listings"
-         WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
-           AND "listing_status" = 'active' AND "ebay_item_id" IS NOT NULL`,
-        [ebayAccountId, marketplaceId],
-      )) as { ebay_item_id: string }[];
-      const syntheticRows = (await queryRunner.query(
-        `SELECT "ebay_item_id" FROM "ebay_published_listings"
-         WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
-           AND "listing_status" = 'active' AND "is_test_listing" = true
-           AND "ebay_item_id" IS NOT NULL`,
-        [ebayAccountId, marketplaceId],
-      )) as { ebay_item_id: string }[];
-      const syntheticItemIds = new Set(
-        syntheticRows.map((row) => row.ebay_item_id),
-      );
-
-      const toEnd: string[] = [];
-      for (const row of activeRows) {
-        if (
-          row.ebay_item_id &&
-          !syntheticItemIds.has(row.ebay_item_id) &&
-          !seenKeys.has(prefix + row.ebay_item_id)
-        ) {
-          toEnd.push(row.ebay_item_id);
-        }
-      }
-
-      if (toEnd.length === 0) {
-        await queryRunner.commitTransaction();
-        return 0;
-      }
-
-      // Batch UPDATE by ebay_item_id via = ANY(text[]) — one array bind parameter
-      // per batch (no ~32k bind-parameter limit), resolved by uq_epl_account_item.
-      const BATCH_SIZE = 2000;
-      const endedAt = new Date();
-      for (let i = 0; i < toEnd.length; i += BATCH_SIZE) {
-        const batch = toEnd.slice(i, i + BATCH_SIZE);
-        await queryRunner.query(
-          `UPDATE "ebay_published_listings"
-             SET "listing_status" = 'ended', "last_synced_at" = $3, "updated_at" = $3
-           WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
-             AND "ebay_item_id" = ANY($4::text[])
-             AND "is_test_listing" = false`,
-          [ebayAccountId, marketplaceId, endedAt, batch],
-        );
-      }
-
+      const out = await fn(queryRunner);
       await queryRunner.commitTransaction();
-      return toEnd.length;
+      return out;
     } catch (e) {
       try {
         await queryRunner.rollbackTransaction();

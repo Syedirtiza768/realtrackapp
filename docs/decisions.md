@@ -13,6 +13,19 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-10 — Full sync checks unseen listings on eBay before ending them; one EndTime window per run
+
+**Problem.** After the heap fix, Blackline's full sync completed (GetSellerList 120,630 live) and ended 15,967 unseen listings. A sample on eBay showed about 6 of 16 still live (for example item 306733943487). GetSellerList took about 3 hours over ~600 pages, and every page sent `EndTimeFrom = now`. Listings that ended meanwhile left the result set, later pages shifted, and live listings fell between pages. A single missed page is enough to end a live listing. Salvage's shorter run checked out: 6 of 6 sampled hides were really ended.
+
+**Decision.**
+- `getAllSellerListListings` computes one EndTime window (`liveEndTimeWindow`, now .. +119 days) and sends it on every page of the run.
+- The prune asks eBay before it ends anything. Unseen active listings are looked up by SKU (`findLiveItemIdsBySku`: GetSellerList + SKUArray, 50 SKUs per call). Still live → kept. Confirmed gone → ended. No SKU, failed batch or over the cap → left as they were and reported as a sync warning.
+- The same lookup covers listings ended in the last `PUBLISHED_LISTINGS_PRUNE_REVIVE_DAYS` days (default 8). Live ones go back to `active`, which repairs the 2026-12-10 false prunes on the next full run.
+- The "hard-gate" second prune is gone: it re-ran the same unseen set and would end what the check had just kept.
+- `PUBLISHED_LISTINGS_PRUNE_VERIFY=off` restores the plain prune. `PUBLISHED_LISTINGS_PRUNE_VERIFY_MAX` (default 60,000 rows) caps the lookup; active rows are checked first.
+
+**Cost.** About one Trading call per 50 distinct SKUs among unseen and recently ended rows: Blackline 14,042 SKUs ≈ 281 calls; Salvage 29,428 ≈ 589 calls.
+
 ## 2026-12-10 — Trading list parsing copies its strings (Blackline full sync ran out of heap)
 
 **Problem.** The first full sync after the scheduler fix crashed the backend twice with "JavaScript heap out of memory" (1,280 MB `--max-old-space-size`) while it was still paging GetSellerList for BLACKLINEAUTOPARTS (about 120k live listings, about 600 pages). Salvage (90k) completed. `parseItems` builds every field from regex captures, and V8 keeps captures as *sliced strings* that hold the whole response alive. With `DetailLevel=ReturnAll`, each page carries item descriptions (about 2 MB). Every page fetched so far therefore stayed reachable. A probe over 60 synthetic 2 MB pages retained 126 MB.

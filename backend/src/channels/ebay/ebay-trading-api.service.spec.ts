@@ -204,6 +204,81 @@ describe('EbayTradingApiService live listing set', () => {
   });
 });
 
+describe('EbayTradingApiService run-stable paging and SKU checks', () => {
+  function svc(post: jest.Mock) {
+    const service = new EbayTradingApiService({
+      getApiConfig: jest
+        .fn()
+        .mockReturnValue({ baseUrl: 'https://api.ebay.com' }),
+    } as never);
+    (service as unknown as { postTradingRequest: jest.Mock }).postTradingRequest =
+      post;
+    return service;
+  }
+  const page = (items: string, pages = 1) =>
+    `<GetSellerListResponse><Ack>Success</Ack>${items}<PaginationResult><TotalNumberOfPages>${pages}</TotalNumberOfPages></PaginationResult></GetSellerListResponse>`;
+  const xmlItem = (id: string, status = 'Active') =>
+    `<Item><ItemID>${id}</ItemID><SKU>S${id}</SKU><SellingStatus><ListingStatus>${status}</ListingStatus></SellingStatus></Item>`;
+
+  it('sends the same EndTime window on every page of one run', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-10T09:00:00Z') });
+    const post = jest.fn(async () => {
+      jest.advanceTimersByTime(60 * 60 * 1000); // an hour per page
+      return page('', 3);
+    });
+    try {
+      await svc(post).getAllSellerListListings('store-1', 'EBAY_MOTORS_US');
+    } finally {
+      jest.useRealTimers();
+    }
+    const froms = post.mock.calls.map(
+      (c) => String(c[2]).match(/<EndTimeFrom>([^<]+)</)![1],
+    );
+    expect(froms).toHaveLength(3);
+    expect(new Set(froms).size).toBe(1);
+  });
+
+  it('reports live and checked item ids by SKU', async () => {
+    const post = jest.fn().mockResolvedValue(page(xmlItem('1') + xmlItem('3', 'Completed')));
+    const out = await svc(post).findLiveItemIdsBySku(
+      'store-1',
+      [
+        { itemId: '1', sku: 'S1' },
+        { itemId: '2', sku: 'S2' },
+        { itemId: '3', sku: 'S3' },
+        { itemId: '4', sku: '' },
+      ],
+      'EBAY_MOTORS_US',
+    );
+    expect([...out.live]).toEqual(['1']);
+    expect([...out.checked].sort()).toEqual(['1', '2', '3']);
+    expect(out.calls).toBe(1);
+    expect(String(post.mock.calls[0][2])).toContain('<SKU>S1</SKU>');
+  });
+
+  it('leaves a failed SKU batch unchecked', async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValue('<GetSellerListResponse><Ack>Failure</Ack><LongMessage>usage limit</LongMessage></GetSellerListResponse>');
+    const out = await svc(post).findLiveItemIdsBySku('store-1', [
+      { itemId: '1', sku: 'S1' },
+    ]);
+    expect(out.live.size).toBe(0);
+    expect(out.checked.size).toBe(0);
+  });
+
+  it('batches 50 SKUs per call', async () => {
+    const post = jest.fn().mockResolvedValue(page(''));
+    const items = Array.from({ length: 120 }, (_, n) => ({
+      itemId: String(n),
+      sku: `S${n}`,
+    }));
+    const out = await svc(post).findLiveItemIdsBySku('store-1', items);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(out.checked.size).toBe(120);
+  });
+});
+
 describe('detachStrings', () => {
   it('returns an equal copy that shares no objects with the input', () => {
     const page = '<Item><Title>Long title for a part</Title></Item>'.repeat(10);

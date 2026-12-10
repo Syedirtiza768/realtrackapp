@@ -554,6 +554,8 @@ export class EbayTradingApiService {
       page?: number;
       entriesPerPage?: number;
       marketplaceId?: string | null;
+      /** EndTime window; pass the same one for every page of one run. */
+      window?: { from: Date; to: Date };
     } = {},
   ): Promise<{
     items: TradingSellerListItem[];
@@ -566,11 +568,9 @@ export class EbayTradingApiService {
     // GetSellerList has no modification-time filter: every request must carry
     // an EndTime or StartTime window (< 120 days). A ModTimeFrom-only request
     // fails, which is why "delta" syncs fell back to the 25k-capped ActiveList.
-    const now = new Date();
-    const endFrom = this.formatTradingDate(now);
-    const endTo = this.formatTradingDate(
-      new Date(now.getTime() + 119 * 24 * 60 * 60 * 1000),
-    );
+    const window = options.window ?? EbayTradingApiService.liveEndTimeWindow();
+    const endFrom = this.formatTradingDate(window.from);
+    const endTo = this.formatTradingDate(window.to);
 
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <GetSellerListRequest xmlns="urn:ebay:apis:eBLBaseComponents">
@@ -1272,6 +1272,114 @@ ${fieldsXml}
     return all;
   }
 
+  /** EndTime window that holds every live listing: now .. +119 days. */
+  static liveEndTimeWindow(now: Date = new Date()): { from: Date; to: Date } {
+    return {
+      from: now,
+      to: new Date(now.getTime() + 119 * 24 * 60 * 60 * 1000),
+    };
+  }
+
+  /**
+   * Which of `itemIds` are still live on eBay, looked up by their SKUs
+   * (GetSellerList + SKUArray, 50 SKUs per call). Used to double-check
+   * listings a full sync did not see before they are marked ended.
+   * `checked` holds the item ids whose answer is trustworthy: an item whose
+   * SKU batch failed or overflowed the page cap is left out of it.
+   */
+  async findLiveItemIdsBySku(
+    storeId: string,
+    items: Array<{ itemId: string; sku: string }>,
+    marketplaceId?: string | null,
+  ): Promise<{ live: Set<string>; checked: Set<string>; calls: number }> {
+    const live = new Set<string>();
+    const checked = new Set<string>();
+    let calls = 0;
+    const bySku = new Map<string, string[]>();
+    for (const { itemId, sku } of items) {
+      if (!sku) continue;
+      const ids = bySku.get(sku) ?? [];
+      ids.push(itemId);
+      bySku.set(sku, ids);
+    }
+    const skus = [...bySku.keys()];
+    const window = EbayTradingApiService.liveEndTimeWindow();
+    const MAX_PAGES = 10;
+    for (let i = 0; i < skus.length; i += 50) {
+      const batch = skus.slice(i, i + 50);
+      const skuXml = batch
+        .map(
+          (value) =>
+            `<SKU>${value
+              .replaceAll('&', '&amp;')
+              .replaceAll('<', '&lt;')
+              .replaceAll('>', '&gt;')}</SKU>`,
+        )
+        .join('');
+      const found = new Set<string>();
+      let ok = false;
+      try {
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const body = `<?xml version="1.0" encoding="utf-8"?>
+<GetSellerListRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+  <EndTimeFrom>${this.formatTradingDate(window.from)}</EndTimeFrom>
+  <EndTimeTo>${this.formatTradingDate(window.to)}</EndTimeTo>
+  <SKUArray>${skuXml}</SKUArray>
+  <GranularityLevel>Coarse</GranularityLevel>
+  <Pagination>
+    <EntriesPerPage>200</EntriesPerPage>
+    <PageNumber>${page}</PageNumber>
+  </Pagination>
+</GetSellerListRequest>`;
+          calls += 1;
+          const xml = await this.postTradingRequest(
+            storeId,
+            'GetSellerList',
+            body,
+            marketplaceId,
+          );
+          if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+            throw new Error(
+              tagValue(xml, 'LongMessage') ?? 'GetSellerList by SKU failed',
+            );
+          }
+          for (const block of xml.match(/<Item>[\s\S]*?<\/Item>/gi) ?? []) {
+            const itemId = tagValue(block, 'ItemID');
+            const status = tagValue(block, 'ListingStatus') ?? 'Active';
+            // EndTimeFrom is now, so a returned listing has not ended yet.
+            if (itemId && status.toLowerCase() === 'active') found.add(itemId);
+          }
+          const totalPages = Number(
+            tagValue(xml, 'TotalNumberOfPages') ?? '1',
+          );
+          if (!Number.isFinite(totalPages) || page >= totalPages) {
+            ok = true;
+            break;
+          }
+        }
+      } catch (e) {
+        this.logger.warn(
+          `GetSellerList by SKU failed for store ${storeId}: ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
+      }
+      for (const sku of batch) {
+        for (const itemId of bySku.get(sku) ?? []) {
+          if (found.has(itemId)) {
+            live.add(itemId);
+            checked.add(itemId);
+          } else if (ok) {
+            checked.add(itemId);
+          }
+        }
+      }
+    }
+    return { live, checked, calls };
+  }
+
   /**
    * Full live seller inventory via GetSellerList (EndTime window).
    * Prefer this over ActiveList for large stores — ActiveList is hard-capped
@@ -1284,11 +1392,16 @@ ${fieldsXml}
     const byId = new Map<string, TradingSellerListItem>();
     let complete = true;
     let page = 1;
+    // One window for the whole run. A large store takes hours to page; a
+    // window that starts at "now" on every page drops listings that ended
+    // meanwhile, shifting later pages so live listings fall between pages.
+    const window = EbayTradingApiService.liveEndTimeWindow();
     for (;;) {
       const result = await this.getSellerList(storeId, {
         page,
         entriesPerPage: 200,
         marketplaceId,
+        window,
       });
       for (const item of result.items) {
         if (item.listingStatus.toLowerCase() !== 'active') continue;

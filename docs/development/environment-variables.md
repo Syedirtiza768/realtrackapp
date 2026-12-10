@@ -113,6 +113,9 @@ Source of truth: `.env.example` (copy to `.env`). Docker passes these via
 | `EBAY_DAILY_PUBLISH_TARGET_LIMIT` | `5000` | Organization-wide UTC-day quota for listing/store publish targets; hard-capped at 5,000 |
 | `PUBLISHED_LISTINGS_SYNC_CRON` | `*/15 * * * *` | Cron for the **delta** published-listings refresh (upserts the live set, never prunes ended listings). `off` disables it. Production: `off` since 2026-12-10. Before that it was `0 3 * * 0`, which collided with the full sync and starved it (see decisions 2026-12-10). |
 | `PUBLISHED_LISTINGS_FULL_SYNC_CRON` | `0 3 * * 0` | Cron for the **full** published-listings sync: GetSellerList live set, prunes unseen listings as ended, and advances `lastSuccessfulSyncAt`. It prunes only when GetSellerList paged to the end. `off` disables it. |
+| `PUBLISHED_LISTINGS_PRUNE_VERIFY` | `on` | Full sync looks unseen listings up on eBay by SKU before ending them; `off` ends every unseen active listing without asking. |
+| `PUBLISHED_LISTINGS_PRUNE_VERIFY_MAX` | `60000` | Most rows the pre-prune SKU check covers per account (active rows first). Rows over the cap stay as they were. |
+| `PUBLISHED_LISTINGS_PRUNE_REVIVE_DAYS` | `8` | The SKU check also covers listings ended this many days back, and sets live ones back to `active`. `0` disables it. |
 | `PUBLISHED_LISTINGS_DEFAULT_STORE_SLUGS` | `salvagea,blackline` | Default `storeSlug` scope for `GET /published-listings` when neither `storeId` nor `storeSlug` is provided. Set to `all` (or empty) to disable. |
 | `PUBLISHED_LISTINGS_ENRICH_MAX_PER_SYNC` | `500` | Max enrichments per sync run (Browse / optional scrape / optional Trading GetItem). Leftover budget after the live-list upsert pass is spent on thin active rows. |
 | `PUBLISHED_LISTINGS_SKIP_TRADING_ENRICH` | `0` | When `1`, enrichment skips Trading GetItem (use while SellerList usage limits are exhausted). Browse + optional page scrape still run. |

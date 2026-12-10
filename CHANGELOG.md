@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 — Fix: full listing sync no longer ends listings that are still live on eBay
+
+- `published-listings-sync.service.ts`: before ending an unseen listing, the prune looks it up on eBay by SKU. Live listings stay active, unverifiable ones are left alone, and listings ended in the last 8 days that are live again are set back to active. Blackline's 2026-12-10 run had ended about 37% of 15,967 listings wrongly.
+- `ebay-trading-api.service.ts`: one EndTime window for all pages of a GetSellerList run (`liveEndTimeWindow`), and `findLiveItemIdsBySku` for the check.
+- New env: `PUBLISHED_LISTINGS_PRUNE_VERIFY`, `PUBLISHED_LISTINGS_PRUNE_VERIFY_MAX`, `PUBLISHED_LISTINGS_PRUNE_REVIVE_DAYS`. See docs/decisions.md 2026-12-10.
+
 ## 2026-12-10 — Fix: full listing sync of a large store (Blackline) no longer runs the backend out of memory
 
 - `ebay-trading-api.service.ts`: `parseItems` (GetSellerList / ActiveList) copies parsed values into fresh strings (`detachStrings`). Regex captures kept every ~2 MB `ReturnAll` page alive, and a 600-page Blackline walk exceeded the 1,280 MB heap. It crashed the backend twice on 2026-12-10. Probe: 126 MB retained per 60 pages before, 9 MB after. See docs/decisions.md 2026-12-10.
