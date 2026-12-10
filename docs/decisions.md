@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-10 — Trading list parsing copies its strings (Blackline full sync ran out of heap)
+
+**Problem.** The first full sync after the scheduler fix crashed the backend twice with "JavaScript heap out of memory" (1,280 MB `--max-old-space-size`) while it was still paging GetSellerList for BLACKLINEAUTOPARTS (about 120k live listings, about 600 pages). Salvage (90k) completed. `parseItems` builds every field from regex captures, and V8 keeps captures as *sliced strings* that hold the whole response alive. With `DetailLevel=ReturnAll`, each page carries item descriptions (about 2 MB). Every page fetched so far therefore stayed reachable. A probe over 60 synthetic 2 MB pages retained 126 MB.
+
+**Decision.** `parseItems` returns `detachStrings(items)`, a JSON round-trip that makes fresh strings, so each page's XML can be collected. The same probe retains 9 MB, which is about 90 MB projected for Blackline. We chose this over streaming pages through the upsert because it is a one-line, behaviour-neutral fix. The collected live set (120k small items) fits easily.
+
 ## 2026-12-10 — Published-listings sync: separate locks per mode, no ModTime GetSellerList, prune only on a complete live set
 
 **Problem.** The listing mirror had not marked anything ended since late October. 45,966 of the 51,058 "active" rows that PartsBazar360 uses had not synced in over a week, and on eBay those listings had sold or been ended ("item is no longer available"). Three causes:

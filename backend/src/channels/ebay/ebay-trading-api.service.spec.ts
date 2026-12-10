@@ -1,4 +1,7 @@
-import { EbayTradingApiService } from './ebay-trading-api.service.js';
+import {
+  EbayTradingApiService,
+  detachStrings,
+} from './ebay-trading-api.service.js';
 import type { TradingFixedPriceItemInput } from './ebay-trading-api.service.js';
 
 describe('EbayTradingApiService batch listing operations', () => {
@@ -198,5 +201,17 @@ describe('EbayTradingApiService live listing set', () => {
     expect(body).toContain('<EndTimeFrom>');
     expect(body).toContain('<EndTimeTo>');
     expect(body).not.toContain('ModTimeFrom');
+  });
+});
+
+describe('detachStrings', () => {
+  it('returns an equal copy that shares no objects with the input', () => {
+    const page = '<Item><Title>Long title for a part</Title></Item>'.repeat(10);
+    const title = page.match(/<Title>([^<]+)<\/Title>/)![1];
+    const input = [{ title, imageUrls: [title] }];
+    const out = detachStrings(input);
+    expect(out).toEqual(input);
+    expect(out).not.toBe(input);
+    expect(out[0].imageUrls).not.toBe(input[0].imageUrls);
   });
 });

@@ -410,7 +410,18 @@ function parseItems(xml: string): TradingSellerListItem[] {
       listingUrl: viewItemUrl,
     });
   }
-  return items;
+  return detachStrings(items);
+}
+
+/**
+ * Copy parsed values into fresh strings. Regex captures are V8 "sliced"
+ * strings that keep the whole response XML alive; GetSellerList pages with
+ * DetailLevel=ReturnAll carry descriptions (several MB each). A full sync of
+ * a ~120k-listing store kept ~600 pages reachable and ran the backend out of
+ * its 1.25 GB heap (Blackline, 2026-12-10).
+ */
+export function detachStrings<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /**

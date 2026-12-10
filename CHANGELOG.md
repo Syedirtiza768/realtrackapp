@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 — Fix: full listing sync of a large store (Blackline) no longer runs the backend out of memory
+
+- `ebay-trading-api.service.ts`: `parseItems` (GetSellerList / ActiveList) copies parsed values into fresh strings (`detachStrings`). Regex captures kept every ~2 MB `ReturnAll` page alive, and a 600-page Blackline walk exceeded the 1,280 MB heap. It crashed the backend twice on 2026-12-10. Probe: 126 MB retained per 60 pages before, 9 MB after. See docs/decisions.md 2026-12-10.
+
 ## 2026-12-10 — Fix: the listing mirror marks ended listings again (full sync was starved by the delta schedule)
 
 - `published-listings-scheduler.service.ts`: the delta and full schedules each take their own leader lock. Before, production's delta cron (`0 3 * * 0`) fired in the same minute as the full sync and won the shared lock, so only deltas ran from 2026-10-25. Either cron accepts `off`. The lock TTL is 720 s (it was 720,000 s).
