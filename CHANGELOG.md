@@ -5,6 +5,8 @@
 - `ebay-listing-publish.processor.ts`: a target that fails with eBay 21919188 ("reached the amount you can list", or the item-count variant) is saved with `errorPayload.reason = 'ebay_selling_limit'`. Other targets of the same job for that eBay account then fail without calling eBay (checked before validation and again right before the eBay call). On 2026-12-10 two 500-listing runs to VW & RR spent 1,000 AddFixedPriceItem calls on the same error.
 - `PublishProgressPanel.tsx`: a banner names the stores at their limit and links eBay's selling-limits page.
 - Scoped to one job, so publishing again after eBay raises the limit spends at most a few calls. No migration. See docs/decisions.md 2026-12-11.
+- Release (main `d35bf381`): dir `/home/ubuntu/realtrackapp-sell-limit-d35bf381-20261211/` (`stage.sh`, `switch-*.sh`, `rollback-*.sh`, `auto-switch.sh`). Images = live image + whole new dist; overrides = previous ones with only the image line changed (compose config diff = image line only). Dist checks against live: backend differs only in the publish processor and `sellerpundit.types.d.ts`; frontend only in `CatalogManager` after hash normalisation. Rollback tags `rollback-sell-limit-d35bf381-20261211`.
+- Frontend `realtrackapp-frontend:sell-limit-d35bf381-20261211` live 2026-12-11 09:31 UTC (FROM `publish-poll-d73d6f9f-20261208`, keeps the `/.well-known/oauth-*` forward). Backend `realtrackapp-backend:sell-limit-d35bf381-20261211` (FROM `sync-verify-c3199142-20261210`) switches through a detached `auto-switch.sh` once BullMQ is idle; a 700-target bulk run and Studio publishes were running at release time.
 
 ## 2026-12-10 — Fix: full listing sync no longer ends listings that are still live on eBay
 
