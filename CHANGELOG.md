@@ -4,6 +4,7 @@
 
 - `ebay-multi-store-listing.service.ts`: the Trading allowance check counts only targets that will call Trading. Fashion targets publish through the Inventory API and count only when the listing already exists on that store as a Trading-only listing. Queued fashion targets no longer count as in-flight Trading calls.
 - Publish Studio run `7ff84792` lost 135 of 228 new fashion listings to "eBay Trading API allowance is low (0 call(s) remaining…)" although none of them needed Trading. See docs/decisions.md 2026-12-11.
+- Release (main `1d4efeff`): backend `realtrackapp-backend:trading-gate-1d4efeff-20261211` = `FROM sell-limit-d35bf381-20261211` + whole new dist (only `ebay-multi-store-listing.service.*` differ from live, 2,355 files compared). Its override is the sell-limit one with only the image line changed and replaces it in the `-f` chain (compose config diff = image line only). Live 2026-12-11 16:45 UTC through `auto-switch.sh` once BullMQ was idle. Dir `/home/ubuntu/realtrackapp-trading-gate-1d4efeff-20261211/`, rollback tag `rollback-trading-gate-1d4efeff-20261211`. Frontend unchanged. The 135 rows were retried as Studio run `0d5de157` (re-check, skip-AI, same policies).
 
 ## 2026-12-11 — Fix: bulk publish stops a store's remaining listings after eBay's selling-limit error
 
