@@ -14,12 +14,22 @@ import { EbayListingValidationService } from './ebay-listing-validation.service.
 import { CatalogPublishResolverService } from './catalog-publish-resolver.service.js';
 import { ConnectedEbayAccount } from '../entities/connected-ebay-account.entity.js';
 import { EbayTradingQuotaService } from './ebay-trading-quota.service.js';
+import { EbayListingChannel } from '../entities/ebay-listing-channel.entity.js';
 
 const MAX_BULK_LISTINGS = 500;
 const MAX_DAILY_PUBLISH_TARGETS = 5_000;
 // Leave room for Trading reads, revisions, and in-flight calls that share the
 // same application-wide allowance as AddFixedPriceItem.
 const TRADING_CALL_RESERVE = 100;
+
+/** One planned publish target, as far as the Trading allowance cares. */
+type PlannedTradingTarget = {
+  ebayAccountId: string;
+  marketplaceId: string;
+  catalogProductId: string;
+  sku?: string | null;
+  vertical?: string | null;
+};
 
 type PublishTargetInput = {
   ebayAccountId: string;
@@ -62,6 +72,8 @@ export class EbayMultiStoreListingService {
     private readonly publishResolver: CatalogPublishResolverService,
     @InjectQueue('ebay-listing-publish') private readonly publishQueue: Queue,
     private readonly tradingQuota: EbayTradingQuotaService,
+    @InjectRepository(EbayListingChannel)
+    private readonly channelRepo: Repository<EbayListingChannel>,
   ) {}
 
   private dailyTargetLimit(): number {
@@ -72,6 +84,19 @@ export class EbayMultiStoreListingService {
     return Math.min(
       MAX_DAILY_PUBLISH_TARGETS,
       Math.max(1, Math.floor(configured)),
+    );
+  }
+
+  private accountMarketplace(
+    account: ConnectedEbayAccount,
+    marketplaceByStore?: Record<string, string>,
+  ): string {
+    return (
+      marketplaceByStore?.[account.primaryStoreId] ??
+      account.primaryStore?.ebayMarketplaceId ??
+      (typeof account.primaryStore?.config?.marketplace === 'string'
+        ? account.primaryStore.config.marketplace
+        : 'EBAY_US')
     );
   }
 
@@ -87,14 +112,77 @@ export class EbayMultiStoreListingService {
       .getCount();
   }
 
+  /**
+   * How many of these native-store targets will call the Trading API.
+   *
+   * Fashion publishes through the Inventory API (see `shouldUseTradingApi` in
+   * channels/ebay/ebay-publish.service.ts), so a fashion target only needs
+   * Trading when its listing already exists on that store as a Trading-only
+   * listing (a listing ID with no Inventory offer). Every other vertical
+   * creates new listings with Trading AddFixedPriceItem.
+   */
+  private async countTradingTargets(
+    targets: PlannedTradingTarget[],
+  ): Promise<number> {
+    const nonFashion = targets.filter((t) => t.vertical !== 'fashion').length;
+    const fashion = targets.filter((t) => t.vertical === 'fashion');
+    if (!fashion.length) return nonFashion;
+
+    const accountIds = [...new Set(fashion.map((t) => t.ebayAccountId))];
+    const productIds = [...new Set(fashion.map((t) => t.catalogProductId))];
+    const skus = [
+      ...new Set(
+        fashion
+          .map((t) => t.sku?.trim())
+          .filter((sku): sku is string => Boolean(sku)),
+      ),
+    ];
+    const query = this.channelRepo
+      .createQueryBuilder('channel')
+      .select([
+        'channel.ebayAccountId',
+        'channel.marketplaceId',
+        'channel.catalogProductId',
+        'channel.internalSku',
+      ])
+      .where('channel.ebayAccountId IN (:...accountIds)', { accountIds })
+      .andWhere('channel.listingId IS NOT NULL')
+      .andWhere('channel.offerId IS NULL');
+    if (skus.length) {
+      query.andWhere(
+        '(channel.catalogProductId IN (:...productIds) OR channel.internalSku IN (:...skus))',
+        { productIds, skus },
+      );
+    } else {
+      query.andWhere('channel.catalogProductId IN (:...productIds)', {
+        productIds,
+      });
+    }
+    const tradingOnly = await query.getMany();
+    const fashionOnTrading = fashion.filter((t) =>
+      tradingOnly.some(
+        (c) =>
+          c.ebayAccountId === t.ebayAccountId &&
+          c.marketplaceId === t.marketplaceId &&
+          (c.catalogProductId === t.catalogProductId ||
+            (Boolean(t.sku?.trim()) && c.internalSku === t.sku?.trim())),
+      ),
+    ).length;
+    return nonFashion + fashionOnTrading;
+  }
+
   private async assertTradingCapacity(requestedNativeTargets: number): Promise<void> {
     if (!requestedNativeTargets) return;
     const quota = await this.tradingQuota.getPublishCapacity();
+    // Queued fashion targets publish through the Inventory API, so they do
+    // not hold back Trading calls (rare Trading-only fashion revisions are
+    // covered by TRADING_CALL_RESERVE).
     const inFlight = await this.targetRepo
       .createQueryBuilder('target')
       .where('target.status IN (:...statuses)', {
         statuses: ['pending', 'processing'],
       })
+      .andWhere("(target.vertical IS NULL OR target.vertical <> 'fashion')")
       .getCount();
     if (requestedNativeTargets + inFlight + TRADING_CALL_RESERVE > quota.remaining) {
       throw new BadRequestException(
@@ -192,6 +280,7 @@ export class EbayMultiStoreListingService {
     const resolvedProducts: Array<{
       sourceListingId: string;
       catalogProductId: string;
+      sku: string | null;
       vertical: import('../../../verticals/vertical.types.js').ProductVertical;
     }> = [];
     const skipped: Array<{ listingId: string; reason: string }> = [];
@@ -207,6 +296,7 @@ export class EbayMultiStoreListingService {
       resolvedProducts.push({
         sourceListingId: listingId,
         catalogProductId: resolved.snapshot.catalogProductId,
+        sku: resolved.snapshot.sku ?? null,
         vertical: resolved.snapshot.vertical ?? 'automotive',
       });
     }
@@ -226,11 +316,22 @@ export class EbayMultiStoreListingService {
       );
     }
 
-    const requestedNativeTargets =
-      resolvedProducts.length *
-      accounts.filter((account) => account.connectionSource === 'native_oauth')
-        .length;
-    await this.assertTradingCapacity(requestedNativeTargets);
+    const nativeAccounts = accounts.filter(
+      (account) => account.connectionSource === 'native_oauth',
+    );
+    await this.assertTradingCapacity(
+      await this.countTradingTargets(
+        resolvedProducts.flatMap((product) =>
+          nativeAccounts.map((account) => ({
+            ebayAccountId: account.id,
+            marketplaceId: this.accountMarketplace(account, input.marketplaceByStore),
+            catalogProductId: product.catalogProductId,
+            sku: product.sku,
+            vertical: product.vertical,
+          })),
+        ),
+      ),
+    );
 
     const savedJob = await this.jobRepo.save(
       this.jobRepo.create({
@@ -251,12 +352,7 @@ export class EbayMultiStoreListingService {
           catalogProductId: product.catalogProductId,
           ebayAccountId: account.id,
           vertical: product.vertical,
-          marketplaceId:
-            input.marketplaceByStore?.[account.primaryStoreId] ??
-            account.primaryStore?.ebayMarketplaceId ??
-            (typeof account.primaryStore?.config?.marketplace === 'string'
-              ? account.primaryStore.config.marketplace
-              : 'EBAY_US'),
+          marketplaceId: this.accountMarketplace(account, input.marketplaceByStore),
           status: 'pending',
           resultPayload: {
             sourceListingId: product.sourceListingId,
@@ -406,9 +502,19 @@ export class EbayMultiStoreListingService {
       },
     });
     await this.assertTradingCapacity(
-      eligible.filter((target) =>
-        nativeAccounts.some((account) => account.id === target.ebayAccountId),
-      ).length,
+      await this.countTradingTargets(
+        eligible
+          .filter((target) =>
+            nativeAccounts.some((account) => account.id === target.ebayAccountId),
+          )
+          .map((target) => ({
+            ebayAccountId: target.ebayAccountId,
+            marketplaceId: target.marketplaceId,
+            catalogProductId: canonicalProductId,
+            sku: source?.snapshot.sku ?? null,
+            vertical,
+          })),
+      ),
     );
 
     const job = this.jobRepo.create({

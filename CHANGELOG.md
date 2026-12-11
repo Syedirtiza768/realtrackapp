@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-11 — Fix: fashion publishes no longer wait for the Trading API allowance
+
+- `ebay-multi-store-listing.service.ts`: the Trading allowance check counts only targets that will call Trading. Fashion targets publish through the Inventory API and count only when the listing already exists on that store as a Trading-only listing. Queued fashion targets no longer count as in-flight Trading calls.
+- Publish Studio run `7ff84792` lost 135 of 228 new fashion listings to "eBay Trading API allowance is low (0 call(s) remaining…)" although none of them needed Trading. See docs/decisions.md 2026-12-11.
+
 ## 2026-12-11 — Fix: bulk publish stops a store's remaining listings after eBay's selling-limit error
 
 - `ebay-listing-publish.processor.ts`: a target that fails with eBay 21919188 ("reached the amount you can list", or the item-count variant) is saved with `errorPayload.reason = 'ebay_selling_limit'`. Other targets of the same job for that eBay account then fail without calling eBay (checked before validation and again right before the eBay call). On 2026-12-10 two 500-listing runs to VW & RR spent 1,000 AddFixedPriceItem calls on the same error.

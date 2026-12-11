@@ -13,6 +13,16 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-11 — The Trading allowance check counts only targets that will call Trading (fashion uses Inventory)
+
+**Problem.** Publish Studio run `7ff84792` (228 fashion SKUs, Primewardrobeusa, EBAY_US) failed 135 new listings with "eBay Trading API allowance is low (0 call(s) remaining…)". Fashion has published through the Inventory API since 2026-11-23 (`shouldUseTradingApi`), but `assertTradingCapacity` (added 2026-10-07 for the 518 incidents) still counted every native-OAuth target as one AddFixedPriceItem call, whatever its vertical. Once other work used up the shared Trading allowance, fashion publishes that needed no Trading call were refused.
+
+**Decision.**
+- `EbayMultiStoreListingService.countTradingTargets` counts non-fashion native targets as before, and a fashion target only when `ebay_listing_channels` already has a Trading-only listing for that account and marketplace (listing ID, no offer ID, matched by catalog product or internal SKU), because the publisher revises those through Trading.
+- When no target needs Trading, the allowance is not fetched at all, so an unreachable Analytics API no longer blocks fashion publishing either.
+- Queued fashion targets no longer count as in-flight Trading calls. A rare Inventory-path Trading read (GetItem when an offer has vanished) is covered by the 100-call reserve.
+- The Studio's own live check still does a Trading SKU lookup. When that fails, it already treats the SKU as new after the Inventory API found no offer, and records a note.
+
 ## 2026-12-11 — Bulk publish fails fast per eBay account on the monthly selling limit
 
 **Problem.** On 2026-12-10 two bulk runs (jobs `4e67023d`, `94265ad1`) sent the same 500 listings to VW & RR (`vwfamily_rollsroyce`, EBAY_MOTORS_US). All 1,000 AddFixedPriceItem calls failed with 21919188: the account had reached its USD 4,000,000 monthly selling limit. That limit is per eBay account and holds until eBay raises it or the month rolls over, so every call after the first was wasted Trading quota.

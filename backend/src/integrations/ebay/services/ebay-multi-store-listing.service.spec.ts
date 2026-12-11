@@ -10,8 +10,21 @@ function queryBuilder(count: number) {
   };
 }
 
+function channelQueryBuilder(rows: Record<string, unknown>[]) {
+  return {
+    select: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    getMany: jest.fn().mockResolvedValue(rows),
+  };
+}
+
 describe('EbayMultiStoreListingService bulk publish', () => {
-  function setup(todayCount = 0, inFlight = 0) {
+  function setup(
+    todayCount = 0,
+    inFlight = 0,
+    tradingOnlyChannels: Record<string, unknown>[] = [],
+  ) {
     const jobRepo = {
       findOne: jest.fn().mockResolvedValue(null),
       create: jest.fn((value) => value),
@@ -55,7 +68,10 @@ describe('EbayMultiStoreListingService bulk publish', () => {
         snapshot: { catalogProductId: `catalog-${id}` },
       })),
     };
-    const publishQueue = { addBulk: jest.fn().mockResolvedValue([]) };
+    const publishQueue = {
+      add: jest.fn().mockResolvedValue({}),
+      addBulk: jest.fn().mockResolvedValue([]),
+    };
     const validation = {
       validatePublish: jest.fn().mockResolvedValue({ status: 'valid' }),
     };
@@ -66,6 +82,9 @@ describe('EbayMultiStoreListingService bulk publish', () => {
         reset: new Date('2026-10-08T07:00:00.000Z'),
       }),
     };
+    const channelRepo = {
+      createQueryBuilder: jest.fn(() => channelQueryBuilder(tradingOnlyChannels)),
+    };
     const service = new EbayMultiStoreListingService(
       jobRepo as any,
       targetRepo as any,
@@ -75,8 +94,17 @@ describe('EbayMultiStoreListingService bulk publish', () => {
       publishResolver as any,
       publishQueue as any,
       tradingQuota as any,
+      channelRepo as any,
     );
-    return { service, jobRepo, targetRepo, publishQueue, tradingQuota };
+    return {
+      service,
+      jobRepo,
+      targetRepo,
+      publishQueue,
+      tradingQuota,
+      publishResolver,
+      channelRepo,
+    };
   }
 
   it('creates one durable target per listing and store', async () => {
@@ -228,6 +256,84 @@ describe('EbayMultiStoreListingService bulk publish', () => {
       remaining: 120,
       limit: 5_000,
       reset: new Date('2026-10-08T07:00:00.000Z'),
+    });
+
+    await expect(
+      service.createPublishJob({
+        organizationId: 'org-1',
+        requestedByUserId: 'user-1',
+        catalogProductId: 'catalog-1',
+        targets: [{ ebayAccountId: 'account-1', marketplaceId: 'EBAY_US' }],
+      }),
+    ).rejects.toThrow(/eBay Trading API allowance is low/);
+    expect(jobRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('does not hold fashion Inventory publishes behind the Trading allowance', async () => {
+    const { service, targetRepo, publishQueue, tradingQuota, publishResolver } =
+      setup(0, 0);
+    publishResolver.resolve.mockImplementation(async (id: string) => ({
+      snapshot: { catalogProductId: `catalog-${id}`, sku: `SKU-${id}`, vertical: 'fashion' },
+    }));
+    tradingQuota.getPublishCapacity.mockResolvedValue({
+      remaining: 0,
+      limit: 5_000,
+      reset: new Date('2026-12-12T08:00:00.000Z'),
+    });
+
+    const result = await service.createBulkPublishJob({
+      organizationId: 'org-1',
+      requestedByUserId: 'user-1',
+      listingIds: ['listing-1', 'listing-2'],
+      storeIds: ['store-1', 'store-2'],
+    });
+
+    expect(result.targetCount).toBe(4);
+    expect(tradingQuota.getPublishCapacity).not.toHaveBeenCalled();
+    expect(targetRepo.save).toHaveBeenCalled();
+    expect(publishQueue.addBulk).toHaveBeenCalled();
+  });
+
+  it('publishes a new fashion listing through a native store when Trading is at 0', async () => {
+    const { service, jobRepo, tradingQuota, publishResolver } = setup(0);
+    publishResolver.resolve.mockResolvedValue({
+      snapshot: { catalogProductId: 'catalog-1', sku: 'AVP-1', vertical: 'fashion' },
+    });
+    tradingQuota.getPublishCapacity.mockResolvedValue({
+      remaining: 0,
+      limit: 5_000,
+      reset: new Date('2026-12-12T08:00:00.000Z'),
+    });
+    (service as any).targetRepo.save = jest.fn(async (value: unknown) => value);
+    (service as any).targetRepo.find = jest.fn().mockResolvedValue([]);
+
+    await service.createPublishJob({
+      organizationId: 'org-1',
+      requestedByUserId: 'user-1',
+      catalogProductId: 'catalog-1',
+      targets: [{ ebayAccountId: 'account-1', marketplaceId: 'EBAY_US' }],
+    });
+
+    expect(tradingQuota.getPublishCapacity).not.toHaveBeenCalled();
+    expect(jobRepo.save).toHaveBeenCalled();
+  });
+
+  it('still checks the allowance for a fashion listing that lives only on Trading', async () => {
+    const { service, jobRepo, tradingQuota, publishResolver } = setup(0, 0, [
+      {
+        ebayAccountId: 'account-1',
+        marketplaceId: 'EBAY_US',
+        catalogProductId: 'catalog-other',
+        internalSku: 'AVP-1',
+      },
+    ]);
+    publishResolver.resolve.mockResolvedValue({
+      snapshot: { catalogProductId: 'catalog-1', sku: 'AVP-1', vertical: 'fashion' },
+    });
+    tradingQuota.getPublishCapacity.mockResolvedValue({
+      remaining: 0,
+      limit: 5_000,
+      reset: new Date('2026-12-12T08:00:00.000Z'),
     });
 
     await expect(
