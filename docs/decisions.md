@@ -21,6 +21,7 @@ needs that level of ceremony.
 - Keep the eligibility rules (publishing to those stores would fail), but make them visible: `?includeUnavailable=1` returns the dropped active stores with `publishable: false` and a plain-language `unavailableReason`. Archived/paused stores stay hidden.
 - Only `PublishModal` passes the flag; the other callers (pipeline, settings) get the old list, so nothing else can pick an unpublishable store.
 - The fix for each store is outside the code: reconnect the account (OAuth), create the missing eBay policy and sync, or correct the store's marketplace (Heritage uk / outback are GB / AU stores saved as EBAY_MOTORS_US).
+- The user approved the marketplace correction the same day: Heritage uk → EBAY_GB, outbackprecisionspecialists AUS → EBAY_AU (backup table `store_marketplace_backup_20261212`). Superior Auto Parts and K. Euro Japan still need a reconnect, and K. Brit Auto Depot is disabled.
 
 ## 2026-12-11 — The Trading allowance check counts only targets that will call Trading (fashion uses Inventory)
 
