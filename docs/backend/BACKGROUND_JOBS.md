@@ -26,7 +26,7 @@ All queues run on Redis 7, configured globally in `app.module.ts` via `BullModul
 | `storage-cleanup` | `storage/processors/cleanup.processor.ts` | 1 | Orphan cleanup |
 | `ebay-inventory-sync` | `integrations/ebay/processors/ebay-inventory-sync.processor.ts` | default | eBay inventory sync |
 | `ebay-order-sync` | `integrations/ebay/processors/ebay-order-sync.processor.ts` | default | eBay order pull |
-| `ebay-listing-publish` | `integrations/ebay/processors/ebay-listing-publish.processor.ts` | default | eBay listing publish |
+| `ebay-listing-publish` | `integrations/ebay/processors/ebay-listing-publish.processor.ts` | default | eBay listing publish (once one target hits eBay's selling limit, 21919188, the job's other targets for that account fail without an eBay call) |
 
 ---
 

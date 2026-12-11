@@ -141,6 +141,8 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
   const [overallStatus, setOverallStatus] = useState<'publishing' | 'complete'>('publishing');
   /** Set while progress reads are failing and being retried. */
   const [pollIssue, setPollIssue] = useState<string | null>(null);
+  /** Stores whose eBay account hit its monthly selling limit in this run. */
+  const [sellingLimitStores, setSellingLimitStores] = useState<string[]>([]);
 
   const isBulk = job.mode === 'bulk';
 
@@ -422,6 +424,16 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
           byListing.set(sourceId, rows);
         }
         applyRows(byListing);
+        const limited = Array.from(
+          new Set(
+            targets
+              .filter((t) => t.errorPayload?.reason === 'ebay_selling_limit')
+              .map((t) => t.storeName ?? t.ebayAccountId),
+          ),
+        ).sort();
+        setSellingLimitStores((prev) =>
+          prev.join('\n') === limited.join('\n') ? prev : limited,
+        );
 
         const pendingTargets = targets.some(
           (target) => target.status === 'pending' || target.status === 'processing',
@@ -605,6 +617,31 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
       {/* Body */}
       {!collapsed && (
         <div className="px-3 sm:px-4 pb-3 space-y-1.5">
+          {isBulk && sellingLimitStores.length > 0 && (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+              <p>
+                <span className="font-medium">
+                  eBay selling limit reached: {sellingLimitStores.join(', ')}.
+                </span>{' '}
+                eBay will not accept more listings on {sellingLimitStores.length === 1 ? 'this store' : 'these stores'} this
+                month, so the rest of {sellingLimitStores.length === 1 ? 'its' : 'their'} listings in this run were not
+                sent. Ask eBay for higher selling limits in Seller Hub, or{' '}
+                <a
+                  href="https://www.ebay.com/help/selling/listings/selling-limits?id=4107"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  on eBay&apos;s selling-limits page
+                </a>
+                , then publish again.
+              </p>
+            </div>
+          )}
           {/* ── Single mode: per-store rows ─────────────────── */}
           {!isBulk &&
             storeProgress.map((sp) => (

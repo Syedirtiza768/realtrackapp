@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11 — Fix: bulk publish stops a store's remaining listings after eBay's selling-limit error
+
+- `ebay-listing-publish.processor.ts`: a target that fails with eBay 21919188 ("reached the amount you can list", or the item-count variant) is saved with `errorPayload.reason = 'ebay_selling_limit'`. Other targets of the same job for that eBay account then fail without calling eBay (checked before validation and again right before the eBay call). On 2026-12-10 two 500-listing runs to VW & RR spent 1,000 AddFixedPriceItem calls on the same error.
+- `PublishProgressPanel.tsx`: a banner names the stores at their limit and links eBay's selling-limits page.
+- Scoped to one job, so publishing again after eBay raises the limit spends at most a few calls. No migration. See docs/decisions.md 2026-12-11.
+
 ## 2026-12-10 — Fix: full listing sync no longer ends listings that are still live on eBay
 
 - `published-listings-sync.service.ts`: before ending an unseen listing, the prune looks it up on eBay by SKU. Live listings stay active, unverifiable ones are left alone, and listings ended in the last 8 days that are live again are set back to active. Blackline's 2026-12-10 run had ended about 37% of 15,967 listings wrongly.

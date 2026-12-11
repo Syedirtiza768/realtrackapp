@@ -79,6 +79,23 @@ export function isTransientPublishFailure(message: string): boolean {
 }
 
 /**
+ * eBay's per-account monthly selling limit (Trading 21919188: "reached the
+ * amount you can list ... USD 4,000,000.00 in total sales this month", or the
+ * item-count variant). It holds for every listing on that account until the
+ * seller gets higher limits or the month rolls over, so the rest of a bulk
+ * job for that account is not sent to eBay.
+ */
+export function isEbaySellingLimitError(message: string): boolean {
+  return (
+    /\(21919188\)/.test(message) ||
+    /reached the (amount|number of items) you can list/i.test(message)
+  );
+}
+
+export const SELLING_LIMIT_SKIP_MESSAGE =
+  'Not sent to eBay: this eBay account reached its monthly selling limit earlier in this publish run. Ask eBay for higher selling limits (Seller Hub, or https://www.ebay.com/help/selling/listings/selling-limits?id=4107), then publish again.';
+
+/**
  * Extract the existing eBay item ID from a duplicate-listing response.
  * Only parse messages that explicitly identify an existing eBay listing so
  * unrelated numeric values in API errors cannot be treated as item IDs.
@@ -154,6 +171,10 @@ export class EbayListingPublishProcessor extends WorkerHost {
       typeof target.resultPayload.policyOverrides === 'object'
         ? (target.resultPayload.policyOverrides as Record<string, unknown>)
         : undefined;
+
+    if (await this.skipIfSellingLimitReached(target.id, listingJob.id, ebayAccountId)) {
+      return;
+    }
 
     await this.jobRepo.update(listingJob.id, { status: 'processing' });
 
@@ -247,6 +268,11 @@ export class EbayListingPublishProcessor extends WorkerHost {
           catalogProductId,
           listingJob.organizationId,
         );
+      }
+      // Re-check right before the eBay call: up to `concurrency` targets of
+      // the same job build in parallel, and one may have hit the limit since.
+      if (await this.skipIfSellingLimitReached(target.id, listingJob.id, ebayAccountId)) {
+        return;
       }
       const results = await this.ebayPublish.publish(built.publishRequest);
       const r = results[0];
@@ -380,12 +406,19 @@ export class EbayListingPublishProcessor extends WorkerHost {
           await this.refreshJobStatus(listingJob.id);
           throw new RetriablePublishError(message);
         }
+        const sellingLimit = isEbaySellingLimitError(message);
+        if (sellingLimit) {
+          this.logger.warn(
+            `eBay account ${ebayAccountId} reached its selling limit in job ${listingJob.id}; its remaining targets will not be sent`,
+          );
+        }
         await this.targetRepo.update(target.id, {
           status: 'failed',
           errorPayload: {
             source: 'ebay',
             stage: 'bulk_create',
             message,
+            ...(sellingLimit ? { reason: 'ebay_selling_limit' as const } : {}),
             errors: [message],
           } satisfies PublishErrorPayload,
         });
@@ -400,15 +433,54 @@ export class EbayListingPublishProcessor extends WorkerHost {
         throw err;
       }
       this.logger.error(`Publish target ${target.id} crashed`, err);
+      const crashMessage = err instanceof Error ? err.message : String(err);
       await this.targetRepo.update(target.id, {
         status: 'failed',
         errorPayload: {
-          message: err instanceof Error ? err.message : String(err),
+          message: crashMessage,
+          ...(isEbaySellingLimitError(crashMessage)
+            ? { reason: 'ebay_selling_limit' }
+            : {}),
         },
       });
       await this.refreshJobStatus(listingJob.id);
       throw err;
     }
+  }
+
+  /**
+   * Fail-fast for a bulk job: once one target of this job got eBay's selling
+   * limit error for an account, fail the account's other targets without
+   * calling eBay. Scoped to the job, so publishing again after eBay raises
+   * the limit costs at most a few calls before it stops again.
+   */
+  private async skipIfSellingLimitReached(
+    targetId: string,
+    listingJobId: string,
+    ebayAccountId: string,
+  ): Promise<boolean> {
+    const hit = await this.targetRepo
+      .createQueryBuilder('t')
+      .select('t.id')
+      .where('t.listing_job_id = :listingJobId', { listingJobId })
+      .andWhere('t.ebay_account_id = :ebayAccountId', { ebayAccountId })
+      .andWhere('t.id <> :targetId', { targetId })
+      .andWhere("t.status = 'failed'")
+      .andWhere("t.error_payload->>'reason' = 'ebay_selling_limit'")
+      .getOne();
+    if (!hit) return false;
+    await this.targetRepo.update(targetId, {
+      status: 'failed',
+      errorPayload: {
+        source: 'ebay',
+        stage: 'bulk_create',
+        message: SELLING_LIMIT_SKIP_MESSAGE,
+        reason: 'ebay_selling_limit',
+        errors: [SELLING_LIMIT_SKIP_MESSAGE],
+      } satisfies PublishErrorPayload,
+    });
+    await this.refreshJobStatus(listingJobId);
+    return true;
   }
 
   /**

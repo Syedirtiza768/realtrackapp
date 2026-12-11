@@ -1,7 +1,9 @@
 import {
   EbayListingPublishProcessor,
   extractExistingEbayListingId,
+  isEbaySellingLimitError,
   isTransientPublishFailure,
+  SELLING_LIMIT_SKIP_MESSAGE,
 } from './ebay-listing-publish.processor.js';
 
 describe('isTransientPublishFailure', () => {
@@ -113,5 +115,91 @@ describe('EbayListingPublishProcessor.linkCatalogEbayItemId', () => {
     await expect(
       processor.linkCatalogEbayItemId('p1', '820453455141'),
     ).rejects.toThrow('boom');
+  });
+});
+
+describe('isEbaySellingLimitError', () => {
+  const live =
+    'AddFixedPriceItem failed (21919188): It looks like you&apos;ve reached the amount you can list. You can list up to USD 4,000,000.00 in total sales this month.';
+
+  it('matches the eBay monthly selling limit error', () => {
+    expect(isEbaySellingLimitError(live)).toBe(true);
+    expect(
+      isEbaySellingLimitError(
+        "You've reached the number of items you can list this month.",
+      ),
+    ).toBe(true);
+  });
+
+  it('is permanent, so the target is not retried', () => {
+    expect(isTransientPublishFailure(live)).toBe(false);
+  });
+
+  it('ignores other listing errors', () => {
+    expect(isEbaySellingLimitError('Invalid category ID 21919188')).toBe(false);
+    expect(
+      isEbaySellingLimitError(
+        'It looks like this listing is for an item you already have on eBay (307118517987).',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('EbayListingPublishProcessor.skipIfSellingLimitReached', () => {
+  type Skipper = {
+    targetRepo: { createQueryBuilder: jest.Mock; update: jest.Mock };
+    refreshJobStatus: jest.Mock;
+    skipIfSellingLimitReached(
+      targetId: string,
+      jobId: string,
+      accountId: string,
+    ): Promise<boolean>;
+  };
+  const makeProcessor = (hit: unknown) => {
+    const qb = {
+      select: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(hit),
+    };
+    const processor = Object.create(
+      EbayListingPublishProcessor.prototype,
+    ) as Skipper;
+    processor.targetRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    processor.refreshJobStatus = jest.fn().mockResolvedValue(undefined);
+    return { processor, qb };
+  };
+
+  it('fails the target without publishing once the account hit the limit in this job', async () => {
+    const { processor, qb } = makeProcessor({ id: 'first' });
+    await expect(
+      processor.skipIfSellingLimitReached('t2', 'job-1', 'acct-1'),
+    ).resolves.toBe(true);
+    expect(qb.where).toHaveBeenCalledWith('t.listing_job_id = :listingJobId', {
+      listingJobId: 'job-1',
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      't.ebay_account_id = :ebayAccountId',
+      { ebayAccountId: 'acct-1' },
+    );
+    expect(processor.targetRepo.update).toHaveBeenCalledWith('t2', {
+      status: 'failed',
+      errorPayload: expect.objectContaining({
+        reason: 'ebay_selling_limit',
+        message: SELLING_LIMIT_SKIP_MESSAGE,
+      }),
+    });
+    expect(processor.refreshJobStatus).toHaveBeenCalledWith('job-1');
+  });
+
+  it('lets the target publish when no limit was hit', async () => {
+    const { processor } = makeProcessor(null);
+    await expect(
+      processor.skipIfSellingLimitReached('t2', 'job-1', 'acct-1'),
+    ).resolves.toBe(false);
+    expect(processor.targetRepo.update).not.toHaveBeenCalled();
   });
 });

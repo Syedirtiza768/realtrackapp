@@ -50,6 +50,10 @@ export interface PublishErrorPayload {
     | 'precondition'
     | 'unknown';
   message: string;
+  /** Machine-readable cause, set when the failure needs special handling.
+   *  `ebay_selling_limit`: the eBay account reached its monthly selling
+   *  limit; the rest of that account's targets in the job are not sent. */
+  reason?: 'ebay_selling_limit';
   errors?: string[];
   warnings?: string[];
   httpStatus?: number;

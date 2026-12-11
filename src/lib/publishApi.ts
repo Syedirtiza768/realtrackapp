@@ -75,7 +75,13 @@ export interface DurableBulkPublishTarget {
     duplicateExistingListingId?: string;
     warnings?: string[];
   } | null;
-  errorPayload: { message?: string; errors?: string[] } | null;
+  errorPayload: {
+    message?: string;
+    errors?: string[];
+    /** `ebay_selling_limit`: the store's eBay account hit its monthly selling
+     *  limit; the server stops sending that store's other listings. */
+    reason?: 'ebay_selling_limit';
+  } | null;
 }
 
 /* ── Endpoints ── */

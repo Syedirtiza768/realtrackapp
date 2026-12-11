@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-12-10
+**Last reviewed:** 2026-12-11
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,16 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-11 — Bulk publish fails fast per eBay account on the monthly selling limit
+
+**Problem.** On 2026-12-10 two bulk runs (jobs `4e67023d`, `94265ad1`) sent the same 500 listings to VW & RR (`vwfamily_rollsroyce`, EBAY_MOTORS_US). All 1,000 AddFixedPriceItem calls failed with 21919188: the account had reached its USD 4,000,000 monthly selling limit. That limit is per eBay account and holds until eBay raises it or the month rolls over, so every call after the first was wasted Trading quota.
+
+**Decision.**
+- `isEbaySellingLimitError` matches `(21919188)` or "reached the amount / number of items you can list". Such failures get `errorPayload.reason = 'ebay_selling_limit'`. They were already permanent (no retry) through the `selling limit` marker.
+- Before validating and again right before the eBay call, a target looks for a failed `ebay_selling_limit` target of the same job and the same eBay account (any marketplace, since eBay limits are per account). If there is one, it fails with a "not sent to eBay" message and makes no eBay call.
+- Scoped to the job, not a time window: a new run after eBay raises the limit tries again, and costs at most about the processor concurrency (5) calls if the limit still holds.
+- The catalog publish panel shows one banner naming the stores at their limit instead of 500 truncated row errors.
 
 ## 2026-12-10 — Full sync checks unseen listings on eBay before ending them; one EndTime window per run
 
