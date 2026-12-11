@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 — Fix: the catalogue publish dialog lists every active eBay store
+
+- `stores.service.ts` / `stores.controller.ts`: `GET /stores/by-channel/ebay?includeUnavailable=1` also returns active stores that cannot be published to, with `publishable: false`, `unavailableReason` (eBay sign-in expired / account disabled, marketplace not set up on the account, or which default policy is missing) and `ownerOrganizationId`. Publishable stores carry `publishable: true`. Without the flag the response is unchanged.
+- `PublishModal.tsx` asks with the flag and lists such stores greyed out under "Not available right now", with the reason and a Fix link to eBay Integrations. They cannot be selected and "Select all" skips them.
+- On prod (2026-12-12) 5 of the 15 active auto-parts stores were hidden: Superior Auto Parts and K. Euro Japan Auto Parts (reconnect required), K. Brit Auto Depot - UK (account disabled), Heritage uk (no return policy on EBAY_MOTORS_US) and outbackprecisionspecialists AUS (store set to EBAY_MOTORS_US, its account only has EBAY_AU policies). See docs/decisions.md 2026-12-12.
+
 ## 2026-12-11 — Fix: fashion publishes no longer wait for the Trading API allowance
 
 - `ebay-multi-store-listing.service.ts`: the Trading allowance check counts only targets that will call Trading. Fashion targets publish through the Inventory API and count only when the listing already exists on that store as a Trading-only listing. Queued fashion targets no longer count as in-flight Trading calls.

@@ -67,7 +67,11 @@ export class StoresService {
    * marketplaces are returned, enriched with marketplace labels and
    * policy display names (where available).
    */
-  async getStoresByChannel(channel: string, user?: User): Promise<any[]> {
+  async getStoresByChannel(
+    channel: string,
+    user?: User,
+    opts: { includeUnavailable?: boolean } = {},
+  ): Promise<any[]> {
     // 1. Resolve accessible store IDs for the user
     let accessibleIds: string[] | undefined;
     if (user) {
@@ -102,28 +106,79 @@ export class StoresService {
         fulfillmentPolicyName: string | null;
         paymentPolicyName: string | null;
         returnPolicyName: string | null;
+        publishable?: boolean;
+        unavailableReason?: string | null;
+        ownerOrganizationId?: string | null;
       }
     > = [];
+    // With includeUnavailable, an active store that fails a check below is
+    // still returned (publishable=false + reason) so the publish dialog can
+    // show every store and say why one cannot be picked, instead of hiding
+    // it. Archived/paused stores are never returned this way.
+    const skip = (
+      store: Store,
+      account: ConnectedEbayAccount | undefined,
+      reason: string,
+    ) => {
+      if (!opts.includeUnavailable || store.status !== 'active') return;
+      eligible.push({
+        ...store,
+        marketplaceLabel: store.ebayMarketplaceId ?? '',
+        fulfillmentPolicyName: null,
+        paymentPolicyName: null,
+        returnPolicyName: null,
+        publishable: false,
+        unavailableReason: reason,
+        ownerOrganizationId: account?.organizationId ?? store.organizationId,
+      });
+    };
     for (const store of stores) {
       const account = accountByConnId.get(store.connectionId);
-      if (!account) continue;
-      if (account.connectionStatus !== 'active') continue;
+      if (!account) {
+        skip(store, account, 'No eBay account is connected to this store.');
+        continue;
+      }
+      if (account.connectionStatus !== 'active') {
+        skip(
+          store,
+          account,
+          account.connectionStatus === 'reconnect_required'
+            ? 'eBay sign-in expired. Reconnect the account in Settings → eBay Integrations.'
+            : `eBay account is ${String(account.connectionStatus).replace(/_/g, ' ')}.`,
+        );
+        continue;
+      }
 
       const mkt = (account.marketplaces ?? []).find(
         (m) => m.marketplaceId === store.ebayMarketplaceId,
       );
-      if (!mkt) continue;
+      if (!mkt) {
+        skip(
+          store,
+          account,
+          `The store's marketplace (${store.ebayMarketplaceId ?? 'none'}) is not set up on its eBay account.`,
+        );
+        continue;
+      }
 
       // Native OAuth stores must have fulfilment + payment + return
       // policies synced. SellerPundit stores are published via the
       // SellerPundit API which handles policies on its side.
-      if (
-        account.connectionSource === 'native_oauth' &&
-        (!mkt.defaultFulfillmentPolicyId ||
-          !mkt.defaultPaymentPolicyId ||
-          !mkt.defaultReturnPolicyId)
-      )
-        continue;
+      if (account.connectionSource === 'native_oauth') {
+        const missing = [
+          !mkt.defaultFulfillmentPolicyId && 'shipping',
+          !mkt.defaultPaymentPolicyId && 'payment',
+          !mkt.defaultReturnPolicyId && 'return',
+        ].filter(Boolean);
+        if (missing.length) {
+          skip(
+            store,
+            account,
+            `No default ${missing.join(', ')} policy for ${mkt.marketplaceId}. Create it on eBay, then sync policies.`,
+          );
+          continue;
+        }
+      }
 
       // 3. Enrich with policy display names from EbayBusinessPolicy table
       const policies: EbayBusinessPolicy[] = await this.policyRepo.find({
@@ -142,6 +197,13 @@ export class StoresService {
         fulfillmentPolicyName: policyByName.get('fulfillment') ?? null,
         paymentPolicyName: policyByName.get('payment') ?? null,
         returnPolicyName: policyByName.get('return') ?? null,
+        ...(opts.includeUnavailable
+          ? {
+              publishable: true,
+              unavailableReason: null,
+              ownerOrganizationId: account.organizationId,
+            }
+          : {}),
       });
     }
 

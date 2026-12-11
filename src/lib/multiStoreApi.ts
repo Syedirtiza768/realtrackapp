@@ -61,6 +61,12 @@ export async function getStoresByChannel(channel: string): Promise<Store[]> {
   return fetchJson<Store[]>(`/stores/by-channel/${channel}`);
 }
 
+/** Every active eBay store the user can access, including ones that cannot be
+ *  published to right now (`publishable: false` + `unavailableReason`). */
+export async function getEbayPublishStores(): Promise<Store[]> {
+  return fetchJson<Store[]>('/stores/by-channel/ebay?includeUnavailable=1');
+}
+
 export async function createStore(data: {
   connectionId: string;
   channel: string;

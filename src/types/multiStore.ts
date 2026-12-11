@@ -36,6 +36,12 @@ export interface Store {
   fulfillmentPolicyName?: string | null;
   paymentPolicyName?: string | null;
   returnPolicyName?: string | null;
+  /** Only with ?includeUnavailable=1: false when the store cannot be
+   *  published to right now (account needs reconnect, policies missing…). */
+  publishable?: boolean;
+  unavailableReason?: string | null;
+  /** Workspace that owns the store's eBay account. */
+  ownerOrganizationId?: string | null;
 }
 
 // ─── Per-Store Inventory Allocation ───

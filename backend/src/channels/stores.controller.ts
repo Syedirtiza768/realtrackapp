@@ -41,13 +41,19 @@ export class StoresController {
   @Get('by-channel/:channel')
   @ApiOperation({
     summary:
-      'List stores for a specific channel (user-scoped, native OAuth only)',
+      'List stores for a specific channel (user-scoped, native OAuth only). ' +
+      'With includeUnavailable=1, active eBay stores that cannot be published ' +
+      'to right now are also returned, with publishable=false and a reason.',
   })
   getStoresByChannel(
     @Param('channel') channel: string,
     @CurrentUser() user: User,
+    @Query('includeUnavailable') includeUnavailable?: string,
   ) {
-    return this.storesService.getStoresByChannel(channel, user);
+    return this.storesService.getStoresByChannel(channel, user, {
+      includeUnavailable:
+        includeUnavailable === '1' || includeUnavailable === 'true',
+    });
   }
 
   @Get(':storeId')

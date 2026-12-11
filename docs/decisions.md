@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-12 — The publish dialog shows stores it cannot publish to, with the reason
+
+**Problem.** The user asked to see all auto-parts stores in the catalogue publish dialog. `getStoresByChannel('ebay')` drops a store when its eBay account is not `active`, the store's marketplace has no row on the account, or a native-OAuth marketplace lacks a default shipping, payment or return policy. The dialog showed 10-11 of 15 active Super Admin stores and gave no hint why the rest were missing.
+
+**Decision.**
+- Keep the eligibility rules (publishing to those stores would fail), but make them visible: `?includeUnavailable=1` returns the dropped active stores with `publishable: false` and a plain-language `unavailableReason`. Archived/paused stores stay hidden.
+- Only `PublishModal` passes the flag; the other callers (pipeline, settings) get the old list, so nothing else can pick an unpublishable store.
+- The fix for each store is outside the code: reconnect the account (OAuth), create the missing eBay policy and sync, or correct the store's marketplace (Heritage uk / outback are GB / AU stores saved as EBAY_MOTORS_US).
+
 ## 2026-12-11 — The Trading allowance check counts only targets that will call Trading (fashion uses Inventory)
 
 **Problem.** Publish Studio run `7ff84792` (228 fashion SKUs, Primewardrobeusa, EBAY_US) failed 135 new listings with "eBay Trading API allowance is low (0 call(s) remaining…)". Fashion has published through the Inventory API since 2026-11-23 (`shouldUseTradingApi`), but `assertTradingCapacity` (added 2026-10-07 for the 518 incidents) still counted every native-OAuth target as one AddFixedPriceItem call, whatever its vertical. Once other work used up the shared Trading allowance, fashion publishes that needed no Trading call were refused.

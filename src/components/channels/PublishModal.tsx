@@ -20,7 +20,7 @@ import {
   Store as StoreIcon,
   CheckCircle2,
 } from 'lucide-react';
-import { getStoresByChannel, getStoreProfiles } from '../../lib/multiStoreApi';
+import { getEbayPublishStores, getStoreProfiles } from '../../lib/multiStoreApi';
 import { listEbayAccounts } from '../../lib/ebayIntegrationsApi';
 import { bulkPublish, getPartsBazarStatus } from '../../lib/channelsApi';
 import type { SearchItem } from '../../types/search';
@@ -109,10 +109,13 @@ export default function PublishModal(props: Props) {
   // policy-ready accounts). Each store's owning workspace comes from the
   // eBay accounts of every workspace the user belongs to, so stores in
   // other workspaces are offered too instead of only the active one.
+  // Stores that cannot be published to right now (account needs reconnect,
+  // default policies missing…) come back with publishable=false and are
+  // listed greyed out with the reason, so every store is visible.
   const { organizations } = useAuth();
   const { data: stores = [], isLoading: storesLoading } = useQuery({
-    queryKey: ['ebay-stores', organizationId],
-    queryFn: () => getStoresByChannel('ebay'),
+    queryKey: ['ebay-publish-stores', organizationId],
+    queryFn: getEbayPublishStores,
     enabled: open,
     staleTime: 60_000,
   });
@@ -152,7 +155,10 @@ export default function PublishModal(props: Props) {
   );
   const activeStores = useMemo(() => {
     const eligible = stores.filter(
-      (store) => store.status === 'active' && !!storeOrganizationIds[store.id],
+      (store) =>
+        store.status === 'active' &&
+        store.publishable !== false &&
+        !!storeOrganizationIds[store.id],
     );
     // Current workspace first, then the others grouped by workspace name.
     const rank = (store: Store) => {
@@ -164,9 +170,20 @@ export default function PublishModal(props: Props) {
       .sort((a, b) => rank(a.store).localeCompare(rank(b.store)) || a.index - b.index)
       .map(({ store }) => store);
   }, [stores, storeOrganizationIds, organizationId, orgNames]);
+  const unavailableStores = useMemo(
+    () =>
+      stores
+        .filter((store) => store.status === 'active' && store.publishable === false)
+        .sort((a, b) => a.storeName.localeCompare(b.storeName)),
+    [stores],
+  );
   const showWorkspaceLabels = useMemo(
-    () => new Set(activeStores.map((store) => storeOrganizationIds[store.id])).size > 1,
-    [activeStores, storeOrganizationIds],
+    () =>
+      new Set([
+        ...activeStores.map((store) => storeOrganizationIds[store.id]),
+        ...unavailableStores.map((store) => store.ownerOrganizationId ?? ''),
+      ]).size > 1,
+    [activeStores, unavailableStores, storeOrganizationIds],
   );
   const storeScopeLoading = storesLoading || accountsLoading;
 
@@ -696,8 +713,48 @@ export default function PublishModal(props: Props) {
                 );
               })}
 
+              {/* Stores that exist but cannot be published to right now */}
+              {unavailableStores.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">
+                    Not available right now ({unavailableStores.length})
+                  </p>
+                  {unavailableStores.map((store) => (
+                    <div
+                      key={store.id}
+                      aria-disabled="true"
+                      className="w-full flex items-start gap-3 p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 opacity-80"
+                    >
+                      <div className="w-4 h-4 mt-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0" />
+                      <StoreIcon size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                      <div className="flex-1 text-left min-w-0">
+                        <span className="text-sm text-slate-500 dark:text-slate-400 font-medium block truncate">
+                          {store.storeName}
+                        </span>
+                        {showWorkspaceLabels && (
+                          <span className="text-[10px] text-slate-500 dark:text-slate-500 block truncate">
+                            {orgNames.get(store.ownerOrganizationId ?? '') ?? 'Other workspace'}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-amber-600 dark:text-amber-400 block">
+                          {store.unavailableReason ?? 'Cannot be published to right now.'}
+                        </span>
+                      </div>
+                      <a
+                        href="/auto-parts/settings/integrations/ebay"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-blue-500 hover:text-blue-400 shrink-0 mt-0.5"
+                      >
+                        Fix
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* No stores */}
-              {!storeScopeLoading && organizationId && !accountsError && activeStores.length === 0 && partsBazarStores.length === 0 && (
+              {!storeScopeLoading && organizationId && !accountsError && activeStores.length === 0 && unavailableStores.length === 0 && partsBazarStores.length === 0 && (
                 <div className="text-center py-6 text-sm text-slate-500 dark:text-slate-400">
                   <StoreIcon size={24} className="mx-auto mb-2 text-slate-500 dark:text-slate-600" />
                   <p>No active eBay stores found in your workspaces.</p>
