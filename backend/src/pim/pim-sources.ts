@@ -44,6 +44,9 @@ const FOREIGN_NAME = `'(platzierung|fahrzeug|fabricant|emplacement|couleur|modè
  * of another PIM product with the same primary part number and brand
  * (source `same_part`): a genuine part number identifies the part.
  *
+ * MVL (the eBay Motor Vehicle List, US): products that still have no fitment
+ * take the vehicles their title names, when the title names exactly one model.
+ *
  * Runs inside the analysis (import and manual re-run), not after each
  * enrichment apply. Any source table that does not exist is skipped.
  */
@@ -110,6 +113,7 @@ export async function refreshPimSources(
   await query(`DELETE FROM pim_product_fitments`);
 
   const has = {
+    mvl: await tableExists(query, 'ebay_mvl_entries'),
     catalog: await tableExists(query, 'catalog_products'),
     listing: await tableExists(query, 'ebay_published_listings'),
     record: await tableExists(query, 'listing_records'),
@@ -323,6 +327,72 @@ export async function refreshPimSources(
         AND coalesce(btrim(t.brand), '') <> ''
         AND (t.year_from IS NULL OR (f.year_to >= t.year_from AND f.year_from <= t.year_to))
         AND NOT EXISTS (SELECT 1 FROM pim_product_fitments x WHERE x.product_id = t.id)`);
+  }
+
+  // ── MVL: vehicles from the title, for products that still have no fitment.
+  // Only the active US release counts (superseded or interrupted imports are
+  // left out). A title must name exactly ONE model, after dropping a model that
+  // is a word-part of a longer model it also names (Cherokee in Grand Cherokee).
+  // Make and model are compared on normalized spellings (Ford / FORD). Numeric
+  // and generic one-word models are skipped (they match ordinary title text).
+  // Fitment is the model's years inside the title's years, without trim or
+  // engine, which the title does not state.
+  if (has.mvl) {
+    await query(`
+      WITH todo AS (
+        SELECT p.id, p.year_from, p.year_to,
+               regexp_replace(lower(p.make), '[^a-z0-9]', '', 'g') AS mk,
+               string_to_array(btrim(regexp_replace(lower(p.title), '[^a-z0-9]+', ' ', 'g')), ' ') AS w
+        FROM pim_products p
+        WHERE p.year_from IS NOT NULL AND p.year_to IS NOT NULL AND p.make IS NOT NULL
+          AND p.title ~* '[a-z0-9]'
+          AND NOT EXISTS (SELECT 1 FROM pim_product_fitments f WHERE f.product_id = p.id)),
+      ng AS (
+        SELECT DISTINCT t.id, t.year_from, t.year_to, t.mk,
+               array_to_string(t.w[i:i + n - 1], ' ') AS ng
+        FROM todo t
+        CROSS JOIN generate_series(1, 4) n
+        CROSS JOIN LATERAL generate_series(1, array_length(t.w, 1)) i
+        WHERE i + n - 1 <= array_length(t.w, 1)),
+      models AS (
+        SELECT DISTINCT regexp_replace(lower(e.make), '[^a-z0-9]', '', 'g') AS mk,
+               btrim(regexp_replace(lower(e.model), '[^a-z0-9]+', ' ', 'g')) AS mn
+        FROM ebay_mvl_entries e
+        JOIN ebay_mvl_releases r ON r.id = e.release_id
+        WHERE r.marketplace = 'US' AND r.status = 'active' AND e.model IS NOT NULL
+          AND btrim(regexp_replace(lower(e.model), '[^a-z0-9]+', ' ', 'g')) ~ '[a-z]'
+          AND length(btrim(regexp_replace(lower(e.model), '[^a-z0-9]+', ' ', 'g'))) >= 2
+          AND btrim(regexp_replace(lower(e.model), '[^a-z0-9]+', ' ', 'g')) NOT IN ('fit', 'edge', 'escape', 'express', 'matrix', 'soul', 'sport', 'base', 'limited', 'elite', 'trim', 'cover', 'bumper', 'panel', 'body', 'wheel', 'engine', 'door')),
+      hits AS (
+        SELECT DISTINCT g.id, g.year_from, g.year_to, m.mk, m.mn
+        FROM ng g JOIN models m ON m.mk = g.mk AND m.mn = g.ng
+        WHERE length(g.ng) >= 2),
+      longest AS (
+        SELECT h.* FROM hits h
+        WHERE NOT EXISTS (
+          SELECT 1 FROM hits h2
+          WHERE h2.id = h.id AND h2.mk = h.mk AND h2.mn <> h.mn
+            AND (' ' || h2.mn || ' ') LIKE ('% ' || h.mn || ' %'))),
+      single AS (
+        SELECT id FROM longest GROUP BY id HAVING count(DISTINCT (mk, mn)) = 1),
+      yrs AS (
+        SELECT DISTINCT l.id, l.mk, l.mn, e.year::int AS year, e.make, e.model
+        FROM longest l
+        JOIN single s ON s.id = l.id
+        JOIN ebay_mvl_entries e
+          ON regexp_replace(lower(e.make), '[^a-z0-9]', '', 'g') = l.mk
+         AND btrim(regexp_replace(lower(e.model), '[^a-z0-9]+', ' ', 'g')) = l.mn
+        JOIN ebay_mvl_releases r ON r.id = e.release_id AND r.marketplace = 'US' AND r.status = 'active'
+        WHERE e.year BETWEEN l.year_from AND l.year_to),
+      y2 AS (
+        SELECT id, mk, mn, year, min(make) AS make, min(model) AS model
+        FROM yrs GROUP BY id, mk, mn, year),
+      grp AS (
+        SELECT *, year - row_number() OVER (PARTITION BY id, mk, mn ORDER BY year) AS g
+        FROM y2)
+      INSERT INTO pim_product_fitments (product_id, year_from, year_to, make, model, trim, engine, source)
+      SELECT id, min(year), max(year), min(make), min(model), '', '', 'mvl'
+      FROM grp GROUP BY id, mk, mn, g`);
   }
 
   await query(`

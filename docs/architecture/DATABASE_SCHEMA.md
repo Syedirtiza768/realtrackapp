@@ -450,7 +450,7 @@ Child tables reference `pim_products` with `ON DELETE CASCADE`. Trigger `trg_pim
 | Table / column | Notes |
 |---|---|
 | `pim_product_sources` | PK (`product_id`, `source`); `source` is `listing`, `catalog` or `record`. Brand, MPN, condition (new / used / remanufactured), category, photos (jsonb, ≤ 24), specifics (jsonb), description text, fitment count, listing and live-listing counts. Rebuilt by the source sync |
-| `pim_product_fitments` | `year_from`, `year_to`, `make`, `model`, `trim`, `engine`, `source` (`listing`, `catalog`, `record`, `same_part`). Indexes (`product_id`, `year_from`, `year_to`) and (lower(make), lower(model), `year_from`) |
+| `pim_product_fitments` | `year_from`, `year_to`, `make`, `model`, `trim`, `engine`, `source` (`listing`, `catalog`, `record`, `same_part`, `mvl`). `mvl` rows are read from `ebay_mvl_entries` via `ebay_mvl_releases` (marketplace US, status active). Indexes (`product_id`, `year_from`, `year_to`) and (lower(make), lower(model), `year_from`) |
 | `pim_products` | New: `fitment_count`, `fitment_year_from`, `fitment_year_to`, `fitment_makes` text[], `live_listings` |
 
 `pim_enrichment_suggestions.status` can also be `superseded`. New object only otherwise.

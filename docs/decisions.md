@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-13 — PIM takes vehicle fitment from the MVL only when the title names one model
+**Decision:** For a product with no fitment from another source, the title is matched against the active US MVL release (`ebay_mvl_releases`, status active). Only a title naming exactly one model gets fitment: that model's years inside the title's years, with no trim or engine. A title naming two or more models gets none.
+**Why:** The catalogue's fitment is often a whole model range, and the title is the only source for the vehicle on the remaining products. A title naming two models is ambiguous, so it stays out for review. Numeric and generic one-word model names are skipped because they match ordinary title text. The active release only avoids superseded or interrupted imports.
+
 ## 2026-12-13 — PIM appends the part number to a title only when it fits in 80 characters
 **Decision:** Titles are changed only by appending the primary part number (as written in the export), and only when the result stays within 80 characters. Titles that lack a year or make are not rewritten.
 **Why:** Appending a number is deterministic and reversible (the previous title is kept). Rewriting titles needs a person or AI, and a changed year or make would also have to be re-derived in the product's fields, which the analysis does not do.
