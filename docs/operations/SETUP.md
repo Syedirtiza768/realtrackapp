@@ -1,5 +1,7 @@
 # Setup
 
+**Auto Parts PIM Operations (2026-12-14):** Production uses the `pim-operations-11defc1d-20261214` backend and frontend images. For the additive migration, current routes, and Compose rollback artifacts, see [the production release](PIM_OPERATIONS_RELEASE_2026-12-14.md).
+
 eBay Trading API revision fix (2026-10-30, main `00aad7cd`): production backend
 image is `realtrackapp-backend:ebay-revise-00aad7cd`. It avoids false publish
 failures caused by immediate stale `GetItem` readbacks after accepted revisions.

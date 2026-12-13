@@ -1,5 +1,9 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Auto Parts PIM Operations (2026-12-14, main `11defc1d`)
+
+Production runs the `pim-operations-11defc1d-20261214` backend and frontend images. The release reused the running service configuration with image-only overrides and applied the additive PIM operations migration. See [the release record](../operations/PIM_OPERATIONS_RELEASE_2026-12-14.md).
+
 ## PIM MVL fitment (2026-12-13 18:55 UTC, main d2741a5d) — current
 
 Release dir `/home/ubuntu/realtrackapp-pim6-d2741a5d-20261213/`. Backend `pim6-d2741a5d-20261213` = `pim5-8947ce32-20261213` + whole dist (`be.tgz`, built by `stage-backend.sh`). Frontend unchanged. `switch-backend-now.sh` at 18:55:37 UTC (healthy 18:55:52). One-off `run-pim.sh mvl-refresh --refresh` ran 18:56–19:10 UTC, exit 0. Its log is written through `grep`, so it stays empty until the job exits. Rollback: `rollback-backend.sh` returns to `pim5-8947ce32-20261213`.
