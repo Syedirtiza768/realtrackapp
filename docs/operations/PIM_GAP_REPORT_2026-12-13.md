@@ -157,3 +157,7 @@ Still open, and why the database cannot fill it:
 | No photo, or one photo | 140, 482 | Photos |
 | No description | 155 | Text |
 | Mismatched MPN and part-number field | 10,915 | A decision about which number is right |
+
+## Correction (2026-12-13, later)
+
+The non-eBay-Motors category roots were not mostly caused by the PIM rules. The export had 8,484 products under "Vehicle Parts & Accessories", 1,480 under "Auto & Motorrad" and 398 under "Auto e moto" before any enrichment. The rules applied 85 foreign names; those were reverted on production (see CHANGELOG 2026-12-13, "category paths only from eBay Motors"). The remaining 10,322 products keep their export category until someone decides the correct eBay Motors category for each part.

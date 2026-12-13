@@ -176,6 +176,9 @@ ones), item specifics, brand, part number, a specific category (id and name toge
 catalogue's written description for products whose export text is only template. Plus two
 photo repairs: "Split glued photo links" and "Working links for photos on app storage".
 
+Categories: the three category rules copy a name only when its root is "eBay Motors"; a category
+id with no eBay Motors path gets no suggestion (see the revert script in docs/operations).
+
 Title: `title_append_part_number` appends the primary part number (as written in the export) to a
 title that does not name it, when the result is at most 80 characters. Applied titles survive a
 re-import. Previous titles are kept in `pim_enrichment_suggestions.current_value`, so the change

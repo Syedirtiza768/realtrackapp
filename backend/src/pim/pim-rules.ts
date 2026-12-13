@@ -867,7 +867,7 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
     basis: 'Other products with the same category id carry this path.',
     sql: `WITH paths AS (SELECT category_id, category_name, count(*) AS n
                          FROM pim_products
-                         WHERE category_id IS NOT NULL AND category_depth > 1
+                         WHERE category_id IS NOT NULL AND category_depth > 1 AND category_name LIKE 'eBay Motors:%'
                          GROUP BY 1, 2),
                best AS (SELECT DISTINCT ON (category_id) category_id, category_name
                         FROM paths
@@ -1058,6 +1058,7 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
           FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
           WHERE s.category_id ~ '^[0-9]{2,12}$' AND s.category_id IS DISTINCT FROM p.category_id
             AND coalesce(btrim(s.category_name), '') <> ''
+            AND (position(':' IN s.category_name) = 0 OR split_part(s.category_name, ':', 1) = 'eBay Motors')
             AND s.category_name !~* '(^|:)\\s*other\\M'
             AND (p.category_id IS NULL OR p.issue_codes && ARRAY['generic_category', 'non_us_category'])
           ORDER BY p.id, ${SOURCE_RANK}`,
@@ -1071,6 +1072,7 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
           FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
           WHERE s.category_id ~ '^[0-9]{2,12}$' AND s.category_id IS DISTINCT FROM p.category_id
             AND coalesce(btrim(s.category_name), '') <> ''
+            AND (position(':' IN s.category_name) = 0 OR split_part(s.category_name, ':', 1) = 'eBay Motors')
             AND s.category_name !~* '(^|:)\\s*other\\M'
             AND (p.category_id IS NULL OR p.issue_codes && ARRAY['generic_category', 'non_us_category'])
           ORDER BY p.id, ${SOURCE_RANK}`,
