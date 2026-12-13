@@ -4,6 +4,10 @@
 
 - Added catalog stock-source and production tracking, owner inspection review, offline lookup with VIN fitment, and vendor discounts.
 - Added a connector inbox, exact-SKU store reconciliation, and local draft review with selected-store sales evidence. See [PIM Operations](docs/product/AUTOMOTIVE_PIM.md).
+## 2026-12-14 — PIM: Omni photo rule keeps FEBEST supplier photos
+
+- `images_from_omni` proposed the eBay and catalogue photos again for FEBEST products whose photos came from the supplier files (`enriched.images = 'febest-s3'`). Applying those would have replaced the new S3 photos. The rule now skips products marked `febest-s3`.
+- 13,172 proposals were re-created by the 2026-12-13 22:01 UTC analysis and rejected by hand. An "Apply all" on 2026-12-13 21:57 UTC had already applied the first set; the 13,172 products were restored to the S3 photos at 22:00 UTC.
 
 ## 2026-12-14 — FEBEST: PIM products, part numbers, fitment and S3 images
 

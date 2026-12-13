@@ -967,6 +967,8 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
           WHERE p.item_condition IS NULL AND s.item_condition IS NOT NULL
           ORDER BY p.id, ${SOURCE_RANK}`,
   },
+  // Products whose photos came from the supplier files (enriched.images = 'febest-s3')
+  // keep them: these Omni photos would replace the supplier photos again.
   {
     rule: 'images_from_omni',
     label: 'Photos from the eBay listing or catalogue',
@@ -977,6 +979,7 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
                  ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
           FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
           WHERE s.image_count >= 1
+            AND coalesce(p.enriched ->> 'images', '') <> 'febest-s3'
             AND (s.image_count > p.image_count
                  OR (p.image_count > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(p.images) u
                                                        WHERE u !~* '${UNREACHABLE_IMAGE_URL}')))

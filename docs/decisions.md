@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-14 — Supplier photos win over the Omni photo rule for FEBEST
+
+Decision: products whose photos came from the FEBEST supplier files keep them. The `images_from_omni` rule skips products marked `enriched.images = 'febest-s3'`. Why: the owner chose these photos for FEBEST, and the Omni photos would replace them on the next apply or analysis. Products without a supplier photo still use the rule.
+
 ## 2026-12-13 — PIM takes vehicle fitment from the MVL only when the title names one model
 **Decision:** For a product with no fitment from another source, the title is matched against the active US MVL release (`ebay_mvl_releases`, status active). Only a title naming exactly one model gets fitment: that model's years inside the title's years, with no trim or engine. A title naming two or more models gets none.
 **Why:** The catalogue's fitment is often a whole model range, and the title is the only source for the vehicle on the remaining products. A title naming two models is ambiguous, so it stays out for review. Numeric and generic one-word model names are skipped because they match ordinary title text. The active release only avoids superseded or interrupted imports.
