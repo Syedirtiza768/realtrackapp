@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-14 — FEBEST: PIM products, part numbers, fitment and S3 images
+
+- Added 7,591 FEBEST articles to PIM from the supplier folder (photos, schemes, availability sheet, OEM, cross-reference and KTYPE files). FEBEST now has 21,803 products. New rows carry source `febest-folder-20261214`; 1,736 have SKU-only titles because the source has no description for them.
+- Part numbers: 387,893 rows for FEBEST (`mpn` = OEM numbers, `interchange` = cross-references, `upc` = EAN). Specifics: 349,232 rows. Existing values were kept; new ones are EAN, weights and dimensions (units assumed kg and mm), supplier stock and supplier price.
+- Fitment: `febest_ktype` 4,337,561 rows on 13,710 products. FEBEST products with fitment went from 6,711 to 20,421. The vehicles come from `pim_supplier_ktypes` (3,171,178 KTYPE pairs) through `ebay_mvl_entries.ktype`; 50,934 of 52,845 KTYPEs match.
+- Images: 204,795 WebP objects in S3 under `mhn/febest/` (photo: canonical plus `_thumb`, `_sm`, `_medium`, `_lg`) and `mhn/febest/scheme/` (schemes). 20,769 FEBEST products now point at the new photo and scheme URLs. 1,034 products with no photo keep their old images.
+- eBay listings are not changed by this. Published listings keep their current eBay photos until they are published again.
+- Vendor rows `Cust_Offer`, `Customer-Listing` and `NOS-D40 (Shipping Adjustment)` are not part numbers; they received only the Brand Type specific.
+- Backups: `febest_backup_20261214` (FEBEST product rows before the load) and `febest_images_backup_20261214` (image lists before the update).
+- Code: FEBEST KTYPE source in the PIM sync and migration `1793300000000-AddPimSupplierKtypes` (main `a5ec958b`). Production backend `pim7-a5ec958b-20261214`, switched 21:18 UTC.
+- The PIM refresh has not been run since this release. It rebuilds the same fitment from the code source.
+
 ## 2026-12-13 — PIM: vehicle fitment from the MVL title match
 
 - Products with no fitment from any other source now take vehicles from the US MVL (eBay Motor Vehicle List, active release) when their title names exactly one model. Source tag `mvl` in `pim_product_fitments`.
