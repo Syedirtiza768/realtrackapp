@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM category rule fix (2026-12-13 17:44 UTC, main 8947ce32) — current
+## PIM MVL fitment (2026-12-13 18:55 UTC, main d2741a5d) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim6-d2741a5d-20261213/`. Backend `pim6-d2741a5d-20261213` = `pim5-8947ce32-20261213` + whole dist (`be.tgz`, built by `stage-backend.sh`). Frontend unchanged. `switch-backend-now.sh` at 18:55:37 UTC (healthy 18:55:52). One-off `run-pim.sh mvl-refresh --refresh` ran 18:56–19:10 UTC, exit 0. Its log is written through `grep`, so it stays empty until the job exits. Rollback: `rollback-backend.sh` returns to `pim5-8947ce32-20261213`.
+
+## PIM category rule fix (2026-12-13 17:44 UTC, main 8947ce32) — superseded by pim6 at 18:55 UTC
 
 Release dir `/home/ubuntu/realtrackapp-pim5-8947ce32-20261213/`. Backend `pim5-8947ce32-20261213` = `pim4-02cfa446-20261213` + whole dist; only `pim-rules.js` differs. Frontend unchanged (no switch). Steps: stage 17:40; one-off analysis (`run-pim.sh an5 --analyze`) 17:41–17:44 to confirm 0 foreign category suggestions; `switch-backend-now.sh` at 17:43:53 (after one retry the queue check passed). Rollback: `rollback-backend.sh` (back to `pim4-02cfa446-20261213`, tag `rollback-pim5-8947ce32-20261213`).
 

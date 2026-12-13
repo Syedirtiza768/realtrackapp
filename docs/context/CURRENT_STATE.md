@@ -1,6 +1,6 @@
 # Current State
 
-**2026-12-13, 17:44 UTC (released: main `8947ce32`; production backend `pim5-8947ce32-20261213`, frontend `pim4-02cfa446-20261213`)**: Category names only from eBay Motors trees (the 85 foreign ones were reverted earlier the same day). Backend healthy, 0 errors since start, the three production settings kept. The weekly listing sync continues; in-flight account syncs were restarted by BullMQ.
+**2026-12-13, 19:10 UTC (released: main `d2741a5d`; production backend `pim6-d2741a5d-20261213`, frontend `pim4-02cfa446-20261213`)**: PIM fitment from the US MVL title match: 44,894 products, 46,543 `mvl` rows; ready 21,483. Earlier, 17:44 UTC (superseded; main `8947ce32`, backend `pim5-8947ce32-20261213`): Category names only from eBay Motors trees (the 85 foreign ones were reverted earlier the same day). Backend healthy, 0 errors since start, the three production settings kept. The weekly listing sync continues; in-flight account syncs were restarted by BullMQ.
 
 **2026-12-13, 17:27 UTC (released: main `02cfa446`; production backend and frontend `pim4-02cfa446-20261213`)**: Titles that lack the part number had it appended on production (6,383; cap 80 characters); missing part number 7,943 → 1,560; ready 9,879, optimize 92,930, blocked 660. Backend healthy, no boot errors, `/api/pim/*` 401 without login. Report: docs/operations/PIM_GAP_REPORT_2026-12-13.md.
 

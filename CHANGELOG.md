@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-13 — PIM: vehicle fitment from the MVL title match
+
+- Products with no fitment from any other source now take vehicles from the US MVL (eBay Motor Vehicle List, active release) when their title names exactly one model. Source tag `mvl` in `pim_product_fitments`.
+- Fitment is the model's years that fall inside the title's years, for the product's make. Trim and engine are left empty.
+- Skipped: numeric models, generic one-word models (fit, edge, escape, express, matrix, soul, sport, base, limited, elite, trim, cover, bumper, panel, body, wheel, engine, door) and word-parts of a longer named model. Products whose title names two or more models are left for review.
+- 44,894 products received MVL fitment; 46,543 fitment rows have source `mvl`. Released 2026-12-13 18:55 UTC as backend `pim6-d2741a5d-20261213` (frontend unchanged). The one-off refresh ran 18:56–19:10 UTC: fitment-less products 74,146 → 29,237; ready 9,887 → 21,483; findings 309,966 → 265,093. Checks: no MVL range outside the title years, no MVL row beside another source, no product with two models. The run did not apply suggestions, so no product field was changed.
+
 ## 2026-12-13 — PIM: category paths only from eBay Motors
 
 - The category rules (`category_path_from_peers`, `category_from_omni`, `category_name_from_omni`) now copy only names whose root is "eBay Motors". Before, a category id with no eBay Motors path took the path from another tree (UK, German or Italian).
