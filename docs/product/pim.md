@@ -147,7 +147,8 @@ import and every manual "Re-run analysis", not after an enrichment apply.
 - **Listing:** of all eBay listings of a SKU (often a dozen across eBay sites), photos come
   from the one with most photos; specifics and category only from an English-language site,
   and specific names in German, Italian, French or Spanish are dropped (some English-site
-  listings carry them). Condition is the most common one across listings, read in any
+  listings carry them, e.g. "Platzierung am Fahrzeug", "Fabricant"). Names go through the
+  importer's alias table (`SPECIFIC_ALIASES`), so "VIN Number", "vin" and "VIN#" all become "VIN". Condition is the most common one across listings, read in any
   language ("Gebraucht", "Usato", "Occasion" → used).
 - **Fitment:** one source per product, the best that has rows: the live eBay compatibility
   list, then catalogue `fitment_rows`, then listing-record `part_fitments`. Catalogue and record

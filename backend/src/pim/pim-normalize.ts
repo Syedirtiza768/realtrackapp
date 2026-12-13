@@ -111,7 +111,7 @@ const text = (v: unknown): string | null => {
  * Spec names in the export, in any language or spelling → one English name.
  * Keys are lower-case. Names not listed keep their own spelling.
  */
-const SPECIFIC_ALIASES: Record<string, string> = {
+export const SPECIFIC_ALIASES: Record<string, string> = {
   mpn: 'Manufacturer Part Number',
   'manufacturer part number': 'Manufacturer Part Number',
   herstellernummer: 'Manufacturer Part Number',

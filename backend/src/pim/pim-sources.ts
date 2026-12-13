@@ -1,4 +1,5 @@
 import type { PimQuery } from './pim-analysis.js';
+import { SPECIFIC_ALIASES } from './pim-normalize.js';
 import { UNREACHABLE_IMAGE_URL } from './pim-rules.js';
 
 /**
@@ -19,7 +20,7 @@ export function pimImageBase(): string {
 const sqlLiteral = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 /** Item-specific names in German, Italian, French or Spanish (some English-site listings carry them). */
-const FOREIGN_NAME = `'(hersteller|marke|^typ$|herkunft|einbau|teilenummer|referenznummer|vergleichsnummer|besonderheit|oberfl|produktart|ursprungsland|farbe|zustand|garantie|^numero|^número|paese|produttore|^marca$|^tipo$|modello|colore|posizione|lato di|^pays|^marque$|^numéro|^país|fabricante|referencia|garanzia|garantía|[^\\x01-\\x7e])'`;
+const FOREIGN_NAME = `'(platzierung|fahrzeug|fabricant|emplacement|couleur|modèle|pièce|ersatzteil|artikel|qualität|lado de|posición|hersteller|marke|^typ$|herkunft|einbau|teilenummer|referenznummer|vergleichsnummer|besonderheit|oberfl|produktart|ursprungsland|farbe|zustand|garantie|^numero|^número|paese|produttore|^marca$|^tipo$|modello|colore|posizione|lato di|^pays|^marque$|^numéro|^país|fabricante|referencia|garanzia|garantía|[^\\x01-\\x7e])'`;
 
 /**
  * Source sync: copies what Omni Core already knows about each PIM product,
@@ -65,13 +66,20 @@ const htmlText = (expr: string) => `btrim(regexp_replace(
   '\\s+', ' ', 'g'))`;
 
 /** Item-specific names in the listing that the PIM stores under another name. */
-const canonicalName = (expr: string) => `(CASE ${expr}
-  WHEN 'MPN' THEN 'Manufacturer Part Number'
-  WHEN 'Reference OE/OEM Number' THEN 'OE/OEM Part Number'
-  WHEN 'OEM Part Number' THEN 'OE/OEM Part Number'
-  WHEN 'Country/Region of Manufacture' THEN 'Country of Origin'
-  WHEN 'Colour' THEN 'Color'
-  ELSE ${expr} END)`;
+/**
+ * The importer's name mapping (SPECIFIC_ALIASES) as SQL, so a specific from
+ * Omni Core lands under the same name as in the export ("VIN Number", "vin"
+ * and "VIN#" are all "VIN"; "MPN" is "Manufacturer Part Number").
+ */
+const ALIASES: Record<string, string> = {
+  ...SPECIFIC_ALIASES,
+  'oem part number': 'OE/OEM Part Number',
+  'country/region of manufacture': 'Country of Origin',
+};
+const canonicalName = (expr: string) =>
+  `(CASE lower(btrim(${expr})) ${Object.entries(ALIASES)
+    .map(([from, to]) => `WHEN ${sqlLiteral(from)} THEN ${sqlLiteral(to)}`)
+    .join(' ')} ELSE btrim(${expr}) END)`;
 
 export interface PimSourceStats {
   catalog: number;
