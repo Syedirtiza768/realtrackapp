@@ -1,4 +1,13 @@
-import { PIM_RULES, PIM_SUGGESTION_RULES } from './pim-rules.js';
+import {
+  PIM_LONG_VALUE_FIELDS,
+  PIM_RULES,
+  PIM_SUGGESTION_RULES,
+} from './pim-rules.js';
+import {
+  pimImageBase,
+  refreshPimSources,
+  type PimSourceStats,
+} from './pim-sources.js';
 
 /**
  * Runs the PIM analysis: findings, scores, eBay status, enrichment
@@ -12,7 +21,14 @@ import { PIM_RULES, PIM_SUGGESTION_RULES } from './pim-rules.js';
 export type PimRow = Record<string, unknown>;
 export type PimQuery = (sql: string, params?: unknown[]) => Promise<PimRow[]>;
 
+export interface PimAnalysisOptions {
+  /** Re-read the catalogue, eBay listings and listing records first. */
+  refreshSources?: boolean;
+  log?: (message: string) => void;
+}
+
 export interface PimAnalysisResult {
+  sources?: PimSourceStats;
   productCount: number;
   issueCount: number;
   suggestionCount: number;
@@ -83,11 +99,30 @@ const SEVERITY_RANK = { info: 1, warning: 2, critical: 3 } as const;
 
 export async function runPimAnalysis(
   query: PimQuery,
+  options: PimAnalysisOptions = {},
 ): Promise<PimAnalysisResult> {
+  // 0. Omni Core data matched by SKU: fitment, condition, photos, specifics.
+  const sources = options.refreshSources
+    ? await refreshPimSources(query, options.log)
+    : undefined;
+
+  // Fresh statistics: the sync and enrichment rewrite many product rows, and
+  // stale estimates turned a one-second rule into a two-minute one.
+  await query(`ANALYZE pim_products`);
+
   // 1. Findings.
   await query(`DELETE FROM pim_product_issues`);
+  const fill = (sql: string) =>
+    sql.split('{{IMAGE_BASE}}').join(pimImageBase().replace(/'/g, "''"));
+  const timed = async (name: string, sql: string) => {
+    const started = Date.now();
+    await query(fill(sql));
+    const seconds = (Date.now() - started) / 1000;
+    if (seconds >= 5) options.log?.(`${name} took ${seconds.toFixed(1)} s`);
+  };
   for (const rule of PIM_RULES) {
-    await query(
+    await timed(
+      `finding ${rule.code}`,
       `INSERT INTO pim_product_issues (product_id, code, detail)
        SELECT x.id, ${sqlText(rule.code)}, x.detail
        FROM (${rule.sql}) AS x(id, detail)
@@ -137,11 +172,14 @@ export async function runPimAnalysis(
        PRIMARY KEY (product_id, field, rule))`,
   );
   for (const rule of PIM_SUGGESTION_RULES) {
-    await query(
+    await timed(
+      `suggestion ${rule.rule}`,
       `INSERT INTO pim_new_suggestions
          (product_id, field, rule, current_value, suggested_value, confidence)
        SELECT x.id, x.field, ${sqlText(rule.rule)}, x.current_value,
-              left(btrim(x.suggested_value), 500), x.confidence
+              left(btrim(x.suggested_value),
+                   CASE WHEN x.field IN (${PIM_LONG_VALUE_FIELDS.map((v) => sqlText(v)).join(', ')}) THEN 20000 ELSE 500 END),
+              x.confidence
        FROM (${rule.sql}) AS x(id, field, current_value, suggested_value, confidence)
        WHERE coalesce(btrim(x.suggested_value), '') <> ''
          AND btrim(x.suggested_value) IS DISTINCT FROM btrim(x.current_value)
@@ -165,7 +203,7 @@ export async function runPimAnalysis(
        SET status = 'pending', suggested_value = EXCLUDED.suggested_value,
            current_value = EXCLUDED.current_value, confidence = EXCLUDED.confidence,
            decided_by = NULL, decided_at = NULL
-       WHERE pim_enrichment_suggestions.status = 'applied'
+       WHERE pim_enrichment_suggestions.status IN ('applied', 'superseded')
           OR (pim_enrichment_suggestions.status = 'pending'
               AND (pim_enrichment_suggestions.suggested_value,
                    pim_enrichment_suggestions.current_value)
@@ -182,6 +220,7 @@ export async function runPimAnalysis(
     `SELECT count(*)::int AS n FROM pim_enrichment_suggestions WHERE status = 'pending'`,
   );
   return {
+    sources,
     productCount: summary.products,
     issueCount: summary.issues.reduce((sum, i) => sum + i.products, 0),
     suggestionCount: num(pending?.n),
@@ -238,7 +277,9 @@ export async function buildPimSummary(query: PimQuery): Promise<PimSummary> {
            count(*) FILTER (WHERE specifics ? 'Country of Origin')::int AS spec_origin,
            count(*) FILTER (WHERE description_len >= 10)::int AS description,
            count(*) FILTER (WHERE description_unique_len >= 80)::int AS description_specific,
-           count(*) FILTER (WHERE vin IS NOT NULL)::int AS donor_vin
+           count(*) FILTER (WHERE vin IS NOT NULL)::int AS donor_vin,
+           count(*) FILTER (WHERE fitment_count > 0)::int AS fitment,
+           count(*) FILTER (WHERE live_listings > 0)::int AS live_listing
     FROM pim_products`);
   const coverageLabels: Array<[string, string]> = [
     ['brand', 'Brand'],
@@ -261,6 +302,8 @@ export async function buildPimSummary(query: PimQuery): Promise<PimSummary> {
     ['description', 'Has a description'],
     ['description_specific', 'Description with part-specific text'],
     ['donor_vin', 'Donor VIN'],
+    ['fitment', 'Vehicle fitment'],
+    ['live_listing', 'Live on eBay'],
   ];
   const coverage = coverageLabels.map(([field, label]) => ({
     field,

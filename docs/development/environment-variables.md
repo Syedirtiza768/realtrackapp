@@ -27,6 +27,7 @@ Source of truth: `.env.example` (copy to `.env`). Docker passes these via
 | `DB_MIGRATIONS_AT_ENTRYPOINT` | `true` | Run migrations in container entrypoint before API start |
 | `DB_MIGRATION_HOST` | `postgres` | Direct Postgres host for DDL (bypasses PgBouncer in prod overlay) |
 | `DB_POOL_MAX` / `DB_POOL_MIN` | `10` / `2` (t3.medium) | Connection pool |
+| `PIM_IMAGE_BASE_URL` | `FRONTEND_BASE_URL`, else `https://app.omnicoreholding.com` | PIM: origin that photo links on the old storage buckets are rewritten to (`<origin>/api/storage/serve/<key>`) |
 | `DB_LOGGING` | `false` | SQL logging |
 
 ## Redis

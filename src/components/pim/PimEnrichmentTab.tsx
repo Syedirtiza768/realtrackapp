@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import { pimApi, type PimSuggestion, type PimSuggestionRule } from '../../lib/pimApi';
+import { pimApi, pimFieldLabel, pimValuePreview, type PimSuggestion, type PimSuggestionRule } from '../../lib/pimApi';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingPlaceholder } from '../ui/StatusBlock';
 import { buttonClass, Card, fmtInt, primaryButtonClass } from './pimShared';
 
 const PAGE_SIZE = 50;
 
-const fieldLabel = (field: string) =>
-  field.startsWith('specifics.')
-    ? `Item specific "${field.slice('specifics.'.length)}"`
-    : ({ brand: 'Brand', mpn: 'Part number', car_make: 'Vehicle make', category_id: 'Category id', category_name: 'Category path' }[field] ?? field);
+const fieldLabel = pimFieldLabel;
 
 /**
  * Enrichment: values the analysis can fill from data already in the product
@@ -64,7 +61,11 @@ export default function PimEnrichmentTab({
         const result = await pimApi.applySuggestions(body);
         setNotice(
           `${fmtInt(result.applied)} value${result.applied === 1 ? '' : 's'} written. ` +
-            (result.analysisStarted ? 'The analysis is re-running to update findings and scores.' : ''),
+            (result.analysisStarted
+              ? 'The analysis is re-running to update findings and scores.'
+              : result.analysisQueued
+                ? 'An analysis is already running; another one follows it to include these values.'
+                : ''),
         );
       } else {
         const result = await pimApi.rejectSuggestions(body);
@@ -174,11 +175,11 @@ export default function PimEnrichmentTab({
                     <p className="truncate font-medium text-slate-900 dark:text-slate-100">{s.title}</p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       {s.sku}
-                      {s.currentValue ? ` · now: ${s.currentValue}` : ' · now empty'}
+                      {s.currentValue ? ` · now: ${pimValuePreview(s.field, s.currentValue)}` : ' · now empty'}
                     </p>
                   </div>
-                  <span className="max-w-[20rem] shrink-0 truncate rounded bg-slate-100 px-2 py-1 dark:bg-slate-800" title={s.suggestedValue}>
-                    {s.suggestedValue}
+                  <span className="max-w-[20rem] shrink-0 truncate rounded bg-slate-100 px-2 py-1 dark:bg-slate-800" title={pimValuePreview(s.field, s.suggestedValue)}>
+                    {s.field.startsWith('specifics.') ? `${s.field.slice(10)}: ` : ''}{pimValuePreview(s.field, s.suggestedValue)}
                   </span>
                   {canManage ? (
                     <div className="flex shrink-0 gap-1.5">

@@ -196,6 +196,34 @@ export interface PimProductDetail {
   issues: Array<PimRule & { detail: Record<string, unknown> | null }>;
   suggestions: PimSuggestion[];
   partNumbers: Array<{ number: string; kind: string; raw: string }>;
+  fitmentCount: number;
+  fitmentYearFrom: number | null;
+  fitmentYearTo: number | null;
+  liveListings: number;
+  fitments: Array<{
+    yearFrom: number;
+    yearTo: number;
+    make: string;
+    model: string;
+    trim: string;
+    engine: string;
+    source: string;
+  }>;
+  sources: Array<{
+    source: 'catalog' | 'listing' | 'record';
+    ref: string | null;
+    marketplace: string | null;
+    listings: number;
+    liveListings: number;
+    condition: string | null;
+    conditionRaw: string | null;
+    imageCount: number;
+    specificsCount: number;
+    fitmentCount: number;
+    categoryId: string | null;
+    categoryName: string | null;
+    syncedAt: string;
+  }>;
   samePartOtherSkus: Array<{
     id: string;
     sku: string;
@@ -235,7 +263,7 @@ export const pimApi = {
       rules: PimSuggestionRule[];
     }>(`${base}/suggestions${query(params)}`),
   applySuggestions: (body: { ids?: string[]; rule?: string; minConfidence?: number }) =>
-    fetchWithAuth<{ applied: number; analysisStarted: boolean }>(`${base}/suggestions/apply`, {
+    fetchWithAuth<{ applied: number; analysisStarted: boolean; analysisQueued?: boolean }>(`${base}/suggestions/apply`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
@@ -266,3 +294,42 @@ export const PIM_SORTS = [
   { value: 'title_asc', label: 'Title A-Z' },
   { value: 'sku_asc', label: 'SKU A-Z' },
 ] as const;
+
+/** Human name of a suggestion's target field. */
+export function pimFieldLabel(field: string): string {
+  if (field === 'specifics.*') return 'item specifics';
+  if (field.startsWith('specifics.')) return `Item specific "${field.slice('specifics.'.length)}"`;
+  return (
+    {
+      brand: 'Brand',
+      mpn: 'Part number',
+      car_make: 'Vehicle make',
+      category_id: 'Category id',
+      category_name: 'Category path',
+      item_condition: 'Condition',
+      images: 'Photos',
+      description_text: 'Description',
+    } as Record<string, string>
+  )[field] ?? field;
+}
+
+/** Short text for a suggested value: photo lists and descriptions are long. */
+export function pimValuePreview(field: string, value: string | null): string {
+  if (value === null) return '';
+  if (field === 'images') {
+    try {
+      const list = JSON.parse(value) as unknown;
+      if (Array.isArray(list)) return `${list.length} photo${list.length === 1 ? '' : 's'}`;
+    } catch {
+      /* not JSON: show as text */
+    }
+  }
+  return value.length > 160 ? `${value.slice(0, 160)}…` : value;
+}
+
+export const PIM_SOURCE_LABEL: Record<string, string> = {
+  catalog: 'Catalogue',
+  listing: 'eBay listings',
+  record: 'Listing record',
+  same_part: 'Same part number',
+};

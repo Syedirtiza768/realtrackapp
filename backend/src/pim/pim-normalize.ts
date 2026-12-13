@@ -596,20 +596,33 @@ const iso = (v: unknown): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
-function imageList(raw: unknown): { images: string[]; hosts: string[] } {
+export function imageList(raw: unknown): {
+  images: string[];
+  hosts: string[];
+  joined: number;
+} {
   const images: string[] = [];
   const hosts = new Set<string>();
+  let joined = 0;
   for (const item of Array.isArray(raw) ? raw : []) {
-    const url = typeof item === 'string' ? item.trim() : '';
-    if (!url || images.includes(url)) continue;
-    images.push(url);
-    try {
-      hosts.add(new URL(url).host.toLowerCase());
-    } catch {
-      hosts.add('invalid');
+    const text = typeof item === 'string' ? item.trim() : '';
+    // Some exports glue two links together ("…/020.jpghttps://…/001.jpg").
+    const parts = text
+      .split(/(?=https?:\/\/)/i)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 1) joined++;
+    for (const url of parts) {
+      if (images.includes(url)) continue;
+      images.push(url);
+      try {
+        hosts.add(new URL(url).host.toLowerCase());
+      } catch {
+        hosts.add('invalid');
+      }
     }
   }
-  return { images, hosts: [...hosts] };
+  return { images, hosts: [...hosts], joined };
 }
 
 export function normalizeProduct(

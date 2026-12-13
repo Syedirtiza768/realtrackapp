@@ -133,12 +133,52 @@ Calibration notes from the first run (so nobody re-introduces them):
 - A price shared by many products is only flagged when at least 1% of the catalogue has
   it (93.99 is on 15,611 `csku` products).
 
+## Omni Core sources and fitment (added 2026-12-13, later the same day)
+
+The export lacks fitment, condition and many photos, but Omni Core holds them for the same
+SKUs. Measured on production: 102,447 of the 103,469 PIM SKUs are in `ebay_published_listings`
+(96,896 with a live listing), 34,343 in `catalog_products` and 30,891 in `listing_records`.
+
+`backend/src/pim/pim-sources.ts` (`refreshPimSources`) copies what matches by SKU into
+`pim_product_sources` (one row per product and source: `listing`, `catalog`, `record`) and
+`pim_product_fitments` (year ranges per make, model, trim and engine). It runs with every
+import and every manual "Re-run analysis", not after an enrichment apply.
+
+- **Listing:** of all eBay listings of a SKU (often a dozen across eBay sites), photos come
+  from the one with most photos; specifics and category only from an English-language site,
+  and specific names in German, Italian, French or Spanish are dropped (some English-site
+  listings carry them). Condition is the most common one across listings, read in any
+  language ("Gebraucht", "Usato", "Occasion" → used).
+- **Fitment:** one source per product, the best that has rows: the live eBay compatibility
+  list, then catalogue `fitment_rows`, then listing-record `part_fitments`. Catalogue and record
+  fitment is trimmed to the years in the title when the title has them: in a 4,000-SKU
+  sample, 1,184 of 2,106 such products had catalogue fitment wider than the title (a
+  2010–2016 Audi A4 wiper blade listed for 1996–2025). Products with no fitment then take the
+  rows of another PIM product with the same primary part number and brand (`same_part`),
+  also trimmed to the title years.
+- **Photos:** two storage hosts do not load for the public. `solarrisebackupbucket.s3.amazonaws.com`
+  no longer exists (`NoSuchBucket`; 51,849 export URLs, 2,389 products with no other photo)
+  and `solarrisebackupbucket-530142863136…` is private (403). The app serves the same files at
+  `<FRONTEND_BASE_URL>/api/storage/serve/<key>` (checked: 21 of 22 sampled files load), so
+  those links are rewritten to it. `PIM_IMAGE_BASE_URL` overrides the origin. 48 export
+  products also had two links glued into one string; the importer now splits them.
+
 ## Enrichment
 
-`PIM_SUGGESTION_RULES` (12 rules) propose values from data the product already has: brand
+`PIM_SUGGESTION_RULES` propose values from data the product already has: brand
 and part number from item specifics, the Brand / MPN / Type / Placement item specifics from
 the fields or the title, the vehicle make from the title, the usual spelling of a brand,
 and the full category path or category id from other products of the same category.
+
+From Omni Core (`pim_product_sources`, same SKU): condition, photos (more photos, or working
+ones), item specifics, brand, part number, a specific category (id and name together) and the
+catalogue's written description for products whose export text is only template. Plus two
+photo repairs: "Split glued photo links" and "Working links for photos on app storage".
+
+When a suggestion is applied, other pending suggestions for the same product and field are
+marked `superseded`, so a later apply cannot overwrite it (seen in testing: listing photos
+replaced by an older rehosted set). The next analysis proposes them again if they still
+differ. If an apply arrives while an analysis runs, a second analysis follows it.
 
 Applying (`POST /api/pim/suggestions/apply`, by ids or by rule) writes the product master
 only, never eBay. `pim_products.enriched` records which rule filled which field. A later
@@ -153,7 +193,14 @@ npm run pim:import -- /path/to/pim_products.json            # upsert by SKU, the
 npm run pim:import -- /path/to/pim_products.json.gz         # same, reading gzip directly
 npm run pim:import -- /path/to/pim_products.json --prune    # also delete products missing from the file
 npm run pim:import -- /path/to/pim_products.json --limit=3000 --no-analysis
+
+npm run pim:run -- --refresh                       # source sync + analysis
+npm run pim:run -- --apply=rule1,rule2 --analyze   # apply whole rules, then analyse
 ```
+
+`pim:run` (`src/scripts/pim-run.ts`) does from a shell what the page does: one rule per
+transaction, in the order given. Order matters for photos: `images_from_omni`, then
+`images_split_links`, then `images_rehosted`.
 
 The script (`src/scripts/pim-import.ts`) reads the file as a stream, twice, and needs
 little memory. It uses the `DB_*` variables like the migrations and lifts the statement
@@ -184,3 +231,5 @@ assistant can analyse the whole catalogue from the first two without reading a p
 - The eBay checks use rules and the cached taxonomy; they do not call eBay.
 - No AI rewriting of titles or descriptions. The findings say which products need it.
 - Fitment is not extracted from description text.
+- Catalogue and listing-record photos are linked through the app's image route; eBay
+  fetching from that route (it answers with a redirect) is not tested.

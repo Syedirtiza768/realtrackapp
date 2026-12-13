@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-13 — PIM: fitment, condition, photos and specifics from Omni Core data; photo-link repairs
+
+- New source sync (`backend/src/pim/pim-sources.ts`, migration `1793200000000-PimProductSources`): matches PIM SKUs to `ebay_published_listings` (102,447 of 103,469), `catalog_products` (34,343) and `listing_records` (30,891) and stores what they hold in `pim_product_sources` and `pim_product_fitments`. Runs on import and on a manual re-run.
+- Fitment: one source per product (live eBay compatibility, else catalogue, else listing records, else another SKU with the same part number and brand), held to the years in the title for catalogue and record rows. New findings: "No vehicle fitment", "Fitment reaches beyond the years in the title", "Fitment years do not include the year in the title". The product drawer lists the fitment and the matching Omni Core records; the year filter also matches fitment years.
+- New suggestions from the same SKU in Omni Core: condition, photos, item specifics, brand, part number, category (id with name), catalogue description.
+- Photos: links on the deleted bucket `solarrisebackupbucket` (51,849 URLs; 2,389 products had no working photo) and on the private bucket are rewritten to the app's image route; new findings "No photo loads" (blocker) and "Some photos do not load". 48 products had two links glued into one; the importer splits them and a finding plus suggestion repair existing rows. New env `PIM_IMAGE_BASE_URL` (optional).
+- Fixes: applying a suggestion marks competing pending ones for the same field `superseded` (a later photo rule overwrote listing photos in testing); an apply during a running analysis now queues a second analysis (on 2026-12-13 thirteen "Apply all" clicks got one run, which read some values only partly); `mpn_mismatch` rewritten and statistics refreshed before the findings (one rule took 106 s instead of under 1 s); a re-import keeps enriched photos, condition, description and category.
+- New command `npm run pim:run -- [--refresh] [--apply=rules] [--analyze]`.
+- Gap report against the production database: docs/operations/PIM_GAP_REPORT_2026-12-13.md.
+
 ## 2026-12-13 — New: Product Information Management (PIM) page for Auto Parts
 
 - New page `/auto-parts/pim` ("Product Info (PIM)" in the Auto Parts sidebar) with four views: Overview (eBay readiness, quality, field coverage), Products (search, filters, detail drawer), Findings and Enrichment. Frontend: `src/components/pim/`, `src/lib/pimApi.ts`.

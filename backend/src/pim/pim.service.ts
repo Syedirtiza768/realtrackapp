@@ -13,9 +13,9 @@ import {
   type PimRow,
   type PimSummary,
 } from './pim-analysis.js';
+import { applyPimSuggestions } from './pim-apply.js';
 import { normalizePartNumber } from './pim-normalize.js';
 import {
-  PIM_ENRICHABLE_COLUMNS,
   PIM_RULES,
   PIM_RULES_BY_CODE,
   PIM_SUGGESTION_RULES,
@@ -60,6 +60,10 @@ const FIELDS: Record<string, string> = {
   qualityScore: 'p.quality_score',
   ebayStatus: 'p.ebay_status',
   issues: 'p.issue_codes',
+  fitmentCount: 'p.fitment_count',
+  fitmentYears: `p.fitment_year_from || '-' || p.fitment_year_to`,
+  fitmentMakes: 'p.fitment_makes',
+  liveListings: 'p.live_listings',
 };
 
 const LIST_FIELDS = [
@@ -241,12 +245,12 @@ const METRICS: Array<[string, string]> = [
 
 /** What the export does not carry at all; no rule can find these per product. */
 const NOT_IN_SOURCE = [
-  'Condition: the export has no condition field. It is inferred from the title ("Used", "New") or from the vendor source.',
-  'Fitment: there is no vehicle compatibility list. Year and make are read from the title only.',
+  'Condition: the export has no condition field. It is read from the title ("Used", "New"), the vendor source, or the same SKU in Omni Core (eBay listing, catalogue, listing record) through the condition suggestions.',
+  'Fitment: the export has no vehicle compatibility list. It is copied from Omni Core (catalogue fitment, the eBay compatibility of the same SKU, listing-record fitment, or another SKU with the same part number and brand); products with none are listed under "No vehicle fitment".',
   'Shipping, return and payment policies, handling time and item location.',
   'Package weight and dimensions.',
   'Cost price, so margin cannot be worked out.',
-  'Which eBay store or listing a SKU is live on.',
+  'Which eBay store a SKU is live on (Omni Core knows how many live listings it has: see "Live on eBay").',
 ];
 
 @Injectable()
@@ -256,6 +260,12 @@ export class PimService implements OnModuleInit {
     string,
     { at: number; value: unknown }
   >();
+
+  /** Set when an analysis was asked for while one was running. */
+  private rerun: { requested: boolean; refresh: boolean } = {
+    requested: false,
+    refresh: false,
+  };
 
   constructor(@InjectDataSource() private readonly db: DataSource) {}
 
@@ -368,7 +378,11 @@ export class PimService implements OnModuleInit {
     if (f.priceMax !== undefined) clauses.push(`p.price <= ${add(f.priceMax)}`);
     if (f.year !== undefined) {
       const y = add(f.year);
-      clauses.push(`p.year_from <= ${y} AND p.year_to >= ${y}`);
+      // The year in the title, or any fitment row that covers it.
+      clauses.push(
+        `((p.year_from <= ${y} AND p.year_to >= ${y}) OR (p.fitment_year_from <= ${y} AND p.fitment_year_to >= ${y}
+          AND EXISTS (SELECT 1 FROM pim_product_fitments f WHERE f.product_id = p.id AND f.year_from <= ${y} AND f.year_to >= ${y})))`,
+      );
     }
     if (f.inStock !== undefined)
       clauses.push(f.inStock ? 'p.quantity > 0' : 'p.quantity <= 0');
@@ -588,38 +602,55 @@ export class PimService implements OnModuleInit {
               p.year_from AS "yearFrom", p.year_to AS "yearTo", p.vin, p.donor_id AS "donorId",
               p.locale, p.primary_part_number AS "primaryPartNumber",
               p.quality_score AS "qualityScore", p.ebay_status AS "ebayStatus",
-              p.enriched, p.imported_at AS "importedAt"
+              p.enriched, p.imported_at AS "importedAt",
+              p.fitment_count AS "fitmentCount", p.fitment_year_from AS "fitmentYearFrom",
+              p.fitment_year_to AS "fitmentYearTo", p.live_listings AS "liveListings"
        FROM pim_products p WHERE p.id = $1`,
       [id],
     );
     if (!product) throw new NotFoundException('Product not found');
 
-    const [issues, suggestions, partNumbers, siblings] = await Promise.all([
-      this.rows(
-        `SELECT code, detail FROM pim_product_issues WHERE product_id = $1`,
-        [id],
-      ),
-      this.rows(
-        `SELECT id::text AS id, field, rule, current_value AS "currentValue",
+    const [issues, suggestions, partNumbers, siblings, fitments, sources] =
+      await Promise.all([
+        this.rows(
+          `SELECT code, detail FROM pim_product_issues WHERE product_id = $1`,
+          [id],
+        ),
+        this.rows(
+          `SELECT id::text AS id, field, rule, current_value AS "currentValue",
                 suggested_value AS "suggestedValue", confidence::float8 AS confidence, status
          FROM pim_enrichment_suggestions WHERE product_id = $1 ORDER BY status, confidence DESC`,
-        [id],
-      ),
-      this.rows(
-        `SELECT number, kind, raw FROM pim_product_part_numbers WHERE product_id = $1 ORDER BY kind, number`,
-        [id],
-      ),
-      product.primaryPartNumber
-        ? this.rows(
-            `SELECT p.id::text AS id, p.sku, p.title, p.brand, p.price::float8 AS price,
+          [id],
+        ),
+        this.rows(
+          `SELECT number, kind, raw FROM pim_product_part_numbers WHERE product_id = $1 ORDER BY kind, number`,
+          [id],
+        ),
+        product.primaryPartNumber
+          ? this.rows(
+              `SELECT p.id::text AS id, p.sku, p.title, p.brand, p.price::float8 AS price,
                     p.quantity, p.source, p.ebay_status AS "ebayStatus", p.quality_score AS "qualityScore"
              FROM pim_products p
              WHERE p.part_numbers && ARRAY[$1]::text[] AND p.id <> $2
              ORDER BY p.price NULLS LAST LIMIT 25`,
-            [product.primaryPartNumber, id],
-          )
-        : [],
-    ]);
+              [product.primaryPartNumber, id],
+            )
+          : [],
+        this.rows(
+          `SELECT year_from AS "yearFrom", year_to AS "yearTo", make, model, trim, engine, source
+         FROM pim_product_fitments WHERE product_id = $1
+         ORDER BY make, model, year_from, trim, engine LIMIT 300`,
+          [id],
+        ),
+        this.rows(
+          `SELECT source, ref, marketplace, listings, live_listings AS "liveListings",
+                item_condition AS condition, condition_raw AS "conditionRaw", image_count AS "imageCount",
+                specifics_count AS "specificsCount", fitment_count AS "fitmentCount",
+                category_id AS "categoryId", category_name AS "categoryName", synced_at AS "syncedAt"
+         FROM pim_product_sources WHERE product_id = $1 ORDER BY source`,
+          [id],
+        ),
+      ]);
 
     return {
       ...product,
@@ -633,6 +664,8 @@ export class PimService implements OnModuleInit {
       })),
       partNumbers,
       samePartOtherSkus: siblings,
+      fitments,
+      sources,
     };
   }
 
@@ -692,17 +725,25 @@ export class PimService implements OnModuleInit {
     const [active] = await this.rows(
       `SELECT id FROM pim_analysis_runs WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`,
     );
-    if (active) return { started: false, runId: active.id as string };
+    if (active) {
+      // Values written while a run is going may be read only partly by it,
+      // so a second run follows once it ends.
+      this.rerun.requested = true;
+      this.rerun.refresh ||= trigger === 'manual';
+      return { started: false, queued: true, runId: active.id as string };
+    }
 
     const [{ id }] = await this.rows(
       `INSERT INTO pim_analysis_runs (status, trigger, started_by) VALUES ('running', $1, $2) RETURNING id`,
       [trigger, userId],
     );
-    void this.executeAnalysis(id as string);
-    return { started: true, runId: id as string };
+    // A manual run also re-reads the catalogue, eBay listings and listing
+    // records; a run after an enrichment apply does not need to.
+    void this.executeAnalysis(id as string, trigger === 'manual');
+    return { started: true, queued: false, runId: id as string };
   }
 
-  private async executeAnalysis(runId: string) {
+  private async executeAnalysis(runId: string, refreshSources = false) {
     const runner = this.db.createQueryRunner();
     try {
       await runner.connect();
@@ -717,7 +758,10 @@ export class PimService implements OnModuleInit {
       if (lock[0]?.locked !== true)
         throw new Error('Another analysis run holds the lock');
       const query: PimQuery = (sql, params) => runner.query(sql, params);
-      const result = await runPimAnalysis(query);
+      const result = await runPimAnalysis(query, {
+        refreshSources,
+        log: (m) => this.logger.log(`PIM analysis ${runId}: ${m}`),
+      });
       await runner.commitTransaction();
       await this.rows(
         `UPDATE pim_analysis_runs SET status = 'completed', finished_at = now(),
@@ -746,6 +790,16 @@ export class PimService implements OnModuleInit {
       ).catch(() => undefined);
     } finally {
       await runner.release().catch(() => undefined);
+      if (this.rerun.requested) {
+        const refresh = this.rerun.refresh;
+        this.rerun = { requested: false, refresh: false };
+        void this.startAnalysis(null, refresh ? 'manual' : 'rerun').catch(
+          (error: Error) =>
+            this.logger.error(
+              `PIM follow-up analysis failed to start: ${error.message}`,
+            ),
+        );
+      }
     }
   }
 
@@ -824,7 +878,7 @@ export class PimService implements OnModuleInit {
       params.push(dto.minConfidence);
       sql += ` AND confidence >= $2`;
     }
-    return { sql: `status = 'pending' AND ${sql}`, params };
+    return { sql, params };
   }
 
   async rejectSuggestions(
@@ -833,8 +887,8 @@ export class PimService implements OnModuleInit {
   ) {
     const { sql, params } = this.selection(dto);
     const rows = await this.rows(
-      `UPDATE pim_enrichment_suggestions SET status = 'rejected', decided_by = $${params.length + 1},
-              decided_at = now() WHERE ${sql} RETURNING id`,
+      `UPDATE pim_enrichment_suggestions SET status = 'rejected', decided_by = ${params.length + 1},
+              decided_at = now() WHERE status = 'pending' AND ${sql} RETURNING id`,
       [...params, userId],
     );
     return { rejected: rowCount(rows) };
@@ -851,88 +905,20 @@ export class PimService implements OnModuleInit {
     await runner.connect();
     await runner.startTransaction();
     try {
-      await runner.query(`SET LOCAL statement_timeout = '120s'`);
-      const marked: unknown = await runner.query(
-        `UPDATE pim_enrichment_suggestions SET status = 'applying' WHERE ${sql} RETURNING id`,
-        params,
-      );
-      const applied = rowCount(marked);
-      if (applied > 0) {
-        // The best suggestion per product and field wins when two rules compete.
-        const pick = (field: string) => `
-          SELECT DISTINCT ON (product_id) product_id, suggested_value, rule
-          FROM pim_enrichment_suggestions
-          WHERE status = 'applying' AND field = '${field}'
-          ORDER BY product_id, confidence DESC`;
-        for (const column of PIM_ENRICHABLE_COLUMNS) {
-          const extra =
-            column === 'category_name'
-              ? `, category_leaf = (string_to_array(s.suggested_value, ':'))[array_length(string_to_array(s.suggested_value, ':'), 1)],
-                   category_root = CASE WHEN position(':' IN s.suggested_value) > 0 THEN split_part(s.suggested_value, ':', 1) END,
-                   category_depth = array_length(string_to_array(s.suggested_value, ':'), 1)`
-              : '';
-          await runner.query(
-            `UPDATE pim_products p
-             SET ${column} = s.suggested_value${extra},
-                 enriched = p.enriched || jsonb_build_object('${column}', s.rule),
-                 updated_at = now()
-             FROM (${pick(column)}) s WHERE s.product_id = p.id`,
-          );
-        }
-        // A new mpn is also a new searchable part number.
-        await runner.query(
-          `INSERT INTO pim_product_part_numbers (product_id, number, kind, raw)
-           SELECT s.product_id, regexp_replace(upper(part), '[^A-Z0-9]', '', 'g'), 'mpn', btrim(part)
-           FROM (${pick('mpn')}) s, regexp_split_to_table(s.suggested_value, '[,;|]') AS part
-           WHERE length(regexp_replace(upper(part), '[^A-Z0-9]', '', 'g')) BETWEEN 4 AND 30
-           ON CONFLICT DO NOTHING`,
-        );
-        await runner.query(
-          `UPDATE pim_products p
-           SET part_numbers = n.numbers,
-               primary_part_number = coalesce(p.primary_part_number, n.numbers[1])
-           FROM (SELECT x.product_id, array_agg(DISTINCT x.number) AS numbers
-                 FROM pim_product_part_numbers x
-                 WHERE x.product_id IN (SELECT product_id FROM (${pick('mpn')}) m)
-                 GROUP BY x.product_id) n
-           WHERE n.product_id = p.id`,
-        );
-
-        const specifics = `
-          SELECT DISTINCT ON (product_id, field) product_id, substr(field, 11) AS name,
-                 field, suggested_value, rule
-          FROM pim_enrichment_suggestions
-          WHERE status = 'applying' AND field LIKE 'specifics.%'
-          ORDER BY product_id, field, confidence DESC`;
-        await runner.query(
-          `UPDATE pim_products p
-           SET specifics = p.specifics || s.obj,
-               specifics_count = (SELECT count(*) FROM jsonb_object_keys(p.specifics || s.obj)),
-               enriched = p.enriched || s.marks,
-               updated_at = now()
-           FROM (SELECT product_id,
-                        jsonb_object_agg(name, jsonb_build_array(suggested_value)) AS obj,
-                        jsonb_object_agg(field, rule) AS marks
-                 FROM (${specifics}) t GROUP BY product_id) s
-           WHERE s.product_id = p.id`,
-        );
-        await runner.query(
-          `INSERT INTO pim_product_specifics (product_id, name, value)
-           SELECT product_id, name, suggested_value FROM (${specifics}) t
-           ON CONFLICT DO NOTHING`,
-        );
-        await runner.query(
-          `UPDATE pim_enrichment_suggestions SET status = 'applied', decided_by = $1, decided_at = now()
-           WHERE status = 'applying'`,
-          [userId],
-        );
-      }
+      // A whole rule can touch 100,000 products.
+      await runner.query(`SET LOCAL statement_timeout = '600s'`);
+      const query: PimQuery = (q, p) => runner.query(q, p);
+      const applied = await applyPimSuggestions(query, sql, params, userId);
       await runner.commitTransaction();
       this.facetCache.clear();
       // Findings and scores depend on the values just written.
       const analysis =
         applied > 0 ? await this.startAnalysis(userId, 'enrichment') : null;
-      return { applied, analysisStarted: analysis?.started ?? false };
+      return {
+        applied,
+        analysisStarted: analysis?.started ?? false,
+        analysisQueued: analysis?.queued ?? false,
+      };
     } catch (error) {
       await runner.rollbackTransaction().catch(() => undefined);
       throw error;

@@ -35,6 +35,20 @@ const NORM = (expr: string) =>
   `regexp_replace(lower(${expr}), '[^a-z0-9]', '', 'g')`;
 
 /** Hosts the business controls or eBay serves; anything else can disappear. */
+/**
+ * Photo hosts whose URLs do not load for the public: the bucket without the
+ * account suffix no longer exists (NoSuchBucket, 51,849 export URLs) and the
+ * bucket with it is private (403). The files are served by the app at
+ * {{IMAGE_BASE}}<same key>, which runPimAnalysis fills in.
+ */
+export const UNREACHABLE_IMAGE_URL =
+  '^https?://solarrisebackupbucket(-[0-9]+)?\\.s3\\.amazonaws\\.com/';
+
+/** The same photo list with unreachable bucket URLs pointed at the app's image route. */
+export const rehostImages = (expr: string) =>
+  `(SELECT jsonb_agg(regexp_replace(u, '${UNREACHABLE_IMAGE_URL}', '{{IMAGE_BASE}}') ORDER BY i)
+    FROM jsonb_array_elements_text(${expr}) WITH ORDINALITY t(u, i))`;
+
 const TRUSTED_IMAGE_HOST =
   '(ebayimg\\.com|ebaystatic\\.com|ebaymag\\.com|gridxconnect\\.io|omnicoreholding\\.com|amazonaws\\.com)$';
 
@@ -99,15 +113,13 @@ export const PIM_RULES: PimRule[] = [
     sql: `SELECT p.id, jsonb_build_object('mpn', p.mpn,
                    'specific', p.specifics -> 'Manufacturer Part Number')
           FROM pim_products p
-          WHERE EXISTS (SELECT 1 FROM pim_product_part_numbers a
-                        WHERE a.product_id = p.id AND a.kind = 'mpn')
-            AND EXISTS (SELECT 1 FROM pim_product_part_numbers b
-                        WHERE b.product_id = p.id AND b.kind = 'mpn_spec')
-            AND NOT EXISTS (
-              SELECT 1 FROM pim_product_part_numbers a
-              JOIN pim_product_part_numbers b
-                ON b.product_id = a.product_id AND b.number = a.number AND b.kind = 'mpn_spec'
-              WHERE a.product_id = p.id AND a.kind = 'mpn')`,
+          JOIN (SELECT product_id,
+                       array_agg(number) FILTER (WHERE kind = 'mpn') AS field_numbers,
+                       array_agg(number) FILTER (WHERE kind = 'mpn_spec') AS spec_numbers
+                FROM pim_product_part_numbers WHERE kind IN ('mpn', 'mpn_spec')
+                GROUP BY product_id) k ON k.product_id = p.id
+          WHERE k.field_numbers IS NOT NULL AND k.spec_numbers IS NOT NULL
+            AND NOT (k.field_numbers && k.spec_numbers)`,
   },
   {
     code: 'brand_spelling_variant',
@@ -242,6 +254,45 @@ export const PIM_RULES: PimRule[] = [
     fix: 'Cut to 24 photos, the eBay maximum.',
     sql: `SELECT id, jsonb_build_object('photos', image_count) FROM pim_products
           WHERE image_count > 24`,
+  },
+  {
+    code: 'photos_unreachable',
+    label: 'No photo loads (dead or private storage link)',
+    kind: 'anomaly',
+    severity: 'critical',
+    ebay: 'blocker',
+    weight: 20,
+    fix: 'Every photo points at a storage bucket that no longer exists or is private. Apply "Photos from the eBay listing or catalogue" or "Working links for photos on app storage".',
+    sql: `SELECT p.id, jsonb_build_object('photos', p.image_count) FROM pim_products p
+          WHERE p.image_count > 0 AND p.images::text LIKE '%solarrisebackupbucket%'
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(p.images) u
+                            WHERE u !~* '${UNREACHABLE_IMAGE_URL}')`,
+  },
+  {
+    code: 'joined_image_links',
+    label: 'Two photo links glued into one',
+    kind: 'anomaly',
+    severity: 'critical',
+    ebay: 'blocker',
+    weight: 8,
+    fix: 'Apply "Split glued photo links"; eBay rejects a picture URL that holds two addresses.',
+    sql: `SELECT id, NULL::jsonb FROM pim_products WHERE images::text ~ '[^"]https?://'`,
+  },
+  {
+    code: 'some_photos_unreachable',
+    label: 'Some photos do not load (dead or private storage link)',
+    kind: 'anomaly',
+    severity: 'warning',
+    ebay: 'optimize',
+    weight: 6,
+    fix: 'Apply "Working links for photos on app storage" to point them at the app, which serves the same files.',
+    sql: `SELECT p.id, jsonb_build_object('unreachable', d.n, 'photos', p.image_count)
+          FROM (SELECT id, images, image_count FROM pim_products
+                WHERE images::text LIKE '%solarrisebackupbucket%' OFFSET 0) p
+          CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE u ~* '${UNREACHABLE_IMAGE_URL}') AS n,
+                                     count(*) AS total
+                              FROM jsonb_array_elements_text(p.images) u) d
+          WHERE p.images::text LIKE '%solarrisebackupbucket%' AND d.n > 0 AND d.n < d.total`,
   },
   {
     code: 'insecure_image',
@@ -652,6 +703,52 @@ export const PIM_RULES: PimRule[] = [
                 AND g.b IS NOT DISTINCT FROM lower(p.brand)
                 AND g.c = coalesce(p.item_condition, '')`,
   },
+
+  // ── Fitment ──
+  {
+    code: 'no_fitment',
+    label: 'No vehicle fitment',
+    kind: 'gap',
+    severity: 'warning',
+    ebay: 'optimize',
+    weight: 6,
+    fix: 'Add the vehicles the part fits (eBay compatibility list). Omni Core has none for this SKU, nor for another SKU with the same part number and brand.',
+    sql: `SELECT p.id, NULL::jsonb FROM pim_products p
+          WHERE p.fitment_count = 0
+            AND (NOT p.specifics ? 'Universal Fitment' OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(
+                              CASE WHEN jsonb_typeof(p.specifics -> 'Universal Fitment') = 'array'
+                                   THEN p.specifics -> 'Universal Fitment' ELSE '[]'::jsonb END) v
+                            WHERE v ILIKE 'yes'))`,
+  },
+  {
+    code: 'fitment_wider_than_title',
+    label: 'Fitment reaches beyond the years in the title',
+    kind: 'anomaly',
+    severity: 'info',
+    ebay: null,
+    weight: 1,
+    fix: 'Check the eBay compatibility list or the title: one of them covers more years than the other.',
+    sql: `SELECT p.id, jsonb_build_object('titleYears', p.year_from || '-' || p.year_to,
+                   'fitmentYears', p.fitment_year_from || '-' || p.fitment_year_to)
+          FROM pim_products p
+          WHERE p.fitment_count > 0 AND p.year_from IS NOT NULL
+            AND (p.fitment_year_from < p.year_from - 1 OR p.fitment_year_to > p.year_to + 1)
+            AND p.year_to >= p.fitment_year_from AND p.year_from <= p.fitment_year_to`,
+  },
+  {
+    code: 'fitment_years_outside_title',
+    label: 'Fitment years do not include the year in the title',
+    kind: 'anomaly',
+    severity: 'info',
+    ebay: null,
+    weight: 1,
+    fix: 'Check the title year or the fitment list; one of them is probably wrong.',
+    sql: `SELECT p.id, jsonb_build_object('titleYears', p.year_from || '-' || p.year_to,
+                   'fitmentYears', p.fitment_year_from || '-' || p.fitment_year_to)
+          FROM pim_products p
+          WHERE p.fitment_count > 0 AND p.year_from IS NOT NULL
+            AND (p.year_to < p.fitment_year_from OR p.year_from > p.fitment_year_to)`,
+  },
 ];
 
 export const PIM_RULES_BY_CODE = new Map(
@@ -678,7 +775,24 @@ export const PIM_ENRICHABLE_COLUMNS = [
   'car_make',
   'category_id',
   'category_name',
+  'item_condition',
+  'images',
+  'description_text',
 ] as const;
+
+/** Fields whose suggested value may be longer than 500 characters. */
+export const PIM_LONG_VALUE_FIELDS = ['images', 'description_text'];
+
+/** Rank of a source for picking the best suggestion when several agree. */
+const SOURCE_RANK = `CASE s.source WHEN 'listing' THEN 1 WHEN 'catalog' THEN 2 ELSE 3 END`;
+const SOURCE_CONFIDENCE = (listing: number, catalog: number, record: number) =>
+  `(CASE s.source WHEN 'listing' THEN ${listing} WHEN 'catalog' THEN ${catalog} ELSE ${record} END)::real`;
+
+/** One list of values as text: ["Front","Left"] → "Front, Left". */
+const valuesText = (expr: string) =>
+  `(SELECT string_agg(DISTINCT btrim(x), ', ') FROM jsonb_array_elements_text(
+      CASE WHEN jsonb_typeof(${expr}) = 'array' THEN ${expr} ELSE jsonb_build_array(${expr} #>> '{}') END) x
+    WHERE btrim(x) <> '')`;
 
 const hasNoSpecific = (name: string) => `NOT p.specifics ? '${name}'`;
 
@@ -820,6 +934,138 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
           FROM pim_products p
           WHERE ${hasNoSpecific('Placement on Vehicle')} AND p.placement IS NOT NULL
             AND p.placement_basis = 'title'`,
+  },
+
+  // ── From Omni Core data matched by SKU (pim_product_sources) ──
+  {
+    rule: 'condition_from_omni',
+    label: 'Condition from the eBay listing or catalogue',
+    field: 'item_condition',
+    basis:
+      'The same SKU is listed on eBay, or is in the catalogue, with this condition.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'item_condition', p.item_condition, s.item_condition,
+                 ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE p.item_condition IS NULL AND s.item_condition IS NOT NULL
+          ORDER BY p.id, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'images_from_omni',
+    label: 'Photos from the eBay listing or catalogue',
+    field: 'images',
+    basis:
+      'The same SKU has more photos on eBay or in the catalogue than in the export.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'images', p.image_count::text || ' photos', s.images::text,
+                 ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE s.image_count >= 1
+            AND (s.image_count > p.image_count
+                 OR (p.image_count > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(p.images) u
+                                                       WHERE u !~* '${UNREACHABLE_IMAGE_URL}')))
+          ORDER BY p.id, s.image_count DESC, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'images_split_links',
+    label: 'Split glued photo links',
+    field: 'images',
+    basis:
+      'Same photos, same order: a link that held two addresses becomes two links (and storage links are pointed at the app).',
+    sql: `SELECT p.id, 'images', p.image_count::text || ' photos',
+                 (SELECT jsonb_agg(regexp_replace(btrim(part), '${UNREACHABLE_IMAGE_URL}', '{{IMAGE_BASE}}') ORDER BY i, j)
+                  FROM jsonb_array_elements_text(p.images) WITH ORDINALITY t(u, i),
+                       regexp_split_to_table(u, '(?=https?://)') WITH ORDINALITY s(part, j)
+                  WHERE btrim(part) <> '')::text,
+                 0.95::real
+          FROM pim_products p
+          WHERE p.images::text ~ '[^"]https?://'`,
+  },
+  {
+    rule: 'images_rehosted',
+    label: 'Working links for photos on app storage',
+    field: 'images',
+    basis:
+      'Same photos, same order. The storage bucket in the link is gone or private; the app serves the same files at its own address.',
+    sql: `SELECT p.id, 'images', p.image_count::text || ' photos', ${rehostImages('p.images')}::text, 0.88::real
+          FROM pim_products p
+          WHERE p.images::text LIKE '%solarrisebackupbucket%'
+            AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(p.images) u WHERE u ~* '${UNREACHABLE_IMAGE_URL}')`,
+  },
+  {
+    rule: 'specifics_from_omni',
+    label: 'Item specifics from the eBay listing or catalogue',
+    field: 'specifics.*',
+    basis:
+      'The same SKU carries this item specific on eBay (English-language site) or in the catalogue.',
+    sql: `SELECT DISTINCT ON (p.id, e.k) p.id, 'specifics.' || e.k, NULL, ${valuesText('e.v')},
+                 ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
+          FROM pim_products p
+          JOIN pim_product_sources s ON s.product_id = p.id
+          CROSS JOIN LATERAL jsonb_each(s.specifics) e(k, v)
+          WHERE NOT p.specifics ? e.k AND length(e.k) BETWEEN 2 AND 65
+            AND ${valuesText('e.v')} IS NOT NULL
+          ORDER BY p.id, e.k, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'brand_from_omni',
+    label: 'Brand from the eBay listing or catalogue',
+    field: 'brand',
+    basis: 'The same SKU states this brand on eBay or in the catalogue.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'brand', p.brand,
+                 coalesce(s.brand, ${valuesText(`s.specifics -> 'Brand'`)}), ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE coalesce(btrim(p.brand), '') = ''
+            AND coalesce(s.brand, ${valuesText(`s.specifics -> 'Brand'`)}) IS NOT NULL
+          ORDER BY p.id, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'mpn_from_omni',
+    label: 'Part number from the eBay listing or catalogue',
+    field: 'mpn',
+    basis:
+      'The same SKU states this manufacturer part number on eBay or in the catalogue.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'mpn', p.mpn,
+                 coalesce(s.mpn, ${valuesText(`s.specifics -> 'Manufacturer Part Number'`)}), ${SOURCE_CONFIDENCE(0.9, 0.85, 0.8)}
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE coalesce(btrim(p.mpn), '') = ''
+            AND coalesce(s.mpn, ${valuesText(`s.specifics -> 'Manufacturer Part Number'`)}) IS NOT NULL
+          ORDER BY p.id, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'category_from_omni',
+    label: 'Specific category from the eBay listing or catalogue',
+    field: 'category_id',
+    basis:
+      'The same SKU sits in this more specific category on eBay or in the catalogue.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'category_id', p.category_id, s.category_id, 0.8::real
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE s.category_id ~ '^[0-9]{2,12}$' AND s.category_id IS DISTINCT FROM p.category_id
+            AND coalesce(btrim(s.category_name), '') <> ''
+            AND s.category_name !~* '(^|:)\\s*other\\M'
+            AND (p.category_id IS NULL OR p.issue_codes && ARRAY['generic_category', 'non_us_category'])
+          ORDER BY p.id, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'category_name_from_omni',
+    label: 'Category name for that category',
+    field: 'category_name',
+    basis: 'Goes with the category from the eBay listing or catalogue.',
+    sql: `SELECT DISTINCT ON (p.id) p.id, 'category_name', p.category_name, s.category_name, 0.8::real
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id
+          WHERE s.category_id ~ '^[0-9]{2,12}$' AND s.category_id IS DISTINCT FROM p.category_id
+            AND coalesce(btrim(s.category_name), '') <> ''
+            AND s.category_name !~* '(^|:)\\s*other\\M'
+            AND (p.category_id IS NULL OR p.issue_codes && ARRAY['generic_category', 'non_us_category'])
+          ORDER BY p.id, ${SOURCE_RANK}`,
+  },
+  {
+    rule: 'description_from_catalog',
+    label: 'Part description from the catalogue',
+    field: 'description_text',
+    basis:
+      'The catalogue holds a written description of this SKU; the export has only template or generic text.',
+    sql: `SELECT p.id, 'description_text', left(p.description_text, 200), s.description_text, 0.85::real
+          FROM pim_products p JOIN pim_product_sources s ON s.product_id = p.id AND s.source = 'catalog'
+          WHERE p.description_unique_len < 80 AND length(s.description_text) >= 200`,
   },
 ];
 

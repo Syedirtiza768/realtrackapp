@@ -13,6 +13,14 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-13 — PIM fitment: one source per product, held to the title years
+**Decision:** A product's fitment comes from one source, the best that has rows: the live eBay compatibility list, then catalogue `fitment_rows`, then listing-record `part_fitments`, then another PIM product with the same primary part number and brand. Catalogue, record and same-part rows are trimmed to the years in the title when the title has them; the live eBay list is kept as it is.
+**Why:** Mixing sources added broad rows to good ones. In a 4,000-SKU sample, 1,184 of 2,106 products with title years had catalogue fitment wider than the title, often a whole model range (a 2010–2016 Audi A4 wiper blade listed for 1996–2025). The title states the donor or application years the lister checked. What eBay already shows is what buyers see, so it wins when present.
+
+## 2026-12-13 — PIM rewrites photo links on the old storage buckets to the app's image route
+**Decision:** Links on `solarrisebackupbucket.s3.amazonaws.com` (bucket deleted, `NoSuchBucket`) and on the private `solarrisebackupbucket-530142863136` bucket (403) become `<FRONTEND_BASE_URL>/api/storage/serve/<key>`, as suggestions ("Working links for photos on app storage") for PIM products and directly in `pim_product_sources`.
+**Why:** 51,849 export URLs, and every photo of 2,389 products, pointed at the deleted bucket, but the app still serves 21 of 22 sampled files under the same key. Catalogue and listing-record photos are on the private bucket. The links are suggestions so a person can still decide; the live eBay photo set is preferred when there is one ("Photos from the eBay listing or catalogue" is applied first).
+
 ## 2026-12-13 — PIM stores the part-specific description text, not the HTML; analysis is SQL, not AI
 **Decision:** The PIM import keeps `description_text` (what is said about this part), a template fingerprint, the original length and policy flags. It does not store the description HTML. Findings, scores, eBay status and enrichment suggestions come from set-based SQL rules (`backend/src/pim/pim-rules.ts`), and the overview and AI tools read a stored digest (`pim_analysis_runs.summary`).
 **Why:** 2.5 GB of the 2.8 GB export is listing HTML, almost all of it 92 store templates; the part-specific text is about 23 MB. Production's disk was 86% full in November 2026. Rules in SQL run over 103,469 products in about 75 seconds, give the same answer every time and cost nothing per run, so AI is left for the work rules cannot do (rewriting a thin title or description), on the products the findings point to.

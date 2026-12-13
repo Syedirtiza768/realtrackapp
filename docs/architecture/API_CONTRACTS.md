@@ -1056,10 +1056,10 @@ Controller `backend/src/pim/pim.controller.ts`. All routes need `pim.view`; the 
 | GET | `/pim/overview` | `{products, summary, analysis, lastImport, rules, suggestionRules, notInSource}`. `summary` is the stored digest of the last analysis |
 | GET | `/pim/products` | `{total, page, pageSize, items, fuzzy?}`. Filters: `q, brand, categoryId, source, make, partType, condition, ebayStatus, issue, locale, minScore, maxScore, priceMin, priceMax, year, inStock, hasImages`; `sort`, `page`, `pageSize` (max 200). With `compact=true` and `fields=a,b` returns `{columns, rows}` |
 | GET | `/pim/products/facets` | Buckets for brand, source, make, partType, condition, ebayStatus, locale, categoryId and issue under the same filters. Cached 30 s |
-| GET | `/pim/products/:id` | One product with findings, suggestions, part numbers and other SKUs of the same part number |
+| GET | `/pim/products/:id` | One product with findings, suggestions, part numbers, other SKUs of the same part number, `fitments` (up to 300 year ranges) and `sources` (catalogue / eBay listings / listing record, matched by SKU) |
 | GET | `/pim/aggregate` | `{groupBy, groups, columns, rows}`: products, units, stockValue, avgPrice, medianPrice, avgQuality, ready, optimize, blocked per group. `groupBy` is a named dimension or `specific:<name>` |
 | GET | `/pim/suggestions` | Suggestions by `rule` and `status`, plus counts per rule |
-| POST | `/pim/suggestions/apply` | Body `{ids}` or `{rule}`, optional `minConfidence`. Writes the product master and starts an analysis. `{applied, analysisStarted}` |
+| POST | `/pim/suggestions/apply` | Body `{ids}` or `{rule}`, optional `minConfidence`. Writes the product master and starts an analysis. `{applied, analysisStarted, analysisQueued}`; queued means one is running and another follows it |
 | POST | `/pim/suggestions/reject` | Body `{ids}` or `{rule}`. `{rejected}` |
 | POST | `/pim/analysis/run` | Starts an analysis in the background unless one is running. `{started, runId}` |
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { pimApi, type PimProductDetail } from '../../lib/pimApi';
+import { pimApi, pimFieldLabel, pimValuePreview, PIM_SOURCE_LABEL, type PimProductDetail } from '../../lib/pimApi';
 import { toProxyUrl } from '../../lib/imageUrl';
 import { ErrorState, LoadingPlaceholder } from '../ui/StatusBlock';
 import { buttonClass, fmtDateTime, fmtInt, fmtPrice, ImpactBadge, IssueDetail, ScorePill, StatusBadge } from './pimShared';
@@ -14,10 +14,9 @@ const KIND_LABEL: Record<string, string> = {
   upc: 'UPC / EAN',
 };
 
-const fieldLabel = (field: string) =>
-  field.startsWith('specifics.')
-    ? `Item specific: ${field.slice('specifics.'.length)}`
-    : ({ brand: 'Brand', mpn: 'Part number', car_make: 'Vehicle make', category_id: 'Category id', category_name: 'Category path' }[field] ?? field);
+const fieldLabel = pimFieldLabel;
+
+const yearSpan = (from: number, to: number) => (from === to ? String(from) : `${from}–${to}`);
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -181,8 +180,8 @@ export default function PimProductDrawer({
                       <div className="min-w-0 flex-1">
                         <p className="text-slate-900 dark:text-slate-100">
                           <span className="font-medium">{fieldLabel(s.field)}</span>
-                          {s.currentValue ? <span className="text-slate-500"> {s.currentValue} →</span> : null}{' '}
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.suggestedValue}</span>
+                          {s.currentValue ? <span className="text-slate-500"> {pimValuePreview(s.field, s.currentValue)} →</span> : null}{' '}
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{pimValuePreview(s.field, s.suggestedValue)}</span>
                         </p>
                         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                           {s.basis} Confidence {Math.round(s.confidence * 100)}%.
@@ -254,6 +253,61 @@ export default function PimProductDrawer({
                 </dl>
               </Section>
             ) : null}
+
+            <Section title={`Vehicle fitment (${fmtInt(product.fitmentCount)}${product.fitmentCount > product.fitments.length ? `, first ${product.fitments.length} shown` : ''})`}>
+              {product.fitments.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  None. Omni Core has no fitment for this SKU, nor for another SKU with the same part number and brand.
+                </p>
+              ) : (
+                <div className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                      <tr>
+                        <th className="px-3 py-1.5 font-medium">Years</th>
+                        <th className="px-3 py-1.5 font-medium">Make</th>
+                        <th className="px-3 py-1.5 font-medium">Model</th>
+                        <th className="px-3 py-1.5 font-medium">Trim / engine</th>
+                        <th className="px-3 py-1.5 font-medium">From</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {product.fitments.map((f, i) => (
+                        <tr key={i}>
+                          <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{yearSpan(f.yearFrom, f.yearTo)}</td>
+                          <td className="px-3 py-1.5">{f.make}</td>
+                          <td className="px-3 py-1.5">{f.model}</td>
+                          <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{[f.trim, f.engine].filter(Boolean).join(' · ') || '-'}</td>
+                          <td className="whitespace-nowrap px-3 py-1.5 text-xs text-slate-500">{PIM_SOURCE_LABEL[f.source] ?? f.source}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Section>
+
+            <Section title="In Omni Core">
+              {product.sources.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">This SKU is not in the catalogue, the eBay listings or the listing records.</p>
+              ) : (
+                <ul className="space-y-1.5 text-sm">
+                  {product.sources.map((s) => (
+                    <li key={s.source} className="text-slate-700 dark:text-slate-200">
+                      <span className="font-medium">{PIM_SOURCE_LABEL[s.source] ?? s.source}</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {s.source === 'listing'
+                          ? ` · ${fmtInt(s.listings)} listing${s.listings === 1 ? '' : 's'}, ${fmtInt(s.liveListings)} live${s.marketplace ? `, best on ${s.marketplace}` : ''}`
+                          : ''}
+                        {s.condition ? ` · ${s.condition}` : ''}
+                        {` · ${fmtInt(s.imageCount)} photos · ${fmtInt(s.specificsCount)} specifics`}
+                        {s.fitmentCount ? ` · ${fmtInt(s.fitmentCount)} fitment rows` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
 
             <Section title="Description">
               <p className="text-xs text-slate-500 dark:text-slate-400">

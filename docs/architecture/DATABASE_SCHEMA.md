@@ -444,3 +444,13 @@ Migration `1793100000000-CreatePimTables`. Raw SQL through `DataSource`; there a
 | `pim_import_batches` | `id` uuid | One row per import run |
 
 Child tables reference `pim_products` with `ON DELETE CASCADE`. Trigger `trg_pim_products_search` (function `pim_products_search_update`) maintains `search_tsv` and `search_text` and fires only on writes to the searched columns. GIN indexes: `search_tsv`, `search_text` (trigram), `part_numbers`, `issue_codes`, `specifics`. Size after the December 2026 import: about 900 MB.
+
+### PIM sources and fitment (2026-12-13, migration `1793200000000-PimProductSources`)
+
+| Table / column | Notes |
+|---|---|
+| `pim_product_sources` | PK (`product_id`, `source`); `source` is `listing`, `catalog` or `record`. Brand, MPN, condition (new / used / remanufactured), category, photos (jsonb, ≤ 24), specifics (jsonb), description text, fitment count, listing and live-listing counts. Rebuilt by the source sync |
+| `pim_product_fitments` | `year_from`, `year_to`, `make`, `model`, `trim`, `engine`, `source` (`listing`, `catalog`, `record`, `same_part`). Indexes (`product_id`, `year_from`, `year_to`) and (lower(make), lower(model), `year_from`) |
+| `pim_products` | New: `fitment_count`, `fitment_year_from`, `fitment_year_to`, `fitment_makes` text[], `live_listings` |
+
+`pim_enrichment_suggestions.status` can also be `superseded`. New object only otherwise.

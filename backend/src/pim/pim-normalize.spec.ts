@@ -7,6 +7,7 @@ import {
   detectYears,
   extractPartNumbers,
   htmlToSegments,
+  imageList,
   normalizePartNumber,
   normalizeProduct,
   normalizeSpecifics,
@@ -267,6 +268,21 @@ describe('pim-normalize', () => {
 
     it('returns null without a SKU', () => {
       expect(normalizeProduct({ title: 'x' }, ctx)).toBeNull();
+    });
+  });
+
+  describe('imageList', () => {
+    it('splits two links glued together and drops repeats', () => {
+      const { images, hosts, joined } = imageList([
+        'https://a.example/1.jpghttps://b.example/2.jpg',
+        'https://a.example/1.jpg',
+      ]);
+      expect(images).toEqual([
+        'https://a.example/1.jpg',
+        'https://b.example/2.jpg',
+      ]);
+      expect(hosts).toEqual(['a.example', 'b.example']);
+      expect(joined).toBe(1);
     });
   });
 

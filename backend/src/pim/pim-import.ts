@@ -253,6 +253,30 @@ const REPLACED = [
   'part_numbers',
   'primary_part_number',
 ];
+/**
+ * Columns an enrichment suggestion may have replaced, by the enriched key that
+ * marks it. On re-import the enriched value stays: the file still carries the
+ * old one.
+ */
+const ENRICHED_GROUPS: Record<string, string[]> = {
+  images: ['images', 'image_count', 'image_hosts'],
+  item_condition: ['item_condition', 'condition_basis'],
+  description_text: [
+    'description_text',
+    'description_unique_len',
+    'description_len',
+  ],
+  category_name: ['category_leaf', 'category_root', 'category_depth'],
+};
+const keepEnriched = (column: string) => {
+  const key = Object.keys(ENRICHED_GROUPS).find((k) =>
+    ENRICHED_GROUPS[k].includes(column),
+  );
+  return key
+    ? `CASE WHEN pim_products.enriched ? '${key}' THEN pim_products.${column} ELSE EXCLUDED.${column} END`
+    : `EXCLUDED.${column}`;
+};
+
 /** Columns an applied suggestion may have filled: an empty file value keeps them. */
 const KEPT_WHEN_EMPTY = [
   'brand',
@@ -287,7 +311,7 @@ const UPSERT_SQL = `
     d.primary_part_number, $2::uuid, now(), now()
   FROM data d
   ON CONFLICT (sku) DO UPDATE SET
-    ${REPLACED.map((c) => `${c} = EXCLUDED.${c}`).join(', ')},
+    ${REPLACED.map((c) => `${c} = ${keepEnriched(c)}`).join(', ')},
     ${KEPT_WHEN_EMPTY.map((c) => `${c} = coalesce(EXCLUDED.${c}, pim_products.${c})`).join(', ')},
     specifics = (
       SELECT coalesce(jsonb_object_agg(substr(k, 11), pim_products.specifics -> substr(k, 11)), '{}'::jsonb)
@@ -497,7 +521,10 @@ export async function importPimFile(
       );
       const runId = asText(runRow?.id);
       try {
-        const result = await runPimAnalysis(query);
+        const result = await runPimAnalysis(query, {
+          refreshSources: true,
+          log,
+        });
         await query(
           `UPDATE pim_analysis_runs SET status = 'completed', finished_at = now(),
              product_count = $2, issue_count = $3, suggestion_count = $4, summary = $5::jsonb
