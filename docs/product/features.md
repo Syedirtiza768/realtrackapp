@@ -191,3 +191,7 @@ Detailed business/feature narrative (sales-oriented) is preserved in
 
 The app shell and login use "Omni Core"; the internal database name remains `listingpro`.
 Standardize before external use. (Tracked in known-gaps.)
+
+## Product information (PIM)
+
+Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM export. It finds a product by words, SKU or part number in any notation, says for each product whether it is ready for eBay, needs optimization or is blocked, lists what is missing or inconsistent, and proposes values it can fill from data already present. Details: [pim.md](pim.md).

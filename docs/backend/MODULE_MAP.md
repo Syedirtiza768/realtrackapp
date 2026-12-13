@@ -376,3 +376,18 @@ FashionIntakeController exposes protected capture, warehouse, batch/SKU, generat
 | `mcp.config.ts` | base URL, TTLs, redirect allowlist |
 
 See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
+
+## PIM module (2026-12-13)
+
+`backend/src/pim/`, registered in `app.module.ts`.
+
+| File | Role |
+|---|---|
+| `pim-normalize.ts` | Pure functions: item-specifics shapes and languages, part numbers, description text and flags, year / make / condition / placement / part type from the title |
+| `pim-import.ts` | Two-pass streaming import and batched upsert by SKU; `importPimFile(query, file, options)` |
+| `pim-rules.ts` | `PIM_RULES` (findings) and `PIM_SUGGESTION_RULES` (enrichment), each one SQL SELECT |
+| `pim-analysis.ts` | `runPimAnalysis(query)`: findings, scores, eBay status, suggestions, digest |
+| `pim.service.ts` | Search, facets, aggregate, detail, overview, apply / reject, background analysis run |
+| `pim.controller.ts`, `pim.dto.ts` | `/api/pim` routes and validation |
+
+The analysis and the import take a `query` function, so the service (one transaction on a query runner) and the script (`src/scripts/pim-import.ts`, a plain connection) share them. Tests: `pim-normalize.spec.ts`.

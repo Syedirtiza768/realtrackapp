@@ -445,6 +445,22 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'Sign in from Claude, ChatGPT or another MCP client at /api/mcp. The assistant gets read-only tools that act with this user’s own permissions.',
   ),
 
+  // ── Product information management (PIM) ──
+  p(
+    'pim.view',
+    'View product information (PIM)',
+    'pim',
+    MANAGER_UP,
+    'Search the product master and read its eBay readiness, gaps, anomalies and enrichment suggestions.',
+  ),
+  p(
+    'pim.manage',
+    'Run PIM analysis and apply enrichment',
+    'pim',
+    SUPER_AND_ADMIN,
+    'Re-run the analysis and apply or reject enrichment suggestions. Applying writes to the product master.',
+  ),
+
   // ── Motors intelligence ──
   p('motors.view', 'View motors intelligence', 'motors', READ_ONLY),
   p('motors.manage', 'Manage motors products', 'motors', READ_WRITE),
@@ -843,6 +859,7 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   'settings/integrations/ebay': 'ebay.view',
   'settings/ai-routing': 'ai.routing.view',
   'image-drive': 'image_drive.view',
+  pim: 'pim.view',
   // Parts Search portal (/parts-search) — same gate as the Auto Parts workspace.
   'parts-search': 'dashboard.view',
 };

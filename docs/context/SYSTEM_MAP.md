@@ -291,3 +291,9 @@ FashionCapturePage uploads fixed photo slots to organization storage as WebP, cr
 - `McpServerService` — JSON-RPC.
 
 See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
+
+## Product Information Management (2026-12-13)
+
+- Backend: `backend/src/pim/` (`pim-normalize.ts` record normalization, `pim-import.ts` streaming import, `pim-rules.ts` rules, `pim-analysis.ts` analysis and digest, `pim.service.ts`, `pim.controller.ts`), script `backend/src/scripts/pim-import.ts`, migration `1793100000000-CreatePimTables`.
+- Frontend: `src/components/pim/`, `src/lib/pimApi.ts`, route in `src/App.tsx`.
+- MCP tools `pim_*` in `backend/src/mcp/mcp-tools.service.ts`.

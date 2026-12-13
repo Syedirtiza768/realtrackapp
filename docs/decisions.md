@@ -13,6 +13,18 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-13 — PIM stores the part-specific description text, not the HTML; analysis is SQL, not AI
+**Decision:** The PIM import keeps `description_text` (what is said about this part), a template fingerprint, the original length and policy flags. It does not store the description HTML. Findings, scores, eBay status and enrichment suggestions come from set-based SQL rules (`backend/src/pim/pim-rules.ts`), and the overview and AI tools read a stored digest (`pim_analysis_runs.summary`).
+**Why:** 2.5 GB of the 2.8 GB export is listing HTML, almost all of it 92 store templates; the part-specific text is about 23 MB. Production's disk was 86% full in November 2026. Rules in SQL run over 103,469 products in about 75 seconds, give the same answer every time and cost nothing per run, so AI is left for the work rules cannot do (rewriting a thin title or description), on the products the findings point to.
+**Also decided:**
+- The import is a script, not an upload. A 2.8 GB request body does not fit the backend's memory limit (the catalog CSV import has run out of heap on far smaller files).
+- The product master is one data set per installation, gated by `pim.view` / `pim.manage`, not scoped per workspace. It comes from one export that spans stores.
+- Template text is found by repetition across products, not by parsing each template. A template change needs no code change.
+- `<input type="radio">` in a description is not active content (CSS-only galleries). Treating it as such blocked 39,183 products in the first run. Only `<script>`, frames, a `<form action>` and inline event handlers block.
+- The primary part number is the MPN item specific when present. Vendor feeds put OE cross-references with the car maker's name in `mpn` ("TOYOTA 04465-02061").
+- Suggestions keep their id across analysis runs (merge, not delete-and-insert), because the page holds ids while a run is in progress.
+- eBay readiness is judged from rules and the cached taxonomy (`ebay_categories`), with Brand + Manufacturer Part Number as the baseline when a category is not cached. It does not call eBay.
+
 ## 2026-12-12 — The publish dialog shows stores it cannot publish to, with the reason
 
 **Problem.** The user asked to see all auto-parts stores in the catalogue publish dialog. `getStoresByChannel('ebay')` drops a store when its eBay account is not `active`, the store's marketplace has no row on the account, or a native-OAuth marketplace lacks a default shipping, payment or return policy. The dialog showed 10-11 of 15 active Super Admin stores and gave no hint why the rest were missing.

@@ -95,6 +95,8 @@ const BusinessIndustrialReviewPage = lazy(() => import('./components/business-in
 const BusinessIndustrialStoresPage = lazy(() => import('./components/business-industrial/BusinessIndustrialStoresPage'));
 const BusinessIndustrialIncidentsPage = lazy(() => import('./components/business-industrial/BusinessIndustrialIncidentsPage'));
 const BusinessIndustrialUsersPage = lazy(() => import('./components/business-industrial/BusinessIndustrialUsersPage'));
+// Product Information Management: product master, eBay readiness, findings, enrichment (backend pim module)
+const PimPage = lazy(() => import('./components/pim/PimPage'));
 const PartsSearchShell = lazy(() => import('./components/parts-search/PartsSearchShell'));
 const PartsSearchHomePage = lazy(() => import('./components/parts-search/PartsSearchHomePage'));
 const PartsSearchResultsPage = lazy(() => import('./components/parts-search/PartsSearchResultsPage'));
@@ -134,6 +136,8 @@ function AutoPartsRoutes() {
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
         <Route path="catalog" element={protect('catalog.view', <CatalogManager />)} />
         <Route path="catalog/import" element={protect('catalog.import', <CatalogImportDashboard />)} />
+        {/* Product information (PIM): /api/pim, gated on pim.view */}
+        <Route path="pim" element={protect('pim.view', <PimPage />)} />
         <Route path="catalog/motors-filters" element={protect('catalog.view', <CatalogMotorsFiltersPage />)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />

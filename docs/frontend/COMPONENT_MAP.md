@@ -324,3 +324,7 @@ tracks publish jobs through a terminal result.
 | FashionActivityReportPage | Activity summary, actor and item filters, publication destinations, and CSV export. |
 | FashionPublishModal | Per-item-batch destination store selection and per-store eBay policy selection from Catalog. |
 | FashionWarehousesPanel / FashionMeasurementChart | Fashion warehouse settings and reusable measurement templates/chart image creation. |
+
+## PIM components (2026-12-13)
+
+`src/components/pim/`: `PimPage.tsx` (tabs, Overview and Findings views), `PimProductsTab.tsx` (search, facet filters, table), `PimProductDrawer.tsx` (one product: findings, suggestions, specifics, part numbers, description, same part on other SKUs), `PimEnrichmentTab.tsx` (rules, review list, apply / reject), `pimShared.tsx` (status badge, score, formatters). API client `src/lib/pimApi.ts`.

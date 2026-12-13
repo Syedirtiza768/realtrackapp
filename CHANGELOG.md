@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-13 — New: Product Information Management (PIM) page for Auto Parts
+
+- New page `/auto-parts/pim` ("Product Info (PIM)" in the Auto Parts sidebar) with four views: Overview (eBay readiness, quality, field coverage), Products (search, filters, detail drawer), Findings and Enrichment. Frontend: `src/components/pim/`, `src/lib/pimApi.ts`.
+- New backend module `backend/src/pim/` and API `/api/pim` (overview, products, facets, product detail, aggregate, suggestions, apply, reject, analysis run).
+- Migration `1793100000000-CreatePimTables`: seven new `pim_*` tables. Nothing existing is altered.
+- New script `npm run pim:import -- <file>`: streams a PIM export (`pim_products.json`, 2.8 GB, 103,469 products) into the tables in about 5 minutes, then runs the analysis. It also reads a `.json.gz` file directly. The 2.5 GB of description HTML is reduced to the part-specific text (about 23 MB); the HTML is not stored.
+- Analysis: 46 SQL rules for gaps, anomalies and eBay checks give every product a quality score and an eBay status (ready / optimize / blocked). 12 enrichment rules propose values from data already present; they are applied only on request and never touch eBay. No AI is used.
+- New permissions `pim.view` (super admin, admin, manager) and `pim.manage` (super admin, admin).
+- MCP connector: four read-only tools (`pim_overview`, `pim_aggregate`, `pim_search`, `pim_get_product`).
+- Not deployed. Production has no PIM tables or data yet. Details: docs/product/pim.md, docs/decisions.md 2026-12-13.
+
 ## 2026-12-12 — Fix: the catalogue publish dialog lists every active eBay store
 
 - `stores.service.ts` / `stores.controller.ts`: `GET /stores/by-channel/ebay?includeUnavailable=1` also returns active stores that cannot be published to, with `publishable: false`, `unavailableReason` (eBay sign-in expired / account disabled, marketplace not set up on the account, or which default policy is missing) and `ownerOrganizationId`. Publishable stores carry `publishable: true`. Without the flag the response is unchanged.

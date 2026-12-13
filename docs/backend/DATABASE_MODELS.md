@@ -155,3 +155,7 @@ See docs/architecture/FASHION_QUICK_CAPTURE.md.
   tokens of one connection.
 
 See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
+
+## PIM tables have no entities (2026-12-13)
+
+The `pim_*` tables (migration `1793100000000`) are read and written with raw SQL in `backend/src/pim/`. Bulk upserts use `jsonb_to_recordset`, and the analysis is set-based SQL, so entity classes would add nothing. See docs/architecture/DATABASE_SCHEMA.md.

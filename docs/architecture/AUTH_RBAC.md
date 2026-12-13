@@ -371,3 +371,12 @@ hand (SQL in [MCP_SERVER.md](MCP_SERVER.md)).
 
 MCP OAuth tokens are separate from the web app's JWTs. They are opaque, stored hashed in
 `mcp_oauth_tokens`, and accepted only at `/api/mcp`.
+
+## Product information permissions (2026-12-13)
+
+| Permission | Default roles | Opens |
+|---|---|---|
+| `pim.view` | super_admin, admin, manager | `/auto-parts/pim`, every GET under `/api/pim`, the MCP `pim_*` tools |
+| `pim.manage` | super_admin, admin | Re-run the analysis; apply or reject enrichment suggestions |
+
+The POST routes require both keys. Sidebar module key `pim` maps to `pim.view`. Customized roles are not changed by the registry sync; grant the keys in Settings → Permissions.

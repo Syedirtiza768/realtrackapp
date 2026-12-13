@@ -1,0 +1,186 @@
+# Product Information Management (PIM)
+
+**Added:** 2026-12-13 · **Route:** `/auto-parts/pim` · **API:** `/api/pim` · **Module:** `backend/src/pim/`
+
+## Purpose
+
+One place to hold the auto-parts product master, find any product fast, and answer three
+questions about every product without reading it by hand or spending AI tokens:
+
+1. **Is it a sellable eBay listing?** Each product is `ready`, `optimize` or `blocked`, with the reasons.
+2. **What is missing or wrong?** Gaps (missing data), anomalies (data that contradicts itself or its peers) and eBay checks.
+3. **What can be filled in from data already here?** Enrichment suggestions, applied only on request.
+
+The source is a PIM export, `pim_products.json`: a JSON array with one product per line and
+17 fields (`sku`, `title`, `description`, `brand`, `category_id`, `category_name`, `mpn`,
+`car_make`, `price`, `currency`, `quantity`, `images`, `item_specifics`, `source`,
+`enrichment_source`, `created_at`, `updated_at`). The December 2026 export is 2.8 GB and
+holds 103,469 products, all with a distinct SKU.
+
+## What the export looks like (measured 2026-12-13)
+
+- 2.5 GB of the 2.8 GB is description HTML: 89,711 products carry a full eBay listing page
+  (up to 104 KB each, 92 distinct store templates). The text about the part itself is
+  about 23 MB in total.
+- `item_specifics` comes in three shapes: `[{Name, Value, Source}]` (83,078 products),
+  `[{Aspect: [values]}]` (4,366) and `[{name, value}]` (9). 16,016 products have none
+  (`[]` or `[{}]`). Names appear in English, German, Italian, French and Spanish.
+- Two sources: `csku` (81,409 products, listings taken from eBay stores) and `vendor`
+  (22,060, supplier feeds such as FEBEST and STELLOX).
+- Vendor rows put OE cross-references with the car maker's name in `mpn`
+  (`TOYOTA 04465-02061, …`) and the supplier's own number in the MPN item specific.
+- There is **no** condition field, no fitment (compatibility) list, no shipping or return
+  policy, no weight or dimensions, no cost price and no record of which store a SKU is
+  live on. The overview page lists these under "Not in the source data".
+
+## Storage
+
+Migration `1793100000000-CreatePimTables`. All tables are new; nothing existing changes.
+
+| Table | Holds |
+|---|---|
+| `pim_products` | One row per SKU: source fields, derived fields, quality score, eBay status, search document |
+| `pim_product_part_numbers` | Every part number, normalized to upper-case letters and digits, with its kind (`mpn`, `mpn_spec`, `oem`, `interchange`, `superseded`, `upc`) |
+| `pim_product_specifics` | Item specifics as rows, with canonical English names and the name as written |
+| `pim_product_issues` | One row per finding, with what the rule found (`detail`) |
+| `pim_enrichment_suggestions` | Proposed values with rule, confidence and status (`pending`, `applied`, `rejected`) |
+| `pim_analysis_runs` | Each analysis run and its digest (`summary` jsonb) |
+| `pim_import_batches` | Each import run and its counts |
+
+After the full import the tables take about 900 MB including indexes (`pim_products` 610 MB).
+
+### What is not stored, and why
+
+The description HTML is **not** stored. The importer keeps the text that is specific to the
+product (`description_text`), a fingerprint of the store template (`description_template`),
+the original length (`description_len`), the length of the part-specific text
+(`description_unique_len`) and policy flags (`description_flags`). Storing the HTML would
+add 2.5 GB of repeated template CSS to a production database whose disk was 86% full in
+November 2026. The export file remains the record of the original HTML.
+
+Template text is recognized by repetition: pass 1 of the import counts each block of
+visible text across a third of the HTML descriptions, and a block seen in at least 0.1%
+of them (bounded to 8–25 documents) is template. Plain-text descriptions repeated 10 or
+more times ("steering tie rod", 283 products) count as generic too.
+
+### Derived columns
+
+Filled by `pim-normalize.ts` from the title, the specifics and the source:
+`category_leaf` / `category_root` / `category_depth`, `image_count`, `image_hosts`,
+`specifics_count`, `part_type` (Type specific, else a known part-type phrase of two or more
+words in the title), `placement`, `country_of_origin`, `item_condition` (from the title, or
+`new` for the vendor source) with `condition_basis`, `make`, `year_from` / `year_to`,
+`vin`, `donor_id` (PartOut ID), `locale`, `part_numbers`, `primary_part_number` (the MPN
+item specific if present, else the first number of `mpn`).
+
+### Indexes and search
+
+`search_tsv` (weighted full text: SKU, part numbers and title first, then brand, make, part
+type, category and number, then specific values, then description text) and `search_text`
+(lower-cased SKU, title, brand and number) are kept by trigger
+`trg_pim_products_search`. The trigger only fires when one of those columns is written, so
+an analysis run that updates every score does not rebuild the search document.
+
+A search matches in three ways, each with its own GIN index, combined with OR:
+
+1. words, stemmed (`search_tsv`, `websearch_to_tsquery`: quotes and `-word` work);
+2. any fragment of SKU, title, brand or number (`search_text`, trigram);
+3. a part number in any notation (`part_numbers` array, exact after normalization:
+   `A 202 626 07 11` and `32-10-6-784-716` find `A2026260711` and `32106784716`).
+
+If nothing matches, the search runs once more with trigram word similarity (typo
+tolerance) and the response says `fuzzy: true`. Results rank on the title, with a bonus
+when the title holds every word. Measured on 103,469 products locally: 20–90 ms for
+typical queries, about 300 ms for a brand name that matches 14,000 products.
+
+Other indexes: btree on brand, category id, source, make, part type, price, primary part
+number and (eBay status, quality score); GIN on `issue_codes` and `specifics`.
+
+## Analysis
+
+`pim-rules.ts` holds 46 rules. Each is one set-based SELECT returning `(product_id, detail)`.
+`runPimAnalysis` (`pim-analysis.ts`) replaces the findings, sets `quality_score`
+(100 minus the weights of the product's findings), `issue_codes` and `ebay_status`,
+rebuilds the suggestions and stores the digest. On the full data set a run takes about
+75 seconds. No AI is involved.
+
+`ebay_status`:
+- `blocked`: at least one finding with `ebay: 'blocker'` (eBay would reject the listing,
+  or there is nothing to sell).
+- `optimize`: no blocker, but at least one `ebay: 'optimize'` finding of severity warning
+  or critical.
+- `ready`: neither. Info-level findings do not hold a product back.
+
+eBay facts the thresholds rest on (ebay.com, Parts & Accessories): titles hold 80
+characters; a listing takes 1 to 24 pictures; pictures must be HTTPS; active content
+(script, submitting forms, frames) is removed from descriptions; links that leave eBay and
+contact details break the links policy; Brand and Manufacturer Part Number are required
+item specifics in parts categories. When `ebay_categories` holds the category (the
+taxonomy cache filled by part identification), its `required_aspects` and `is_leaf` are
+used instead of the Brand + MPN baseline.
+
+Result on the December 2026 export: 6,416 ready (6.2%), 79,177 optimize (76.5%),
+17,876 blocked (17.3%); average quality 86.8. The largest blocker is "No item specifics"
+(16,016). The largest optimization gaps are "Condition is not stated anywhere" (46,561),
+"Description says nothing specific about the part" (33,317) and 'Filed under a catch-all
+"Other" category' (19,900).
+
+Calibration notes from the first run (so nobody re-introduces them):
+- Bare `<input type="radio">` elements are CSS-only photo galleries and tabs. They are not
+  active content. Flagging them marked 39,183 products as blocked by mistake.
+- One-word part-type matches from titles are wrong too often ("Liftgate Window Strut"
+  became "Liftgate"), so only phrases of two or more words are used.
+- A price shared by many products is only flagged when at least 1% of the catalogue has
+  it (93.99 is on 15,611 `csku` products).
+
+## Enrichment
+
+`PIM_SUGGESTION_RULES` (12 rules) propose values from data the product already has: brand
+and part number from item specifics, the Brand / MPN / Type / Placement item specifics from
+the fields or the title, the vehicle make from the title, the usual spelling of a brand,
+and the full category path or category id from other products of the same category.
+
+Applying (`POST /api/pim/suggestions/apply`, by ids or by rule) writes the product master
+only, never eBay. `pim_products.enriched` records which rule filled which field. A later
+import does not replace an enriched value with an empty one. A rejected suggestion is not
+proposed again. After an apply the analysis re-runs on its own.
+
+## Loading data
+
+```bash
+cd backend
+npm run pim:import -- /path/to/pim_products.json            # upsert by SKU, then analyse
+npm run pim:import -- /path/to/pim_products.json.gz         # same, reading gzip directly
+npm run pim:import -- /path/to/pim_products.json --prune    # also delete products missing from the file
+npm run pim:import -- /path/to/pim_products.json --limit=3000 --no-analysis
+```
+
+The script (`src/scripts/pim-import.ts`) reads the file as a stream, twice, and needs
+little memory. It uses the `DB_*` variables like the migrations and lifts the statement
+timeout for its own session. A `.json.gz` file is read directly (the 2.8 GB export is 425 MB
+gzipped), so a server never needs the plain file on disk. The full file takes about 5 minutes
+locally. Connect it straight to Postgres, not through PgBouncer: it sets session options
+(`statement_timeout`, `work_mem`) that transaction pooling would leak to other clients. It is not exposed over
+HTTP on purpose: a 2.8 GB upload through the backend would not fit its memory limit.
+
+The export file itself is not committed (2.8 GB).
+
+## Access
+
+- `pim.view` (super admin, admin, manager): the page and all GET endpoints.
+- `pim.manage` (super admin, admin): re-run the analysis, apply or reject suggestions.
+- The product master is one data set for the installation, not per workspace.
+
+## AI assistants
+
+The MCP connector (`/api/mcp`) has four read-only tools, ordered by cost:
+`pim_overview` (the stored digest, about 20 KB of JSON), `pim_aggregate` (grouped metrics as
+columns and rows), `pim_search` (only the fields asked for) and `pim_get_product`. An
+assistant can analyse the whole catalogue from the first two without reading a product.
+
+## Not done
+
+- Nothing is deployed and the production database has no PIM tables or data yet.
+- The eBay checks use rules and the cached taxonomy; they do not call eBay.
+- No AI rewriting of titles or descriptions. The findings say which products need it.
+- Fitment is not extracted from description text.

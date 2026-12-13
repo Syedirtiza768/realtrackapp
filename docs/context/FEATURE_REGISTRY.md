@@ -229,3 +229,7 @@ read-only tools for:
 
 Access needs `mcp.connect`. Code: `backend/src/mcp/`. Guide:
 [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
+
+## Product Information Management (2026-12-13)
+
+Product master for Auto Parts at `/auto-parts/pim`: search by words, SKU or part number in any notation; a quality score and eBay status (ready / optimize / blocked) per product; 46 gap, anomaly and eBay checks; 12 enrichment rules applied on request. Loaded from a PIM export with `npm run pim:import`. Status: built and verified locally on the December 2026 export (103,469 products); not deployed. See docs/product/pim.md.

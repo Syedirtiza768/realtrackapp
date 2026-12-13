@@ -91,6 +91,56 @@ const offsetProp: PropSchema = {
   minimum: 0,
   description: 'Number of results to skip, for paging.',
 };
+/** Filters shared by the PIM tools; they mirror PimFilterDto. */
+const pimFilterProps: Record<string, PropSchema> = {
+  q: {
+    type: 'string',
+    maxLength: 200,
+    description: 'Words, a SKU, or a part number in any notation.',
+  },
+  brand: { type: 'string', maxLength: 200, description: 'Exact brand.' },
+  categoryId: {
+    type: 'string',
+    maxLength: 20,
+    description: 'eBay category id.',
+  },
+  source: {
+    type: 'string',
+    maxLength: 32,
+    description: 'Export source, e.g. csku or vendor.',
+  },
+  make: {
+    type: 'string',
+    maxLength: 60,
+    description: 'Vehicle make read from the title.',
+  },
+  partType: { type: 'string', maxLength: 200 },
+  condition: {
+    type: 'string',
+    enum: ['new', 'used', 'remanufactured', 'unknown'],
+  },
+  ebayStatus: { type: 'string', enum: ['ready', 'optimize', 'blocked'] },
+  issue: {
+    type: 'string',
+    maxLength: 400,
+    description:
+      'Finding code(s) from pim_overview, comma-separated; products must have all of them.',
+  },
+  locale: { type: 'string', maxLength: 8 },
+  minScore: { type: 'integer', minimum: 0, maximum: 100 },
+  maxScore: { type: 'integer', minimum: 0, maximum: 100 },
+  priceMin: { type: 'number', minimum: 0 },
+  priceMax: { type: 'number', minimum: 0 },
+  year: {
+    type: 'integer',
+    minimum: 1900,
+    maximum: 2100,
+    description: 'Model year the part fits.',
+  },
+  inStock: { type: 'boolean' },
+  hasImages: { type: 'boolean' },
+};
+
 const dateProp = (what: string): PropSchema => ({
   type: 'string',
   format: 'date',
@@ -700,6 +750,105 @@ export class McpToolsService {
               organizationId: args.workspaceId as string,
             }),
           ),
+      },
+      // ── Product information (PIM). Ordered cheapest first: the overview and
+      // the aggregate answer most questions without reading a single product.
+      {
+        name: 'pim_overview',
+        title: 'PIM overview',
+        description:
+          'Start here for any question about the product master (PIM). One precomputed digest: product count, eBay readiness (ready / optimize / blocked), quality bands, field coverage, every finding (gap, anomaly, eBay check) with its product count and fix, pending enrichment suggestions, top brands and categories, price and stock totals, and what the source data lacks.',
+        schema: () => object({}),
+        available: (p) => p.has('pim.view'),
+        run: async (_args, ctx) =>
+          sanitize(await this.get(ctx, '/pim/overview'), {
+            dropKeys: ['suggestionRules'],
+          }),
+      },
+      {
+        name: 'pim_aggregate',
+        title: 'PIM grouped numbers',
+        description:
+          'Group the product master by one dimension and get products, units, stock value, average and median price, average quality and ready/optimize/blocked counts per group, as columns and rows. Use this for analysis instead of paging through products. groupBy: brand, source, make, partType, condition, ebayStatus, locale, category, categoryRoot, country, descriptionTemplate, descriptionKind, year, qualityBand, priceBand, photos, specificsBand, titleLength, issue, imageHost, or specific:<item specific name> (for example specific:Placement on Vehicle). All pim_search filters apply.',
+        schema: () =>
+          object(
+            {
+              groupBy: { type: 'string', maxLength: 140 },
+              sort: {
+                type: 'string',
+                enum: [
+                  'products',
+                  'units',
+                  'stockValue',
+                  'avgPrice',
+                  'medianPrice',
+                  'avgQuality',
+                  'ready',
+                  'optimize',
+                  'blocked',
+                  'key',
+                ],
+              },
+              order: { type: 'string', enum: ['asc', 'desc'] },
+              limit: limitProp(200, 25),
+              ...pimFilterProps,
+            },
+            ['groupBy'],
+          ),
+        available: (p) => p.has('pim.view'),
+        run: async (args, ctx) => this.get(ctx, '/pim/aggregate', args),
+      },
+      {
+        name: 'pim_search',
+        title: 'Search PIM products',
+        description:
+          'Search the product master by words, SKU, or a part number in any notation ("A 202 626 07 11" finds A2026260711), with filters. Returns {total, columns, rows}: only the fields you ask for. Fields: id, sku, title, brand, mpn, primaryPartNumber, carMake, price, currency, quantity, source, make, yearFrom, yearTo, partType, placement, condition, country, categoryId, category, categoryPath, imageCount, image, specificsCount, descriptionChars, locale, qualityScore, ebayStatus, issues.',
+        schema: () =>
+          object({
+            fields: {
+              type: 'string',
+              maxLength: 300,
+              description:
+                'Comma-separated field names. Default: sku,title,brand,mpn,price,quantity,qualityScore,ebayStatus,issues.',
+            },
+            sort: {
+              type: 'string',
+              enum: [
+                'relevance',
+                'quality_asc',
+                'quality_desc',
+                'issues_desc',
+                'price_asc',
+                'price_desc',
+                'quantity_desc',
+                'title_asc',
+                'sku_asc',
+                'updated_desc',
+              ],
+            },
+            page: { type: 'integer', minimum: 1 },
+            pageSize: limitProp(100, 20),
+            ...pimFilterProps,
+          }),
+        available: (p) => p.has('pim.view'),
+        run: async (args, ctx) =>
+          this.get(ctx, '/pim/products', { ...args, compact: true }),
+      },
+      {
+        name: 'pim_get_product',
+        title: 'Get PIM product',
+        description:
+          'Everything about one product by id (from pim_search with the id field): fields, item specifics, part numbers, the part-specific description text (store template removed), photos, each finding with what the rule found and how to fix it, enrichment suggestions, and other SKUs of the same part number.',
+        schema: () => object({ id: { type: 'string', maxLength: 18 } }, ['id']),
+        available: (p) => p.has('pim.view'),
+        run: async (args, ctx) => {
+          const id = String(args.id);
+          if (!/^\d{1,18}$/.test(id))
+            throw new ToolArgumentError('id must be a number');
+          return sanitize(await this.get(ctx, `/pim/products/${id}`), {
+            dropKeys: ['weight', 'imageHosts'],
+          });
+        },
       },
       // ChatGPT deep research and company knowledge look for exactly these two
       // tools: search(query) -> {results:[{id,title,url}]}, fetch(id) -> document.

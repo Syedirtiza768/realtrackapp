@@ -255,3 +255,11 @@ The tabs are held in `?tab=`: `overview`, `items` (`&item=<id>` opens the drawer
 | /fashion/reports | fashion.listings.view | FashionActivityReportPage — full activity report and CSV export. |
 
 Catalog selection opens FashionPublishModal, where active destination stores and per-store shipping, payment, and return policies are selected. Fashion Add Item no longer chooses a store.
+
+## Product information route (2026-12-13)
+
+| Route | Component | Permission |
+|---|---|---|
+| `/auto-parts/pim` | `components/pim/PimPage.tsx` | `pim.view` |
+
+Query parameters hold the whole view: `tab` (overview, products, findings, enrichment), the product filters (`q`, `ebayStatus`, `issue`, `source`, `brand`, `make`, `categoryId`, `partType`, `condition`, `inStock`, `hasImages`), `sort`, `page` and `product` (the open detail drawer). Sidebar entry "Product Info (PIM)" in `Shell.tsx`, module key `pim`.

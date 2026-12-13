@@ -39,3 +39,6 @@ test-*.sh
 # Obsidian: keep shared vault config tracked, ignore per-machine window layout
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
+
+# PIM export files are loaded with `npm run pim:import`, never committed (2.8 GB)
+/pim/

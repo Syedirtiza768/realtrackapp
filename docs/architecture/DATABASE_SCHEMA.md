@@ -428,3 +428,19 @@ Migration `1793000000000-McpOAuth` adds two tables:
 
 Authorization codes are kept in Redis (`mcp:oauth:code:*`, 10 minutes), not in Postgres.
 See [MCP_SERVER.md](MCP_SERVER.md).
+
+## Product Information Management tables (2026-12-13)
+
+Migration `1793100000000-CreatePimTables`. Raw SQL through `DataSource`; there are no TypeORM entities for these tables.
+
+| Table | Key | Notes |
+|---|---|---|
+| `pim_products` | `id` bigint identity, unique `sku` | Source fields, derived fields, `quality_score`, `ebay_status`, `issue_codes text[]`, `enriched jsonb`, `search_tsv`, `search_text` |
+| `pim_product_part_numbers` | (`product_id`, `number`, `kind`) | Normalized numbers; btree on `number` (`text_pattern_ops`) |
+| `pim_product_specifics` | (`product_id`, `name`, `value`) | Canonical English names; index (`name`, `value`) |
+| `pim_product_issues` | (`product_id`, `code`) | `detail jsonb`; index on `code` |
+| `pim_enrichment_suggestions` | `id`, unique (`product_id`, `field`, `rule`) | `status` pending / applied / rejected |
+| `pim_analysis_runs` | `id` uuid | `summary jsonb` is the digest |
+| `pim_import_batches` | `id` uuid | One row per import run |
+
+Child tables reference `pim_products` with `ON DELETE CASCADE`. Trigger `trg_pim_products_search` (function `pim_products_search_update`) maintains `search_tsv` and `search_text` and fires only on writes to the searched columns. GIN indexes: `search_tsv`, `search_text` (trigram), `part_numbers`, `issue_codes`, `specifics`. Size after the December 2026 import: about 900 MB.

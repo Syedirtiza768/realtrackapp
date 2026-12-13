@@ -51,6 +51,7 @@ this.
   [[planning/INVENTORY_AND_WAREHOUSE_PLAN|planning/INVENTORY_AND_WAREHOUSE_PLAN.md]]
 
 - [Fashion batch publish](architecture/FASHION_BATCH_PUBLISH.md): "Publish next N" with S3 image variants, counterfeit/VeRO check, review queue and batch publishing (2026-11-09)
+- [Product Information Management](product/pim.md): product master at `/auto-parts/pim`, eBay readiness, gap and anomaly findings, enrichment, `npm run pim:import` (2026-12-13)
 - [MCP server for AI assistants](architecture/MCP_SERVER.md): Claude / ChatGPT connector at `/api/mcp` with Omni Core sign-in (OAuth), read-only tools, `mcp.connect` permission (2026-12-07)
 
 ## Pre-existing deep-dive docs (not rewritten here — dates matter)

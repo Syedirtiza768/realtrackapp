@@ -1,0 +1,104 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { User } from '../auth/entities/user.entity.js';
+import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
+import {
+  PimAggregateDto,
+  PimFilterDto,
+  PimSearchDto,
+  PimSuggestionDecisionDto,
+  PimSuggestionQueryDto,
+} from './pim.dto.js';
+import { PimService } from './pim.service.js';
+
+/**
+ * Product Information Management (`/auto-parts/pim` in the SPA).
+ * Prefix: /api/pim (the global `api` prefix supplies `/api`).
+ *
+ * Reading needs `pim.view`. Running the analysis and applying or rejecting
+ * enrichment suggestions needs `pim.manage`. The product master is one data
+ * set for the whole installation, not per workspace: it is loaded from one
+ * PIM export by the `pim:import` script.
+ */
+@ApiTags('pim')
+@Controller('pim')
+@RequirePermissions('pim.view')
+export class PimController {
+  constructor(private readonly pim: PimService) {}
+
+  @Get('overview')
+  @ApiOperation({
+    summary:
+      'Digest of the product master: eBay readiness, quality, coverage, findings',
+  })
+  overview() {
+    return this.pim.overview();
+  }
+
+  @Get('products')
+  @Throttle({
+    short: { limit: 10, ttl: 1000 },
+    medium: { limit: 300, ttl: 60_000 },
+  })
+  search(@Query() dto: PimSearchDto) {
+    return this.pim.search(dto);
+  }
+
+  @Get('products/facets')
+  facets(@Query() dto: PimFilterDto) {
+    return this.pim.facets(dto);
+  }
+
+  @Get('products/:id')
+  detail(@Param('id') id: string) {
+    if (!/^\d{1,18}$/.test(id))
+      throw new BadRequestException('Invalid product id');
+    return this.pim.detail(id);
+  }
+
+  @Get('aggregate')
+  @ApiOperation({
+    summary: 'Grouped metrics (columns and rows), for analysis and AI tools',
+  })
+  aggregate(@Query() dto: PimAggregateDto) {
+    return this.pim.aggregate(dto);
+  }
+
+  @Get('suggestions')
+  suggestions(@Query() dto: PimSuggestionQueryDto) {
+    return this.pim.suggestions(dto);
+  }
+
+  @Post('suggestions/apply')
+  @HttpCode(200)
+  @RequirePermissions('pim.view', 'pim.manage')
+  apply(@Body() dto: PimSuggestionDecisionDto, @CurrentUser() user?: User) {
+    return this.pim.applySuggestions(dto, user?.id ?? null);
+  }
+
+  @Post('suggestions/reject')
+  @HttpCode(200)
+  @RequirePermissions('pim.view', 'pim.manage')
+  reject(@Body() dto: PimSuggestionDecisionDto, @CurrentUser() user?: User) {
+    return this.pim.rejectSuggestions(dto, user?.id ?? null);
+  }
+
+  @Post('analysis/run')
+  @HttpCode(200)
+  @RequirePermissions('pim.view', 'pim.manage')
+  @Throttle({ medium: { limit: 6, ttl: 60_000 } })
+  runAnalysis(@CurrentUser() user?: User) {
+    return this.pim.startAnalysis(user?.id ?? null);
+  }
+}

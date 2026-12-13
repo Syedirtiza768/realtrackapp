@@ -21,6 +21,7 @@
     "bi:complete": "nest build && node dist/src/scripts/run-business-industrial-completion.js",
     "bi:repair": "nest build && node dist/src/scripts/repair-business-industrial-drive-intake.js",
     "mvl:import": "nest build && node dist/src/scripts/import-ebay-mvl.js",
+    "pim:import": "nest build && node dist/src/scripts/pim-import.js",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

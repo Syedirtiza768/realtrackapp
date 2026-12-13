@@ -131,6 +131,7 @@ All tools are annotated `readOnlyHint: true`. Where a tool needs more than one p
 | `get_ebay_listing` | `/published-listings/:id?includeCatalogData=true` | `published_listings.view` |
 | `get_ebay_stores` | `/published-listings/stores` + `/summary` | `published_listings.view` |
 | `get_stock_summary`, `search_stock`, `get_stock_item` | `/stock/summary`, `/stock/items`, `/stock/items/:id` | `stock.view` |
+| `pim_overview`, `pim_aggregate`, `pim_search`, `pim_get_product` (2026-12-13) | `/pim/overview`, `/pim/aggregate`, `/pim/products?compact=true`, `/pim/products/:id` | `pim.view` |
 | `search`, `fetch` | Searches catalog, eBay listings and orders together, then fetches by id (`catalog:<vertical>:<uuid>`, `ebay:<uuid>`, `order:<uuid>`) | any one of the above |
 
 **Limits and argument checks:**

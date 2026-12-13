@@ -27,6 +27,7 @@ import {
   HardDrive,
   Warehouse,
   SearchCode,
+  PackageSearch,
   BarChart3,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -126,6 +127,13 @@ const NAV_ITEMS: NavItem[] = [
     path: "/catalog",
     permission: "catalog.view",
     moduleKey: "catalog",
+  },
+  {
+    icon: PackageSearch,
+    label: "Product Info (PIM)",
+    path: "/pim",
+    permission: "pim.view",
+    moduleKey: "pim",
   },
   {
     icon: Upload,
