@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Product Information Management (2026-12-13, main c6e76fe5) — current
+## PIM source sync, fitment and photo repairs (2026-12-13 16:57 UTC, main 38569c9f) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim3-38569c9f-20261213/`. Images `pim3-38569c9f-20261213` = the live `pim-c6e76fe5-20261213` images + whole new dist; only PIM files and the PIM page chunk differ; compose config diff is the image line only.
+
+| Step | When (UTC) | How |
+|---|---|---|
+| Migration `1793200000000` | 15:40 | `migrate.sh` (pim2 dir, same migration), straight to Postgres |
+| Source sync + analysis | 16:06–16:19 | `run-pim.sh refresh --refresh` (one-off container, log `refresh.log`) |
+| Applies + analysis | 16:20–16:36 | `run-pim.sh apply1 …`, `run-pim.sh apply2 …` (logs `apply1.log`, `apply2.log`) |
+| Backend + frontend switch | 16:57 | `switch-backend-now.sh`, `switch-frontend.sh`, approved by the owner while the weekly listing sync ran |
+
+An intermediate `/home/ubuntu/realtrackapp-pim2-d702a593-20261213/` (images `pim2-d702a593-20261213`) was staged and used only for the migration and a first sync; it lacks the specific-name fix and must not be switched to. Rollback: `rollback-backend.sh`, `rollback-frontend.sh` in the pim3 dir. Results: docs/operations/PIM_GAP_REPORT_2026-12-13.md.
+
+## Product Information Management (2026-12-13, main c6e76fe5)
 
 Release dir `/home/ubuntu/realtrackapp-pim-c6e76fe5-20261213/`. Previous images: backend and frontend `publish-stores-46b5d218-20261212` (also tagged `rollback-pim-c6e76fe5-20261213`).
 
