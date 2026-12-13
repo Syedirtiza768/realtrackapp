@@ -113,6 +113,7 @@ export async function refreshPimSources(
   await query(`DELETE FROM pim_product_fitments`);
 
   const has = {
+    supplierKtypes: await tableExists(query, 'pim_supplier_ktypes'),
     mvl: await tableExists(query, 'ebay_mvl_entries'),
     catalog: await tableExists(query, 'catalog_products'),
     listing: await tableExists(query, 'ebay_published_listings'),
@@ -327,6 +328,29 @@ export async function refreshPimSources(
         AND coalesce(btrim(t.brand), '') <> ''
         AND (t.year_from IS NULL OR (f.year_to >= t.year_from AND f.year_from <= t.year_to))
         AND NOT EXISTS (SELECT 1 FROM pim_product_fitments x WHERE x.product_id = t.id)`);
+  }
+
+  // ── FEBEST KTYPE: the supplier's vehicle identifiers, mapped to MVL vehicles.
+  // Only FEBEST products that have no fitment yet (after the sources above);
+  // the years are grouped like the other sources. Runs before the MVL title
+  // match, since the supplier's fitment is curated and the title is a guess.
+  if (has.supplierKtypes && has.mvl) {
+    await query(`
+      WITH veh AS (
+        SELECT DISTINCT p.id AS product_id, e.make, e.model, e.year::int AS year,
+               coalesce(e.trim, '') AS trim, coalesce(e.engine, '') AS engine
+        FROM pim_products p
+        JOIN pim_supplier_ktypes s ON s.sku = upper(btrim(p.sku))
+        JOIN ebay_mvl_entries e ON e.ktype = s.ktype
+        WHERE p.brand ILIKE '%febest%'
+          AND e.make IS NOT NULL AND e.model IS NOT NULL AND e.year IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM pim_product_fitments f WHERE f.product_id = p.id)),
+      grp AS (
+        SELECT *, year - row_number() OVER (PARTITION BY product_id, make, model, trim, engine ORDER BY year) AS g
+        FROM veh)
+      INSERT INTO pim_product_fitments (product_id, year_from, year_to, make, model, trim, engine, source)
+      SELECT product_id, min(year), max(year), make, model, trim, engine, 'febest_ktype'
+      FROM grp GROUP BY product_id, make, model, trim, engine, g`);
   }
 
   // ── MVL: vehicles from the title, for products that still have no fitment.

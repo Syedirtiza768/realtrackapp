@@ -158,7 +158,7 @@ import and every manual "Re-run analysis", not after an enrichment apply.
   rows of another PIM product with the same primary part number and brand (`same_part`),
   also trimmed to the title years.
 
-  The MVL title match runs last, for products still with no fitment. A title naming exactly one model (of the product's make) takes that model's years from the US MVL (eBay Motor Vehicle List, active release), limited to the years in the title; source `mvl`, with no trim or engine. Numeric and generic one-word model names, and word-parts of a longer model, are skipped. Titles naming two or more models are left for review.
+  FEBEST products with no other fitment take the vehicles their supplier KTYPE IDs map to in MVL (`febest_ktype`, from `pim_supplier_ktypes`). The MVL title match runs last, for products still with no fitment. A title naming exactly one model (of the product's make) takes that model's years from the US MVL (eBay Motor Vehicle List, active release), limited to the years in the title; source `mvl`, with no trim or engine. Numeric and generic one-word model names, and word-parts of a longer model, are skipped. Titles naming two or more models are left for review.
 - **Photos:** two storage hosts do not load for the public. `solarrisebackupbucket.s3.amazonaws.com`
   no longer exists (`NoSuchBucket`; 51,849 export URLs, 2,389 products with no other photo)
   and `solarrisebackupbucket-530142863136…` is private (403). The app serves the same files at
