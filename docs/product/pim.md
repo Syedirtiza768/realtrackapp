@@ -180,7 +180,7 @@ assistant can analyse the whole catalogue from the first two without reading a p
 
 ## Not done
 
-- Released 2026-12-13 (main `c6e76fe5`): frontend and data are live on production; the backend image switches on its own once the weekly listing sync is idle (see docs/architecture/deployment.md). The export on the server is `/home/ubuntu/realtrackapp-pim-c6e76fe5-20261213/pim_products.json.gz`; re-import with `run-import.sh` there.
+- Released 2026-12-13 (main `c6e76fe5`): frontend, backend and data are live on production (see docs/architecture/deployment.md). The export on the server is `/home/ubuntu/realtrackapp-pim-c6e76fe5-20261213/pim_products.json.gz`; re-import with `run-import.sh` there.
 - The eBay checks use rules and the cached taxonomy; they do not call eBay.
 - No AI rewriting of titles or descriptions. The findings say which products need it.
 - Fitment is not extracted from description text.

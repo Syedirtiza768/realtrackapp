@@ -10,8 +10,8 @@ Release dir `/home/ubuntu/realtrackapp-pim-c6e76fe5-20261213/`. Previous images:
 | Frontend switch | 13:43 | `switch-frontend.sh` |
 | Migration `1793100000000` | 13:47 | `migrate.sh`: `compose run` with the new image, `DB_HOST=$DB_MIGRATION_HOST` (not PgBouncer). New `pim_*` objects only |
 | Import | 13:47–13:54 | `run-import.sh` (detached): one-off container, `.json.gz` mounted read-only, `--max-old-space-size=640`, straight to Postgres. Log `pim-import.log` |
-| Backend switch | when BullMQ is idle | `auto-switch-30h.sh` (detached). Waiting on the weekly `published-listings-sync`; not interrupted |
-| Permission grant | right after the switch | `grant-after-switch-32h.sh`: `pim.view` and `pim.manage` to `super_admin` and `admin`, `pim.view` to `manager` |
+| Backend switch | 14:01 | `switch-backend-now.sh`, at the owner's instruction, while the weekly `published-listings-sync` ran (only that queue active, publish queues empty). The interrupted account sync is retried by BullMQ when its lock expires. The idle-waiting `auto-switch-30h.sh` was stopped |
+| Permission grant | 14:01 | `grant-after-switch-32h.sh`: `pim.view` and `pim.manage` to `super_admin` and `admin`, `pim.view` to `manager` |
 
 Why the import connects straight to Postgres: it sets `statement_timeout` and `work_mem` for its session, and PgBouncer's transaction pooling would hand those settings to other clients. The backend's own analysis run uses `SET LOCAL` inside one transaction, which is safe through the pooler.
 
