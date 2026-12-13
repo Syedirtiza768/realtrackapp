@@ -1,5 +1,9 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## PIM title part numbers (2026-12-13 17:27 UTC, main 02cfa446) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim4-02cfa446-20261213/`. Images `pim4-02cfa446-20261213` = the live `pim3-38569c9f-20261213` images + whole new dist; no migration. Analysis 17:16, apply 17:20 (6,383 titles), backend and frontend switch 17:26–17:27 (`switch-backend-now.sh` waited for an order-import job; `switch-frontend.sh`). Rollback: `rollback-backend.sh`, `rollback-frontend.sh` (back to `pim3-38569c9f-20261213`, tagged `rollback-pim4-02cfa446-20261213`). Previous titles are in `pim_enrichment_suggestions.current_value`.
+
 ## PIM source sync, fitment and photo repairs (2026-12-13 16:57 UTC, main 38569c9f) — current
 
 Release dir `/home/ubuntu/realtrackapp-pim3-38569c9f-20261213/`. Images `pim3-38569c9f-20261213` = the live `pim-c6e76fe5-20261213` images + whole new dist; only PIM files and the PIM page chunk differ; compose config diff is the image line only.

@@ -135,3 +135,25 @@ missing descriptions, 140 without photos, 149 without a part number.
 **Note:** the `pim_*` tables take 2.4 GB after these rewrites (dead row versions); the root
 disk has 5.9 GB free. A `VACUUM FULL` of `pim_products` at a quiet time would return most of
 it (it locks the table while it runs).
+
+## Second round (2026-12-13, 17:00–17:30 UTC)
+
+Release `pim4-02cfa446-20261213` (main `02cfa446`): the title rule, applied on production
+with `run-pim.sh` in `/home/ubuntu/realtrackapp-pim4-02cfa446-20261213/`. 6,383 titles had their
+part number appended (within 80 characters). Missing part number: 7,943 → 1,560. Ready
+products: 9,847 → 9,879 (optimize 92,930, blocked 660). The backend and frontend switched at
+17:26–17:27 UTC; the switch waited for an order-import job to finish (its own guard).
+
+Still open, and why the database cannot fill it:
+
+| Finding | Products | Needs |
+|---|---|---|
+| No vehicle fitment | 74,146 | No source has it. Same part number and any brand would widen it; a decision |
+| Description says nothing specific about the part | 28,207 | Written text (AI or a person) |
+| Filed under a catch-all "Other" category | 18,844 | A category decision per part |
+| Title without a part number that does not fit in 80 characters | 1,560 | A shorter title, by a person or AI |
+| Title too short / vehicle missing from the title | 5,703 / 2,822 | Written titles (AI or a person) |
+| Condition not stated | 5,546 | Nothing in the database states it |
+| No photo, or one photo | 140, 482 | Photos |
+| No description | 155 | Text |
+| Mismatched MPN and part-number field | 10,915 | A decision about which number is right |

@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — PIM: part number added to titles that lack it
 
+- Released to production 17:27 UTC as `pim4-02cfa446-20261213`: 6,383 titles on production had the part number appended. Rollback tag `rollback-pim4-02cfa446-20261213`.
+
 - New suggestion rule `title_append_part_number`: appends the product's primary part number (as written in the export) to the title when the title does not already name it and the result stays within 80 characters. Locally this clears 6,358 of 7,916 "Title does not contain the part number" findings. Title is now an enrichable field; a re-import keeps an applied title.
 
 ## 2026-12-13 — PIM: fitment, condition, photos and specifics from Omni Core data; photo-link repairs
