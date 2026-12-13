@@ -9,6 +9,7 @@
 - Fixes: applying a suggestion marks competing pending ones for the same field `superseded` (a later photo rule overwrote listing photos in testing); an apply during a running analysis now queues a second analysis (on 2026-12-13 thirteen "Apply all" clicks got one run, which read some values only partly); `mpn_mismatch` rewritten and statistics refreshed before the findings (one rule took 106 s instead of under 1 s); a re-import keeps enriched photos, condition, description and category.
 - New command `npm run pim:run -- [--refresh] [--apply=rules] [--analyze]`.
 - Gap report against the production database: docs/operations/PIM_GAP_REPORT_2026-12-13.md.
+- Production (2026-12-13): migration `1793200000000` run by hand 15:40 UTC; source sync and applies run with image `pim3-38569c9f-20261213` in one-off containers (dir `/home/ubuntu/realtrackapp-pim3-38569c9f-20261213/`). eBay status went from 8,009 / 94,483 / 977 (ready / optimize / blocked) to 9,847 / 92,962 / 660; 29,284 products have fitment. The live backend and frontend are still `pim-c6e76fe5-20261213` until `switch-backend-now.sh` and `switch-frontend.sh` there are run: until then the drawer shows no fitment and the new findings show by code.
 
 ## 2026-12-13 — New: Product Information Management (PIM) page for Auto Parts
 

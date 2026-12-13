@@ -72,6 +72,66 @@ uses one source per product (eBay first) and holds catalogue fitment to the titl
 Package weight and dimensions per product, cost price, and the store each SKU is meant for.
 Shipping, return and payment policies exist per eBay listing and per store, not in PIM.
 
-## Result on production
+## Result on production (2026-12-13, 15:44–16:36 UTC)
 
-Filled in after the release below.
+Run with the `pim3-38569c9f-20261213` image in one-off containers (`run-pim.sh` in
+`/home/ubuntu/realtrackapp-pim3-38569c9f-20261213/`, logs `refresh.log`, `apply1.log`,
+`apply2.log`), straight to Postgres. The source sync takes about 9 minutes, an analysis about
+3 minutes.
+
+**Source sync:** catalogue 34,343 products, eBay listings 102,447, listing records 30,891.
+Fitment for 29,284 products as 618,463 year ranges: catalogue 21,468 products, live eBay
+lists 2,370, listing records 561, same part number and brand 4,885.
+
+**Applied** (all whole rules; nothing was written to eBay):
+
+| Rule | Products |
+|---|---|
+| Item specifics from the eBay listing or catalogue | 58,572 values |
+| Photos from the eBay listing or catalogue | 51,288 |
+| Condition from the eBay listing or catalogue | 41,015 |
+| Part description from the catalogue | 5,111 |
+| Specific category (id and name) | 1,264 |
+| Full category path | 820 |
+| Part number | 445 |
+| Split glued photo links | 52 |
+| Brand item specific, brand, brand spelling | 105 |
+
+"Working links for photos on app storage" applied to none: every product with dead links
+got its live eBay photos first.
+
+**eBay status:**
+
+| | Ready | Optimize | Blocked |
+|---|---|---|---|
+| Before (14:30, after the first "Apply all") | 8,009 | 94,483 | 977 |
+| After the new checks, before the fixes | 2,930 | 97,325 | 3,214 |
+| After the fixes | 9,847 | 92,962 | 660 |
+
+Average quality 88.3. Products with a condition: 97,923 (was 56,908). With four or more
+photos: 101,823. With fitment: 29,284 (was 0). No photo link on the deleted bucket and no
+glued link remains.
+
+| Finding | Before | After |
+|---|---|---|
+| Condition is not stated anywhere | 46,561 | 5,546 |
+| Only one photo | 17,216 | 482 |
+| Two or three photos | 11,820 | 1,024 |
+| No photo loads | 2,389 | 0 |
+| Three or fewer item specifics | 16,680 | 6,262 |
+| No Type item specific | 7,449 | 5,217 |
+| Description says nothing specific about the part | 33,317 | 28,207 |
+| No part number | 594 | 149 |
+| No brand | 355 | 0 |
+| No item specifics | 351 | 0 |
+| Required item specific missing | 206 | 104 |
+| Filed under a catch-all "Other" category | 19,900 | 18,844 |
+| No vehicle fitment (new) | 103,469 | 74,146 |
+
+**What the database cannot fill** (needs a person, photos or AI): 74,146 products with no
+fitment anywhere, 28,207 thin descriptions, 18,844 "Other" categories, 5,546 conditions, 155
+missing descriptions, 140 without photos, 149 without a part number.
+
+**Note:** the `pim_*` tables take 2.4 GB after these rewrites (dead row versions); the root
+disk has 5.9 GB free. A `VACUUM FULL` of `pim_products` at a quiet time would return most of
+it (it locks the table while it runs).
