@@ -4,7 +4,7 @@
 
 - The category rules (`category_path_from_peers`, `category_from_omni`, `category_name_from_omni`) now copy only names whose root is "eBay Motors". Before, a category id with no eBay Motors path took the path from another tree (UK, German or Italian).
 - Production: the 85 applied foreign category names (81 paths, 4 names) were reverted to the values the suggestions stored (`docs/operations/revert-foreign-categories.sql`, guarded to commit only on the expected count). Those suggestions are now `rejected`. Products with a non-eBay-Motors root: 10,405 → 10,322; the rest were already in the export under those roots (8,484 under "Vehicle Parts & Accessories" originally).
-- The rule fix is in the code on main; it reaches production with the next backend release.
+- Released 2026-12-13 17:44 UTC as backend `pim5-8947ce32-20261213` (frontend unchanged, still `pim4-02cfa446-20261213`). Rollback tag `rollback-pim5-8947ce32-20261213`. Analysis with the new image: 0 foreign category suggestions pending or applied.
 
 ## 2026-12-13 — PIM: part number added to titles that lack it
 

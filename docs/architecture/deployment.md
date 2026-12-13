@@ -1,5 +1,9 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## PIM category rule fix (2026-12-13 17:44 UTC, main 8947ce32) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim5-8947ce32-20261213/`. Backend `pim5-8947ce32-20261213` = `pim4-02cfa446-20261213` + whole dist; only `pim-rules.js` differs. Frontend unchanged (no switch). Steps: stage 17:40; one-off analysis (`run-pim.sh an5 --analyze`) 17:41–17:44 to confirm 0 foreign category suggestions; `switch-backend-now.sh` at 17:43:53 (after one retry the queue check passed). Rollback: `rollback-backend.sh` (back to `pim4-02cfa446-20261213`, tag `rollback-pim5-8947ce32-20261213`).
+
 ## PIM title part numbers (2026-12-13 17:27 UTC, main 02cfa446) — current
 
 Release dir `/home/ubuntu/realtrackapp-pim4-02cfa446-20261213/`. Images `pim4-02cfa446-20261213` = the live `pim3-38569c9f-20261213` images + whole new dist; no migration. Analysis 17:16, apply 17:20 (6,383 titles), backend and frontend switch 17:26–17:27 (`switch-backend-now.sh` waited for an order-import job; `switch-frontend.sh`). Rollback: `rollback-backend.sh`, `rollback-frontend.sh` (back to `pim3-38569c9f-20261213`, tagged `rollback-pim4-02cfa446-20261213`). Previous titles are in `pim_enrichment_suggestions.current_value`.
