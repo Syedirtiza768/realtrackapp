@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13 — PIM: part number added to titles that lack it
+
+- New suggestion rule `title_append_part_number`: appends the product's primary part number (as written in the export) to the title when the title does not already name it and the result stays within 80 characters. Locally this clears 6,358 of 7,916 "Title does not contain the part number" findings. Title is now an enrichable field; a re-import keeps an applied title.
+
 ## 2026-12-13 — PIM: fitment, condition, photos and specifics from Omni Core data; photo-link repairs
 
 - New source sync (`backend/src/pim/pim-sources.ts`, migration `1793200000000-PimProductSources`): matches PIM SKUs to `ebay_published_listings` (102,447 of 103,469), `catalog_products` (34,343) and `listing_records` (30,891) and stores what they hold in `pim_product_sources` and `pim_product_fitments`. Runs on import and on a manual re-run.

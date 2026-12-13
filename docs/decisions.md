@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-13 — PIM appends the part number to a title only when it fits in 80 characters
+**Decision:** Titles are changed only by appending the primary part number (as written in the export), and only when the result stays within 80 characters. Titles that lack a year or make are not rewritten.
+**Why:** Appending a number is deterministic and reversible (the previous title is kept). Rewriting titles needs a person or AI, and a changed year or make would also have to be re-derived in the product's fields, which the analysis does not do.
+
 ## 2026-12-13 — PIM fitment: one source per product, held to the title years
 **Decision:** A product's fitment comes from one source, the best that has rows: the live eBay compatibility list, then catalogue `fitment_rows`, then listing-record `part_fitments`, then another PIM product with the same primary part number and brand. Catalogue, record and same-part rows are trimmed to the years in the title when the title has them; the live eBay list is kept as it is.
 **Why:** Mixing sources added broad rows to good ones. In a 4,000-SKU sample, 1,184 of 2,106 products with title years had catalogue fitment wider than the title, often a whole model range (a 2010–2016 Audi A4 wiper blade listed for 1996–2025). The title states the donor or application years the lister checked. What eBay already shows is what buyers see, so it wins when present.

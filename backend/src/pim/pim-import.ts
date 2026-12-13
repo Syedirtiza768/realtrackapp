@@ -267,6 +267,7 @@ const ENRICHED_GROUPS: Record<string, string[]> = {
     'description_len',
   ],
   category_name: ['category_leaf', 'category_root', 'category_depth'],
+  title: ['title'],
 };
 const keepEnriched = (column: string) => {
   const key = Object.keys(ENRICHED_GROUPS).find((k) =>

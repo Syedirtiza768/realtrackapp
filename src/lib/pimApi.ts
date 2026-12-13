@@ -2,19 +2,19 @@
  * pimApi.ts — typed client for Product Information Management (/api/pim).
  * Backend: backend/src/pim/pim.controller.ts.
  */
-import { fetchWithAuth } from './authApi';
+import { fetchWithAuth } from "./authApi";
 
-const base = '/api/pim';
+const base = "/api/pim";
 
-export type PimEbayStatus = 'ready' | 'optimize' | 'blocked';
-export type PimSeverity = 'critical' | 'warning' | 'info';
+export type PimEbayStatus = "ready" | "optimize" | "blocked";
+export type PimSeverity = "critical" | "warning" | "info";
 
 export interface PimRule {
   code: string;
   label: string;
-  kind: 'gap' | 'anomaly' | 'ebay';
+  kind: "gap" | "anomaly" | "ebay";
   severity: PimSeverity;
-  ebay: 'blocker' | 'optimize' | null;
+  ebay: "blocker" | "optimize" | null;
   weight: number;
   fix: string;
 }
@@ -34,15 +34,55 @@ export interface PimSummary {
   generatedAt: string;
   products: number;
   ebay: Record<PimEbayStatus, number>;
-  quality: { average: number; bands: { A: number; B: number; C: number; D: number } };
+  quality: {
+    average: number;
+    bands: { A: number; B: number; C: number; D: number };
+  };
   stock: { units: number; value: number; outOfStock: number };
-  price: { min: number; p25: number; median: number; p75: number; max: number } | null;
-  sources: Array<{ source: string; products: number; units: number; value: number; ready: number; blocked: number; avgQuality: number }>;
-  coverage: Array<{ field: string; label: string; filled: number; pct: number }>;
+  price: {
+    min: number;
+    p25: number;
+    median: number;
+    p75: number;
+    max: number;
+  } | null;
+  sources: Array<{
+    source: string;
+    products: number;
+    units: number;
+    value: number;
+    ready: number;
+    blocked: number;
+    avgQuality: number;
+  }>;
+  coverage: Array<{
+    field: string;
+    label: string;
+    filled: number;
+    pct: number;
+  }>;
   issues: Array<{ code: string; products: number }>;
-  suggestions: Array<{ rule: string; pending: number; applied: number; rejected: number }>;
-  brands: Array<{ brand: string; products: number; avgQuality: number; blocked: number; ready: number }>;
-  categories: Array<{ categoryId: string; category: string; products: number; avgQuality: number; blocked: number; ready: number }>;
+  suggestions: Array<{
+    rule: string;
+    pending: number;
+    applied: number;
+    rejected: number;
+  }>;
+  brands: Array<{
+    brand: string;
+    products: number;
+    avgQuality: number;
+    blocked: number;
+    ready: number;
+  }>;
+  categories: Array<{
+    categoryId: string;
+    category: string;
+    products: number;
+    avgQuality: number;
+    blocked: number;
+    ready: number;
+  }>;
   locales: Array<{ locale: string; products: number }>;
   imageHosts: Array<{ host: string; products: number }>;
   descriptionTemplates: number;
@@ -51,7 +91,11 @@ export interface PimSummary {
 export interface PimOverview {
   products: number;
   summary: PimSummary | null;
-  analysis: { finishedAt: string | null; running: boolean; runningSince: string | null };
+  analysis: {
+    finishedAt: string | null;
+    running: boolean;
+    runningSince: string | null;
+  };
   lastImport: {
     fileName: string;
     fileSize: number | null;
@@ -147,7 +191,7 @@ export interface PimSuggestion {
   currentValue: string | null;
   suggestedValue: string;
   confidence: number;
-  status: 'pending' | 'applied' | 'rejected';
+  status: "pending" | "applied" | "rejected";
 }
 
 export interface PimProductDetail {
@@ -172,7 +216,7 @@ export interface PimProductDetail {
   sourceCreatedAt: string | null;
   sourceUpdatedAt: string | null;
   descriptionText: string | null;
-  descriptionKind: 'html' | 'text' | 'empty';
+  descriptionKind: "html" | "text" | "empty";
   descriptionTemplate: string | null;
   descriptionLength: number;
   descriptionSpecificLength: number;
@@ -210,7 +254,7 @@ export interface PimProductDetail {
     source: string;
   }>;
   sources: Array<{
-    source: 'catalog' | 'listing' | 'record';
+    source: "catalog" | "listing" | "record";
     ref: string | null;
     marketplace: string | null;
     listings: number;
@@ -240,21 +284,31 @@ export interface PimProductDetail {
 function query(params: object): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
+    if (value === undefined || value === null || value === "") continue;
     search.set(key, String(value));
   }
   const text = search.toString();
-  return text ? `?${text}` : '';
+  return text ? `?${text}` : "";
 }
 
 export const pimApi = {
   overview: () => fetchWithAuth<PimOverview>(`${base}/overview`),
   search: (params: PimSearchParams, signal?: AbortSignal) =>
-    fetchWithAuth<PimSearchResult>(`${base}/products${query(params)}`, { signal }),
+    fetchWithAuth<PimSearchResult>(`${base}/products${query(params)}`, {
+      signal,
+    }),
   facets: (params: PimFilters, signal?: AbortSignal) =>
-    fetchWithAuth<PimFacets>(`${base}/products/facets${query(params)}`, { signal }),
-  detail: (id: string) => fetchWithAuth<PimProductDetail>(`${base}/products/${id}`),
-  suggestions: (params: { rule?: string; status?: string; page?: number; pageSize?: number }) =>
+    fetchWithAuth<PimFacets>(`${base}/products/facets${query(params)}`, {
+      signal,
+    }),
+  detail: (id: string) =>
+    fetchWithAuth<PimProductDetail>(`${base}/products/${id}`),
+  suggestions: (params: {
+    rule?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }) =>
     fetchWithAuth<{
       total: number;
       page: number;
@@ -262,64 +316,79 @@ export const pimApi = {
       items: PimSuggestion[];
       rules: PimSuggestionRule[];
     }>(`${base}/suggestions${query(params)}`),
-  applySuggestions: (body: { ids?: string[]; rule?: string; minConfidence?: number }) =>
-    fetchWithAuth<{ applied: number; analysisStarted: boolean; analysisQueued?: boolean }>(`${base}/suggestions/apply`, {
-      method: 'POST',
+  applySuggestions: (body: {
+    ids?: string[];
+    rule?: string;
+    minConfidence?: number;
+  }) =>
+    fetchWithAuth<{
+      applied: number;
+      analysisStarted: boolean;
+      analysisQueued?: boolean;
+    }>(`${base}/suggestions/apply`, {
+      method: "POST",
       body: JSON.stringify(body),
     }),
   rejectSuggestions: (body: { ids?: string[]; rule?: string }) =>
     fetchWithAuth<{ rejected: number }>(`${base}/suggestions/reject`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(body),
     }),
   runAnalysis: () =>
-    fetchWithAuth<{ started: boolean; runId: string }>(`${base}/analysis/run`, { method: 'POST' }),
+    fetchWithAuth<{ started: boolean; runId: string }>(`${base}/analysis/run`, {
+      method: "POST",
+    }),
 };
 
 export const PIM_STATUS_LABEL: Record<PimEbayStatus, string> = {
-  ready: 'Ready to list',
-  optimize: 'Needs optimization',
-  blocked: 'Blocked',
+  ready: "Ready to list",
+  optimize: "Needs optimization",
+  blocked: "Blocked",
 };
 
 export const PIM_SORTS = [
-  { value: 'relevance', label: 'Best match' },
-  { value: 'issues_desc', label: 'Most problems first' },
-  { value: 'quality_asc', label: 'Lowest quality first' },
-  { value: 'quality_desc', label: 'Highest quality first' },
-  { value: 'price_desc', label: 'Price: high to low' },
-  { value: 'price_asc', label: 'Price: low to high' },
-  { value: 'quantity_desc', label: 'Most stock first' },
-  { value: 'updated_desc', label: 'Recently updated' },
-  { value: 'title_asc', label: 'Title A-Z' },
-  { value: 'sku_asc', label: 'SKU A-Z' },
+  { value: "relevance", label: "Best match" },
+  { value: "issues_desc", label: "Most problems first" },
+  { value: "quality_asc", label: "Lowest quality first" },
+  { value: "quality_desc", label: "Highest quality first" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "quantity_desc", label: "Most stock first" },
+  { value: "updated_desc", label: "Recently updated" },
+  { value: "title_asc", label: "Title A-Z" },
+  { value: "sku_asc", label: "SKU A-Z" },
 ] as const;
 
 /** Human name of a suggestion's target field. */
 export function pimFieldLabel(field: string): string {
-  if (field === 'specifics.*') return 'item specifics';
-  if (field.startsWith('specifics.')) return `Item specific "${field.slice('specifics.'.length)}"`;
+  if (field === "specifics.*") return "item specifics";
+  if (field.startsWith("specifics."))
+    return `Item specific "${field.slice("specifics.".length)}"`;
   return (
-    {
-      brand: 'Brand',
-      mpn: 'Part number',
-      car_make: 'Vehicle make',
-      category_id: 'Category id',
-      category_name: 'Category path',
-      item_condition: 'Condition',
-      images: 'Photos',
-      description_text: 'Description',
-    } as Record<string, string>
-  )[field] ?? field;
+    (
+      {
+        brand: "Brand",
+        mpn: "Part number",
+        car_make: "Vehicle make",
+        category_id: "Category id",
+        category_name: "Category path",
+        item_condition: "Condition",
+        images: "Photos",
+        description_text: "Description",
+        title: "Title",
+      } as Record<string, string>
+    )[field] ?? field
+  );
 }
 
 /** Short text for a suggested value: photo lists and descriptions are long. */
 export function pimValuePreview(field: string, value: string | null): string {
-  if (value === null) return '';
-  if (field === 'images') {
+  if (value === null) return "";
+  if (field === "images") {
     try {
       const list = JSON.parse(value) as unknown;
-      if (Array.isArray(list)) return `${list.length} photo${list.length === 1 ? '' : 's'}`;
+      if (Array.isArray(list))
+        return `${list.length} photo${list.length === 1 ? "" : "s"}`;
     } catch {
       /* not JSON: show as text */
     }
@@ -328,8 +397,8 @@ export function pimValuePreview(field: string, value: string | null): string {
 }
 
 export const PIM_SOURCE_LABEL: Record<string, string> = {
-  catalog: 'Catalogue',
-  listing: 'eBay listings',
-  record: 'Listing record',
-  same_part: 'Same part number',
+  catalog: "Catalogue",
+  listing: "eBay listings",
+  record: "Listing record",
+  same_part: "Same part number",
 };

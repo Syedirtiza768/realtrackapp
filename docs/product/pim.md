@@ -176,6 +176,11 @@ ones), item specifics, brand, part number, a specific category (id and name toge
 catalogue's written description for products whose export text is only template. Plus two
 photo repairs: "Split glued photo links" and "Working links for photos on app storage".
 
+Title: `title_append_part_number` appends the primary part number (as written in the export) to a
+title that does not name it, when the result is at most 80 characters. Applied titles survive a
+re-import. Previous titles are kept in `pim_enrichment_suggestions.current_value`, so the change
+can be reverted with SQL.
+
 When a suggestion is applied, other pending suggestions for the same product and field are
 marked `superseded`, so a later apply cannot overwrite it (seen in testing: listing photos
 replaced by an older rehosted set). The next analysis proposes them again if they still

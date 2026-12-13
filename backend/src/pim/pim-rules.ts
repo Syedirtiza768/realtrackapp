@@ -778,6 +778,7 @@ export const PIM_ENRICHABLE_COLUMNS = [
   'item_condition',
   'images',
   'description_text',
+  'title',
 ] as const;
 
 /** Fields whose suggested value may be longer than 500 characters. */
@@ -937,6 +938,23 @@ export const PIM_SUGGESTION_RULES: PimSuggestionRule[] = [
   },
 
   // ── From Omni Core data matched by SKU (pim_product_sources) ──
+  {
+    rule: 'title_append_part_number',
+    label: 'Part number added to the title',
+    field: 'title',
+    basis:
+      'The title does not name the part number. Appending it, when the title stays within 80 characters, lets buyers find the listing by the number they search for.',
+    sql: `SELECT p.id, 'title', p.title, p.title || ' ' || r.raw, 0.8::real
+          FROM pim_products p
+          JOIN LATERAL (SELECT x.raw FROM pim_product_part_numbers x
+                        WHERE x.product_id = p.id AND x.number = p.primary_part_number
+                        ORDER BY (x.kind = 'mpn_spec') DESC, (x.kind = 'mpn') DESC
+                        LIMIT 1) r ON true
+          WHERE p.primary_part_number IS NOT NULL AND length(p.primary_part_number) >= 5
+            AND coalesce(btrim(p.title), '') <> ''
+            AND position(p.primary_part_number IN regexp_replace(upper(p.title), '[^A-Z0-9]', '', 'g')) = 0
+            AND char_length(p.title) + 1 + char_length(r.raw) <= 80`,
+  },
   {
     rule: 'condition_from_omni',
     label: 'Condition from the eBay listing or catalogue',
