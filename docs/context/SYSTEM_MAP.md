@@ -1,5 +1,8 @@
 # System Map
 
+**Auto Parts PIM:** `backend/src/catalog-import/pim/` connects automotive catalog products, the warehouse ledger, the VIN decoder and a connector inbox. `src/components/catalog/pim/` contains the catalog and stock lookup screens. Store reconciliation runs in `PublishedListingsService`. See [the PIM workflow](../product/AUTOMOTIVE_PIM.md).
+
+
 **Fashion capture additions (2026-10-13):** `src/components/fashion/FashionCamera.tsx`
 owns the transient camera stream; `useFashionPhotoQueue.ts` owns local previews,
 bounded uploads and retry state; `src/lib/fashionCaptureMedia.ts` contains image

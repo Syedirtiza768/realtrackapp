@@ -1,5 +1,9 @@
 # Routes & Screens
 
+- `/auto-parts/catalog/pim` opens PIM stock and review, daily production and store reconciliation. Requires `catalog.view`. Individual actions use the catalog, PIM approval and published-listing permissions.
+- `/auto-parts/pim-stock` opens part-number lookup, optional VIN filtering and the connector inbox. Requires `pim.stock.lookup`. Warehouse and catalog links require their corresponding read permissions.
+
+
 > Fashion completion candidate (2026-09-09): see docs/architecture/FASHION_WORKSPACE_COMPLETION.md for route/API changes, scoped services, password_change_required migration and seed variable names, test evidence, deployment procedure, and explicitly unimplemented requirements. This candidate is not yet deployed.
 
 > **Source**: Extracted from `docs/FRONTEND_MAP.md` route table (2026-05-29).

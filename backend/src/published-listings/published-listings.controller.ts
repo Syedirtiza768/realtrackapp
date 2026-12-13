@@ -25,6 +25,7 @@ import {
   BulkPublishedListingsDto,
   PrimemotiveSaleWebhookDto,
   PublishedListingsQueryDto,
+  ReconcilePimListingsDto,
   RevisePublishedListingDto,
   SyncPublishedListingsDto,
   UpdatePoliciesDto,
@@ -197,6 +198,14 @@ export class PublishedListingsController {
     const { organizationId: orgId } =
       await this.permissions.resolveOrganization(user.id, organizationId);
     return this.listings.listStores(orgId, user);
+  }
+
+  @Post('pim-reconciliation')
+  @HttpCode(200)
+  @RequirePermissions('published_listings.view')
+  async reconcilePim(@CurrentUser() user: User, @Body() dto: ReconcilePimListingsDto) {
+    const { organizationId } = await this.permissions.resolveOrganization(user.id, dto.organizationId);
+    return this.listings.reconcilePim(organizationId, user, dto.storeId, dto.skus);
   }
 
   @Get('sync-status')

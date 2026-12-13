@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   getEbayListingJob,
   getEbayListingJobTargets,
@@ -13,6 +13,7 @@ import { fetchWithAuth } from '../../lib/authApi';
 
 type AccountRow = {
   id: string;
+  primaryStoreId?: string;
   accountDisplayName: string;
   ebayUserId: string;
   connectionStatus: string;
@@ -28,6 +29,8 @@ type ValidateEntry = {
 
 export default function EbayPublishWizardPage() {
   const { productId } = useParams<{ productId: string }>();
+  const [search] = useSearchParams();
+  const targetStoreId = search.get('storeId');
   const { signedIn, organizationId, ready } = useEbayWorkspace();
   const [productTitle, setProductTitle] = useState<string>('');
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
@@ -62,11 +65,11 @@ export default function EbayPublishWizardPage() {
     if (!ready) return;
     try {
       const data = await listEbayAccounts(organizationId ?? undefined);
-      if (Array.isArray(data)) setAccounts(data as AccountRow[]);
+      if (Array.isArray(data)) setAccounts((data as AccountRow[]).filter((account) => !targetStoreId || account.primaryStoreId === targetStoreId));
     } catch {
       /* ignore until connected */
     }
-  }, [ready, organizationId]);
+  }, [ready, organizationId, targetStoreId]);
 
   useEffect(() => {
     void loadProduct();

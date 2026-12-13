@@ -17,6 +17,7 @@ import {
 } from '../../../channels/ebay/ebay-listing-text.util.js';
 import { CatalogPublishResolverService } from './catalog-publish-resolver.service.js';
 import { VerticalsService } from '../../../verticals/verticals.service.js';
+import { pimPublishBlock } from '../../../catalog-import/pim/pim-publish.js';
 
 export type ValidationStatus = 'ready' | 'warnings' | 'blocked';
 
@@ -209,6 +210,8 @@ export class EbayListingValidationService {
     } else {
       const { snapshot } = resolved;
       warnings.push(...resolved.warnings);
+      const pimBlock = pimPublishBlock(resolved.catalogProduct);
+      if (pimBlock) errors.push(pimBlock);
 
       const vertical = this.verticals.resolveVertical(
         resolved.catalogProduct,

@@ -1,5 +1,8 @@
 # Feature Registry
 
+**2026-12-13:** Auto Parts PIM adds source and production tracking, a catalog review queue, daily department metrics, offline stock lookup, a connector intake API, eBay mirror reconciliation, and exact-SKU sales evidence from imported store orders. Live connector setup, existing-inventory classification and store rollout require operational input. See [the PIM workflow](../product/AUTOMOTIVE_PIM.md).
+
+
 **2026-10-13:** Fashion Quick Capture and Add Item now share a live camera with
 guided slots, local previews, bounded background uploads and retry recovery.
 The camera and review fill the app viewport, with compact overlaid controls and

@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsDateString,
   IsEnum,
@@ -18,6 +20,22 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { BulkJobAction } from '../entities/ebay-published-listing-bulk-job.entity.js';
+
+export class ReconcilePimListingsDto {
+  @IsUUID()
+  organizationId!: string;
+
+  @IsUUID()
+  storeId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(25000)
+  @IsString({ each: true })
+  @MaxLength(160, { each: true })
+  @Matches(/\S/, { each: true })
+  skus!: string[];
+}
 
 export class PublishedListingsQueryDto {
   /** Stable UUID keyset for dedicated Primemotive snapshot imports. Start at the nil UUID. */

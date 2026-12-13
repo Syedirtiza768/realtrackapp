@@ -1,5 +1,8 @@
 # Component Map
 
+**Auto Parts PIM** (`src/components/catalog/pim/`) has `PimCatalogPage` for filters and production, `PimProductReview` for part classification and inspections, `PimReconciliation` for worksheet comparison and `PimStockPage` for offline lookup and the incoming inquiry inbox.
+
+
 ## Fashion capture components (2026-10-13)
 
 - `FashionCamera.tsx`: accessible full viewport live-camera dialog, rear/front

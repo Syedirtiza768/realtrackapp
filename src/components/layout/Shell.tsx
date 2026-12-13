@@ -136,6 +136,20 @@ const NAV_ITEMS: NavItem[] = [
     moduleKey: "pim",
   },
   {
+    icon: ListChecks,
+    label: "PIM Operations",
+    path: "/catalog/pim",
+    permission: "catalog.view",
+    moduleKey: "catalog/pim",
+  },
+  {
+    icon: SearchCode,
+    label: "Stock Lookup",
+    path: "/pim-stock",
+    permission: "pim.stock.lookup",
+    moduleKey: "pim-stock",
+  },
+  {
     icon: Upload,
     label: "CSV Import",
     path: "/catalog/import",

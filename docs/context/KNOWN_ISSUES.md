@@ -1,5 +1,8 @@
 # Known Issues
 
+**PIM rollout gaps (2026-12-13):** The WATI event mapping and connector account, the complete sales-team roster and the authoritative chassis fitment feed are open. Historical stock sources, intake dates and engine conditions require verified input. Review exact SKU overlaps and obtain store approval before using a replacement batch. See [the PIM workflow](../product/AUTOMOTIVE_PIM.md).
+
+
 **2026-11-05 API integration authentication:** The historical Published Listings
 Reader credential failed with 401. A user-approved password reset resolved
 reader login and listing/feed API checks (HTTP 200). The replacement credential

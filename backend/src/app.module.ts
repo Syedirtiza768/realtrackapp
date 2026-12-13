@@ -50,6 +50,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { StockModule } from './stock/stock.module.js';
 import { PartsSearchModule } from './parts-search/parts-search.module.js';
 import { PimModule } from './pim/pim.module.js';
+import { PimOperationsModule } from './catalog-import/pim/pim.module.js';
 import { MotoarkModule } from './integrations/motoark/motoark.module.js';
 
 @Module({
@@ -148,6 +149,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     StockModule,
     PartsSearchModule,
     PimModule,
+    PimOperationsModule,
   ],
   controllers: [AppController],
   providers: [

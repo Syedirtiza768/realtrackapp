@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-14 — Auto Parts PIM Operations
+
+- Added catalog stock-source and production tracking, owner inspection review, offline lookup with VIN fitment, and vendor discounts.
+- Added a connector inbox, exact-SKU store reconciliation, and local draft review with selected-store sales evidence. See [PIM Operations](docs/product/AUTOMOTIVE_PIM.md).
+
 ## 2026-12-14 — FEBEST: PIM products, part numbers, fitment and S3 images
 
 - Added 7,591 FEBEST articles to PIM from the supplier folder (photos, schemes, availability sheet, OEM, cross-reference and KTYPE files). FEBEST now has 21,803 products. New rows carry source `febest-folder-20261214`; 1,736 have SKU-only titles because the source has no description for them.

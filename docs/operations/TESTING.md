@@ -1,5 +1,13 @@
 # Testing
 
+## Auto Parts PIM (2026-12-13)
+
+- Frontend and backend production builds pass. Scoped backend ESLint passes for the PIM source and migration. The root ESLint 9 command requires a configuration file that this checkout lacks.
+- The seven focused Jest suites passed 38 tests. A separate run of the broader eBay publisher suite from an archive of unchanged HEAD also reproduced 15 failures out of 51, including a missing `inventoryApi.getLocation` test mock.
+- All migrations from an empty schema passed on disposable PostgreSQL 16. The PIM migration passed a revert and reapply. With `PIM_IT_DATABASE_URL` pointing to that migrated disposable database, `npm test -- --runInBand --runTestsByPath src/catalog-import/pim/pim.int.spec.ts` passed six tests covering tenant, store and warehouse scope, connector races, inspection reopening, draft staging and sales evidence.
+- Chromium with authenticated API fixtures exercised product classification, daily production, uploaded SKU comparison with leading zeros, draft review and sales evidence, manual lookup, inbox lookup, and the stock-only sign-in route.
+- Live WATI and eBay verification still needs approved staging connections.
+
 ## Performance pass (2026-11-28)
 
 - `npm run build` in the repo root (`tsc -b && vite build`) passes. The entry chunk is 329.9 kB raw / 98.7 kB gzip (it was 2.53 MB / 648 KB).

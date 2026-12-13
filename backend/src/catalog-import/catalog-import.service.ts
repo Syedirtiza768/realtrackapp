@@ -18,6 +18,7 @@ import * as XLSX from 'xlsx';
 import { CatalogImport } from './entities/catalog-import.entity.js';
 import { CatalogImportRow } from './entities/catalog-import-row.entity.js';
 import { CatalogProduct } from './entities/catalog-product.entity.js';
+import { PIM_IMPORT_FIELDS } from './pim/pim-import.js';
 import {
   ListingRecord,
   ListingOrigin,
@@ -122,6 +123,7 @@ const DEFAULT_COLUMN_MAP: Record<string, string> = {
   'item id': 'ebayItemId',
   'part type': 'partType',
   'oem part number': 'oemPartNumber',
+  ...PIM_IMPORT_FIELDS,
   'image url': 'imageUrls',
   imageurl: 'imageUrls',
   imageurls: 'imageUrls',
@@ -1137,6 +1139,7 @@ export class CatalogImportService {
       { field: 'brand', label: 'Brand', required: false },
       { field: 'mpn', label: 'Manufacturer Part Number', required: false },
       { field: 'oemPartNumber', label: 'OE/OEM Part Number', required: false },
+      ...Object.entries(PIM_IMPORT_FIELDS).map(([label, field]) => ({ field, label, required: false })),
       { field: 'upc', label: 'UPC', required: false },
       { field: 'ean', label: 'EAN', required: false },
       { field: 'epid', label: 'ePID', required: false },

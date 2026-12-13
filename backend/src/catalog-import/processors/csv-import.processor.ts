@@ -22,6 +22,7 @@ import {
   type ImportRowStatus,
 } from '../entities/catalog-import-row.entity.js';
 import { CatalogProduct } from '../entities/catalog-product.entity.js';
+import { readPimImport } from '../pim/pim-import.js';
 import {
   ListingRecord,
   ListingOrigin,
@@ -488,7 +489,8 @@ export class CsvImportProcessor extends WorkerHost {
             continue;
           }
 
-          const validation = this.validateRow(row.data);
+          const pimError = vertical === 'automotive' ? readPimImport(row.data).error : undefined;
+          const validation = pimError ? { valid: false, error: pimError } : this.validateRow(row.data);
           if (!validation.valid) {
             invalidRows++;
             importRowEntries.push({
@@ -803,6 +805,15 @@ export class CsvImportProcessor extends WorkerHost {
 
             if (productsToUpdate.length > 0) {
               const protectedRows = new Set<number>();
+              const pimExisting = vertical === 'automotive'
+                ? await manager.getRepository(CatalogProduct).createQueryBuilder('p')
+                    .select(['p.id', 'p.sku', 'p.pimStockSource', 'p.pimProductionType', 'p.pimProducedOn', 'p.pimStockedOn'])
+                    .where('p.id IN (:...ids)', { ids: productsToUpdate.map(({ productId }) => productId) })
+                    .orderBy('p.id', 'ASC')
+                    .setLock('pessimistic_write')
+                    .getMany()
+                : [];
+              const pimExistingById = new Map(pimExisting.map((product) => [product.id, product]));
               for (const { product, productId } of productsToUpdate) {
                 let fashionExistingAttributes: Record<string, unknown> | null =
                   null;
@@ -890,6 +901,26 @@ export class CsvImportProcessor extends WorkerHost {
                     continue;
                   }
                   await this.resetBusinessIndustrialReview(manager, existing);
+                }
+                if (vertical === 'automotive') {
+                  const existing = pimExistingById.get(productId);
+                  if (existing && (existing.pimStockSource || product.pimStockSource)) {
+                    if (!product.sku || product.sku !== existing.sku
+                      || (existing.pimStockSource && existing.pimStockSource !== product.pimStockSource)
+                      || (existing.pimProductionType && product.pimProductionType
+                        && product.pimProductionType !== existing.pimProductionType)) {
+                      protectedRows.add(product.sourceRow!);
+                      const row = importRowEntries.find((entry) => entry.rowNumber === product.sourceRow)!;
+                      row.status = 'duplicate_flagged';
+                      row.message = 'PIM refresh requires the same exact SKU, stock source and existing production type';
+                      updatedRows--;
+                      flaggedForReview++;
+                      continue;
+                    }
+                    if (existing.pimProducedOn) delete product.pimProducedOn;
+                    if (existing.pimStockedOn) delete product.pimStockedOn;
+                    Object.assign(existing, product);
+                  }
                 }
                 // A blank/placeholder UPC must not wipe a real UPC already on the product.
                 if (!product.upc) delete product.upc;
@@ -2079,6 +2110,7 @@ export class CsvImportProcessor extends WorkerHost {
       oemPartNumber: data['oemPartNumber'] || null,
       price,
       quantity,
+      ...(vertical === 'automotive' ? readPimImport(data).fields : {}),
       conditionId: conditionId?.replace(/-.*/, '') || null,
       conditionLabel,
       categoryId: data['categoryId'] || null,
@@ -2112,7 +2144,8 @@ export class CsvImportProcessor extends WorkerHost {
     vertical: ProductVertical,
     organizationId: string | null,
   ): Partial<ListingRecord> {
-    const startPriceText = this.normalizeNumericText(data['price']);
+    const pimPrice = vertical === 'automotive' ? readPimImport(data).fields?.price : undefined;
+    const startPriceText = this.normalizeNumericText(pimPrice == null ? data['price'] : pimPrice.toFixed(2));
     const quantityText = this.normalizeIntegerText(data['quantity']);
     const buyItNowPriceText = this.normalizeNumericText(data['buyItNowPrice']);
 

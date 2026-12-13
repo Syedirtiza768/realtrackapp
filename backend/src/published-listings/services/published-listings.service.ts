@@ -180,6 +180,51 @@ export class PublishedListingsService {
     );
   }
 
+  async reconcilePim(organizationId: string, user: User, storeId: string, skus: string[]) {
+    const accessibleStores = await this.storeAccess.getAccessibleStoreIds(user);
+    if (!user.storeAccessAll && !accessibleStores.has(storeId))
+      throw new NotFoundException('eBay store was not found');
+    const store = await this.storeRepo.findOneBy({ id: storeId, organizationId, channel: 'ebay' });
+    if (!store) throw new NotFoundException('eBay store was not found');
+    const input = new Map<string, number>();
+    for (const sku of skus.map((value) => value.trim())) input.set(sku, (input.get(sku) ?? 0) + 1);
+    const { statusCounts, overlaps } = await this.listingRepo.manager.transaction(
+      'REPEATABLE READ',
+      async (manager) => {
+        const mirror = manager.getRepository(EbayPublishedListing).createQueryBuilder('l')
+          .where('l.organizationId = :organizationId AND l.storeId = :storeId', { organizationId, storeId });
+        const statusCounts = await mirror.clone().select('l.listingStatus', 'status').addSelect('count(*)::int', 'count')
+          .groupBy('l.listingStatus').getRawMany<{ status: string; count: number }>();
+        const overlaps = await mirror.clone().andWhere('l.sku = ANY(CAST(:skus AS text[]))', { skus: [...input.keys()] })
+          .select('l.sku', 'sku').addSelect('l.ebayItemId', 'itemId')
+          .addSelect('l.listingStatus', 'status').addSelect('l.marketplaceId', 'marketplace')
+          .addSelect('l.price', 'price').addSelect('l.currency', 'currency')
+          .orderBy('l.sku', 'ASC').addOrderBy('l.id', 'ASC')
+          .getRawMany<{ sku: string; itemId: string | null; status: string; marketplace: string; price: string | null; currency: string }>();
+        return { statusCounts, overlaps };
+      },
+    );
+    const bySku = new Map<string, typeof overlaps>();
+    for (const match of overlaps) {
+      const group = bySku.get(match.sku) ?? [];
+      group.push(match);
+      bySku.set(match.sku, group);
+    }
+    const mirrored = statusCounts.reduce((total, group) => total + group.count, 0);
+    return {
+      storeId,
+      statusCounts,
+      mirrored,
+      mirrorRowsWithoutIncomingSku: mirrored - overlaps.length,
+      incoming: skus.length,
+      uniqueIncoming: input.size,
+      overlappingSkus: bySku.size,
+      rows: [...input].map(([sku, incomingCount]) => ({
+        sku, incomingCount, matches: bySku.get(sku) ?? [],
+      })),
+    };
+  }
+
   async list(
     organizationId: string,
     user: User,

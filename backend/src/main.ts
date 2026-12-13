@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
+import { json } from 'express';
 import { AppModule } from './app.module';
 import { MCP_WELL_KNOWN_PATHS } from './mcp/mcp-oauth.controller.js';
 import { APP_REDIS } from './common/redis/app-redis.constants.js';
@@ -23,6 +24,7 @@ async function bootstrap() {
   // JSON bodies default to 100 KB. Publish Studio starts a run with up to
   // 5,000 catalogue UUIDs (~195 KB), so allow 5 MB. Nest then skips its own
   // default JSON parser; rawBody is still kept for webhook HMAC checks.
+  app.use(['/api/published-listings/pim-reconciliation', '/api/pim-operations/stores/:storeId/drafts'], json({ limit: '8mb' }));
   app.useBodyParser('json', { limit: '5mb' });
 
   if (process.env.REDIS_SOCKET_ADAPTER === 'true') {

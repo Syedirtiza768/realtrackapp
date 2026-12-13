@@ -1,5 +1,28 @@
 # API Contracts
 
+### Auto Parts PIM
+
+All routes use bearer JWTs. Supply `organizationId` as a query parameter unless the table specifies a body field.
+
+| Route | Permission | Contract |
+| --- | --- | --- |
+| `GET /api/pim-operations/products` | `catalog.view` | Filter by `q`, `source`, `production`, `partClass`, `engineCondition`, `review`, `make`, `minPrice`, `maxPrice`, `stockedFrom`, `stockedTo` and `offset`. Returns `{ items, total, pageSize }`. |
+| `GET /api/pim-operations/production` | `catalog.view` | Daily product counts by source and production type over the last 31 Pakistan calendar days. |
+| `PATCH /api/pim-operations/products/:id` | `catalog.update` | Updates PIM metadata. Explicit nulls clear fields. Metadata changes reset inspection. |
+| `POST /api/pim-operations/products/:id/submit` | `catalog.update` | Body `{ note }` records an inspection and submits it to a second reviewer. |
+| `POST /api/pim-operations/products/:id/approve` | `pim.review.approve` | Approves a submitted inspection from another account. |
+| `POST /api/pim-operations/lookup` | `pim.stock.lookup` | Body `{ organizationId, partNumber, vin? }`. Returns decoded vehicle, matches, bins, vendor-reported quantity and a truncation flag. |
+| `POST /api/pim-operations/inquiries` | `pim.inquiries.receive` | Body `{ eventId, partNumber, vin? }`. Returns event ID and current matches. Same event and lookup are idempotent. A reused event ID with different lookup details returns 409. |
+| `GET /api/pim-operations/inquiries` | `pim.stock.lookup` | Returns the newest 100 inquiry references for the selected organization. |
+| `GET /api/pim-operations/inquiries/:eventId/matches` | `pim.stock.lookup` | Re-checks a saved inquiry against current stock within the caller’s warehouse scope. |
+| `POST /api/published-listings/pim-reconciliation` | `published_listings.view` | Body `{ organizationId, storeId, skus }`, up to 25,000 SKU values and 8 MB JSON. Returns store counts by status, repeated inputs, exact SKU overlaps and mirror price, currency, marketplace and item ID. |
+| `GET /api/pim-operations/stores/:storeId/drafts` | `catalog.view`, `published_listings.view` | Lists the last 50 local draft batches for the store. |
+| `POST /api/pim-operations/stores/:storeId/drafts` | `catalog.update`, `published_listings.view` | Body `{ skus }`, up to 25,000 values and 8 MB JSON. Idempotently stages catalog matches and returns `{ id, stagedCount }`. |
+| `GET /api/pim-operations/stores/:storeId/drafts/:batchId` | `catalog.view`, `published_listings.view` | Pages drafts with `offset` and optional `disposition`. Returns current product evidence and a review version. |
+| `PATCH /api/pim-operations/stores/:storeId/drafts/:batchId/:productId` | `catalog.update`, `published_listings.view` | Body `{ disposition, note, version }` marks a draft reviewed or excluded. Stale versions return 409. |
+| `GET /api/pim-operations/stores/:storeId/drafts/:batchId/:productId/sales` | `catalog.view`, `published_listings.view`, `orders.view` | Returns qualifying historical single-unit eBay order line counts, price range, median and latest order date by currency for the draft's exact SKU at the selected store. Window is 365 days. |
+
+
 ## Fashion create/retry contract (2026-10-13)
 
 - `POST /api/fashion/intake` (`CreateFashionIntakeDto`) and

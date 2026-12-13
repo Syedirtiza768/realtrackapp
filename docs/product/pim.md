@@ -2,6 +2,8 @@
 
 **Added:** 2026-12-13 · **Route:** `/auto-parts/pim` · **API:** `/api/pim` · **Module:** `backend/src/pim/`
 
+For warehouse availability, intake metadata, engine inspections and eBay draft review, open [PIM Operations](AUTOMOTIVE_PIM.md).
+
 ## Purpose
 
 One place to hold the auto-parts product master, find any product fast, and answer three

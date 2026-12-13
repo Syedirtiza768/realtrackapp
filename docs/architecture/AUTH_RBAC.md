@@ -1,5 +1,8 @@
 # Auth & RBAC
 
+**PIM permissions.** `pim.stock.lookup` opens the offline portal and inquiry inbox. `pim.review.approve` defaults to admin and super-admin, and approval requires another account to have submitted the review. Explicitly grant `pim.inquiries.receive` to the connector account for its workspace. Existing `catalog.view`, `catalog.update`, `catalog.import` and `published_listings.view` govern the corresponding operational actions.
+
+
 **MotoArk lifecycle (deployed 2026-11-03):** `motoark.orders.notify`
 and `motoark.orders.view` allow scoped lifecycle submission/status/quantity
 reads. `motoark.returns.receive` and `motoark.returns.restock` separately

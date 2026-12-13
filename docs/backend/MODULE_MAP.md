@@ -1,5 +1,8 @@
 # Module Map
 
+**PimModule** (`backend/src/catalog-import/pim/pim.module.ts`) registers organization-scoped catalog metadata, production, review, stock and inquiry endpoints. It imports Auth, Fitment and Stock and writes metadata to `CatalogProduct`. Inquiry storage uses parameterized SQL against `pim_inquiries`.
+
+
 **2026-11-02 local candidate:** `MotoarkModule`
 (`backend/src/integrations/motoark/motoark.module.ts`) imports scoped listing,
 eBay authorization, RBAC, channel access, and warehouse services. It owns the

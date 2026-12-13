@@ -25,6 +25,7 @@ export class AutomotiveAccessScopeService {
   async buildFilter(
     user: User | undefined,
     alias: string,
+    requestedOrganizationId?: string,
   ): Promise<AutomotiveAccessFilter | null> {
     if (!user) return null;
 
@@ -35,7 +36,9 @@ export class AutomotiveAccessScopeService {
       ];
     }
 
-    const organizationIds = organizations.map((org) => org.organizationId);
+    const organizationIds = requestedOrganizationId
+      ? [(await this.userOrganizations.resolveOrganizationId(user.id, requestedOrganizationId)).organizationId]
+      : organizations.map((org) => org.organizationId);
     const legacyOrganizationId = this.config.get<string>(
       'LEGACY_AUTOMOTIVE_ORGANIZATION_ID',
     );

@@ -31,6 +31,7 @@ import {
 } from '../../../channels/ebay/ebay-publish-category.util.js';
 
 import { CatalogPublishResolverService } from './catalog-publish-resolver.service.js';
+import { pimPublishBlock } from '../../../catalog-import/pim/pim-publish.js';
 
 import { mapToEbayConditionEnum } from '../../../channels/ebay/ebay-listing-condition.util.js';
 import {
@@ -357,6 +358,8 @@ export class ListingBuilderService {
             'USED_GOOD',
           )
         : ((projection?.condition as EbayConditionEnum) ?? 'NEW');
+    const pimBlock = pimPublishBlock(catalogProduct, condition);
+    if (pimBlock) blockingErrors.push(pimBlock);
 
     if (!categoryId) {
       warnings.push(

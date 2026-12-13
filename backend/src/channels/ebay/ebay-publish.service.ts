@@ -12,6 +12,7 @@ import { In, IsNull, Not, Repository } from 'typeorm';
 import { Store } from '../entities/store.entity.js';
 import { ListingRecord } from '../../listings/listing-record.entity.js';
 import { CatalogProduct } from '../../catalog-import/entities/catalog-product.entity.js';
+import { pimPublishBlock } from '../../catalog-import/pim/pim-publish.js';
 import { EbayCategory } from '../../listings/entities/ebay-category.entity.js';
 import { EbayInventoryApiService } from './ebay-inventory-api.service.js';
 import { EbayMediaApiService } from './ebay-media-api.service.js';
@@ -1174,6 +1175,8 @@ export class EbayPublishService {
       enriched.listingId,
       enriched.sku,
     );
+    const pimBlock = pimPublishBlock(catalogForText, enriched.condition);
+    if (pimBlock) throw new BadRequestException(pimBlock);
     const parsedFitmentRows = (catalogForText?.fitmentData ?? [])
       .map((row) => parseFitmentEntry(row))
       .filter((row): row is NonNullable<typeof row> => row !== null);

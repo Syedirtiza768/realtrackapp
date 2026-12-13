@@ -271,6 +271,9 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
 
   // ── Catalog ──
   p('catalog.view', 'View catalog products', 'catalog', READ_ONLY),
+  p('pim.stock.lookup', 'Look up PIM stock and inquiries', 'catalog', READ_ONLY),
+  p('pim.review.approve', 'Approve submitted PIM reviews', 'catalog', SUPER_AND_ADMIN),
+  p('pim.inquiries.receive', 'Receive stock inquiries from a connector', 'catalog', []),
   p('catalog.update', 'Update catalog products', 'catalog', READ_WRITE),
   p('catalog.import', 'Import catalog CSV', 'catalog', MANAGER_UP),
   p('catalog.clear', 'Clear catalog data', 'catalog', ADMIN_UP),
@@ -837,6 +840,8 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   fitment: 'fitment.view',
   'fitment/vin': 'fitment.view',
   catalog: 'catalog.view',
+  'catalog/pim': 'catalog.view',
+  'pim-stock': 'pim.stock.lookup',
   'catalog/import': 'catalog.import',
   'catalog/motors-filters': 'catalog.view',
   inventory: 'inventory.view',

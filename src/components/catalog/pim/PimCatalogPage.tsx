@@ -1,0 +1,167 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { PrimaryButton, btn } from '../../stock/stockUi';
+import PimProductReview from './PimProductReview';
+import PimReconciliation from './PimReconciliation';
+import { ENGINE_CONDITIONS, PART_CLASSES, PRODUCTION, REVIEW, SOURCES, pimRead, type PimProduct, type ProductionCount } from './pimApi';
+import { PimInput, PimSelect, cell, link, panel } from './pimUi';
+
+type CatalogPage = { items: PimProduct[]; total: number; pageSize: number };
+type Tab = 'catalog' | 'production' | 'reconciliation';
+
+function PimCatalog({ org }: { org: string }) {
+  const { has } = usePermissions();
+  const [tab, setTab] = useState<Tab>('catalog');
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState<CatalogPage | null>(null);
+  const [production, setProduction] = useState<ProductionCount[]>([]);
+  const [selected, setSelected] = useState<PimProduct | null>(null);
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (tab === 'reconciliation') return;
+    setError('');
+    setLoading(true);
+    const query = tab === 'production'
+      ? pimRead<ProductionCount[]>('production', org, {}, controller.signal).then((result) => {
+          if (!controller.signal.aborted) setProduction(result);
+        })
+      : pimRead<CatalogPage>('products', org, { ...filters, offset: String(offset) }, controller.signal).then((result) => {
+          if (!controller.signal.aborted) setData(result);
+        });
+    query.catch((err) => {
+      if (!controller.signal.aborted) setError(err.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [tab, org, filters, offset, reload]);
+
+  const set = (name: string, value: string) => setInputs((current) => ({ ...current, [name]: value }));
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setFilters({ ...inputs });
+    setOffset(0);
+  }
+  function preset(next: Record<string, string>) {
+    setInputs(next);
+    setFilters(next);
+    setOffset(0);
+    setTab('catalog');
+  }
+
+  return <main className="space-y-4 text-slate-900 dark:text-slate-100">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-2xl font-bold">Auto Parts PIM</h2>
+      <div className="flex flex-wrap gap-4 text-sm">
+        {has('catalog.import') && <Link className={link} to="/auto-parts/catalog/import">Import stock sheet</Link>}
+        {has('pim.stock.lookup') && <Link className={link} to="/auto-parts/pim-stock">Stock lookup</Link>}
+        <Link className={link} to="/auto-parts/catalog">Catalog</Link>
+      </div>
+    </header>
+    <nav aria-label="PIM views" className="flex flex-wrap gap-2">
+      {([
+        ['catalog', 'Stock & review'],
+        ['production', 'Daily production'],
+        ...(has('published_listings.view') ? [['reconciliation', 'Store reconciliation']] : []),
+      ] as [Tab, string][]).map(([value, label]) => <button key={value} className={btn} type="button"
+        aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+    </nav>
+    {tab === 'catalog' && <>
+      <section className={`${panel} space-y-3`}>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btn} onClick={() => preset({})}>All stock</button>
+          <button type="button" className={btn} onClick={() => preset({ partClass: 'engine' })}>Engines</button>
+          <button type="button" className={btn} onClick={() => preset({ partClass: 'bumper' })}>Bumpers</button>
+          <button type="button" className={btn} onClick={() => preset({ source: 'new_vendor' })}>New vendor</button>
+          <button type="button" className={btn} onClick={() => preset({ source: 'used_vendor' })}>Used vendor</button>
+          <button type="button" className={btn} onClick={() => preset({ review: 'submitted' })}>Awaiting owner review</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-600 dark:text-slate-400">Price review</span>
+          <button type="button" className={btn} onClick={() => preset({ minPrice: '40', maxPrice: '59.99' })}>$40–$59.99</button>
+          <button type="button" className={btn} onClick={() => preset({ minPrice: '60', maxPrice: '93' })}>$60–$93</button>
+          <button type="button" className={btn} onClick={() => preset({ minPrice: '93.99', maxPrice: '93.99' })}>$93.99</button>
+          <button type="button" className={btn} onClick={() => preset({ minPrice: '95.01' })}>Above $95</button>
+        </div>
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6" onSubmit={search}>
+          <PimInput label="Find a part" value={inputs.q ?? ''} maxLength={120} onChange={(e) => set('q', e.target.value)} />
+          <PimSelect label="Stock source" options={{ ...SOURCES, unclassified: 'Unclassified' }} value={inputs.source ?? ''} onChange={(value) => set('source', value)} />
+          <PimSelect label="Production type" options={PRODUCTION} value={inputs.production ?? ''} onChange={(value) => set('production', value)} />
+          <PimSelect label="Part class" options={PART_CLASSES} value={inputs.partClass ?? ''} onChange={(value) => set('partClass', value)} />
+          <PimSelect label="Engine condition" options={ENGINE_CONDITIONS} value={inputs.engineCondition ?? ''} onChange={(value) => set('engineCondition', value)} />
+          <PimSelect label="Review status" options={REVIEW} value={inputs.review ?? ''} onChange={(value) => set('review', value)} />
+          <PimInput label="Vehicle make" value={inputs.make ?? ''} maxLength={80} onChange={(e) => set('make', e.target.value)} />
+          <PimInput label="Minimum price" type="number" min="0" step="0.01" value={inputs.minPrice ?? ''} onChange={(e) => set('minPrice', e.target.value)} />
+          <PimInput label="Maximum price" type="number" min="0" step="0.01" value={inputs.maxPrice ?? ''} onChange={(e) => set('maxPrice', e.target.value)} />
+          <PimInput label="Stocked from" type="date" value={inputs.stockedFrom ?? ''} onChange={(e) => set('stockedFrom', e.target.value)} />
+          <PimInput label="Stocked through" type="date" value={inputs.stockedTo ?? ''} onChange={(e) => set('stockedTo', e.target.value)} />
+          <PrimaryButton className="self-end" type="submit">Apply filters</PrimaryButton>
+        </form>
+        {filters.source === 'used_vendor' && <p className="text-sm text-slate-600 dark:text-slate-400">Used-vendor intake is reserved for a later phase.</p>}
+      </section>
+      <section className={`${panel} space-y-2`} aria-busy={loading}>
+        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+        {loading ? <p role="status" className="text-sm">Loading PIM products…</p> : !error && data && <>
+          <p className="text-sm text-slate-500">{data.total.toLocaleString()} matching parts</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[46rem] text-sm">
+              <thead><tr>{['Part', 'Stock source', 'Production', 'Stocked on', 'Condition / review', 'Price', ''].map((heading) => <th scope="col" key={heading} className={cell}>{heading}</th>)}</tr></thead>
+              <tbody>{data.items.map((item) => <tr key={item.id} className="border-t border-slate-200 dark:border-slate-700">
+                <td className={cell}>
+                  <Link className={link} to={`/auto-parts/catalog/products/${item.id}`}>{item.title}</Link>
+                  <div className="text-xs text-slate-500">{[item.sku, item.mpn, item.partType].filter(Boolean).join(' · ')}</div>
+                </td>
+                <td className={cell}>
+                  {item.pimStockSource ? SOURCES[item.pimStockSource] : 'Unclassified'}
+                  {item.sourceFile && <div className="max-w-44 truncate text-xs text-slate-500" title={item.sourceFile}>{item.sourceFile}</div>}
+                </td>
+                <td className={cell}>{item.pimProductionType ? PRODUCTION[item.pimProductionType] : '—'}{item.pimProducedOn && <div className="text-xs text-slate-500">{item.pimProducedOn}</div>}</td>
+                <td className={cell}>{item.pimStockedOn ?? '—'}</td>
+                <td className={cell}>
+                  {item.pimEngineCondition && <div>{item.pimEngineCondition}</div>}
+                  <span>{REVIEW[item.pimReviewState]}</span>
+                </td>
+                <td className={cell}>{item.price == null ? '—' : Number(item.price).toFixed(2)}</td>
+                <td className={cell}><button className={btn} type="button" onClick={() => setSelected(item)}>Review</button></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          {data.total > data.pageSize && <div className="flex items-center gap-3">
+            <button className={btn} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - data.pageSize))}>Previous</button>
+            <span className="text-sm">Page {Math.floor(offset / data.pageSize) + 1}</span>
+            <button className={btn} disabled={offset + data.pageSize >= data.total} onClick={() => setOffset(offset + data.pageSize)}>Next</button>
+          </div>}
+        </>}
+      </section>
+    </>}
+    {tab === 'production' && <section className={panel} aria-busy={loading}>
+      <h3 className="font-semibold">Production by day · last 31 days</h3>
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {loading ? <p role="status">Loading production…</p> : !error && <>
+        {!production.length && <p className="mt-2 text-sm text-slate-500">No Studio or Catalog records with a production date in this period.</p>}
+        {!!production.length && <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead><tr>{['Produced on', 'Stock source', 'Production type', 'Parts'].map((value) => <th className={cell} key={value}>{value}</th>)}</tr></thead>
+          <tbody>{production.map(({ day, source, production: type, count }) => <tr className="border-t border-slate-200 dark:border-slate-700" key={`${day}/${source}/${type}`}>
+            <td className={cell}>{day}</td><td className={cell}>{source ? SOURCES[source] : 'Unclassified'}</td><td className={cell}>{PRODUCTION[type]}</td><td className={cell}>{count.toLocaleString()}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </>}
+    </section>}
+    {tab === 'reconciliation' && has('published_listings.view') && <PimReconciliation org={org} />}
+    {selected && <PimProductReview key={selected.id} org={org} item={selected} onClose={() => setSelected(null)}
+      onSaved={() => { setSelected(null); setReload((value) => value + 1); }} />}
+  </main>;
+}
+
+export default function PimCatalogPage() {
+  const { activeOrganizationId } = useAuth();
+  return activeOrganizationId ? <PimCatalog key={activeOrganizationId} org={activeOrganizationId} /> : <p>Select a workspace to open PIM.</p>;
+}

@@ -1,5 +1,10 @@
 # Database Schema
 
+`pim_draft_batches` groups local draft plans by organization, store and a hash of sorted unique SKUs. `pim_draft_rows` stores the matched product, staged SKU, reviewer, notes and reviewed content version. These tables record planning decisions for local catalog products.
+
+**Auto Parts PIM migration `1793400000000`** adds nullable `pim_stock_source`, `pim_production_type`, `pim_produced_on`, `pim_stocked_on`, `pim_part_class`, `pim_engine_condition` and `pim_bin_reference` to `catalog_products`, plus `pim_review_state` and `pim_review_evidence`. The source/date and normalized part-number indexes support reporting and lookup. The review trigger resets inspection evidence on changes to listing identity, part type, condition, description, photos or fitment. `pim_inquiries` stores the organization, connector event ID, part number, optional decoded vehicle and receipt timestamp. Its primary key is `(organization_id, event_id)`.
+
+
 ## MotoArk lifecycle additions (deployed 2026-11-03)
 
 Migration `1791500000000-MotoarkOrderLifecycle` adds `primemotive_sale_receipts`

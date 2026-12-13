@@ -215,5 +215,6 @@ Run backend npm run seed:fashion-admin only after reviewing the target database 
 | `STOCK_ADJUST_APPROVAL_QTY` | `10` | Adjustments / count variances above this many units (absolute) need `stock.adjust.approve` |
 | `STOCK_IT_DATABASE_URL` | unset | Test-only: disposable PostgreSQL >= 15 for `src/stock/**/*.int.spec.ts` |
 | `STOCK_SCHEMA_DATABASE_URL` | unset | Test-only: restored real schema for the migration round-trip spec |
+| `PIM_IT_DATABASE_URL` | unset | Test-only: disposable PostgreSQL 16 database with the repository migrations applied for `src/catalog-import/pim/pim.int.spec.ts` |
 
 Feature flag (DB, seeded off): `stock_channel_push` is the global kill switch for pushing quantities to channels.

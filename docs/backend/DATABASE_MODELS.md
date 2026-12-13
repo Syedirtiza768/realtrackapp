@@ -1,5 +1,8 @@
 # Database Models
 
+**Auto Parts PIM:** `CatalogProduct` carries source, production type, production and intake dates, part class, engine condition, bin reference and review evidence. The inbox uses parameterized SQL against `pim_inquiries`. See [database schema](../architecture/DATABASE_SCHEMA.md).
+
+
 **2026-11-02 local candidate:** MotoArk lifecycle tables use explicit
 `EntityManager` SQL for atomic inbox/order/stock transactions:
 `primemotive_sale_receipts`, `motoark_order_events`, `motoark_orders`,

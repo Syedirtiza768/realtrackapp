@@ -1,5 +1,10 @@
 # Security
 
+Local PIM draft batches require both catalog access and published-listing access. Staging and disposition changes require catalog update permission. Historical sales aggregates additionally require `orders.view` and contain only prices, currency, counts and latest order date. All reads and writes verify store access and organization membership.
+
+**PIM access.** PIM routes use JWT and permission guards with explicit organization membership. Stock results observe warehouse assignments. Store reconciliation observes both organization membership and store access. The connector endpoint uses its own permission and stores an opaque event ID, an inquiry part number and optionally decoded make, model and year.
+
+
 **Operational credential rotation (2026-11-05):** The API Published Listings
 Reader password was reset with explicit user approval. A server-generated
 credential is held only in protected server environment storage; bcrypt cost

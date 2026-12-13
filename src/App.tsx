@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter as Router, Routes, Route, Outlet, Link, Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Shell from './components/layout/Shell';
-import { AuthProvider } from './components/auth/AuthContext';
+import { AuthProvider, useAuth } from './components/auth/AuthContext';
 import { BrandingProvider } from './contexts/BrandingContext';
 import { QueryProvider } from './lib/queryProvider';
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -21,6 +21,8 @@ const SingleListingPipeline = lazy(() => import('./components/listings/SingleLis
 const FitmentManager = lazy(() => import('./components/fitment/FitmentManager'));
 
 const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'));
+const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
+const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const BulkActionsPage = lazy(() => import('./components/catalog/BulkActionsPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
 const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/CatalogMotorsFiltersPage'));
@@ -113,6 +115,7 @@ function RouteFallback() {
 
 function AutoPartsRoutes() {
     const { pathname, search, hash } = useLocation();
+    const { permissions } = useAuth();
     const duplicatedPrefix = '/auto-parts/auto-parts';
     if (pathname === duplicatedPrefix || pathname.startsWith(`${duplicatedPrefix}/`)) {
         const canonicalPath = pathname.replace(/^\/auto-parts\/auto-parts(?=\/|$)/, '/auto-parts');
@@ -126,7 +129,9 @@ function AutoPartsRoutes() {
     );
 
     return <Suspense fallback={<RouteFallback />}><Routes>
-        <Route index element={protect('dashboard.view', <Dashboard />)} />
+        <Route index element={permissions.includes('dashboard.view')
+            ? protect('dashboard.view', <Dashboard />)
+            : <Navigate to="/auto-parts/pim-stock" replace />} />
         <Route path="store-overview" element={protect('dashboard.view', <StoreOverviewPage vertical="automotive" />)} />
         <Route path="listings/new" element={protect('listings.create', <SingleListingPipeline />)} />
         <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
@@ -135,6 +140,9 @@ function AutoPartsRoutes() {
         <Route path="fitment" element={protect('fitment.view', <FitmentManager />)} />
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
         <Route path="catalog" element={protect('catalog.view', <CatalogManager />)} />
+        {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
+        <Route path="catalog/pim" element={protect('catalog.view', <PimCatalogPage />)} />
+        <Route path="pim-stock" element={protect('pim.stock.lookup', <PimStockPage />)} />
         <Route path="catalog/import" element={protect('catalog.import', <CatalogImportDashboard />)} />
         {/* Product information (PIM): /api/pim, gated on pim.view */}
         <Route path="pim" element={protect('pim.view', <PimPage />)} />
@@ -215,7 +223,7 @@ function App() {
                 {/* Auto Parts owns its complete route tree under one vertical prefix;
                     AutoPartsRoutes also repairs links with a duplicated prefix. */}
                 <Route path="/auto-parts/*" element={
-                    <ProtectedRoute permissions={['dashboard.view']} loginPath="/auto-parts/login">
+                    <ProtectedRoute permissions={['dashboard.view', 'pim.stock.lookup']} loginPath="/auto-parts/login">
                         <Shell><AutoPartsRoutes /></Shell>
                     </ProtectedRoute>
                 } />

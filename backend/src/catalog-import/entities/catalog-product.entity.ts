@@ -2,6 +2,13 @@ import type {
   ProductAttributes,
   ProductVertical,
 } from '../../verticals/vertical.types.js';
+import type {
+  PimEngineCondition,
+  PimPartClass,
+  PimProductionType,
+  PimReviewState,
+  PimStockSource,
+} from '../pim/pim-fields.js';
 import {
   Column,
   CreateDateColumn,
@@ -256,6 +263,39 @@ export class CatalogProduct {
   manualReview!: boolean;
 
   /* ── Source tracking ───────────────────────────────────── */
+
+  @Column({ name: 'pim_stock_source', type: 'text', nullable: true })
+  pimStockSource!: PimStockSource | null;
+
+  @Column({ name: 'pim_production_type', type: 'text', nullable: true })
+  pimProductionType!: PimProductionType | null;
+
+  @Column({ name: 'pim_produced_on', type: 'date', nullable: true })
+  pimProducedOn!: string | null;
+
+  @Column({ name: 'pim_stocked_on', type: 'date', nullable: true })
+  pimStockedOn!: string | null;
+
+  @Column({ name: 'pim_part_class', type: 'text', nullable: true })
+  pimPartClass!: PimPartClass | null;
+
+  @Column({ name: 'pim_engine_condition', type: 'text', nullable: true })
+  pimEngineCondition!: PimEngineCondition | null;
+
+  @Column({ name: 'pim_review_state', type: 'text', default: 'pending' })
+  pimReviewState!: PimReviewState;
+
+  @Column({ name: 'pim_review_evidence', type: 'jsonb', default: '{}' })
+  pimReviewEvidence!: {
+    note?: string;
+    submittedBy?: string;
+    submittedAt?: string;
+    approvedBy?: string;
+    approvedAt?: string;
+  };
+
+  @Column({ name: 'pim_bin_reference', type: 'text', nullable: true })
+  pimBinReference!: string | null;
 
   @Column({ name: 'source_file', type: 'text', nullable: true })
   sourceFile!: string | null;
