@@ -9,6 +9,47 @@
 - `images_from_omni` proposed the eBay and catalogue photos again for FEBEST products whose photos came from the supplier files (`enriched.images = 'febest-s3'`). Applying those would have replaced the new S3 photos. The rule now skips products marked `febest-s3`.
 - 13,172 proposals were re-created by the 2026-12-13 22:01 UTC analysis and rejected by hand. An "Apply all" on 2026-12-13 21:57 UTC had already applied the first set; the 13,172 products were restored to the S3 photos at 22:00 UTC.
 
+## 2026-12-14 — PIM: list controls (column chooser, sorting, selection, CSV export, paging, Listing view)
+
+- Column chooser (per view, kept in the browser), sortable headings for SKU, Product, Price, Qty, Quality, Created and Updated, row selection with copy SKUs and export of the selection, a copy-SKU button, rows per page (25 to 200) and page numbers.
+- Export: `GET /api/pim/products/export.csv` streams every product matching the filters (at most 100,000 rows) with a byte-order mark and formula protection. Backend: `PimService.exportRows` and `csvCell`, with tests in `backend/src/pim/pim.service.export.spec.ts` (7 passing with the filter tests).
+- New sorts: SKU Z-A, Title Z-A, Least stock first, Least recently updated, Newest and Oldest imported.
+- Listing view: a preset of columns, selected with `view=listing`.
+- Not deployed. Frontend type-check passes; the UI has not been viewed in a signed-in browser.
+
+## 2026-12-14 — PIM: SellerPundit filters on the products list
+
+- Added filters: title (every word), SKU and part number (exact, case-sensitive), brand and category (contains), price from and to (existing backend bounds, now in the UI), quantity from and to, created from and to (import day, `imported_at`), and "not listed on any eBay account" (`live_listings = 0`).
+- Backend: `PimFilterDto` and `PimService.where()`, with unit tests in `backend/src/pim/pim.service.filters.spec.ts` (10 passing). Frontend: `PimProductsTab.tsx` (`FilterInput`) and `pimApi.ts`.
+- Not deployed. The list controls (column chooser, CSV export, row selection, column sorting) are in the next entry.
+
+## 2026-12-14 — PIM: category names relabelled to eBay Motors; 12,214 automotive canonicals added
+
+- 6,590 products whose category name came from a non-US eBay tree (German, Italian, French or "Vehicle Parts & Accessories") now carry the eBay Motors name for their category id. The id does not change. Names come from products that already use the id (483 ids, all agreeing with eBay's US Motors taxonomy) or from that taxonomy (490 products). Marked `enriched.category_name = relabel-20261214-peer|taxonomy`.
+- Not changed: 1,512 products whose category id is not in the US Motors tree (312 ids), including Baby, Home & Garden and Sporting Goods categories. They look misfiled and need a decision. Backup: `category_relabel_backup_20261214` (6,590 rows).
+- Added 12,214 automotive `catalog_products` (vertical null or automotive) whose SKU, trimmed and upper-cased, was not in PIM. Source `catalog-db-20261214`, batch `33d52206-a34f-4a21-ae10-f37c2ec681ac`. Photos on the private bucket point to the app's image route; "New Aftermarket" is stored as new; the description is plain text from the catalogue HTML with style and script blocks removed. Not added: 409 catalogue rows without a SKU.
+- Risk: a full PIM file import deletes products outside its own batch, so these rows are removed by the next full import unless that file includes them. Not handled yet.
+- Analysis `added-analyze` (2026-12-14 05:23 UTC): ready 25,092, optimize 87,713, blocked 10,469; 3,523 new suggestions not applied.
+- 97 SKUs in PIM differ only by case or spaces. Not merged.
+
+## 2026-12-14 — PIM: categories, titles and make fixed on optimize products
+
+- 7,949 products filed under a catch-all "Other" category or a non-US category moved to the eBay Motors category that other products of the same part type use (at least 80% agreement across at least 2 products). Marked `enriched.category_id = fix-consensus-20261214`.
+- 805 titles had a lost dash between two digits, shown as the replacement character in year ranges (for example "2006�2015"). They now read "2006-2015". Marked `enriched.title_encoding`.
+- 1,172 products with no make or year take the make and the year range from their fitment, where the fitment names one make. Marked `enriched.make`.
+- Not changed: 5,631 duplicate-title groups (11,387 products; the part number makes only 212 groups unique, so the rest need an SKU merge decision), 38 titles with other damaged characters, 5,158 products with unknown condition (no source), brand mismatches and products without a part type.
+- Backup: `optimize_fix_backup_20261214` (9,691 rows: previous title, category, make and years). Analysis run `fixes-analyze` on 2026-12-14 04:36 UTC.
+
+## 2026-12-14 — FEBEST: condition, part type, price, stock and descriptions for new products
+
+- Condition: all 7,591 new FEBEST products are `new` (`condition_unknown` 7,591 → 0). Backup `febest_condition_parttype_backup_20261214`.
+- Part type: 742 new products got the `Type` specific, taken from the supplier description where it matched an existing FEBEST product's part type at 80% or more with at least 2 examples. Most of the rest could not be matched to one type and stay blank (`missing_part_type` 7,591 → 6,849).
+- Price: 5,855 new products have the supplier price in USD, with no markup (`invalid_price` 7,591 → 1,756; 1,736 of those have no supplier price). Backup `febest_price_backup_20261214`.
+- Stock: 4,590 new products have quantity from the supplier's Sharjah and Jebel Ali stock. The 3,001 with no stock in the sheet stay at 0 (`out_of_stock` 3,001). Backup `febest_quantity_backup_20261214`.
+- Descriptions: 7,586 new products have an AI description (`description_kind` = `ai`, `enriched.description_text` = `febest-ai`). `claude-haiku-5-5` wrote each one from the title, part type, supplier description, OEM and cross-reference numbers, and fitted vehicles. Each is 150–700 characters, names FEBEST, has no price, shipping, stock or warranty wording, and ends with a full stop. Five outputs failed the length check and stay blank (`missing_description` 7,591 → 5). Backup `febest_description_backup_20261214`.
+- All 7,591 remain blocked, because missing category and vehicle in the title apply to every one of them. Analysis `desc-analyze2` (2026-12-13 23:33 UTC): ready 21,312, optimize 81,499, blocked 8,249.
+- Not yet done: categories (`missing_category`), titles (`title_missing_vehicle`, `title_missing_part_number`, `title_too_short`), and the remaining price, stock, OEM and image gaps.
+
 ## 2026-12-14 — FEBEST: PIM products, part numbers, fitment and S3 images
 
 - Added 7,591 FEBEST articles to PIM from the supplier folder (photos, schemes, availability sheet, OEM, cross-reference and KTYPE files). FEBEST now has 21,803 products. New rows carry source `febest-folder-20261214`; 1,736 have SKU-only titles because the source has no description for them.

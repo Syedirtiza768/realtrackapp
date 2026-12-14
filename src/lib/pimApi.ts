@@ -2,9 +2,32 @@
  * pimApi.ts — typed client for Product Information Management (/api/pim).
  * Backend: backend/src/pim/pim.controller.ts.
  */
-import { fetchWithAuth } from "./authApi";
+import { fetchWithAuth, TOKEN_KEY } from "./authApi";
 
 const base = "/api/pim";
+
+/**
+ * Downloads the CSV at `url` with the sign-in token and saves it under the
+ * file name the server sent.
+ */
+export async function downloadPimCsv(url: string): Promise<void> {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.status === 401) throw new Error("Session expired. Please log in again.");
+  if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = name ?? "pim-products.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
 
 export type PimEbayStatus = "ready" | "optimize" | "blocked";
 export type PimSeverity = "critical" | "warning" | "info";
@@ -129,6 +152,24 @@ export interface PimFilters {
   year?: number;
   inStock?: boolean;
   hasImages?: boolean;
+  /** Exact SKU, case-sensitive. */
+  sku?: string;
+  /** Exact manufacturer part number, case-sensitive. */
+  mpn?: string;
+  /** Every word must appear in the title. */
+  title?: string;
+  /** Brand contains this text. */
+  brandText?: string;
+  /** Category name or leaf contains this text. */
+  categoryText?: string;
+  quantityMin?: number;
+  quantityMax?: number;
+  /** Imported on or after this day (YYYY-MM-DD). */
+  createdFrom?: string;
+  /** Imported on or before this day (YYYY-MM-DD). */
+  createdTo?: string;
+  /** true: no eBay account has a live listing of the product. */
+  notListed?: boolean;
 }
 
 export interface PimSearchParams extends PimFilters {
@@ -161,6 +202,12 @@ export interface PimListItem {
   ebayStatus: PimEbayStatus | null;
   issues: string[];
   issueDetail?: Record<string, unknown> | null;
+  /** Live listings across eBay accounts (0 = not listed). */
+  liveListings?: number | null;
+  /** When the product entered PIM. */
+  importedAt?: string | null;
+  /** When the source last changed the product. */
+  sourceUpdatedAt?: string | null;
 }
 
 export interface PimSearchResult {
@@ -297,6 +344,8 @@ export const pimApi = {
     fetchWithAuth<PimSearchResult>(`${base}/products${query(params)}`, {
       signal,
     }),
+  /** URL of the CSV export for these filters (download with downloadPimCsv). */
+  exportUrl: (params: object) => `${base}/products/export.csv${query(params)}`,
   facets: (params: PimFilters, signal?: AbortSignal) =>
     fetchWithAuth<PimFacets>(`${base}/products/facets${query(params)}`, {
       signal,
@@ -354,9 +403,15 @@ export const PIM_SORTS = [
   { value: "price_desc", label: "Price: high to low" },
   { value: "price_asc", label: "Price: low to high" },
   { value: "quantity_desc", label: "Most stock first" },
+  { value: "quantity_asc", label: "Least stock first" },
   { value: "updated_desc", label: "Recently updated" },
+  { value: "updated_asc", label: "Least recently updated" },
+  { value: "created_desc", label: "Newest imported first" },
+  { value: "created_asc", label: "Oldest imported first" },
   { value: "title_asc", label: "Title A-Z" },
+  { value: "title_desc", label: "Title Z-A" },
   { value: "sku_asc", label: "SKU A-Z" },
+  { value: "sku_desc", label: "SKU Z-A" },
 ] as const;
 
 /** Human name of a suggestion's target field. */

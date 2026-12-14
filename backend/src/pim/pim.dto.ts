@@ -21,9 +21,15 @@ export const PIM_SORTS = [
   'issues_desc',
   'price_asc',
   'price_desc',
+  'quantity_asc',
   'quantity_desc',
   'title_asc',
+  'title_desc',
   'sku_asc',
+  'sku_desc',
+  'created_asc',
+  'created_desc',
+  'updated_asc',
   'updated_desc',
 ] as const;
 export type PimSort = (typeof PIM_SORTS)[number];
@@ -130,6 +136,66 @@ export class PimFilterDto {
   @Transform(toBool)
   @IsBoolean()
   hasImages?: boolean;
+
+  /** Exact SKU, case-sensitive (SellerPundit parity). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  sku?: string;
+
+  /** Exact manufacturer part number, case-sensitive. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  mpn?: string;
+
+  /** Every word must appear in the title, in any order, case-insensitive. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string;
+
+  /** Brand contains this text, case-insensitive. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  brandText?: string;
+
+  /** Category name or leaf contains this text, case-insensitive. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  categoryText?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  quantityMin?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  quantityMax?: number;
+
+  /** Imported into PIM on or after this day (YYYY-MM-DD). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdFrom?: string;
+
+  /** Imported into PIM on or before this day (YYYY-MM-DD). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdTo?: string;
+
+  /** true: no eBay account has a live listing of this product; false: at least one has. */
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  notListed?: boolean;
 }
 
 export class PimSearchDto extends PimFilterDto {

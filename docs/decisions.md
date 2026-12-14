@@ -13,6 +13,18 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-14 — Category names come from the US eBay Motors tree for the same id, not from the stored name
+**Decision:** A product's category name is the eBay Motors US name for its category id: the name other products already use for that id, or eBay's own US Motors taxonomy when none does. The id itself is kept. Products whose id is not in the US Motors tree keep their stored name and wait for a decision.
+**Why:** The category filter listed German and Italian names because the stored name came from whichever eBay site the listing was first filed on. The same id has an English name on the US site. The peer names agreed with eBay's taxonomy for all 483 ids where both were available, so the taxonomy is a safe fallback. Ids outside the tree (Baby, Home & Garden, Sporting Goods) could be misfiled, and relabelling them would hide that.
+
+## 2026-12-14 — Optimize fixes use the catalogue's own data, not AI; duplicate titles wait for a decision
+**Decision:** Optimize fixes are data-only. A product's category takes the eBay Motors category its part type uses elsewhere in the catalogue, when at least 80% of at least 2 products agree. A year range with a lost dash is restored from the digits on either side. A missing make and year come from the fitment, when it names one make. Duplicate titles are not changed by the part number, because the part number alone does not separate most groups; they wait for a decision on merging SKUs.
+**Why:** The AI key is not used for catalogue changes. The part-type consensus is the same evidence the catalogue already uses, and it is reversible from `optimize_fix_backup_20261214`. Adding part numbers to duplicate titles would leave 5,419 of 5,631 groups still duplicated.
+
+## 2026-12-14 — New FEBEST products get AI descriptions; prices and stock come from the supplier, not the rules
+**Decision:** The 7,591 new FEBEST products get an AI description (`claude-haiku-5-5`, reasoning off, 1,500-token cap), kept only if it is 150–700 characters, names FEBEST and has no price, shipping, stock or warranty wording. Existing products are not rewritten by AI. Prices are the supplier's USD price with no markup. Quantity is the supplier's stock from Sharjah and Jebel Ali; a product with no stock figure stays at 0.
+**Why:** The new products had no description, and the supplier text carries the OEM numbers and fitment that the model can state faithfully, so AI was the quickest route to a publishable description. Reasoning is off because with the default setting, 4 of 5 test outputs came back empty when the token cap was reached during reasoning. The price and stock rules are the owner's: no markup, prices in USD.
+
 ## 2026-12-14 — Supplier photos win over the Omni photo rule for FEBEST
 
 Decision: products whose photos came from the FEBEST supplier files keep them. The `images_from_omni` rule skips products marked `enriched.images = 'febest-s3'`. Why: the owner chose these photos for FEBEST, and the Omni photos would replace them on the next apply or analysis. Products without a supplier photo still use the rule.

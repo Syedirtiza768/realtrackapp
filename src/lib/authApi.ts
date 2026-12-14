@@ -10,7 +10,7 @@
  *   const res  = await fetchWithAuth('/api/settings', { method: 'PUT', body: ... });
  */
 
-const TOKEN_KEY = 'mk_auth_token';
+export const TOKEN_KEY = 'mk_auth_token';
 
 /** Each workspace has its own login page; send an expired session back to it. */
 const WORKSPACE_LOGIN_PATHS: Array<[prefix: string, loginPath: string]> = [

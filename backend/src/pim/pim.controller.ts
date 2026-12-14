@@ -7,9 +7,11 @@ import {
   Param,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
@@ -58,6 +60,29 @@ export class PimController {
   @Get('products/facets')
   facets(@Query() dto: PimFilterDto) {
     return this.pim.facets(dto);
+  }
+
+  @Get('products/export.csv')
+  @Throttle({ medium: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'CSV of every product matching the filters (at most 100,000 rows)',
+  })
+  async exportCsv(@Query() dto: PimFilterDto, @Res() res: Response) {
+    const rows = this.pim.exportRows(dto);
+    // The filters are checked on this first read, before any header is sent.
+    const header = await rows.next();
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="pim-products-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    // A byte-order mark lets Excel read the UTF-8 text correctly.
+    res.write(`﻿${header.value}`);
+    try {
+      for await (const chunk of rows) res.write(chunk);
+    } finally {
+      res.end();
+    }
   }
 
   @Get('products/:id')

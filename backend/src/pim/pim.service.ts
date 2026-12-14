@@ -64,6 +64,8 @@ const FIELDS: Record<string, string> = {
   fitmentYears: `p.fitment_year_from || '-' || p.fitment_year_to`,
   fitmentMakes: 'p.fitment_makes',
   liveListings: 'p.live_listings',
+  importedAt: 'p.imported_at',
+  sourceUpdatedAt: 'p.source_updated_at',
 };
 
 const LIST_FIELDS = [
@@ -89,6 +91,9 @@ const LIST_FIELDS = [
   'qualityScore',
   'ebayStatus',
   'issues',
+  'liveListings',
+  'importedAt',
+  'sourceUpdatedAt',
 ];
 
 const COMPACT_DEFAULT_FIELDS = [
@@ -109,11 +114,76 @@ const SORTS: Record<string, string> = {
   issues_desc: 'p.blocker_count DESC, p.issue_count DESC, p.id',
   price_asc: 'p.price ASC NULLS LAST, p.id',
   price_desc: 'p.price DESC NULLS LAST, p.id',
+  quantity_asc: 'p.quantity ASC, p.id',
   quantity_desc: 'p.quantity DESC, p.id',
   title_asc: 'p.title, p.id',
+  title_desc: 'p.title DESC, p.id',
   sku_asc: 'p.sku',
+  sku_desc: 'p.sku DESC',
+  created_asc: 'p.imported_at ASC, p.id',
+  created_desc: 'p.imported_at DESC, p.id',
+  updated_asc: 'p.source_updated_at ASC NULLS LAST, p.id',
   updated_desc: 'p.source_updated_at DESC NULLS LAST, p.id',
 };
+
+/** Columns of the CSV export, in order, with their headings. */
+const EXPORT_FIELDS = [
+  'sku',
+  'title',
+  'brand',
+  'mpn',
+  'condition',
+  'price',
+  'currency',
+  'quantity',
+  'source',
+  'categoryId',
+  'categoryPath',
+  'partType',
+  'ebayStatus',
+  'qualityScore',
+  'imageCount',
+  'liveListings',
+  'importedAt',
+  'sourceUpdatedAt',
+  'issues',
+] as const;
+const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
+  sku: 'SKU',
+  title: 'Title',
+  brand: 'Brand',
+  mpn: 'Part number',
+  condition: 'Condition',
+  price: 'Price',
+  currency: 'Currency',
+  quantity: 'Quantity',
+  source: 'Source',
+  categoryId: 'eBay category id',
+  categoryPath: 'Category',
+  partType: 'Part type',
+  ebayStatus: 'eBay status',
+  qualityScore: 'Quality',
+  imageCount: 'Photos',
+  liveListings: 'Live listings',
+  importedAt: 'Imported',
+  sourceUpdatedAt: 'Source updated',
+  issues: 'Findings',
+};
+/** Largest export, and rows read per query. */
+export const PIM_EXPORT_CAP = 100_000;
+const EXPORT_BATCH = 1_000;
+
+/** One CSV cell: quoted when needed, and text that a spreadsheet would run as a formula is prefixed. */
+export function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  let text = Array.isArray(value)
+    ? value.join(', ')
+    : value instanceof Date
+      ? value.toISOString()
+      : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
 
 /** Facets, in the order of the GROUPING() bit mask (leftmost = highest bit). */
 const FACETS = [
@@ -389,11 +459,88 @@ export class PimService implements OnModuleInit {
     if (f.hasImages !== undefined)
       clauses.push(f.hasImages ? 'p.image_count > 0' : 'p.image_count = 0');
 
+    // SellerPundit parity: exact SKU and part number (case-sensitive), word
+    // and fragment matches (case-insensitive), quantity and date ranges, and
+    // the "not listed anywhere" toggle.
+    const like = (value: string) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+    if (f.sku) clauses.push(`p.sku = ${add(f.sku)}`);
+    if (f.mpn) clauses.push(`p.mpn = ${add(f.mpn)}`);
+    if (f.title) {
+      for (const word of f.title.split(/\s+/).filter(Boolean).slice(0, 8))
+        clauses.push(`p.title ILIKE ${add(like(word))}`);
+    }
+    if (f.brandText?.trim())
+      clauses.push(`p.brand ILIKE ${add(like(f.brandText.trim()))}`);
+    if (f.categoryText?.trim()) {
+      const pattern = add(like(f.categoryText.trim()));
+      clauses.push(
+        `(p.category_name ILIKE ${pattern} OR p.category_leaf ILIKE ${pattern})`,
+      );
+    }
+    if (f.quantityMin !== undefined)
+      clauses.push(`p.quantity >= ${add(f.quantityMin)}`);
+    if (f.quantityMax !== undefined)
+      clauses.push(`p.quantity <= ${add(f.quantityMax)}`);
+    const day = (value: string) => {
+      const parsed = new Date(`${value}T00:00:00Z`);
+      if (
+        Number.isNaN(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== value
+      )
+        throw new BadRequestException(`Not a valid date: ${value}`);
+      return add(value);
+    };
+    if (f.createdFrom)
+      clauses.push(`p.imported_at >= ${day(f.createdFrom)}::date`);
+    if (f.createdTo)
+      clauses.push(`p.imported_at < (${day(f.createdTo)}::date + 1)`);
+    if (f.notListed !== undefined)
+      clauses.push(f.notListed ? 'p.live_listings = 0' : 'p.live_listings > 0');
+
     return {
       sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
       params,
       rank,
     };
+  }
+
+  // ── Export ────────────────────────────────────────────────────────────
+
+  /**
+   * Every product matching the filters, as CSV, read a batch at a time in id
+   * order. The filters are checked before the first chunk (the header) is
+   * yielded, so a bad filter still gets an ordinary error response.
+   */
+  async *exportRows(f: PimFilterDto): AsyncGenerator<string> {
+    const { sql: where, params } = this.where(f);
+    yield `${EXPORT_FIELDS.map((n) => csvCell(EXPORT_LABELS[n])).join(',')}\r\n`;
+
+    const select = [
+      'p.id AS "cursor"',
+      ...EXPORT_FIELDS.map((n) => `${FIELDS[n]} AS "${n}"`),
+    ];
+    let last = 0;
+    let written = 0;
+    for (;;) {
+      const take = Math.min(EXPORT_BATCH, PIM_EXPORT_CAP - written);
+      if (take <= 0) break;
+      const cursor = `$${params.length + 1}`;
+      const limit = `$${params.length + 2}`;
+      const cond = where
+        ? `${where} AND p.id > ${cursor}`
+        : `WHERE p.id > ${cursor}`;
+      const rows = await this.rows(
+        `SELECT ${select.join(', ')} FROM pim_products p ${cond} ORDER BY p.id LIMIT ${limit}`,
+        [...params, last, take],
+      );
+      if (rows.length === 0) break;
+      yield rows
+        .map((r) => EXPORT_FIELDS.map((n) => csvCell(r[n])).join(',') + '\r\n')
+        .join('');
+      written += rows.length;
+      last = Number(rows[rows.length - 1].cursor);
+      if (rows.length < take) break;
+    }
   }
 
   // ── Search ────────────────────────────────────────────────────────────

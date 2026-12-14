@@ -98,6 +98,31 @@ typical queries, about 300 ms for a brand name that matches 14,000 products.
 Other indexes: btree on brand, category id, source, make, part type, price, primary part
 number and (eBay status, quality score); GIN on `issue_codes` and `specifics`.
 
+## Products list filters (2026-12-14)
+
+The products list (`/auto-parts/pim?tab=products`) has the filters SellerPundit's PIM offers, where the data allows:
+
+- **Title** — every word must appear in the title, case-insensitive.
+- **SKU** and **Part number** — exact, case-sensitive matches. Part number is the `mpn` column.
+- **Brand** and **Category** — text contains, case-insensitive. Category matches the full name or the leaf. The dropdowns still give exact values.
+- **Price** and **Quantity** — from and to, both ends inclusive.
+- **Created** — the day the product entered PIM (`imported_at`), both ends inclusive. This is the import date, not the eBay listing date.
+- **Not listed on any eBay account** — `live_listings = 0`.
+
+Backend tests: `backend/src/pim/pim.service.filters.spec.ts`.
+
+### List controls (2026-12-14)
+
+- **Views:** Catalogue (default columns: brand, price, qty, photos, quality, status, findings) and Listing (SKU, price, qty, listed on, status, source, created, updated). URL `view=listing`.
+- **Columns:** the Columns menu shows or hides any column. The choice is kept per view in the browser (`pim.products.columns.v1`). Thumbnails are in the Product column.
+- **Sorting:** click a heading (SKU, Product, Price, Qty, Quality, Created, Updated). The first click uses the column's first direction, then the arrow toggles it.
+- **Selection:** tick rows or the page header. Copy SKUs or export the selection (this page only). The selection is cleared when the filters, sort or page change.
+- **Copy SKU:** the copy button next to each SKU.
+- **Paging:** rows per page (25, 50, 100, 200) and page numbers with the current page marked.
+- **CSV export:** `GET /api/pim/products/export.csv` writes every product matching the filters, in id order, up to 100,000 rows, with a byte-order mark for Excel. Formula-like text is prefixed with an apostrophe. Backend tests: `backend/src/pim/pim.service.export.spec.ts`.
+
+Not built: the column-level Image column (thumbnails are shown in the Product column instead).
+
 ## Analysis
 
 `pim-rules.ts` holds 46 rules. Each is one set-based SELECT returning `(product_id, detail)`.
