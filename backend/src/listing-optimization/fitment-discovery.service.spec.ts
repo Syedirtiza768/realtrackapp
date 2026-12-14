@@ -104,6 +104,27 @@ describe('FitmentDiscoveryService', () => {
     expect(result.rows[0].year).toBe('2018');
   });
 
+  it('keeps title-derived fitment review-only even when MVL confirms the vehicle', async () => {
+    mvl.validateParsedRows.mockResolvedValue([
+      {
+        row: { make: 'Toyota', model: 'Camry', year: '2018' },
+        status: 'valid',
+        serialized: {},
+      },
+    ]);
+
+    const result = await svc.discover(
+      mockProduct({
+        title: '2018 Toyota Camry Brake Pad',
+        fitmentData: null,
+      }),
+    );
+
+    expect(result.rows.length).toBeGreaterThan(0);
+    expect(result.rows.every((r) => r.validationStatus === 'needs_review')).toBe(true);
+    expect(svc.toFitmentDataJson(result.rows)).toEqual([]);
+  });
+
   it('extracts donor VIN from product fields and decodes', async () => {
     vinDecode.decode.mockResolvedValue({
       year: 2019,

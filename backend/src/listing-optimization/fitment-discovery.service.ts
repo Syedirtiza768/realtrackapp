@@ -1159,11 +1159,14 @@ export class FitmentDiscoveryService {
         };
       }
 
+      // A title's year/make/model is a donor hint, not part fitment: MVL can
+      // confirm that the vehicle exists but not that this part fits it.
       const reviewOnly =
         row.reviewOnly ||
         row.source === 'donor_vin_nhtsa' ||
         row.source === 'ebay_mpn_lookup' ||
-        row.source === 'user_donor_vehicle';
+        row.source === 'user_donor_vehicle' ||
+        row.source === 'title_parse';
       return {
         ...row,
         make: result.row.make,

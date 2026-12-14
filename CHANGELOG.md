@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 — Fitment gate: one vehicle set pasted onto a mixed-brand batch is held
+
+- A title's year/make/model no longer validates as part fitment. `title_parse` rows stay `needs_review` in `FitmentDiscoveryService`, even when MVL confirms the vehicle.
+- The pipeline holds compatibility for a batch where one make/model set covers at least 80% of fitted products (at least 20 products) and the batch names at least 4 vehicle brands, most of which differ from that make (`findTemplatedCompatibilityIndexes` in `fitment-mvl.util.ts`). Held rows are tagged `needs_review` with `HeldReason: templated_batch_compatibility`.
+- `EbayPublishService` does not publish or MVL-re-promote held compatibility.
+- Already-saved rows were repaired once on production: 1,287 products in 22 pipeline batches were tagged held (backup table `fitment_gate_backup_20261214`). 1,246 of them still have a live eBay listing; live listings were not changed.
+- Tests: `fitment-mvl.util.spec.ts` (gate cases) and `fitment-discovery.service.spec.ts` (title-derived fitment stays review-only). The `ebay-publish.service.spec.ts` cases and one `fitment-discovery` case that fail on main are unchanged by this work.
+
 ## 2026-12-14 — PIM: Source picker shows business stock buckets (not yet deployed)
 
 - The Source picker on the products list now filters `pim_products.stock_source`: New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, and Not assigned. Every bucket is always listed; a bucket with no products shows 0.

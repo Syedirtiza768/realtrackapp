@@ -1,7 +1,10 @@
 import {
   compatibilityHasOptionalFields,
+  findTemplatedCompatibilityIndexes,
   fitmentDataToCompatibilityPayload,
+  holdTemplatedCompatibilityRows,
   isSameMakeVariant,
+  isTemplatedCompatibilityHeld,
   parseFitmentEntry,
   pickCanonicalPropertyValue,
   selectPublishFitmentSource,
@@ -301,5 +304,96 @@ describe('fitment-mvl.util', () => {
       }),
     ).toBe(true);
     expect(compatibilityHasOptionalFields(core)).toBe(false);
+  });
+});
+
+describe('findTemplatedCompatibilityIndexes (batch-template gate)', () => {
+  const vanFitment = [
+    { Year: '2010', Make: 'Volkswagen', Model: 'Transporter', Trim: 'Base' },
+    { Year: '2015', Make: 'Volkswagen', Model: 'Transporter', Trim: 'Base' },
+  ];
+  // One upload: the same Transporter set on every row, brands spread over
+  // several vehicle makes (mirrors the 8 Dec Primemotive workbook).
+  const mixedBrands = ['Audi', 'Mercedes-Benz', 'BMW', 'Volkswagen', 'Bentley', 'Jaguar', 'Porsche', 'Toyota'];
+  const templated = Array.from({ length: 40 }, (_, i) => ({
+    brand: mixedBrands[i % mixedBrands.length],
+    fitment: vanFitment,
+  }));
+
+  it('holds every row of a batch that pastes one vehicle set onto mixed-make parts', () => {
+    const held = findTemplatedCompatibilityIndexes(templated);
+    expect(held.size).toBe(templated.length);
+  });
+
+  it('does not hold a genuine single-make batch whose brand matches the vehicle', () => {
+    const genuine = Array.from({ length: 40 }, () => ({
+      brand: 'Volkswagen',
+      fitment: vanFitment,
+    }));
+    expect(findTemplatedCompatibilityIndexes(genuine).size).toBe(0);
+  });
+
+  it('does not hold an aftermarket batch for one model (brands are not vehicle makes)', () => {
+    const aftermarket = Array.from({ length: 40 }, (_, i) => ({
+      brand: ['Bosch', 'Mahle', 'Febi', 'Lemforder'][i % 4],
+      fitment: vanFitment,
+    }));
+    expect(findTemplatedCompatibilityIndexes(aftermarket).size).toBe(0);
+  });
+
+  it('does not hold small batches', () => {
+    expect(findTemplatedCompatibilityIndexes(templated.slice(0, 10)).size).toBe(0);
+  });
+
+  it('does not hold when the same vehicle set covers too few fitted products', () => {
+    const diverse = [
+      ...templated.slice(0, 20),
+      ...Array.from({ length: 30 }, (_, i) => ({
+        brand: 'Audi',
+        fitment: [{ Year: '2008', Make: 'Audi', Model: `Model${i}` }],
+      })),
+    ];
+    // 20 of 50 fitted rows share the Transporter set (40%), below the 80% bar.
+    expect(findTemplatedCompatibilityIndexes(diverse).size).toBe(0);
+  });
+
+  it('ignores products without compatibility when computing the share', () => {
+    const withGaps = [
+      ...templated,
+      ...Array.from({ length: 5 }, () => ({ brand: 'Audi', fitment: null })),
+    ];
+    expect(findTemplatedCompatibilityIndexes(withGaps).size).toBe(templated.length);
+  });
+});
+
+describe('templated compatibility hold rows', () => {
+  it('tags every row as needs_review with the hold reason', () => {
+    const held = holdTemplatedCompatibilityRows([
+      { Year: '2010', Make: 'Volkswagen', Model: 'Transporter', MvlStatus: 'valid' },
+    ]);
+    expect(held).toEqual([
+      expect.objectContaining({
+        MvlStatus: 'needs_review',
+        HeldReason: 'templated_batch_compatibility',
+      }),
+    ]);
+    expect(isTemplatedCompatibilityHeld(held)).toBe(true);
+  });
+
+  it('keeps held rows out of publish selection', () => {
+    const held = holdTemplatedCompatibilityRows([
+      { Year: '2010', Make: 'Volkswagen', Model: 'Transporter', MvlStatus: 'valid' },
+    ]);
+    expect(selectPublishFitmentSource(held, null)).toBeUndefined();
+    expect(selectPublishFitmentSource(held, null, { requireValidated: true })).toBeUndefined();
+  });
+
+  it('does not flag ordinary validated compatibility as held', () => {
+    expect(
+      isTemplatedCompatibilityHeld([
+        { Year: '2010', Make: 'Volkswagen', Model: 'Transporter', MvlStatus: 'valid' },
+      ]),
+    ).toBe(false);
+    expect(isTemplatedCompatibilityHeld(null)).toBe(false);
   });
 });

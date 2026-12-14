@@ -21,6 +21,10 @@ import { PipelineOutputImageService } from '../services/pipeline-output-image.se
 import { EnterpriseListingIntelligenceService } from '../enterprise-listing-intelligence.service.js';
 import { EbayMvlService } from '../../fitment/ebay-mvl.service.js';
 import { EbayMvlStoreService } from '../../fitment/ebay-mvl-store.service.js';
+import {
+  findTemplatedCompatibilityIndexes,
+  holdTemplatedCompatibilityRows,
+} from '../../fitment/fitment-mvl.util.js';
 import { resolveCategoryTreeId } from '../../channels/ebay/ebay-marketplace-tree.util.js';
 import {
   isPipelineMarketplaceCode,
@@ -2195,6 +2199,20 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         );
       }
 
+      // Batch-template gate: one vehicle pasted onto many unrelated parts
+      // would still validate in MVL, so hold those rows for review.
+      const templatedHold = findTemplatedCompatibilityIndexes(
+        products.map((p) => ({
+          brand: p.brand,
+          fitment: p.fitmentData,
+        })),
+      );
+      if (templatedHold.size > 0) {
+        this.logger.warn(
+          `Job ${jobId} [${marketplace}]: held ${templatedHold.size}/${products.length} products — one compatibility set on a batch of mixed brands; fitment kept for review`,
+        );
+      }
+
       let mvlRejectedTotal = 0;
       let mvlValidatedTotal = 0;
       const skipMvlOnImport = await this.shouldSkipMvlOnImport();
@@ -2264,6 +2282,13 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
             true,
           );
         }
+      }
+
+      // Apply the template hold after MVL so held rows are never saved as valid.
+      for (const idx of templatedHold) {
+        const held = products[idx];
+        if (!held) continue;
+        held.fitmentData = holdTemplatedCompatibilityRows(held.fitmentData) ?? null;
       }
 
       if (mvlRejectedTotal > 0 || mvlValidatedTotal > 0) {

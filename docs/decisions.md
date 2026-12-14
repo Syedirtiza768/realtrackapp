@@ -360,6 +360,12 @@ needs the nginx `/.well-known/oauth-*` forward.
   price.
 - **Web search:** on (operator decision 2026-11-29). A fact found only on the web is never written.
 
+## 2026-12-14 — One vehicle set pasted onto a mixed-brand batch is held, not validated
+
+**Decision:** A title's year/make/model is a donor hint and stays `needs_review` even when MVL confirms the vehicle (`title_parse` is a review-only source in `FitmentDiscoveryService`). In the pipeline, a batch where at least 20 products (80% of the fitted ones) share one make/model set, and the batch names at least 4 vehicle brands most of which differ from that make, has its compatibility tagged `MvlStatus: needs_review` with `HeldReason: templated_batch_compatibility`. `EbayPublishService.compatibilityFromCatalog` never publishes or re-promotes held rows.
+**Why:** One upload carried a single Volkswagen Transporter set on all 143 of its rows, while the brands were Audi, Mercedes-Benz, BMW and others. MVL accepted the vehicle because it exists, so the wrong fit became `valid` and was published. The same pattern appeared in 22 pipeline batches: 1,287 products were held, and 1,246 of them have a live EBAY_MOTORS_US listing. Live listings are not changed by the hold; they keep their eBay fitment until they are revised or ended.
+**Revisit when:** The held batches are re-uploaded with correct fitment, or the upload template stops pasting one vehicle. The detector is batch-level: it does not prove a single SKU's fitment is wrong, and a legitimate single-model set from several vehicle brands would also be held.
+
 ## 2026-11-28 — Whole-organisation counts are cached 60 s; the Primemotive cursor is not
 
 Published-listings totals and summaries are full passes over `ebay_published_listings` (1.39M rows; one organisation holds about 90 % of them), and each page view or window focus repeated them. The service now caches those reads for 60 seconds, keyed by the SQL text and its bound parameters. The parameters carry the organisation and store scope, so two scopes never share an entry.

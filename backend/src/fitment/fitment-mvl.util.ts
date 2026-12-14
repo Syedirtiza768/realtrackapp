@@ -98,6 +98,124 @@ export function selectPublishFitmentSource(
   return undefined;
 }
 
+/** Marker stored on compatibility rows held back by the batch-template gate. */
+export const TEMPLATED_COMPATIBILITY_HOLD = 'templated_batch_compatibility';
+
+/** A batch must be at least this large before the template gate applies. */
+const TEMPLATED_MIN_BATCH = 20;
+/** Share of fitted products that must carry the same make/model set. */
+const TEMPLATED_MIN_SHARE = 0.8;
+/** Distinct vehicle-make brands that must appear for the batch to count as mixed. */
+const TEMPLATED_MIN_VEHICLE_BRANDS = 4;
+
+/** Vehicle makes used to tell a vehicle brand from an aftermarket part brand. */
+const VEHICLE_MAKE_KEYS = new Set(
+  [
+    'Alfa Romeo', 'Audi', 'Bentley', 'BMW', 'Buick', 'Cadillac', 'Chevrolet',
+    'Chrysler', 'Dodge', 'Ferrari', 'Fiat', 'Ford', 'GMC', 'Honda', 'Hyundai',
+    'Infiniti', 'Jaguar', 'Jeep', 'Kia', 'Lamborghini', 'Land Rover',
+    'Lexus', 'Lincoln', 'Maserati', 'Mazda', 'Mercedes-Benz', 'Mini',
+    'Mitsubishi', 'Nissan', 'Opel', 'Peugeot', 'Porsche', 'Range Rover',
+    'Renault', 'Saab', 'Seat', 'Skoda', 'Subaru', 'Suzuki', 'Tesla', 'Toyota',
+    'Vauxhall', 'Volkswagen', 'Volvo',
+  ].map((make) => normalizeMakeKey(make)),
+);
+
+function normalizeMakeKey(value: unknown): string {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Sorted "make|model" set for one product's compatibility rows, or null. */
+function compatibilitySignature(fitment: unknown): string | null {
+  if (!Array.isArray(fitment)) return null;
+  const pairs = new Set<string>();
+  for (const raw of fitment) {
+    if (!raw || typeof raw !== 'object') continue;
+    const row = raw as Record<string, unknown>;
+    const make = normalizeMakeKey(row.Make ?? row.make);
+    const model = normalizeMakeKey(row.Model ?? row.model);
+    if (make && model) pairs.add(`${make}|${model}`);
+  }
+  return pairs.size > 0 ? [...pairs].sort().join(';') : null;
+}
+
+/**
+ * Batch-template gate. Uploads sometimes paste one vehicle's compatibility
+ * onto every row, for example one Volkswagen Transporter set on 143 parts
+ * whose brands are Audi, Mercedes-Benz, BMW and others. MVL accepts the
+ * vehicle because it exists, so the wrong fit would validate.
+ *
+ * Returns the indexes of the products to hold when all of these are true:
+ * - at least TEMPLATED_MIN_BATCH products share one make/model set,
+ * - that set covers at least TEMPLATED_MIN_SHARE of all fitted products,
+ * - the batch names at least TEMPLATED_MIN_VEHICLE_BRANDS vehicle brands,
+ * - most of those vehicle brands differ from the fitted make.
+ * Aftermarket brands (Bosch, Mahle, ...) are not vehicle makes, so a single
+ * model's aftermarket batch is not held.
+ */
+export function findTemplatedCompatibilityIndexes(
+  entries: ReadonlyArray<{ brand?: string | null; fitment?: unknown }>,
+): Set<number> {
+  const held = new Set<number>();
+  const bySignature = new Map<string, number[]>();
+  let fitted = 0;
+  entries.forEach((entry, index) => {
+    const signature = compatibilitySignature(entry.fitment);
+    if (!signature) return;
+    fitted++;
+    bySignature.set(signature, [...(bySignature.get(signature) ?? []), index]);
+  });
+  if (fitted === 0) return held;
+
+  for (const [signature, indexes] of bySignature) {
+    if (indexes.length < TEMPLATED_MIN_BATCH) continue;
+    if (indexes.length / fitted < TEMPLATED_MIN_SHARE) continue;
+    const fittedMakes = new Set(signature.split(';').map((p) => p.split('|')[0]));
+    const vehicleBrands = indexes
+      .map((i) => normalizeMakeKey(entries[i].brand))
+      .filter((brand) => VEHICLE_MAKE_KEYS.has(brand));
+    const distinctVehicleBrands = new Set(vehicleBrands);
+    if (distinctVehicleBrands.size < TEMPLATED_MIN_VEHICLE_BRANDS) continue;
+    const mismatched = vehicleBrands.filter((b) => !fittedMakes.has(b)).length;
+    const matched = vehicleBrands.length - mismatched;
+    if (mismatched / indexes.length < 0.5 || matched / indexes.length >= 0.5) {
+      continue;
+    }
+    for (const i of indexes) held.add(i);
+  }
+  return held;
+}
+
+/** Tag every compatibility row of a held product so publish never sends it. */
+export function holdTemplatedCompatibilityRows(
+  fitment: unknown,
+): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(fitment)) return undefined;
+  return fitment
+    .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
+    .map((row) => ({
+      ...row,
+      MvlStatus: 'needs_review',
+      HeldReason: TEMPLATED_COMPATIBILITY_HOLD,
+    }));
+}
+
+/** True when a product's stored compatibility was held by the template gate. */
+export function isTemplatedCompatibilityHeld(fitment: unknown): boolean {
+  return (
+    Array.isArray(fitment) &&
+    fitment.some(
+      (row) =>
+        !!row &&
+        typeof row === 'object' &&
+        (row as Record<string, unknown>).HeldReason ===
+          TEMPLATED_COMPATIBILITY_HOLD,
+    )
+  );
+}
+
 /**
  * Fuzzy-match an MVL property value. Short queries are exact-only so tokens like
  * "s" / "1" / "17" cannot collapse onto S-Class or classic Mercedes "170".

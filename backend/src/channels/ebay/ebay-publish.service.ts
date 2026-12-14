@@ -100,6 +100,7 @@ import {
   fitmentDataToCompatibilityPayload,
   getFitmentValidationStatus,
   isSameMakeVariant,
+  isTemplatedCompatibilityHeld,
   parseFitmentEntry,
   selectPublishFitmentSource,
   toCoreCompatibilityPayload,
@@ -578,6 +579,14 @@ export class EbayPublishService {
     catalog: CatalogProduct | null,
   ): Promise<EbayCompatibilityPayload | undefined> {
     if (!catalog) return undefined;
+    // Batch-template hold (see findTemplatedCompatibilityIndexes): never
+    // re-promote held rows through MVL at publish time.
+    if (isTemplatedCompatibilityHeld(catalog.fitmentData)) {
+      this.logger.warn(
+        `Compatibility held for SKU ${catalog.sku}: templated batch fitment is not published`,
+      );
+      return undefined;
+    }
     const source = selectPublishFitmentSource(
       catalog.fitmentData as Record<string, unknown>[] | null | undefined,
       catalog.fitmentRows as Record<string, unknown>[] | null | undefined,
