@@ -154,6 +154,8 @@ Grouped by module:
 
 Index `idx_catalog_products_org_vertical_created` on `(organization_id, vertical, "createdAt" DESC, id)` (migration `1792000000000-CatalogProductsOrgVerticalCreatedIndex`, created on production with `CONCURRENTLY` on 2026-11-22). It serves the catalog list's default sort, counts, facets and summary. See [CATALOG_WORKSPACE.md](CATALOG_WORKSPACE.md).
 
+Index `idx_catalog_products_org_vertical_lower_sku` on `(organization_id, vertical, lower(sku))` (migration `1793610000000-CatalogProductsLowerSkuIndex`, created `CONCURRENTLY`, 2026-12-14). It serves the catalogue **SKU list** filter (`lower(sku) = ANY(...)`).
+
 Typed-search columns (migration `1792000000002-CatalogProductsSearchText`, 2026-11-22):
 - `search_text` (text) is the search document: `concat_ws(' ', sku, title, brand, mpn, category_id, category_name, description, part_type, source_file, location, vertical_attributes::text)`.
 - `search_trgm_count` (integer) is its number of distinct pg_trgm trigrams.

@@ -11,6 +11,7 @@ type Props = {
 
 export default function CatalogActiveFilterTags({ config, filters, facets, onChange }: Props) {
   const tags: Array<{ key: string; label: string; remove: () => void }> = [];
+  if (filters.skus.length) tags.push({ key: 'skus', label: `SKU list: ${filters.skus.length.toLocaleString()} SKU${filters.skus.length === 1 ? '' : 's'}`, remove: () => onChange({ skus: [] }) });
   const fields: Array<[keyof CatalogFilters, string]> = [
     ['brands', config.filterLabels?.brands || 'Brand'], ['categories', 'Category'], ['conditions', 'Condition'], ['types', 'Type'],
     ['sourceFiles', 'Source file'], ['formats', 'Format'], ['locations', 'Location'], ['mpns', 'MPN'],

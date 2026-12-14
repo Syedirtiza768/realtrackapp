@@ -1,7 +1,11 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { CatalogQueryDto } from './catalog-workspace.dto.js';
 import { User } from '../auth/entities/user.entity.js';
 import {
   CatalogWorkspaceService,
+  normalizeSkuList,
   resolvePublicationStatus,
 } from './catalog-workspace.service.js';
 
@@ -28,6 +32,7 @@ describe('CatalogWorkspaceService', () => {
       getMany: jest.fn().mockResolvedValue([]),
       getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
       getOne: jest.fn().mockResolvedValue(undefined),
+      getRawMany: jest.fn().mockResolvedValue([] as Array<{ sku: string }>),
       getQueryAndParameters: jest.fn(() => ['select 1', [] as unknown[]]),
     };
     const productRepo = {
@@ -233,6 +238,50 @@ describe('CatalogWorkspaceService', () => {
     const updated = makeQb();
     applySort(updated, 'updated', false);
     expect(updated.orderBy).toHaveBeenCalledWith('p.updatedAt', 'DESC');
+  });
+
+  it('dedupes a SKU list case-insensitively and keeps the typed spelling', () => {
+    expect(normalizeSkuList([' AVP-1 ', 'avp-1', '', 'AVP-7184- XL', 'B2'])).toEqual([
+      'AVP-1',
+      'AVP-7184- XL',
+      'B2',
+    ]);
+    expect(normalizeSkuList(undefined)).toEqual([]);
+  });
+
+  it('filters by a SKU list and names the SKUs the catalogue does not have', async () => {
+    const { service, queryBuilder } = makeService({ manageAllTeams: true });
+    queryBuilder.getRawMany.mockResolvedValue([{ sku: 'avp-1' }, { sku: 'avp-7184- xl' }]);
+    const result = await service.search(user, 'fashion', {
+      skus: ['AVP-1', 'avp-1', 'AVP-7184- XL', 'AVP-12969-XL'],
+    });
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith('lower(p.sku) = ANY(:catalogSkus)', {
+      catalogSkus: ['avp-1', 'avp-7184- xl', 'avp-12969-xl'],
+    });
+    expect(result.skuMatch).toEqual({ requested: 3, found: 2, missing: ['AVP-12969-XL'] });
+  });
+
+  it('leaves the search unfiltered and reports nothing without a SKU list', async () => {
+    const { service, queryBuilder } = makeService({ manageAllTeams: true });
+    const result = await service.search(user, 'fashion', { skus: [] });
+    const skuCalls = (queryBuilder.andWhere.mock.calls as Array<[string]>).filter(([sql]) =>
+      sql.includes('lower(p.sku)'),
+    );
+    expect(skuCalls).toHaveLength(0);
+    expect(result.skuMatch).toBeUndefined();
+    expect(queryBuilder.getRawMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a SKU list as a GET string or a POST array and caps its size', async () => {
+    const fromQuery = plainToInstance(CatalogQueryDto, { skus: 'AVP-1,AVP-2' });
+    expect(fromQuery.skus).toEqual(['AVP-1', 'AVP-2']);
+    expect(await validate(fromQuery)).toHaveLength(0);
+    const fromBody = plainToInstance(CatalogQueryDto, { skus: ['AVP-1', 'AVP 2'] });
+    expect(await validate(fromBody)).toHaveLength(0);
+    const tooMany = plainToInstance(CatalogQueryDto, {
+      skus: Array.from({ length: 20001 }, (_, i) => `S${i}`),
+    });
+    expect((await validate(tooMany)).map((e) => e.property)).toContain('skus');
   });
 
   it('matches condition filters against either condition id or label', async () => {

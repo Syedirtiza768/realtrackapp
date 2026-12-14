@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -51,6 +52,21 @@ export class FashionCatalogWorkspaceController {
   @Get('search/facets')
   @RequirePermissions('fashion.access', 'fashion.listings.view')
   facets(@CurrentUser() user: User, @Query() dto: CatalogQueryDto) {
+    return this.catalog.facets(user, 'fashion', dto);
+  }
+
+  /** Same as GET search, for queries whose SKU list is too long for a URL. */
+  @Post('search')
+  @HttpCode(200)
+  @RequirePermissions('fashion.access', 'fashion.listings.view')
+  searchByBody(@CurrentUser() user: User, @Body() dto: CatalogQueryDto) {
+    return this.catalog.search(user, 'fashion', dto);
+  }
+
+  @Post('search/facets')
+  @HttpCode(200)
+  @RequirePermissions('fashion.access', 'fashion.listings.view')
+  facetsByBody(@CurrentUser() user: User, @Body() dto: CatalogQueryDto) {
     return this.catalog.facets(user, 'fashion', dto);
   }
 
@@ -152,6 +168,27 @@ export class BusinessIndustrialCatalogWorkspaceController {
     'business_industrial.listings.view',
   )
   facets(@CurrentUser() user: User, @Query() dto: CatalogQueryDto) {
+    return this.catalog.facets(user, 'business_industrial', dto);
+  }
+
+  /** Same as GET search, for queries whose SKU list is too long for a URL. */
+  @Post('search')
+  @HttpCode(200)
+  @RequirePermissions(
+    'business_industrial.access',
+    'business_industrial.listings.view',
+  )
+  searchByBody(@CurrentUser() user: User, @Body() dto: CatalogQueryDto) {
+    return this.catalog.search(user, 'business_industrial', dto);
+  }
+
+  @Post('search/facets')
+  @HttpCode(200)
+  @RequirePermissions(
+    'business_industrial.access',
+    'business_industrial.listings.view',
+  )
+  facetsByBody(@CurrentUser() user: User, @Body() dto: CatalogQueryDto) {
     return this.catalog.facets(user, 'business_industrial', dto);
   }
 

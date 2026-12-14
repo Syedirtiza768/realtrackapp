@@ -39,14 +39,28 @@ export function paramsToFilters(params: URLSearchParams): Partial<CatalogFilters
 
 export function catalogBase(config: CatalogConfig) { return `/api/${config.vertical === 'business_industrial' ? 'business-industrial' : config.vertical}/catalog`; }
 
+/** Query fields without empty values, as a JSON body for the POST search routes. */
+function bodyOf(input: Record<string, string | number | undefined>) {
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined && value !== ''));
+}
+
+/**
+ * GET with URL parameters, or POST with a JSON body when a SKU list is set:
+ * thousands of SKUs do not fit in a URL.
+ */
+function searchRequest<T>(path: string, query: Record<string, string | number | undefined>, skus: string[], signal?: AbortSignal) {
+  if (skus.length) return fetchWithAuth<T>(path, { method: 'POST', body: JSON.stringify({ ...bodyOf(query), skus }), signal });
+  return fetchWithAuth<T>(`${path}?${queryString(query)}`, { signal });
+}
+
 export async function getCatalog(config: CatalogConfig, input: { q: string; page: number; pageSize: number; sort: string; filters: CatalogFilters; organizationId?: string | null }, signal?: AbortSignal) {
-  const params = queryString({ organizationId: input.organizationId || undefined, q: input.q.trim() || undefined, offset: input.page * input.pageSize, limit: input.pageSize, sort: input.sort, ...filtersToParams(input.filters) });
-  return fetchWithAuth<CatalogResponse>(`${catalogBase(config)}/search?${params}`, { signal });
+  const query = { organizationId: input.organizationId || undefined, q: input.q.trim() || undefined, offset: input.page * input.pageSize, limit: input.pageSize, sort: input.sort, ...filtersToParams(input.filters) };
+  return searchRequest<CatalogResponse>(`${catalogBase(config)}/search`, query, input.filters.skus, signal);
 }
 
 export async function getCatalogFacets(config: CatalogConfig, input: { q: string; sort: string; filters: CatalogFilters; organizationId?: string | null }, signal?: AbortSignal) {
-  const params = queryString({ organizationId: input.organizationId || undefined, q: input.q.trim() || undefined, sort: input.sort, ...filtersToParams(input.filters) });
-  return fetchWithAuth<CatalogFacets>(`${catalogBase(config)}/search/facets?${params}`, { signal });
+  const query = { organizationId: input.organizationId || undefined, q: input.q.trim() || undefined, sort: input.sort, ...filtersToParams(input.filters) };
+  return searchRequest<CatalogFacets>(`${catalogBase(config)}/search/facets`, query, input.filters.skus, signal);
 }
 
 export async function getCatalogSuggestions(config: CatalogConfig, q: string, organizationId?: string | null, signal?: AbortSignal) {

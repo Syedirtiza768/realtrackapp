@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -31,6 +31,16 @@ const SORTS = [
 ] as const;
 
 export type CatalogSort = (typeof SORTS)[number];
+
+/** Most SKUs a catalogue SKU-list filter accepts (pasted or from a file). */
+export const CATALOG_SKU_LIST_MAX = 20000;
+
+/** GET sends `skus=a,b` or repeated `skus=`; POST bodies send an array. */
+function toSkuArray({ value }: { value: unknown }): unknown {
+  if (value == null || value === '') return undefined;
+  if (Array.isArray(value)) return value.map((item) => String(item));
+  return String(value).split(',');
+}
 
 export class CatalogQueryDto {
   @IsOptional()
@@ -162,6 +172,18 @@ export class CatalogQueryDto {
   @IsOptional()
   @IsIn(SORTS)
   sort?: CatalogSort;
+
+  /**
+   * Exact SKU list (case-insensitive). Long lists go through the POST
+   * search/facets routes or the export body; a URL cannot carry them.
+   */
+  @IsOptional()
+  @Transform(toSkuArray)
+  @IsArray()
+  @ArrayMaxSize(CATALOG_SKU_LIST_MAX)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  skus?: string[];
 }
 
 export class CatalogSuggestQueryDto {

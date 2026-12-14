@@ -35,9 +35,9 @@ function FacetSection({ title, buckets, selected, loading = false, defaultExpand
 }
 
 export function activeFilterCount(filters: CatalogFilters) {
-  const arrayCount = Object.entries(filters).reduce((total, [key, value]) => total + (key !== 'attributes' && Array.isArray(value) ? value.length : 0), 0);
+  const arrayCount = Object.entries(filters).reduce((total, [key, value]) => total + (key !== 'attributes' && key !== 'skus' && Array.isArray(value) ? value.length : 0), 0);
   const attributeCount = Object.values(filters.attributes).reduce((total, values) => total + values.length, 0);
-  return arrayCount + attributeCount + [filters.minPrice, filters.maxPrice, filters.importedFrom, filters.importedTo].filter(Boolean).length + Number(filters.hasImage) + Number(filters.hasPrice);
+  return arrayCount + attributeCount + [filters.minPrice, filters.maxPrice, filters.importedFrom, filters.importedTo].filter(Boolean).length + Number(filters.hasImage) + Number(filters.hasPrice) + Number(filters.skus.length > 0);
 }
 
 export default function CatalogFilterControls({ config, filters, facets, facetsError = '', compact = false, onChange, onReset }: Props) {

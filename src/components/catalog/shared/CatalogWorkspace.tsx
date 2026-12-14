@@ -1,4 +1,4 @@
-import { Download, Loader2, PlusCircle, RefreshCw, Rocket, Search, Send, Shield, SlidersHorizontal, Users, X } from 'lucide-react';
+import { Copy, Download, ListChecks, Loader2, PlusCircle, RefreshCw, Rocket, Search, Send, Shield, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
@@ -14,6 +14,7 @@ import BusinessIndustrialPublishModal, { type BusinessIndustrialAccount } from '
 import FashionPublishModal from './FashionPublishModal';
 import FashionBatchPublishModal from '../../fashion/batch/FashionBatchPublishModal';
 import CatalogResultsTable from './CatalogResultsTable';
+import CatalogSkuListPanel from './CatalogSkuListPanel';
 import { bulkCatalog, downloadCatalogCsv, filtersToParams, getCatalog, getCatalogFacets, getCatalogSuggestions, getCatalogSummary, paramsToFilters } from './catalogApi';
 import type { CatalogConfig } from './catalogTypes';
 import type { CatalogFacets, CatalogFilters, CatalogItem, CatalogResponse, CatalogSort, CatalogSummary, FacetBucket, ProductVertical } from './catalogTypes';
@@ -37,6 +38,8 @@ function readState(config: CatalogConfig, searchParams: URLSearchParams): Worksp
   } catch { /* ignore stale session state */ }
   const hasUrl = Array.from(searchParams.keys()).length > 0;
   const filters = hasUrl ? { ...EMPTY_CATALOG_FILTERS, ...urlFilters } : { ...EMPTY_CATALOG_FILTERS, ...(stored.filters || {}) };
+  // The SKU list is too long for a URL, so it lives only in this tab's session.
+  filters.skus = Array.isArray(stored.filters?.skus) ? stored.filters.skus : [];
   return {
     q: searchParams.get('q') ?? (hasUrl ? '' : stored.q ?? ''),
     input: searchParams.get('q') ?? (hasUrl ? '' : stored.input ?? stored.q ?? ''),
@@ -48,7 +51,7 @@ function readState(config: CatalogConfig, searchParams: URLSearchParams): Worksp
 }
 
 function queryForExport(state: WorkspaceState) {
-  return { q: state.q || undefined, sort: state.sort, ...filtersToParams(state.filters) };
+  return { q: state.q || undefined, sort: state.sort, ...filtersToParams(state.filters), ...(state.filters.skus.length ? { skus: state.filters.skus } : {}) };
 }
 
 function updateItem(response: CatalogResponse | null, item: CatalogItem) {
@@ -88,6 +91,7 @@ export default function CatalogWorkspace({ config }: Props) {
   const [paymentProfile, setPaymentProfile] = useState('');
   const [returnProfile, setReturnProfile] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const [skuPanelOpen, setSkuPanelOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const refreshedJobs = useRef<Set<string>>(new Set());
@@ -291,6 +295,9 @@ export default function CatalogWorkspace({ config }: Props) {
               <SlidersHorizontal size={14} aria-hidden="true" /> Filters{filterCount ? ` (${filterCount})` : ''}
             </button>
           ) : null}
+          <button type="button" onClick={() => setSkuPanelOpen((open) => !open)} className={toolbarButton} aria-expanded={skuPanelOpen} aria-controls="catalog-sku-list-panel">
+            <ListChecks size={14} aria-hidden="true" /> SKU list{state.filters.skus.length ? ` (${state.filters.skus.length.toLocaleString()})` : ''}
+          </button>
           <button type="button" onClick={refresh} disabled={loading} className={toolbarButton}>
             <RefreshCw size={14} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" /> Refresh
           </button>
@@ -332,6 +339,17 @@ export default function CatalogWorkspace({ config }: Props) {
         <button type="submit" className={`min-h-11 rounded-lg px-4 py-2 text-sm font-medium text-white sm:shrink-0 ${primaryButtonClass(isBusinessIndustrial)}`}>Search</button>
       </form>
 
+      {skuPanelOpen ? (
+        <div id="catalog-sku-list-panel">
+          <CatalogSkuListPanel
+            value={state.filters.skus}
+            accent={isBusinessIndustrial ? 'cyan' : 'blue'}
+            onApply={(skus) => { setFilters({ skus }); setSkuPanelOpen(false); }}
+            onClose={() => setSkuPanelOpen(false)}
+          />
+        </div>
+      ) : null}
+
       {isFashion ? (
         <CatalogQuickFilterBar
           config={config}
@@ -355,6 +373,24 @@ export default function CatalogWorkspace({ config }: Props) {
       ) : null}
 
       <CatalogActiveFilterTags config={config} filters={state.filters} facets={facets} onChange={setFilters} />
+
+      {state.filters.skus.length && data?.skuMatch ? (
+        <FeedbackPanel tone={data.skuMatch.missing.length ? 'warning' : 'info'}>
+          <p>
+            SKU list: <strong>{data.skuMatch.found.toLocaleString()}</strong> of {data.skuMatch.requested.toLocaleString()} SKUs are in this catalogue.
+            {state.q || filterCount > 1 ? ` ${data.total.toLocaleString()} also match the search and other filters.` : data.total !== data.skuMatch.found ? ` (${data.total.toLocaleString()} catalogue rows: some SKUs have more than one.)` : ''}
+          </p>
+          {data.skuMatch.missing.length ? (
+            <div className="mt-1 text-xs">
+              <span>Not in the catalogue ({(data.skuMatch.requested - data.skuMatch.found).toLocaleString()}): </span>
+              <span className="break-words font-mono">{data.skuMatch.missing.slice(0, 40).join(', ')}{data.skuMatch.missing.length > 40 ? ', …' : ''}</span>
+              <button type="button" className="ml-2 inline-flex items-center gap-1 underline" onClick={() => { void navigator.clipboard?.writeText(data.skuMatch?.missing.join('\n') ?? ''); notify('Copied the missing SKUs.', 'success'); }}>
+                <Copy size={12} aria-hidden="true" /> Copy
+              </button>
+            </div>
+          ) : null}
+        </FeedbackPanel>
+      ) : null}
 
       {hasActiveQuery && summary ? (
         <div className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs sm:px-4 ${isBusinessIndustrial ? 'border-cyan-200 bg-cyan-50 dark:border-cyan-900 dark:bg-cyan-950/30' : 'border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30'}`}>

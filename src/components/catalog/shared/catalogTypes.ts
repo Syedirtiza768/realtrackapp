@@ -25,10 +25,12 @@ export type CatalogFilters = {
   importedFrom: string;
   importedTo: string;
   attributes: Record<string, string[]>;
+  /** Exact SKU list (pasted or from a file); sent in a POST body, never in the URL. */
+  skus: string[];
 };
 
 export const EMPTY_CATALOG_FILTERS: CatalogFilters = {
-  brands: [], categories: [], conditions: [], types: [], sourceFiles: [], formats: [], locations: [], mpns: [], teamIds: [], marketplaces: [], shippingProfiles: [], stockLevels: [], catalogStatuses: [], validationStatuses: [], minPrice: '', maxPrice: '', hasImage: false, hasPrice: false, importedFrom: '', importedTo: '', attributes: {},
+  brands: [], categories: [], conditions: [], types: [], sourceFiles: [], formats: [], locations: [], mpns: [], teamIds: [], marketplaces: [], shippingProfiles: [], stockLevels: [], catalogStatuses: [], validationStatuses: [], minPrice: '', maxPrice: '', hasImage: false, hasPrice: false, importedFrom: '', importedTo: '', attributes: {}, skus: [],
 };
 
 export type FacetBucket = { value: string; label?: string; count: number };
@@ -85,7 +87,8 @@ export type CatalogItem = {
   updatedAt: string;
 };
 
-export type CatalogResponse = { vertical: ProductVertical; total: number; limit: number; offset: number; nextCursor: string | null; queryTimeMs: number; items: CatalogItem[] };
+export type CatalogSkuMatch = { requested: number; found: number; missing: string[] };
+export type CatalogResponse = { vertical: ProductVertical; total: number; limit: number; offset: number; nextCursor: string | null; queryTimeMs: number; items: CatalogItem[]; skuMatch?: CatalogSkuMatch };
 export type CatalogSummary = { vertical: ProductVertical; organizationId: string; total: number; withImages: number; missingImages: number; published: number };
 export type CatalogFacets = {
   vertical: ProductVertical;

@@ -24,51 +24,13 @@ import {
   type StudioTarget,
   type UpdateField,
 } from './studioApi';
+import { parseSkuText, skusFromFile } from '../../../lib/skuList';
 
 const btn = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 const primary = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-pink-600 px-4 py-2 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50';
 const input = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
 const card = 'rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800';
 const isActive = (a: BusinessIndustrialAccount) => (a.status || a.connectionStatus || '').toLowerCase() === 'active';
-
-/**
- * Split pasted text into SKUs. Commas, semicolons and tabs always separate;
- * several lines with none = one SKU per line (keeps SKUs with spaces); a
- * single line with none splits on spaces. Same rule as the backend.
- */
-export function parseSkuText(text: string): string[] {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const sep = lines.some((l) => /[,;\t]/.test(l));
-  const parts = sep ? lines.flatMap((l) => l.split(/[,;\t]+/)) : lines.length === 1 ? lines[0].split(/\s+/) : lines;
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of parts) {
-    const sku = raw.trim().replace(/^["']|["']$/g, '');
-    if (!sku || seen.has(sku.toLowerCase())) continue;
-    seen.add(sku.toLowerCase());
-    out.push(sku);
-  }
-  return out;
-}
-
-const SKU_HEADERS = ['sku', 'custom label', 'custom label (sku)', 'customlabel', 'item sku', 'seller sku', 'inventory sku'];
-
-/** Read SKUs from a CSV/XLSX file in the browser; returns the column used. */
-async function skusFromFile(file: File, column?: string): Promise<{ skus: string[]; columns: string[]; column: string | null }> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: false });
-  const columns = rows.length ? Object.keys(rows[0]) : [];
-  const chosen =
-    column ??
-    columns.find((c) => SKU_HEADERS.includes(c.trim().toLowerCase())) ??
-    columns.find((c) => /sku/i.test(c)) ??
-    null;
-  if (!chosen) return { skus: [], columns, column: null };
-  const skus = parseSkuText(rows.map((r) => String(r[chosen] ?? '').trim()).filter(Boolean).join('\n'));
-  return { skus, columns, column: chosen };
-}
 
 export default function FashionPublishStudioPage() {
   const { activeOrganizationId: org, permissions } = useAuth();

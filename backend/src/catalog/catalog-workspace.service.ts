@@ -102,6 +102,15 @@ export type CatalogSearchResponse = {
   nextCursor: string | null;
   queryTimeMs: number;
   items: CatalogItem[];
+  /** Present when the query carried a SKU list: how many of those SKUs exist in this catalogue. */
+  skuMatch?: CatalogSkuMatch;
+};
+
+export type CatalogSkuMatch = {
+  requested: number;
+  found: number;
+  /** Requested SKUs with no catalogue row (first 500, as typed). */
+  missing: string[];
 };
 
 export type CatalogFacetsResponse = {
@@ -232,6 +241,21 @@ function split(value?: string): string[] {
   ].slice(0, 100);
 }
 
+/** Unique, trimmed SKUs as typed; the filter compares them case-insensitively. */
+export function normalizeSkuList(list?: string[]): string[] {
+  if (!list?.length) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const sku = String(raw ?? '').trim();
+    const key = sku.toLowerCase();
+    if (!sku || seen.has(key)) continue;
+    seen.add(key);
+    out.push(sku);
+  }
+  return out;
+}
+
 function label(value: string): string {
   return value
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -343,6 +367,7 @@ export class CatalogWorkspaceService {
         .getManyAndCount();
     }
     const items = await this.hydrateItems(products, scope, vertical);
+    const skuMatch = await this.skuMatch(vertical, dto.skus, scope);
     return {
       vertical,
       total,
@@ -352,6 +377,34 @@ export class CatalogWorkspaceService {
         offset + items.length < total ? String(offset + items.length) : null,
       queryTimeMs: Date.now() - started,
       items,
+      ...(skuMatch ? { skuMatch } : {}),
+    };
+  }
+
+  /**
+   * Which SKUs of a pasted/uploaded list exist in this catalogue at all
+   * (ignoring the other filters), so the page can name the ones it could
+   * not find.
+   */
+  private async skuMatch(
+    vertical: ProductVertical,
+    list: string[] | undefined,
+    scope: Scope,
+  ): Promise<CatalogSkuMatch | null> {
+    const requested = normalizeSkuList(list);
+    if (!requested.length) return null;
+    const rows = await this.baseQuery(vertical, {}, scope)
+      .select('DISTINCT lower(p.sku)', 'sku')
+      .andWhere('lower(p.sku) = ANY(:skuMatchList)', {
+        skuMatchList: requested.map((sku) => sku.toLowerCase()),
+      })
+      .getRawMany<{ sku: string }>();
+    const found = new Set(rows.map((row) => row.sku));
+    const missing = requested.filter((sku) => !found.has(sku.toLowerCase()));
+    return {
+      requested: requested.length,
+      found: requested.length - missing.length,
+      missing: missing.slice(0, 500),
     };
   }
 
@@ -984,6 +1037,11 @@ export class CatalogWorkspaceService {
         { catalogContains: contains, catalogSearch: q },
       );
     }
+    const skus = normalizeSkuList(dto.skus);
+    if (skus.length)
+      qb.andWhere('lower(p.sku) = ANY(:catalogSkus)', {
+        catalogSkus: skus.map((sku) => sku.toLowerCase()),
+      });
     this.inFilter(qb, 'p.brand', dto.brands, 'catalogBrands');
     const categories = split(dto.categories);
     if (categories.length)

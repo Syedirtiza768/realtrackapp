@@ -94,7 +94,7 @@ The Auto Parts `CatalogInventoryDetailModal` receives a `listing_records` ID, wh
 
 ### Backend contract
 
-- Fashion: `/api/fashion/catalog/search`, `/search/suggest`, `/search/facets`, `/products/:id`, `/bulk/*`, and `/export`.
+- Fashion: `/api/fashion/catalog/search`, `/search/suggest`, `/search/facets`, `/products/:id`, `/bulk/*`, and `/export`. `search` and `search/facets` also accept `POST` with a JSON body, which the page uses when the **SKU list** filter is set (paste or CSV/Excel upload; see `docs/architecture/CATALOG_WORKSPACE.md`).
 - Business & Industrial: `/api/business-industrial/catalog/search`, `/search/suggest`, `/search/facets`, `/summary`, `/products/:id`, `/bulk/*`, `/categories`, and `/export`.
 - Both verticals’ catalog responses include only organization/vertical/team-authorized records and publication summaries from accessible stores. B&I requires exact organization and `business_industrial` tags for catalog products, inventory mirrors, and channel joins; Automotive alone retains compatibility with historical null-tagged rows.
 

@@ -976,6 +976,7 @@ The NestJS `CatalogModule` exposes the same contract for Fashion and Business & 
 | Method | Path | Permission | Purpose |
 |--------|------|------------|---------|
 | GET | `/api/fashion/catalog/search` or `/api/business-industrial/catalog/search` | `<vertical>.access` + `<vertical>.listings.view` | Server-side search, pagination (`limit` 1–500, `offset`), sort, facets, q, price/image/stock/date/team/store filters, and `validationStatuses`. |
+| POST | `.../search` and `.../search/facets` | view | Same as the GET routes, with the query as a JSON body. The page uses them when a `skus` list is set, because thousands of SKUs do not fit in a URL. Returns 200. |
 | GET | `.../search/suggest` | view | Debounced SKU/title/brand/category/MPN suggestions scoped to the caller. |
 | GET | `.../search/facets` | view | Filtered common, vertical-attribute, team, marketplace, stock, catalog-status, validation-status, and price facets. |
 | GET | `.../products/:id` | view | Common product projection, safe review status, team metadata, and authorized publication summaries. |
@@ -987,6 +988,7 @@ The NestJS `CatalogModule` exposes the same contract for Fashion and Business & 
 | POST | `/api/fashion/ebay/listings/publish-bulk` | `fashion.access` + `fashion.publish` | Durable Fashion multi-store publish job for approved products and dedicated Fashion stores. |
 
 All query/body DTOs are strict under the global `ValidationPipe`. Every query resolves organization membership, vertical, team scope, and accessible store IDs server-side. Publication facets and summaries never count or expose channels from inaccessible stores. Quarantined/manual-review records cannot be inline-edited, bulk-mutated, or published through the shared workspace.
+`skus` (2026-12-14): an exact SKU list, matched case-insensitively (`lower(sku) = ANY(...)`, served by `idx_catalog_products_org_vertical_lower_sku`). It accepts up to 20,000 SKUs of at most 120 characters each. GET accepts `skus=a,b`; POST bodies and the export `query` take an array. It combines with every other filter. When `skus` is set, the search response adds `skuMatch: { requested, found, missing }`. That counts the listed SKUs that exist in the caller's catalogue, ignoring the other filters, and `missing` holds the first 500 not found, as typed.
 Facet category buckets return the stable category ID as `value` and the human category name as `label`; the query accepts either ID or legacy name values for compatibility with saved links. Imported date bounds are ISO timestamps, with the client sending the day after `importedTo` because the server applies an exclusive upper bound. The publish-job target response includes the original `errorPayload` plus normalized `errorMessage`/`lastErrorMessage` fields, and `completed_with_errors` is terminal. When the caller has no accessible publication stores, the marketplace facet is returned as an empty array rather than generating an invalid empty `IN ()` predicate; other product and vertical-attribute facets remain available.
 
 For Business & Industrial, the curated attribute-facet allowlist follows the

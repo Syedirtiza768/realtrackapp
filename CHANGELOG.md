@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 — Catalogue: filter by a pasted or uploaded SKU list (Fashion and B&I)
+
+- The Fashion and Business & Industrial catalogues have a **SKU list** button. Paste SKUs (one per line or comma-separated) or upload a CSV/Excel file (the SKU column is detected, or picked from a list), then press Show. The page shows only those SKUs and works with the search box, every other filter, paging and Export CSV. A banner shows how many of the listed SKUs are in the catalogue and names the missing ones, with a Copy button. Matching is exact and not case-sensitive; SKUs with spaces (e.g. `AVP-7184- XL`) work.
+- Backend: an optional `skus` array on `CatalogQueryDto` (at most 20,000 SKUs). `POST .../catalog/search` and `POST .../catalog/search/facets` take the query as a body, because long lists do not fit in a URL. The search response adds `skuMatch { requested, found, missing }`. Migration `1793610000000-CatalogProductsLowerSkuIndex` creates `idx_catalog_products_org_vertical_lower_sku` concurrently. Without the index, a 5,848-SKU list took 8.4 s on production.
+- Frontend: `CatalogSkuListPanel.tsx`, plus the paste and file parsing moved from Publish Studio to `src/lib/skuList.ts`, which both pages now use.
+- Tests: 4 new cases in `catalog-workspace.service.spec.ts` (16 passing). Checked in a browser against a local backend with migrations applied: paste, file upload, combining with search, reload, export, and a 6,001-SKU POST.
+
 ## 2026-12-14 — Fitment gate: one vehicle set pasted onto a mixed-brand batch is held
 
 - A title's year/make/model no longer validates as part fitment. `title_parse` rows stay `needs_review` in `FitmentDiscoveryService`, even when MVL confirms the vehicle.
