@@ -1,5 +1,11 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Ended listings no longer published (2026-12-14 10:24 UTC, main `03a6d344`) — current backend
+
+Backend-only release `liveness-03a6d344-20261214` in `/home/ubuntu/realtrackapp-liveness-03a6d344-20261214/` = live `pim-auto-bf105c0-20261214` + whole dist. Only six compiled files differ: `ListingLivenessService`, the published-listings controller, module and DTO, `fashion-live-update.rules`, and `ebay-sync.service`. The compose config differs in the image line only. `switch-backend.sh` ran at 10:24:03 UTC (healthy). The frontend is unchanged (`pim-auto-bf105c0-20261214`). Rollback: `rollback-backend.sh` (tag `rollback-liveness-03a6d344-20261214`).
+
+Before the first run, backup tables were created: `liveness_backup_{channels,products,pipeline,mirror}_20261214` (69,685 live channel rows, 23,146 products with an item id or `published` status, 7,459 PUBLISHED pipeline rows, 55,660 mirror rows). The first full run was started by hand at 10:25 UTC with `liveness-run.cjs` (Nest context in the backend container; result in the container's `/tmp/liveness-result.json`). From then on it runs daily at 05:30 UTC.
+
 ## PIM Operations workspace picker (2026-12-14 10:15 UTC, main `bf105c0`) — current
 
 Release dir `/home/ubuntu/realtrackapp-pim-auto-bf105c0-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback.sh [backend|frontend|both]`). Backend `pim-auto-bf105c0-20261214` = live `skulist-c00fd477-20261214` + whole dist; frontend `pim-auto-bf105c0-20261214` = live `skulist-c00fd477-20261214` + whole dist. Built from `git archive bf105c0` with LF line endings and node_modules junctions. Before this release main matched production, apart from `bf105c0` itself. Only `auth/automotive-access-scope.service`, `catalog-import/pim/pim.controller` and `pim.service` differ from the live backend dist. The frontend differs in the PIM chunks, plus identifier renames in unrelated chunks from Rollup re-splitting (checked on two of them). No migration. The compose configs differ only in the image line, so the ANTHROPIC, FASHION_STUDIO_WEB_SEARCH, EBAY_VERIFICATION_TOKEN and order-poll (`ORDER_IMPORT_CRON=* * * * *`) overrides are kept.
