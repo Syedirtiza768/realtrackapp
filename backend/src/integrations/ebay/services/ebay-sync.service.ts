@@ -10,6 +10,7 @@ import { EbayInventoryApiService } from '../../../channels/ebay/ebay-inventory-a
 import { EbayOrderImportService } from '../../../orders/order-import-ebay.service.js';
 import { EbayPolicySyncService } from './ebay-policy-sync.service.js';
 import { ListingActionLogWriterService } from './listing-action-log-writer.service.js';
+import { offerLiveness } from '../../../fashion-batch-publish/fashion-live-update.rules.js';
 
 export interface EbayInventorySyncJobPayload {
   ebayAccountId: string;
@@ -187,11 +188,15 @@ export class EbaySyncService {
               if (offer.availableQuantity != null) {
                 target.channelQuantity = offer.availableQuantity;
               }
-              const status = (offer.status ?? '').toUpperCase();
-              if (status === 'PUBLISHED' || offer.listingId) {
+              // eBay reports an ended listing as offer status UNPUBLISHED with
+              // listing.listingStatus ENDED; it never sends ENDED/WITHDRAWN as
+              // the offer status, so the old check never marked anything ended.
+              const liveness = offerLiveness(offer);
+              if (liveness === 'live') {
                 target.listingStatus = 'published';
+                target.listingId = offer.listing?.listingId ?? target.listingId;
                 target.publishedAt = target.publishedAt ?? new Date();
-              } else if (status === 'ENDED' || status === 'WITHDRAWN') {
+              } else if (liveness === 'ended') {
                 target.listingStatus = 'ended';
               }
               target.lastSyncedAt = new Date();

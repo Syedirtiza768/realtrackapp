@@ -414,6 +414,8 @@ category fallback behavior. For `vertical=fashion`, this same upload flow recogn
 | GET | `/api/published-listings/stores` | Connected stores with listing counts | published_listings.view |
 | GET | `/api/published-listings/sync-status` | Per-store sync health | published_listings.view |
 | POST | `/api/published-listings/sync` | Enqueue store sync from eBay | published_listings.sync |
+| POST | `/api/published-listings/liveness/reconcile` | Start a background run that marks listings ended on eBay as ended in Omni (listing mirror pass, then Inventory offer pass; body `{ organizationId?, skipOffers? }`). Returns `{ started }`. Also runs daily (`LISTING_LIVENESS_CRON`, default `30 5 * * *`, `off` disables). | published_listings.sync |
+| GET | `/api/published-listings/liveness/last` | Status and counts of the last liveness run in this process | published_listings.sync |
 | GET | `/api/published-listings/trading-enrichment/budget` | Trading API rate-limit budget status | published_listings.view |
 | POST | `/api/published-listings/trading-enrichment/batch` | Pre-enrich listings via Trading API (warm cache) | published_listings.sync |
 | GET | `/api/published-listings/:id` | Listing detail (+ raw eBay payload); `includeCatalogData=true` optionally adds linked RealTrackApp catalog source fields | published_listings.view |

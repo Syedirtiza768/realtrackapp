@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsIn,
@@ -321,4 +322,16 @@ export class BulkPriceUpdatePayload {
   @Type(() => Number)
   @IsNumber()
   value!: number;
+}
+
+/** Body of POST /published-listings/liveness/reconcile. */
+export class ReconcileListingLivenessDto {
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string;
+
+  /** Only the database pass against the listing mirror; no eBay calls. */
+  @IsOptional()
+  @IsBoolean()
+  skipOffers?: boolean;
 }

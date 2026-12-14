@@ -25,6 +25,7 @@ import {
   BulkPublishedListingsDto,
   PrimemotiveSaleWebhookDto,
   PublishedListingsQueryDto,
+  ReconcileListingLivenessDto,
   ReconcilePimListingsDto,
   RevisePublishedListingDto,
   SyncPublishedListingsDto,
@@ -38,6 +39,7 @@ import { PublishedListingsAuditService } from './services/published-listings-aud
 import { PublishedListingsPricingService } from './services/published-listings-pricing.service.js';
 import { PublishedListingsTradingEnrichmentService } from './services/published-listings-trading-enrichment.service.js';
 import { PrimemotiveListingChangesService } from './services/primemotive-listing-changes.service.js';
+import { ListingLivenessService } from './services/listing-liveness.service.js';
 
 @ApiTags('published-listings')
 @ApiBearerAuth()
@@ -54,6 +56,7 @@ export class PublishedListingsController {
     private readonly permissions: EbayIntegrationPermissionsService,
     private readonly tradingEnrichment: PublishedListingsTradingEnrichmentService,
     private readonly primemotiveChanges: PrimemotiveListingChangesService,
+    private readonly liveness: ListingLivenessService,
   ) {}
 
   @Get()
@@ -257,6 +260,33 @@ export class PublishedListingsController {
       userId: user.id,
       syncMode: dto.syncMode,
     });
+  }
+
+  @Post('liveness/reconcile')
+  @RequirePermissions('published_listings.sync')
+  @ApiOperation({
+    summary:
+      'Mark listings that ended on eBay as ended in Omni (listing mirror + Inventory offers), in the background',
+  })
+  async reconcileLiveness(
+    @Body() dto: ReconcileListingLivenessDto,
+    @CurrentUser() user: User,
+  ) {
+    const { organizationId } = await this.permissions.resolveOrganization(
+      user.id,
+      dto.organizationId,
+    );
+    return this.liveness.startInBackground({
+      organizationId,
+      skipOffers: dto.skipOffers,
+    });
+  }
+
+  @Get('liveness/last')
+  @RequirePermissions('published_listings.sync')
+  @ApiOperation({ summary: 'Status and result of the last listing liveness run' })
+  livenessLastRun() {
+    return this.liveness.lastRun();
   }
 
   @Post('competitor-pricing/refresh')

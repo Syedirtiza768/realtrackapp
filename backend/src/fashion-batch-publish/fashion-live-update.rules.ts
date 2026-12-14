@@ -328,6 +328,20 @@ export function isLiveOffer(offer: EbayOffer): boolean {
   return !['ENDED', 'INACTIVE'].includes(listing);
 }
 
+/**
+ * What an Inventory offer says about its listing:
+ * `live` (PUBLISHED and not ENDED/INACTIVE), `ended` (eBay clearly reports it
+ * as no longer listed) or `unknown` (nothing clear, so leave the row alone).
+ */
+export function offerLiveness(offer: EbayOffer | null | undefined): 'live' | 'ended' | 'unknown' {
+  if (!offer) return 'unknown';
+  if (isLiveOffer(offer)) return 'live';
+  const status = String(offer.status ?? '').toUpperCase();
+  const listing = String(offer.listing?.listingStatus ?? '').toUpperCase();
+  if (status === 'UNPUBLISHED' || listing === 'ENDED' || listing === 'INACTIVE') return 'ended';
+  return 'unknown';
+}
+
 /** eBay refuses any price on a listing that is in a sale (25019). */
 export const isSalePriceError = (message: string) =>
   /\b25019\b|part of a sale/i.test(message);

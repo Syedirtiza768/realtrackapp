@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-14 — Ended eBay listings no longer show as published
+
+- Listings ended outside Omni (Seller Hub, another tool, eBay) kept counting as published. Nothing cleared `ebay_listing_channels.listing_status`, `catalog_products.ebay_item_id`, a `published` review status or the PUBLISHED Fashion pipeline state, and the weekly listing mirror kept such items `active`. In the 2026-12-14 Karachi check, 786 of 868 "published" SKUs were in fact ended on eBay.
+- New `ListingLivenessService` runs daily at 05:30 UTC (`LISTING_LIVENESS_CRON`; `off` disables it) and on demand through `POST /api/published-listings/liveness/reconcile`. It has three passes:
+  1. Channel rows whose item the mirror reports `ended` (and no live mirror row) become `ended`.
+  2. Every remaining live channel row with an Inventory offer is checked with `getOffer` (read-only). Rows eBay reports as UNPUBLISHED/ENDED become `ended`, along with that item's mirror row. A store is skipped after 5 errors in a row.
+  3. A product with no live channel and no live mirror row stops counting as published: `ebay_item_id` moves to `vertical_attributes._endedEbayItemId`, review status `published` becomes `approved`, and a PUBLISHED Fashion pipeline row becomes UNPUBLISHED.
+- Nothing on eBay is changed. Publish Studio already re-checks offers before publishing, so ended items can be relisted as usual.
+- Fixed `EbaySyncService.syncListingsFromEbay`: it marked a channel ended only for offer status ENDED/WITHDRAWN, which eBay never sends. It now uses the same rule (`offerLiveness` next to `isLiveOffer` in `fashion-live-update.rules.ts`).
+- Limit: listings created through the Trading API have no Inventory offer, so only the mirror pass covers them. Checking each one would use the shared 5,000-call daily Trading allowance.
+- Tests: `listing-liveness.service.spec.ts` (7).
+
 ## 2026-12-14 - PIM Operations workspace selection
 
 - **Live on production 2026-12-14 10:15 UTC** (backend and frontend `pim-auto-bf105c0-20261214`; see `docs/architecture/deployment.md`).
