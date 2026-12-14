@@ -9,6 +9,12 @@
 - `images_from_omni` proposed the eBay and catalogue photos again for FEBEST products whose photos came from the supplier files (`enriched.images = 'febest-s3'`). Applying those would have replaced the new S3 photos. The rule now skips products marked `febest-s3`.
 - 13,172 proposals were re-created by the 2026-12-13 22:01 UTC analysis and rejected by hand. An "Apply all" on 2026-12-13 21:57 UTC had already applied the first set; the 13,172 products were restored to the S3 photos at 22:00 UTC.
 
+## 2026-12-14 — PIM: Columns menu closes on outside click; copy failures are reported
+
+- The Columns menu covered the table headings until its button was pressed again. It now closes on a click outside it, or on Escape.
+- When the browser refuses the clipboard, Copy SKU and Copy SKUs show "Copy failed" for a few seconds, instead of doing nothing.
+- Found while verifying the list controls in production (see the entry below).
+
 ## 2026-12-14 — PIM: list controls (column chooser, sorting, selection, CSV export, paging, Listing view)
 
 - Column chooser (per view, kept in the browser), sortable headings for SKU, Product, Price, Qty, Quality, Created and Updated, row selection with copy SKUs and export of the selection, a copy-SKU button, rows per page (25 to 200) and page numbers.

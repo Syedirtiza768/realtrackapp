@@ -117,7 +117,8 @@ Backend tests: `backend/src/pim/pim.service.filters.spec.ts`.
 - **Columns:** the Columns menu shows or hides any column. The choice is kept per view in the browser (`pim.products.columns.v1`). Thumbnails are in the Product column.
 - **Sorting:** click a heading (SKU, Product, Price, Qty, Quality, Created, Updated). The first click uses the column's first direction, then the arrow toggles it.
 - **Selection:** tick rows or the page header. Copy SKUs or export the selection (this page only). The selection is cleared when the filters, sort or page change.
-- **Copy SKU:** the copy button next to each SKU.
+- **Copy SKU:** the copy button next to each SKU. If the browser refuses the clipboard, a "Copy failed" message appears for a few seconds.
+- **Columns menu:** closes on a click outside it or on Escape (2026-12-14 fix).
 - **Paging:** rows per page (25, 50, 100, 200) and page numbers with the current page marked.
 - **CSV export:** `GET /api/pim/products/export.csv` writes every product matching the filters, in id order, up to 100,000 rows, with a byte-order mark for Excel. Formula-like text is prefixed with an apostrophe. Backend tests: `backend/src/pim/pim.service.export.spec.ts`.
 

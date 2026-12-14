@@ -258,6 +258,8 @@ export default function PimProductsTab({
   const [copied, setCopied] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const columnsRef = useRef<HTMLDivElement>(null);
 
   const filters = useMemo(() => {
     const out: Record<string, string> = {};
@@ -332,6 +334,28 @@ export default function PimProductsTab({
     const timer = window.setTimeout(() => setCopied(null), 1500);
     return () => window.clearTimeout(timer);
   }, [copied]);
+  // The Columns menu closes on a click outside it, or on Escape.
+  useEffect(() => {
+    if (!columnsOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!columnsRef.current?.contains(event.target as Node)) setColumnsOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setColumnsOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [columnsOpen]);
+  // Messages about a failed action fade after a few seconds.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const facetLabel = (facet: string, value: string, label?: string) => {
     if (facet === 'ebayStatus') return PIM_STATUS_LABEL[value as keyof typeof PIM_STATUS_LABEL] ?? value;
@@ -398,6 +422,7 @@ export default function PimProductsTab({
   };
   const copySkus = async (skus: string[], marker: string) => {
     if (await copyText(skus.join('\n'))) setCopied(marker);
+    else setNotice('Copy failed: the browser did not allow clipboard access. Select the SKUs and copy them by hand.');
   };
 
   const headingLabel = (column: (typeof COLUMNS)[number]) =>
@@ -596,7 +621,7 @@ export default function PimProductsTab({
               {fmtInt(result.total)} products{result.fuzzy ? ` · nothing matches "${filters.q}" exactly, showing close matches` : ''}{loading ? ' · updating…' : ''}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+              <div ref={columnsRef} className="relative">
                 <button type="button" className={buttonClass} aria-expanded={columnsOpen} onClick={() => setColumnsOpen((open) => !open)}>
                   <Columns3 size={14} aria-hidden="true" />
                   Columns
@@ -626,6 +651,7 @@ export default function PimProductsTab({
             </div>
           </div>
           {exportError ? <p className="text-sm text-red-600 dark:text-red-400">{exportError}</p> : null}
+          {notice ? <p role="status" className="text-sm text-red-600 dark:text-red-400">{notice}</p> : null}
 
           {selected.size > 0 ? (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
