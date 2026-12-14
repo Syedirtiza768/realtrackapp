@@ -1,6 +1,14 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Catalogue SKU-list filter (2026-12-14 09:58 UTC, main `c00fd477`) — current
+## PIM Operations workspace picker (2026-12-14 10:15 UTC, main `bf105c0`) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim-auto-bf105c0-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback.sh [backend|frontend|both]`). Backend `pim-auto-bf105c0-20261214` = live `skulist-c00fd477-20261214` + whole dist; frontend `pim-auto-bf105c0-20261214` = live `skulist-c00fd477-20261214` + whole dist. Built from `git archive bf105c0` with LF line endings and node_modules junctions. Before this release main matched production, apart from `bf105c0` itself. Only `auth/automotive-access-scope.service`, `catalog-import/pim/pim.controller` and `pim.service` differ from the live backend dist. The frontend differs in the PIM chunks, plus identifier renames in unrelated chunks from Rollup re-splitting (checked on two of them). No migration. The compose configs differ only in the image line, so the ANTHROPIC, FASHION_STUDIO_WEB_SEARCH, EBAY_VERIFICATION_TOKEN and order-poll (`ORDER_IMPORT_CRON=* * * * *`) overrides are kept.
+
+`switch-backend.sh` ran at 10:15:12 UTC (healthy at 10:15:27); `switch-frontend.sh` ran at 10:15:40 UTC. No BullMQ job was active at the backend switch. Smoke checks: `/api/health` 200; `/api/pim-operations/workspaces` 401 without sign-in, and the route is mapped in the backend log; `/.well-known/oauth-authorization-server` 200 through the frontend; the served PIM chunk contains the new empty-workspace message. A signed-in PIM Operations page was not checked.
+
+Rollback: `rollback.sh both` (tags `rollback-pim-auto-bf105c0-20261214`), back to `skulist-c00fd477-20261214`. Disk was 97% (3.0 GB free) after the switch, and Docker reported about 10 GB of reclaimable build cache. Check `docker system df` before the next image build.
+
+## Catalogue SKU-list filter (2026-12-14 09:58 UTC, main `c00fd477`) — superseded by pim-auto-bf105c0 (backend and frontend)
 
 Release dir `/home/ubuntu/realtrackapp-skulist-c00fd477-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `migrate.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback.sh [backend|frontend|both]`). Backend `skulist-c00fd477-20261214` = live `fitment-gate-25cc023e-20261214` + whole dist; frontend `skulist-c00fd477-20261214` = live `pim12-da064fc4-20261214` + whole dist. main matched production before this release, with no backend change since `25cc023e` and no frontend change since `da064fc4`. Only `catalog/catalog-workspace.{controller,dto,service}.js` and the new migration differ from the live backend dist. The compose configs differ only in the image line, so the ANTHROPIC, EBAY_VERIFICATION_TOKEN and order-poll overrides are kept.
 

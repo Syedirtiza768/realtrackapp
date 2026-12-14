@@ -2,6 +2,7 @@
 
 ## 2026-12-14 - PIM Operations workspace selection
 
+- **Live on production 2026-12-14 10:15 UTC** (backend and frontend `pim-auto-bf105c0-20261214`; see `docs/architecture/deployment.md`).
 - Fixed the empty PIM Operations catalog when the session was in a workspace without automotive records. PIM now opens an authorized workspace with records and lets operators switch workspaces.
 
 ## 2026-12-14 — Catalogue: filter by a pasted or uploaded SKU list (Fashion and B&I)
