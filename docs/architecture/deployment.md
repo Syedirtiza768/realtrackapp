@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM filters and list controls (2026-12-14 06:01 UTC, main `108730bc`) — current
+## PIM list-control fixes (2026-12-14 06:17 UTC, main `12c5b762`) — current
+
+Frontend-only release `pim11-12c5b762-20261214` in `/home/ubuntu/realtrackapp-pim11-12c5b762-20261214/` = `pim10-108730bc-20261214` + whole dist (`fe.tgz`). The backend is unchanged (still `pim10-108730bc-20261214`). The fixes: the Columns menu closes on an outside click or Escape, and a failed clipboard copy shows "Copy failed". `stage-fe.sh` checked the image-only compose diff and that the new bundle carries the message; `switch-fe.sh` ran at 06:17:25 UTC. Checked in production: outside click, Escape, the copy-failure message (which clears after about 5 seconds), and Price sort. Rollback: `rollback-fe.sh` (tag `rollback-pim11-12c5b762-20261214`, back to `pim10-108730bc-20261214`).
+
+## PIM filters and list controls (2026-12-14 06:01 UTC, main `108730bc`)
 
 Release dir `/home/ubuntu/realtrackapp-pim10-108730bc-20261214/`. Backend `pim10-108730bc-20261214` = `pim9-0d1f3bc9-20261214` + whole dist (`be.tgz`; only `pim.controller.js`, `pim.dto.js`, `pim.service.js` differ from live). Frontend `pim10-108730bc-20261214` = `pim-operations-11defc1d-20261214` + whole dist (`fe.tgz`). No migration. `stage.sh` built both images and compared them with live. `switch-backend.sh` at 06:01:21 UTC (healthy 06:01:36), `switch-frontend.sh` at 06:01:59 UTC. Both compose chains come from the containers' own labels, with only the image line changed (checked with `docker compose config`). The frontend was checked against a rebuild of live commit `11defc1d`: the chunks reachable from `index.html` matched after hash normalisation, and the only difference is the `PimPage` chunk. Smoke checks: export and new sort routes answer 401 without sign-in; signed-in: exact SKU filter, export with byte-order mark, Listing view. Rollback: `rollback-backend.sh` and `rollback-frontend.sh` (tags `rollback-pim10-108730bc-20261214`, back to `pim9-0d1f3bc9-20261214` and `pim-operations-11defc1d-20261214`). Note: `/home/ubuntu` still holds an old `move_all.js` copy loop from another session (`move_results3.jsonl`, last written 2026-11-28); it is not running in the backend container.
 
