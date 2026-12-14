@@ -34,13 +34,16 @@ const DEFAULT_PAGE_SIZE = 50;
 const SELECT_FILTERS: Array<{ key: keyof PimFilters & string; label: string; facet: string }> = [
   { key: 'ebayStatus', label: 'eBay status', facet: 'ebayStatus' },
   { key: 'issue', label: 'Finding', facet: 'issue' },
-  { key: 'source', label: 'Source', facet: 'source' },
+  { key: 'stockSource', label: 'Source', facet: 'stockSource' },
   { key: 'brand', label: 'Brand', facet: 'brand' },
   { key: 'make', label: 'Vehicle make', facet: 'make' },
   { key: 'categoryId', label: 'Category', facet: 'categoryId' },
   { key: 'partType', label: 'Part type', facet: 'partType' },
   { key: 'condition', label: 'Condition', facet: 'condition' },
 ];
+/** Source picker options, always listed; a bucket with no products shows 0. Same values as the backend. */
+const STOCK_SOURCE_OPTIONS = ['New vendor', 'AKAA Own Stock', 'Blackline Owned Used', '600-car inventory', '(none)'];
+
 const FILTER_KEYS = [
   'q',
   ...SELECT_FILTERS.map((f) => f.key),
@@ -73,6 +76,7 @@ type ColumnKey =
   | 'quality'
   | 'listed'
   | 'source'
+  | 'stockSource'
   | 'status'
   | 'findings'
   | 'created'
@@ -94,7 +98,8 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; align?: 'right'; sort?: So
   { key: 'photos', label: 'Photos', align: 'right' },
   { key: 'quality', label: 'Quality', align: 'right', sort: { asc: 'quality_asc', desc: 'quality_desc', first: 'desc' } },
   { key: 'listed', label: 'Listed on', align: 'right' },
-  { key: 'source', label: 'Source' },
+  { key: 'source', label: 'Feed' },
+  { key: 'stockSource', label: 'Stock source' },
   { key: 'status', label: 'eBay status' },
   { key: 'findings', label: 'Findings' },
   { key: 'created', label: 'Created', sort: { asc: 'created_asc', desc: 'created_desc', first: 'desc' } },
@@ -104,7 +109,7 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; align?: 'right'; sort?: So
 /** Columns shown by default in each view. */
 const VIEW_DEFAULTS: Record<ViewKey, ColumnKey[]> = {
   catalogue: ['brand', 'price', 'qty', 'photos', 'quality', 'status', 'findings'],
-  listing: ['sku', 'price', 'qty', 'listed', 'status', 'source', 'created', 'updated'],
+  listing: ['sku', 'price', 'qty', 'listed', 'status', 'source', 'stockSource', 'created', 'updated'],
 };
 const COLUMN_STORAGE_KEY = 'pim.products.columns.v1';
 type ColumnSettings = Record<ViewKey, ColumnKey[]>;
@@ -135,7 +140,8 @@ const SELECTION_EXPORT = [
   { key: 'price', label: 'Price' },
   { key: 'currency', label: 'Currency' },
   { key: 'quantity', label: 'Quantity' },
-  { key: 'source', label: 'Source' },
+  { key: 'source', label: 'Feed' },
+  { key: 'stockSource', label: 'Stock source' },
   { key: 'categoryId', label: 'eBay category id' },
   { key: 'category', label: 'Category' },
   { key: 'partType', label: 'Part type' },
@@ -362,10 +368,17 @@ export default function PimProductsTab({
     if (facet === 'issue') return rules.get(value)?.label ?? value;
     if (facet === 'categoryId') return label ? `${label} (${value})` : value;
     if (facet === 'condition') return value === '(none)' ? 'Not stated' : value;
+    if (facet === 'stockSource') return value === '(none)' ? 'Not assigned' : value;
     return value;
   };
   const filterValue = (facet: string, value: string) =>
     facet === 'condition' && value === '(none)' ? 'unknown' : value;
+  /** Picker options: the fixed stock-source list (with 0 where empty), otherwise the facet's own buckets. */
+  const bucketsFor = (facet: string) => {
+    const found = facets?.[facet] ?? [];
+    if (facet !== 'stockSource') return found;
+    return STOCK_SOURCE_OPTIONS.map((value) => found.find((b) => b.value === value) ?? { value, count: 0 });
+  };
 
   const active = Object.entries(filters).filter(([key]) => key !== 'q');
   const pages = result ? Math.max(1, Math.ceil(result.total / pageSize)) : 1;
@@ -461,6 +474,8 @@ export default function PimProductsTab({
         );
       case 'source':
         return item.source ?? '-';
+      case 'stockSource':
+        return item.stockSource ?? 'Not assigned';
       case 'status':
         return <StatusBadge status={item.ebayStatus} short />;
       case 'findings':
@@ -532,7 +547,7 @@ export default function PimProductsTab({
 
       <div className="flex flex-wrap items-center gap-2">
         {SELECT_FILTERS.map((f) => {
-          const buckets = facets?.[f.facet] ?? [];
+          const buckets = bucketsFor(f.facet);
           const current = filters[f.key] ?? '';
           const known = buckets.some((b) => filterValue(f.facet, b.value) === current);
           return (

@@ -139,6 +139,8 @@ export interface PimFilters {
   brand?: string;
   categoryId?: string;
   source?: string;
+  /** Source picker bucket; "(none)" = not yet assigned. */
+  stockSource?: string;
   make?: string;
   partType?: string;
   condition?: string;
@@ -188,6 +190,8 @@ export interface PimListItem {
   currency: string | null;
   quantity: number;
   source: string | null;
+  /** Business bucket, or null when not yet assigned. */
+  stockSource?: string | null;
   make: string | null;
   yearFrom: number | null;
   yearTo: number | null;

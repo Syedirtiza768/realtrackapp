@@ -36,6 +36,18 @@ export type PimSort = (typeof PIM_SORTS)[number];
 
 export const PIM_EBAY_STATUSES = ['ready', 'optimize', 'blocked'] as const;
 
+/**
+ * Business buckets of `pim_products.stock_source`, the Source picker's values.
+ * `(none)` = not yet assigned (no condition and no FEBEST, NAPA or superior batch match).
+ */
+export const PIM_STOCK_SOURCES = [
+  'New vendor',
+  'AKAA Own Stock',
+  'Blackline Owned Used',
+  '600-car inventory',
+  '(none)',
+] as const;
+
 const toBool = ({ value }: { value: unknown }) =>
   value === true || value === 'true' || value === '1'
     ? true
@@ -64,6 +76,11 @@ export class PimFilterDto {
   @IsString()
   @MaxLength(32)
   source?: string;
+
+  /** Business bucket (see PIM_STOCK_SOURCES); `(none)` = not yet assigned. */
+  @IsOptional()
+  @IsIn(PIM_STOCK_SOURCES)
+  stockSource?: string;
 
   @IsOptional()
   @IsString()

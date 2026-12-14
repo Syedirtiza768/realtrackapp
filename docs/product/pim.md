@@ -124,6 +124,15 @@ Backend tests: `backend/src/pim/pim.service.filters.spec.ts`.
 
 Not built: the column-level Image column (thumbnails are shown in the Product column instead).
 
+## Source picker and stock source (2026-12-14)
+
+- **Source picker** (products list): filters `pim_products.stock_source`, the business bucket of each product. Options: New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, and Not assigned (NULL). All four buckets and Not assigned are always listed; a bucket with no products shows 0. The picker is built from `STOCK_SOURCE_OPTIONS` in `PimProductsTab.tsx`, and the backend accepts the same values (`PIM_STOCK_SOURCES`, `PimFilterDto.stockSource`).
+- **Rule used to fill it** (run on production 2026-12-14, one transaction, no AI): superior_600_batch1 products matched by SKU, and FEBEST brand, → New vendor; NAPA brand and new condition → AKAA Own Stock; used → Blackline Owned Used; other new → New vendor. Result: 83,907 Blackline Owned Used, 31,465 New vendor, 737 AKAA Own Stock, 7,165 not assigned (7,152 with no condition, none of them FEBEST, and 13 remanufactured). No product matched the 600-car rule: no text, import row or live-listing field mentions 600 cars.
+- **Feed:** the old `source` values (csku, vendor, catalog-db, febest-folder) keep their meaning. The table and the CSV call the column "Feed". The API still accepts `source`.
+- **CSV export:** gains a "Stock source" column after Feed.
+- **Not deployed.** Production has the column and the values, but the live Source picker shows feed names until a release. Migration `1793500000000-AddPimStockSource` adds the column with IF NOT EXISTS.
+- **Unused:** `catalog_products.pim_stock_source` (created by migration `1793400000000-AddAutomotivePim`) is empty and not read by the PIM.
+
 ## Analysis
 
 `pim-rules.ts` holds 46 rules. Each is one set-based SELECT returning `(product_id, detail)`.

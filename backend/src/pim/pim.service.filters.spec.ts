@@ -47,6 +47,17 @@ describe('PIM product filters (SellerPundit parity)', () => {
     });
   });
 
+  it('filters by stock source, where (none) means not yet assigned', () => {
+    expect(build({ stockSource: 'New vendor' })).toEqual({
+      sql: 'WHERE p.stock_source = $1',
+      params: ['New vendor'],
+    });
+    expect(build({ stockSource: '(none)' })).toEqual({
+      sql: 'WHERE p.stock_source IS NULL',
+      params: [],
+    });
+  });
+
   it('applies quantity bounds inclusively', () => {
     expect(build({ quantityMin: 1, quantityMax: 5 })).toEqual({
       sql: 'WHERE p.quantity >= $1 AND p.quantity <= $2',

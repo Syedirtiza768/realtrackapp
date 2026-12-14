@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 — PIM: Source picker shows business stock buckets (not yet deployed)
+
+- The Source picker on the products list now filters `pim_products.stock_source`: New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, and Not assigned. Every bucket is always listed; a bucket with no products shows 0.
+- The old feed names (csku, vendor, catalog-db, febest-folder) moved to a column called Feed, in the table and in the CSV export. The export also gains a Stock source column. The API still accepts the `source` filter.
+- `stock_source` was added to production on 2026-12-14 and filled by rule (83,907 Blackline Owned Used, 31,465 New vendor, 737 AKAA Own Stock, 7,165 not assigned). Migration `1793500000000-AddPimStockSource` records the column; it is a no-op on production.
+- Backend: `PIM_STOCK_SOURCES` and the `stockSource` filter in `PimFilterDto` and `PimService.where()`, with a facet and an export column. Tests: `pim.service.filters.spec.ts` and `pim.service.export.spec.ts` (38 PIM tests passing). Frontend: `PimProductsTab.tsx` (`STOCK_SOURCE_OPTIONS`, `bucketsFor`) and `pimApi.ts`.
+- Not deployed. The live Source picker still shows feed names until a backend and frontend release.
+
 ## 2026-12-14 — Auto Parts PIM Operations
 
 - Added catalog stock-source and production tracking, owner inspection review, offline lookup with VIN fitment, and vendor discounts.

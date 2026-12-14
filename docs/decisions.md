@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-14 — The Source picker filters a business bucket; the feed name becomes "Feed"
+**Decision:** The Source picker filters `pim_products.stock_source`, with four buckets and Not assigned: New vendor (FEBEST, new products from other vendors and the superior_600 batch), AKAA Own Stock (NAPA new), Blackline Owned Used (used), and 600-car inventory (no products yet). The feed names (csku, vendor, catalog-db, febest-folder) stay in the `source` column and show as "Feed" in the table and the CSV.
+**Why:** The picker showed feed names, which say where a row came from, not who owns the stock. The buckets are the owner's own categories. The `source` values stay because the importer and the analysis group by them. The column is stored, not computed, so the buckets follow the rule used on 2026-12-14; a later rule change needs a new fill. `catalog_products.pim_stock_source` already exists with coded values (blackline, owned_new, donor_600, new_vendor, used_vendor) and is empty, so it is not used.
+
 ## 2026-12-14 — Category names come from the US eBay Motors tree for the same id, not from the stored name
 **Decision:** A product's category name is the eBay Motors US name for its category id: the name other products already use for that id, or eBay's own US Motors taxonomy when none does. The id itself is kept. Products whose id is not in the US Motors tree keep their stored name and wait for a decision.
 **Why:** The category filter listed German and Italian names because the stored name came from whichever eBay site the listing was first filed on. The same id has an English name on the US site. The peer names agreed with eBay's taxonomy for all 483 ids where both were available, so the taxonomy is a safe fallback. Ids outside the tree (Baby, Home & Garden, Sporting Goods) could be misfiled, and relabelling them would hide that.

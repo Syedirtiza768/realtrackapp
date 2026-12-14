@@ -42,6 +42,7 @@ const FIELDS: Record<string, string> = {
   currency: 'p.currency',
   quantity: 'p.quantity',
   source: 'p.source',
+  stockSource: 'p.stock_source',
   make: 'p.make',
   yearFrom: 'p.year_from',
   yearTo: 'p.year_to',
@@ -78,6 +79,7 @@ const LIST_FIELDS = [
   'currency',
   'quantity',
   'source',
+  'stockSource',
   'make',
   'yearFrom',
   'yearTo',
@@ -137,6 +139,7 @@ const EXPORT_FIELDS = [
   'currency',
   'quantity',
   'source',
+  'stockSource',
   'categoryId',
   'categoryPath',
   'partType',
@@ -157,7 +160,8 @@ const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
   price: 'Price',
   currency: 'Currency',
   quantity: 'Quantity',
-  source: 'Source',
+  source: 'Feed',
+  stockSource: 'Stock source',
   categoryId: 'eBay category id',
   categoryPath: 'Category',
   partType: 'Part type',
@@ -189,6 +193,7 @@ export function csvCell(value: unknown): string {
 const FACETS = [
   ['brand', 'p.brand'],
   ['source', 'p.source'],
+  ['stockSource', 'p.stock_source'],
   ['make', 'p.make'],
   ['partType', 'p.part_type'],
   ['condition', 'p.item_condition'],
@@ -209,6 +214,7 @@ const band = (expr: string, steps: Array<[number, string]>, last: string) =>
 const DIMENSIONS: Record<string, Dimension> = {
   brand: { key: `coalesce(p.brand, '(none)')` },
   source: { key: `coalesce(p.source, '(none)')` },
+  stockSource: { key: `coalesce(p.stock_source, '(none)')` },
   make: { key: `coalesce(p.make, '(none)')` },
   partType: { key: `coalesce(p.part_type, '(none)')` },
   condition: { key: `coalesce(p.item_condition, 'unknown')` },
@@ -432,6 +438,7 @@ export class PimService implements OnModuleInit {
     exact('p.brand', f.brand);
     exact('p.category_id', f.categoryId);
     exact('p.source', f.source);
+    exact('p.stock_source', f.stockSource);
     exact('p.make', f.make);
     exact('p.part_type', f.partType);
     exact('p.locale', f.locale);
