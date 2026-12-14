@@ -1,6 +1,14 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM Source picker on stock buckets (2026-12-14 06:53 UTC, main `da064fc4`) — current
+## Catalogue SKU-list filter (2026-12-14 09:58 UTC, main `c00fd477`) — current
+
+Release dir `/home/ubuntu/realtrackapp-skulist-c00fd477-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `migrate.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback.sh [backend|frontend|both]`). Backend `skulist-c00fd477-20261214` = live `fitment-gate-25cc023e-20261214` + whole dist; frontend `skulist-c00fd477-20261214` = live `pim12-da064fc4-20261214` + whole dist. main matched production before this release, with no backend change since `25cc023e` and no frontend change since `da064fc4`. Only `catalog/catalog-workspace.{controller,dto,service}.js` and the new migration differ from the live backend dist. The compose configs differ only in the image line, so the ANTHROPIC, EBAY_VERIFICATION_TOKEN and order-poll overrides are kept.
+
+Migration `1793610000000-CatalogProductsLowerSkuIndex` was run by hand with the staged image (`migrate.sh run`) before the switch. It built `idx_catalog_products_org_vertical_lower_sku` concurrently: 3.9 MB, valid. `ANALYZE catalog_products` followed, so the planner uses the index. A 5,848-SKU list went from 8.4 s to 64 ms. `switch-backend.sh` ran at 09:58:52 UTC (healthy); the first attempt aborted on an active order-poll job and the second passed. `switch-frontend.sh` ran at 09:59:05 UTC. In production the SKU list button showed 17 of the 36 not-ready Karachi SKUs. The other 19 are 18 soft-deleted photo-less rows (status `deleted`, which the catalogue hides) and AVP-12969-XL, which is not in Omni.
+
+Rollback: `rollback.sh` (tags `rollback-skulist-c00fd477-20261214`). The index can stay; the old code ignores it. Disk was at 97% (3.1 GB free) after the build.
+
+## PIM Source picker on stock buckets (2026-12-14 06:53 UTC, main `da064fc4`) — superseded by fitment-gate (backend) and skulist (both)
 
 Release dir `/home/ubuntu/realtrackapp-pim12-da064fc4-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback-*.sh`). Backend `pim12-da064fc4-20261214` = `pim10-108730bc-20261214` + whole dist; frontend `pim12-da064fc4-20261214` = `pim11-12c5b762-20261214` + whole dist. Only the PIM files, the new migration and the PIM page chunk differ. Compose configs differ in the image line only (checked by `stage.sh`).
 
