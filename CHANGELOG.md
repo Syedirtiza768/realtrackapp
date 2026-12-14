@@ -15,13 +15,13 @@
 - Export: `GET /api/pim/products/export.csv` streams every product matching the filters (at most 100,000 rows) with a byte-order mark and formula protection. Backend: `PimService.exportRows` and `csvCell`, with tests in `backend/src/pim/pim.service.export.spec.ts` (7 passing with the filter tests).
 - New sorts: SKU Z-A, Title Z-A, Least stock first, Least recently updated, Newest and Oldest imported.
 - Listing view: a preset of columns, selected with `view=listing`.
-- Not deployed. Frontend type-check passes; the UI has not been viewed in a signed-in browser.
+- Deployed 2026-12-14 06:01 UTC as backend and frontend `pim10-108730bc-20261214` (main `108730bc`). Checked on production: Columns, Export CSV, Catalogue and Listing views, exact SKU filter, export with a byte-order mark. Record: `docs/architecture/DEPLOYMENT.md`.
 
 ## 2026-12-14 — PIM: SellerPundit filters on the products list
 
 - Added filters: title (every word), SKU and part number (exact, case-sensitive), brand and category (contains), price from and to (existing backend bounds, now in the UI), quantity from and to, created from and to (import day, `imported_at`), and "not listed on any eBay account" (`live_listings = 0`).
 - Backend: `PimFilterDto` and `PimService.where()`, with unit tests in `backend/src/pim/pim.service.filters.spec.ts` (10 passing). Frontend: `PimProductsTab.tsx` (`FilterInput`) and `pimApi.ts`.
-- Not deployed. The list controls (column chooser, CSV export, row selection, column sorting) are in the next entry.
+- Deployed 2026-12-14 06:01 UTC with the list controls (next entry).
 
 ## 2026-12-14 — PIM: category names relabelled to eBay Motors; 12,214 automotive canonicals added
 
