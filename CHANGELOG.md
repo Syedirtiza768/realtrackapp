@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-14 — Publish Studio: listings live on eBay no longer stay "Publishing"
+
+- A Studio run records each eBay result with a delayed `sync` job on the same BullMQ queue as the `process` jobs. BullMQ runs a queue first-in-first-out, so on large runs every sync job waited behind all the queued `process` jobs. Run 511310f9 (group 374217a9, 2,913 Artistic Haul SKUs, 2026-12-14) showed 718 listings as "Publishing" for hours, although eBay already had them.
+- Bulk `process` jobs are now queued with `priority: BULK_PROCESS_PRIORITY` (10). BullMQ takes jobs without a priority first, so `sync` jobs and single-item retries run as soon as a slot is free. Test: `fashion-batch-queue-priority.spec.ts`.
+- Same run: 259 rows failed with eBay errors because of Size / Size Type values eBay does not accept ("no longer support custom values"). The Studio's checks do not compare these against eBay's value lists. 1,269 rows of the run were fixed on production from eBay's Taxonomy lists (backup `studio_size_fix_backup_20261214`) and the failed rows re-queued. The fixes: men's Size Type set to Regular or Big & Tall to match the size, sizes normalised to eBay's spellings, kids' and women's items moved out of men's T-shirts by their measurements, and Department set to an allowed value. Validating these values before publishing is still open.
+
 ## 2026-12-14 — Ended eBay listings no longer show as published
 
 - Listings ended outside Omni (Seller Hub, another tool, eBay) kept counting as published. Nothing cleared `ebay_listing_channels.listing_status`, `catalog_products.ebay_item_id`, a `published` review status or the PUBLISHED Fashion pipeline state, and the weekly listing mirror kept such items `active`. In the 2026-12-14 Karachi check, 786 of 868 "published" SKUs were in fact ended on eBay.

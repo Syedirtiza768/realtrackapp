@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-14 — Studio bulk jobs are queued with a priority so result-recording jobs go first
+**Decision:** Fashion batch `process` jobs added in bulk (new run, next batch of a run) carry `priority: BULK_PROCESS_PRIORITY` (10). `sync` jobs, which record an eBay result, and single-item retries are queued without a priority.
+**Why:** BullMQ takes the plain wait list before prioritized jobs and runs each list oldest first. With every job unprioritized, a delayed `sync` job re-entered the wait list behind the whole run. Run group 374217a9 (2,913 rows, 2026-12-14) showed 718 listings that were live on eBay as "Publishing" for hours. Raising concurrency was not an option: the 2-CPU host was already at load 6.5.
+
 ## 2026-12-14 — The Source picker filters a business bucket; the feed name becomes "Feed"
 **Decision:** The Source picker filters `pim_products.stock_source`, with four buckets and Not assigned: New vendor (FEBEST, new products from other vendors and the superior_600 batch), AKAA Own Stock (NAPA new), Blackline Owned Used (used), and 600-car inventory (no products yet). The feed names (csku, vendor, catalog-db, febest-folder) stay in the `source` column and show as "Feed" in the table and the CSV.
 **Why:** The picker showed feed names, which say where a row came from, not who owns the stock. The buckets are the owner's own categories. The `source` values stay because the importer and the analysis group by them. The column is stored, not computed, so the buckets follow the rule used on 2026-12-14; a later rule change needs a new fill. `catalog_products.pim_stock_source` already exists with coded values (blackline, owned_new, donor_600, new_vendor, used_vendor) and is empty, so it is not used.

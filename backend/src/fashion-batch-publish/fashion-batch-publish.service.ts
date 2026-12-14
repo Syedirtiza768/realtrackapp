@@ -104,6 +104,15 @@ const DRY_RUN_FINAL: FashionPipelineState[] = ['READY', 'NEEDS_REVIEW', 'BLOCKED
 const LIVE_FINAL: FashionPipelineState[] = ['PUBLISHED', 'NEEDS_REVIEW', 'BLOCKED', 'FAILED', 'SKIPPED', 'PAUSED'];
 /** Publish Studio live runs need this permission (fashion_admin). */
 export const AI_AUTO_PUBLISH_PERMISSION = 'fashion.publish.ai_auto';
+/**
+ * Bulk 'process' jobs are queued with a priority. BullMQ takes jobs without a
+ * priority (the plain wait list) first, so a 'sync' job that records an eBay
+ * result, and a single-item retry, run as soon as a slot is free instead of
+ * waiting behind every queued listing. Without it, a 2,913-row run on
+ * 2026-12-14 left 718 listings that were live on eBay showing "Publishing"
+ * for hours: their sync jobs sat behind 2,000+ process jobs.
+ */
+export const BULK_PROCESS_PRIORITY = 10;
 const SYNC_DELAY_MS = 15_000;
 const SYNC_MAX_ATTEMPTS = 120; // ~30 minutes
 
@@ -454,7 +463,7 @@ export class FashionBatchPublishService {
         result.itemIds.map((itemId) => ({
           name: 'process',
           data: { kind: 'process' as const, itemId },
-          opts: { jobId: `fbp-process-${itemId}` },
+          opts: { jobId: `fbp-process-${itemId}`, priority: BULK_PROCESS_PRIORITY },
         })),
       );
       await this.batchRepo.update(result.batch.id, { status: 'running' });
@@ -1583,7 +1592,7 @@ export class FashionBatchPublishService {
         result.itemIds.map((itemId) => ({
           name: 'process',
           data: { kind: 'process' as const, itemId },
-          opts: { jobId: `fbp-process-${itemId}` },
+          opts: { jobId: `fbp-process-${itemId}`, priority: BULK_PROCESS_PRIORITY },
         })),
       );
       await this.batchRepo.update(result.batch.id, { status: 'running' });
