@@ -1,6 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM list-control fixes (2026-12-14 06:17 UTC, main `12c5b762`) — current
+## PIM Source picker on stock buckets (2026-12-14 06:53 UTC, main `da064fc4`) — current
+
+Release dir `/home/ubuntu/realtrackapp-pim12-da064fc4-20261214/` (`be.tgz`, `fe.tgz`, `stage.sh`, `switch-backend.sh`, `switch-frontend.sh`, `rollback-*.sh`). Backend `pim12-da064fc4-20261214` = `pim10-108730bc-20261214` + whole dist; frontend `pim12-da064fc4-20261214` = `pim11-12c5b762-20261214` + whole dist. Only the PIM files, the new migration and the PIM page chunk differ. Compose configs differ in the image line only (checked by `stage.sh`).
+
+Migration `1793500000000-AddPimStockSource` ran at boot (06:54 UTC, `typeorm_migrations`). The column already existed from the 2026-12-14 hand change, so the migration added nothing. `switch-backend.sh` at 06:53:59 UTC (healthy 06:54:20); `switch-frontend.sh` at 06:54:37 UTC. Smoke checks: `/api/pim/products` answers 401 without sign-in; `/api/health` answers 200 through the frontend; the stock-source counts match the staging run (Blackline Owned Used 83,907, New vendor 31,465, not assigned 7,165, AKAA Own Stock 737; total 123,274).
+
+Rollback: `rollback-backend.sh` (back to `pim10-108730bc-20261214`) and `rollback-frontend.sh` (back to `pim11-12c5b762-20261214`). Tags `rollback-pim12-da064fc4-20261214`. The column stays; the old code does not read it.
+
+Note: production disk was 98% used (2.8 GB free) before this release. Check `docker system df` before the next image build.
+
+## PIM list-control fixes (2026-12-14 06:17 UTC, main `12c5b762`) — superseded by pim12 at 06:54 UTC
 
 Frontend-only release `pim11-12c5b762-20261214` in `/home/ubuntu/realtrackapp-pim11-12c5b762-20261214/` = `pim10-108730bc-20261214` + whole dist (`fe.tgz`). The backend is unchanged (still `pim10-108730bc-20261214`). The fixes: the Columns menu closes on an outside click or Escape, and a failed clipboard copy shows "Copy failed". `stage-fe.sh` checked the image-only compose diff and that the new bundle carries the message; `switch-fe.sh` ran at 06:17:25 UTC. Checked in production: outside click, Escape, the copy-failure message (which clears after about 5 seconds), and Price sort. Rollback: `rollback-fe.sh` (tag `rollback-pim11-12c5b762-20261214`, back to `pim10-108730bc-20261214`).
 
