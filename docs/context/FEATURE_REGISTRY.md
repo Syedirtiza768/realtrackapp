@@ -1,5 +1,7 @@
 # Feature Registry
 
+**2026-12-14:** PIM Operations discovers authorized automotive catalog workspaces before opening the catalog. Its workspace picker controls the catalog, production counts and reconciliation.
+
 **2026-12-13:** Auto Parts PIM adds source and production tracking, a catalog review queue, daily department metrics, offline stock lookup, a connector intake API, eBay mirror reconciliation, and exact-SKU sales evidence from imported store orders. Live connector setup, existing-inventory classification and store rollout require operational input. See [the PIM workflow](../product/AUTOMOTIVE_PIM.md).
 
 

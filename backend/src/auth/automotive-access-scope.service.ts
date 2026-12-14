@@ -6,6 +6,7 @@ import { UserOrganizationService } from './user-organization.service.js';
 export type AutomotiveAccessFilter = {
   sql: string;
   params: Record<string, string | string[]>;
+  legacyOrganizationId?: string;
 };
 
 /**
@@ -52,6 +53,7 @@ export class AutomotiveAccessScopeService {
 
     return {
       sql: `(${alias}.vertical = :automotiveVertical OR ${alias}.vertical IS NULL) AND ${organizationSql}`,
+      legacyOrganizationId: mayReadLegacy ? legacyOrganizationId : undefined,
       params: {
         automotiveVertical: 'automotive',
         automotiveOrganizationIds: organizationIds,

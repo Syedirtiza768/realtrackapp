@@ -28,6 +28,12 @@ import { PimService } from './pim.service.js';
 export class PimController {
   constructor(private readonly pim: PimService) {}
 
+  @Get('workspaces')
+  @RequirePermissions('catalog.view')
+  workspaces(@CurrentUser() user: User) {
+    return this.pim.workspaces(user);
+  }
+
   @Get('products')
   @RequirePermissions('catalog.view')
   list(@CurrentUser() user: User, @Query() query: PimCatalogQueryDto) {

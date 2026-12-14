@@ -1,7 +1,7 @@
 # Routes & Screens
 
-- `/auto-parts/catalog/pim` opens PIM stock and review, daily production and store reconciliation. Requires `catalog.view`. Individual actions use the catalog, PIM approval and published-listing permissions.
-- `/auto-parts/pim-stock` opens part-number lookup, optional VIN filtering and the connector inbox. Requires `pim.stock.lookup`. Warehouse and catalog links require their corresponding read permissions.
+- `/auto-parts/catalog/pim` opens PIM stock and review, daily production and store reconciliation. Requires `catalog.view`. Individual actions use the catalog, PIM approval and published-listing permissions. The PIM workspace picker initially prefers the session workspace when it contains automotive catalog records, otherwise it opens an authorized workspace with records.
+- `/auto-parts/pim-stock` opens part-number lookup, optional VIN filtering and the connector inbox. Requires `pim.stock.lookup`. Warehouse and catalog links require their corresponding read permissions. Stock Lookup offers a workspace picker and follows the selected workspace when opened from PIM Operations.
 
 
 > Fashion completion candidate (2026-09-09): see docs/architecture/FASHION_WORKSPACE_COMPLETION.md for route/API changes, scoped services, password_change_required migration and seed variable names, test evidence, deployment procedure, and explicitly unimplemented requirements. This candidate is not yet deployed.

@@ -4,6 +4,8 @@ Open **PIM Operations** in the Auto Parts sidebar to classify product records, r
 
 ## Intake and pricing
 
+PIM opens the session workspace if it contains accessible automotive catalog records. Otherwise it selects the first accessible workspace with automotive records. Use **PIM workspace** to select another workspace. The chosen workspace applies to Stock & review, production, reconciliation and the Stock lookup link. Existing catalog rows can be reviewed as **Unclassified** before a verified stock source or intake date is assigned. Historical rows with no organization are visible only in the configured legacy automotive workspace.
+
 Enrich the incoming file before uploading it through **Catalog → CSV Import**. The import maps rows into `catalog_products` and retains the source filename. In PIM, use **Stock & review** to verify the mapping. Existing rows without reliable source or date information remain unclassified.
 
 | Stock source | CSV value | Workflow |

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { fetchWithAuth } from '../../../lib/authApi';
 import { PrimaryButton, btn } from '../../stock/stockUi';
 import PimProductReview from './PimProductReview';
 import PimReconciliation from './PimReconciliation';
@@ -62,7 +63,7 @@ function PimCatalog({ org }: { org: string }) {
       <h2 className="text-2xl font-bold">Auto Parts PIM</h2>
       <div className="flex flex-wrap gap-4 text-sm">
         {has('catalog.import') && <Link className={link} to="/auto-parts/catalog/import">Import stock sheet</Link>}
-        {has('pim.stock.lookup') && <Link className={link} to="/auto-parts/pim-stock">Stock lookup</Link>}
+        {has('pim.stock.lookup') && <Link className={link} to={{ pathname: '/auto-parts/pim-stock', search: new URLSearchParams({ organizationId: org }).toString() }}>Stock lookup</Link>}
         <Link className={link} to="/auto-parts/catalog">Catalog</Link>
       </div>
     </header>
@@ -111,7 +112,14 @@ function PimCatalog({ org }: { org: string }) {
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         {loading ? <p role="status" className="text-sm">Loading PIM products…</p> : !error && data && <>
           <p className="text-sm text-slate-500">{data.total.toLocaleString()} matching parts</p>
-          <div className="overflow-x-auto">
+          {data.total === 0 && (
+            Object.values(filters).some(Boolean) ? (
+              <button type="button" className={btn} onClick={() => preset({})}>Clear filters</button>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-400">This workspace has no Auto Parts catalog records. Select a workspace with catalog records or import a stock sheet.</p>
+            )
+          )}
+          {data.total > 0 && <div className="overflow-x-auto">
             <table className="w-full min-w-[46rem] text-sm">
               <thead><tr>{['Part', 'Stock source', 'Production', 'Stocked on', 'Condition / review', 'Price', ''].map((heading) => <th scope="col" key={heading} className={cell}>{heading}</th>)}</tr></thead>
               <tbody>{data.items.map((item) => <tr key={item.id} className="border-t border-slate-200 dark:border-slate-700">
@@ -133,7 +141,7 @@ function PimCatalog({ org }: { org: string }) {
                 <td className={cell}><button className={btn} type="button" onClick={() => setSelected(item)}>Review</button></td>
               </tr>)}</tbody>
             </table>
-          </div>
+          </div>}
           {data.total > data.pageSize && <div className="flex items-center gap-3">
             <button className={btn} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - data.pageSize))}>Previous</button>
             <span className="text-sm">Page {Math.floor(offset / data.pageSize) + 1}</span>
@@ -162,6 +170,51 @@ function PimCatalog({ org }: { org: string }) {
 }
 
 export default function PimCatalogPage() {
-  const { activeOrganizationId } = useAuth();
-  return activeOrganizationId ? <PimCatalog key={activeOrganizationId} org={activeOrganizationId} /> : <p>Select a workspace to open PIM.</p>;
+  const { activeOrganizationId, organizations } = useAuth();
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
+  const [available, setAvailable] = useState<string[] | null>(null);
+  const [discoveryError, setDiscoveryError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setDiscoveryError('');
+    fetchWithAuth<{ organizationIds: string[] }>('/api/pim-operations/workspaces', { signal: controller.signal })
+      .then(({ organizationIds }) => {
+        if (!controller.signal.aborted) setAvailable(organizationIds);
+      })
+      .catch((error: Error) => {
+        if (controller.signal.aborted) return;
+        setAvailable([]);
+        setDiscoveryError(error.message);
+      });
+    return () => controller.abort();
+  }, [retry]);
+
+  if (available === null) return <p role="status">Finding Auto Parts catalog workspaces.</p>;
+
+  const hasRecords = new Set(available);
+  const active = organizations.find(({ organizationId }) => organizationId === activeOrganizationId);
+  const current = organizations.find(({ organizationId }) => organizationId === selectedOrganizationId)
+    ?? (active && hasRecords.has(active.organizationId) ? active : undefined)
+    ?? organizations.find(({ organizationId }) => hasRecords.has(organizationId))
+    ?? active
+    ?? organizations[0];
+  const options = Object.fromEntries(organizations.map(({ organizationId, name }) => [
+    organizationId,
+    hasRecords.has(organizationId) ? `${name} (has catalog records)` : name,
+  ]));
+
+  return <div className="space-y-4">
+    {discoveryError && <div role="alert" className="flex items-center gap-3 text-sm text-red-700 dark:text-red-300">
+      <span>Could not check which workspaces have catalog records. {discoveryError}</span>
+      <button type="button" className={btn} onClick={() => setRetry((value) => value + 1)}>Retry</button>
+    </div>}
+    {current ? <>
+      <div className="max-w-sm">
+        <PimSelect label="PIM workspace" blank="Use workspace with catalog records" options={options}
+          value={current.organizationId} onChange={setSelectedOrganizationId} />
+      </div>
+      <PimCatalog key={current.organizationId} org={current.organizationId} />
+    </> : <p>Your account has no workspace access.</p>}
+  </div>;
 }

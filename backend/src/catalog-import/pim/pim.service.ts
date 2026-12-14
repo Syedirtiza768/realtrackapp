@@ -116,6 +116,22 @@ export class PimService {
     private readonly stores: StoreAccessService,
   ) {}
 
+  async workspaces(user: User) {
+    const access = (await this.automotive.buildFilter(user, 'p'))!;
+    const rows = await this.db
+      .getRepository(CatalogProduct)
+      .createQueryBuilder('p')
+      .select('p.organizationId', 'organizationId')
+      .distinct(true)
+      .where(access.sql, access.params)
+      .getRawMany<{ organizationId: string | null }>();
+    const organizationIds = rows.flatMap(({ organizationId }) => {
+      const id = organizationId ?? access.legacyOrganizationId;
+      return id ? [id] : [];
+    });
+    return { organizationIds: [...new Set(organizationIds)] };
+  }
+
   private async products(user: User, org: string, manager = this.db.manager) {
     const access = await this.automotive.buildFilter(user, 'p', org);
     return manager

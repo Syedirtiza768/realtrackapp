@@ -215,6 +215,28 @@ suite('Auto Parts PIM with PostgreSQL', () => {
     if (db?.isInitialized) await db.destroy();
   });
 
+  it('finds populated automotive workspaces without including another tenant', async () => {
+    await expect(pim.workspaces(inspector)).resolves.toEqual({
+      organizationIds: [org],
+    });
+    const legacyId = randomUUID();
+    await db.query(
+      "INSERT INTO catalog_products (id, sku, title) VALUES ($1::uuid, $1::uuid::text, 'Legacy automotive part')",
+      [legacyId],
+    );
+    try {
+      const results = await pim.workspaces(inspector);
+      expect(results.organizationIds).toEqual([org]);
+      const legacy = await pim.list(inspector, {
+        organizationId: org,
+        q: legacyId,
+      });
+      expect(legacy.items.map(({ id }) => id)).toEqual([legacyId]);
+    } finally {
+      await db.query('DELETE FROM catalog_products WHERE id = $1', [legacyId]);
+    }
+  });
+
   it('combines catalog filters, reports dates, and scopes products by organization', async () => {
     const result = await pim.list(inspector, {
       organizationId: org,

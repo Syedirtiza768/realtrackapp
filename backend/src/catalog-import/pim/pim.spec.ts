@@ -1,6 +1,82 @@
+import { ConfigService } from '@nestjs/config';
+import type { DataSource } from 'typeorm';
+import { AutomotiveAccessScopeService } from '../../auth/automotive-access-scope.service.js';
+import type { User } from '../../auth/entities/user.entity.js';
+import type { UserOrganizationService } from '../../auth/user-organization.service.js';
+import type { StoreAccessService } from '../../channels/store-access.service.js';
+import type { VinDecodeService } from '../../fitment/vin-decode.service.js';
+import type { StockAccessService } from '../../stock/stock-access.service.js';
 import type { CatalogProduct } from '../entities/catalog-product.entity.js';
 import { readPimImport } from './pim-import.js';
 import { pimPublishBlock } from './pim-publish.js';
+import { PimService } from './pim.service.js';
+
+describe('PIM workspace discovery', () => {
+  it.each([
+    [
+      ['legacy', 'current', 'empty'],
+      ['legacy', 'current'],
+    ],
+    [['current', 'empty'], ['current']],
+  ])(
+    'maps legacy rows only for members and omits empty workspaces (%j)',
+    async (memberships, expected) => {
+      const organizations = {
+        listForUser: jest
+          .fn()
+          .mockResolvedValue(
+            memberships.map((organizationId) => ({ organizationId })),
+          ),
+      } as unknown as UserOrganizationService;
+      const scope = new AutomotiveAccessScopeService(
+        organizations,
+        new ConfigService({ LEGACY_AUTOMOTIVE_ORGANIZATION_ID: 'legacy' }),
+      );
+      const getRawMany = jest
+        .fn()
+        .mockResolvedValue([
+          { organizationId: null },
+          { organizationId: 'current' },
+          ...(memberships.includes('legacy')
+            ? [{ organizationId: 'legacy' }]
+            : []),
+        ]);
+      const query = {
+        select: jest.fn().mockReturnThis(),
+        distinct: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getRawMany,
+      };
+      const db = {
+        getRepository: () => ({ createQueryBuilder: () => query }),
+      } as unknown as DataSource;
+      const service = new PimService(
+        db,
+        scope,
+        {} as StockAccessService,
+        {} as VinDecodeService,
+        {} as StoreAccessService,
+      );
+
+      await expect(
+        service.workspaces({ id: 'inspector' } as User),
+      ).resolves.toEqual({ organizationIds: expected });
+      expect(query.where).toHaveBeenCalledWith(
+        expect.stringContaining('p.vertical = :automotiveVertical'),
+        {
+          automotiveVertical: 'automotive',
+          automotiveOrganizationIds: memberships,
+        },
+      );
+      expect(query.where).toHaveBeenCalledWith(
+        memberships.includes('legacy')
+          ? expect.stringContaining('p.organizationId IS NULL')
+          : expect.not.stringContaining('p.organizationId IS NULL'),
+        expect.any(Object),
+      );
+    },
+  );
+});
 
 describe('PIM intake fields', () => {
   it('keeps production and stock intake dates separate', () => {

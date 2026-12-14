@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { PrimaryButton } from '../../stock/stockUi';
 import { SOURCES, pimRead, pimWrite, type LookupResult, type PimInquiry } from './pimApi';
-import { PimInput, link, panel } from './pimUi';
+import { PimInput, PimSelect, link, panel } from './pimUi';
 
 function PimStockLookup({ org }: { org: string }) {
   const { has } = usePermissions();
@@ -118,6 +118,20 @@ function PimStockLookup({ org }: { org: string }) {
 }
 
 export default function PimStockPage() {
-  const { activeOrganizationId } = useAuth();
-  return activeOrganizationId ? <PimStockLookup org={activeOrganizationId} key={activeOrganizationId} /> : <p>Select a workspace to look up stock.</p>;
+  const { activeOrganizationId, organizations } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('organizationId');
+  const current = organizations.find(({ organizationId }) => organizationId === requested)
+    ?? organizations.find(({ organizationId }) => organizationId === activeOrganizationId)
+    ?? organizations[0];
+  if (!current) return <p>Your account has no workspace access.</p>;
+
+  const options = Object.fromEntries(organizations.map(({ organizationId, name }) => [organizationId, name]));
+  return <div className="space-y-4">
+    <div className="max-w-sm">
+      <PimSelect label="Stock workspace" blank="Use session workspace" options={options}
+        value={current.organizationId} onChange={(organizationId) => setParams(organizationId ? { organizationId } : {})} />
+    </div>
+    <PimStockLookup org={current.organizationId} key={current.organizationId} />
+  </div>;
 }
