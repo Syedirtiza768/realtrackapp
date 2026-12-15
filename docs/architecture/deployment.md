@@ -1,6 +1,45 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Ended listings no longer published (2026-12-14 10:24 UTC, main `03a6d344`) — current backend
+## Personal virtual stores (2026-12-15 10:29 UTC, main `67d60580`) — current
+
+Release dir `/home/ubuntu/realtrackapp-vstores-67d60580-20261215/`. It holds `be.tgz` and `fe.tgz` plus these scripts:
+- `stage.sh`
+- `pause-switch-backend.sh` (used for this release)
+- `switch-backend.sh` (gated version, not used)
+- `switch-frontend.sh`
+- `rollback.sh [backend|frontend|both]`
+- `grant.sh`
+
+**Images.** Backend `vstores-67d60580-20261215` = live `studioq-2447642e-20261214` + whole dist. Frontend `vstores-67d60580-20261215` = live `pim-auto-bf105c0-20261214` + whole html. Both were built from a clean LF tree at `67d60580` (origin/main).
+
+**Pre-switch checks.**
+- The backend dist differed from live only in the files this change touched.
+- The compose configs differed only in the image line, so the ANTHROPIC, EBAY_VERIFICATION_TOKEN and order-poll overrides are kept.
+- The only pending migration was `1793700000000-CreateVirtualStores` (new tables only).
+- Every frontend asset name changed. A local rebuild of the live frontend commit matched production's asset names exactly, so the change comes from the new route and the re-split shared chunks, not the build machine.
+
+**Switch.** A Fashion Studio run (5 batches, Artistic Haul, about 2,380 items queued, about 3 a minute) was in progress. The user chose to pause it briefly rather than wait about 13 hours. `pause-switch-backend.sh` ran these steps:
+1. Paused `fashion-batch-publish` at 10:28:37 UTC.
+2. Waited until no BullMQ job was active (10:29:15).
+3. Recreated the backend; it was healthy at 10:29:54.
+4. Resumed the queue at 10:29:55. The resume is on an EXIT trap, so it runs even when the switch fails.
+
+The migration ran on boot. The four `virtual_store_*` tables exist and the 3 permissions were seeded. `grant.sh` then granted `pim.claim` to the customised `super_admin`, `admin` and `staff` roles, and `virtual_store.view_all` / `virtual_store.manage` to `super_admin` and `admin`. `switch-frontend.sh` ran at 10:31:08 UTC.
+
+**Smoke checks.**
+- `/api/health` 200.
+- `/api/virtual-stores/stores` 401 without sign-in.
+- `https://app.omnicoreholding.com/auto-parts/my-store` 200, and the served index references `MyStorePage`.
+- `/.well-known/oauth-authorization-server` 200 through the frontend.
+- The Studio run kept processing after the resume.
+- Only known warnings in the backend log (expired eBay logins, seed passwords).
+- A signed-in My Store page on production was not checked.
+
+**Not taken:** a full `pg_dump`. The migration only adds tables, and the disk was at 97%.
+
+**Rollback:** `rollback.sh both` (tags `rollback-vstores-67d60580-20261215`), back to `studioq-2447642e-20261214` / `pim-auto-bf105c0-20261214`. The old code ignores the new tables. Run the migration revert only if they must go.
+
+## Ended listings no longer published (2026-12-14 10:24 UTC, main `03a6d344`) — superseded by vstores-67d60580 (backend)
 
 Backend-only release `liveness-03a6d344-20261214` in `/home/ubuntu/realtrackapp-liveness-03a6d344-20261214/` = live `pim-auto-bf105c0-20261214` + whole dist. Only six compiled files differ: `ListingLivenessService`, the published-listings controller, module and DTO, `fashion-live-update.rules`, and `ebay-sync.service`. The compose config differs in the image line only. `switch-backend.sh` ran at 10:24:03 UTC (healthy). The frontend is unchanged (`pim-auto-bf105c0-20261214`). Rollback: `rollback-backend.sh` (tag `rollback-liveness-03a6d344-20261214`).
 

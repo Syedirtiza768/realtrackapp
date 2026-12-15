@@ -2,7 +2,7 @@
 
 ## 2026-12-15 — Personal virtual stores ("My Store") and server-side store access on publish
 
-- **Not deployed.** Branch `feat/virtual-stores`; needs migration `1793700000000-CreateVirtualStores` (new tables only).
+- **Live on production 2026-12-15 10:29 UTC** (backend and frontend `vstores-67d60580-20261215`, migration `1793700000000-CreateVirtualStores` ran on boot, permissions granted to the customised roles; see `docs/architecture/deployment.md`).
 - People pick units of PIM products into their own virtual store (`/auto-parts/my-store`) and publish them to the eBay stores assigned to them, split across stores. Units held are exclusive (row lock on the product). Unlisted items return to PIM after 14 days. Sales on those listings reduce the holder's units and `catalog_products.quantity`. A drop in PIM stock takes units back newest-first. Managers get Team and All items views and can release or move items. Rules: `docs/product/virtual-stores.md`.
 - PIM Operations shows free / held / mine units and an **Add to my store** button, disabled with the reason for blocked stock.
 - **Security fix:** eBay publish, bulk publish, price/quantity and end routes (`/api/ebay/listings/publish*`, `/api/channels/ebay/*`, `/api/stores/publish-multi-store`) now check on the server that a user limited to assigned stores operates the target store. Before, only the UI hid other stores.
