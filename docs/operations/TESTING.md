@@ -8,6 +8,19 @@
 - Chromium with authenticated API fixtures exercised product classification, daily production, uploaded SKU comparison with leading zeros, draft review and sales evidence, manual lookup, inbox lookup, and the stock-only sign-in route.
 - Live WATI and eBay verification still needs approved staging connections.
 
+## Virtual stores (2026-12-15)
+
+- Migrations from an empty schema passed on disposable PostgreSQL 16 (Docker, port 5547). `1793700000000-CreateVirtualStores` passed a revert and reapply.
+- `PIM_IT_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5547/listingpro npx jest --runInBand --runTestsByPath src/virtual-stores/virtual-stores.int.spec.ts src/virtual-stores/virtual-store-rules.spec.ts`: 20 tests pass. They cover exclusive units with parallel claims, blocked stock, store scope, the store split, publish results, the other-route guard, sale booking once, stock-drop shrink, release with listing end, move, expiry and per-store errors.
+- Regression: `pim.int.spec.ts`, `pim.spec.ts`, `parts-search.spec.ts` and `cross-store-sale-sync.service.spec.ts` pass (61 tests).
+- The full backend booted against that database with Redis. Permissions were seeded and `/api/virtual-stores/*` answered.
+- In a browser with a seeded demo workspace, these were exercised end to end as a seller and as a manager:
+  - PIM Units column, block reason and Add to my store
+  - My Store totals, store list limited to the seller's stores, and the over-allocation refusal
+  - A real publish through the multi-store pipeline (blocked by validation, because the demo accounts have no token, marketplace or photos), with per-store errors shown
+  - Team view, and Move with notifications
+- Not run: a real eBay publish, sale or end call.
+
 ## Performance pass (2026-11-28)
 
 - `npm run build` in the repo root (`tsc -b && vite build`) passes. The entry chunk is 329.9 kB raw / 98.7 kB gzip (it was 2.53 MB / 648 KB).

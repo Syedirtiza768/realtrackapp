@@ -605,3 +605,12 @@ Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) an
 ---
 
 *Last updated: 2026-05-29*
+
+## Virtual store tables (2026-12-15)
+
+Migration `1793700000000-CreateVirtualStores` (new tables only):
+- `virtual_store_claims` (organization_id, user_id → users, catalog_product_id → catalog_products, qty_claimed, qty_sold, status active|released|expired|sold_out, expires_at, reminded_at, release_reason, released_by/at). Unique open claim per (user_id, catalog_product_id).
+- `virtual_store_listings` (claim_id, catalog_product_id, store_id, ebay_account_id, marketplace_id, qty_listed, status pending|live|ended|failed|sold_out, job_id, last_error, access_flagged_at). Unique open row per (catalog_product_id, ebay_account_id, marketplace_id) and per (claim_id, store_id).
+- `virtual_store_sales` (order_item_id PK → order_items, claim_id, listing_id, qty): each order line is applied once.
+- `virtual_store_events` (organization_id, claim_id, actor_user_id, action, detail jsonb): audit trail.
+Also written by the feature: `listing_store_overrides.quantity_override/price_override`, and `catalog_products.quantity` when a claimed unit sells. Rules: [docs/product/virtual-stores.md](product/virtual-stores.md).

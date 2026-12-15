@@ -610,3 +610,12 @@ Applied in order in `app.module.ts`:
 ---
 
 *Last updated: 2026-05-29*
+
+## Virtual stores module (2026-12-15)
+
+`backend/src/virtual-stores/`:
+- `VirtualStoresModule`: controller `/api/virtual-stores`; `VirtualStoresService` handles claims, publishing through `EbayMultiStoreListingService.createPublishJob`, and ending listings.
+- `VirtualStoreUpkeepService`: listens to `order.new` and runs an hourly cron `virtual-store-upkeep` under the scheduler leader lock.
+- `VirtualStoreGuardModule` exports `VirtualStorePublishGuard`, which `EbayMultiStoreController` uses. It is separate to avoid a module cycle.
+- Pure rules are in `virtual-store-rules.ts`.
+- `CrossStoreSaleSyncService` skips stores that hold a virtual-store listing of the sold SKU.

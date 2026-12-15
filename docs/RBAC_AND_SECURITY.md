@@ -432,3 +432,10 @@ Security notes: the Anthropic key is read from the backend environment only (com
 `${ANTHROPIC_API_KEY:-}`); the model is pinned in code because an API key cannot be limited to one
 model. Photos go to Anthropic as base64 from the private S3 bucket and are never made public. The
 model's description HTML is sanitised to a small tag list before it is stored.
+
+## Virtual stores and store access on publish (2026-12-15)
+
+- New permissions: `pim.claim` (READ_WRITE roles + listing_user + supervisor), `virtual_store.view_all` and `virtual_store.manage` (MANAGER_UP + supervisor). Sidebar module `my-store` → `pim.claim`.
+- `user_store_assignments` is now enforced on the server for eBay publishing. A user with `store_access_all = false` needs `operate` or `admin` on the target store for catalog publish, bulk publish, `/api/channels/ebay/*` publish/price-quantity/end, and `POST /api/stores/publish-multi-store` (`VirtualStorePublishGuard` and `StoreAccessService.assertStoreAccess`). Before, only the publish dialog hid other stores.
+- `users.store_access_all` still defaults to `true`, so store assignments limit nobody until an admin turns it off for that user (Settings → Store access).
+- Details: [docs/product/virtual-stores.md](product/virtual-stores.md).

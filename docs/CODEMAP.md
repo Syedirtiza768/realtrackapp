@@ -377,3 +377,8 @@ docker/
 ---
 
 *Last updated: 2026-05-29*
+
+### Virtual stores (2026-12-15)
+- Backend: `backend/src/virtual-stores/` (rules, service, upkeep, publish guard, migration `1793700000000-CreateVirtualStores`)
+- Frontend: `src/components/virtual-stores/` (MyStorePage, AddToStoreDrawer, virtualStoreApi)
+- Product rules: `docs/product/virtual-stores.md`

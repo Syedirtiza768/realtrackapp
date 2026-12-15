@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-15 — Personal virtual stores ("My Store") and server-side store access on publish
+
+- **Not deployed.** Branch `feat/virtual-stores`; needs migration `1793700000000-CreateVirtualStores` (new tables only).
+- People pick units of PIM products into their own virtual store (`/auto-parts/my-store`) and publish them to the eBay stores assigned to them, split across stores. Units held are exclusive (row lock on the product). Unlisted items return to PIM after 14 days. Sales on those listings reduce the holder's units and `catalog_products.quantity`. A drop in PIM stock takes units back newest-first. Managers get Team and All items views and can release or move items. Rules: `docs/product/virtual-stores.md`.
+- PIM Operations shows free / held / mine units and an **Add to my store** button, disabled with the reason for blocked stock.
+- **Security fix:** eBay publish, bulk publish, price/quantity and end routes (`/api/ebay/listings/publish*`, `/api/channels/ebay/*`, `/api/stores/publish-multi-store`) now check on the server that a user limited to assigned stores operates the target store. Before, only the UI hid other stores.
+- An auto-parts product with units in any virtual store can only be published from My Store; the catalog dialog and bulk publish refuse it.
+- Cross-store sale sync skips listings that belong to a virtual store.
+- New permissions `pim.claim`, `virtual_store.view_all`, `virtual_store.manage` (sidebar module `my-store`). Production roles customised by SQL need them granted.
+- Tests: `virtual-store-rules.spec.ts` (11), `virtual-stores.int.spec.ts` (9, PostgreSQL).
+
 ## 2026-12-14 — Publish Studio: listings live on eBay no longer stay "Publishing"
 
 - A Studio run records each eBay result with a delayed `sync` job on the same BullMQ queue as the `process` jobs. BullMQ runs a queue first-in-first-out, so on large runs every sync job waited behind all the queued `process` jobs. Run 511310f9 (group 374217a9, 2,913 Artistic Haul SKUs, 2026-12-14) showed 718 listings as "Publishing" for hours, although eBay already had them.

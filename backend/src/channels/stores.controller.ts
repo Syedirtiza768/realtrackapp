@@ -23,12 +23,16 @@ import {
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
+import { StoreAccessService } from './store-access.service.js';
 
 @ApiTags('stores')
 @Controller('stores')
 @RequirePermissions('stores.view')
 export class StoresController {
-  constructor(private readonly storesService: StoresService) {}
+  constructor(
+    private readonly storesService: StoresService,
+    private readonly storeAccess: StoreAccessService,
+  ) {}
 
   // ─── Store CRUD ───
 
@@ -158,7 +162,8 @@ export class StoresController {
   @Post('publish-multi-store')
   @RequirePermissions('channels.publish')
   @ApiOperation({ summary: 'Publish a listing to multiple stores at once' })
-  publishToMultipleStores(
+  async publishToMultipleStores(
+    @CurrentUser() user: User,
     @Body()
     dto: {
       listingId: string;
@@ -169,6 +174,11 @@ export class StoresController {
       >;
     },
   ) {
+    if (!user.storeAccessAll) {
+      for (const id of new Set(dto.storeIds ?? [])) {
+        await this.storeAccess.assertStoreAccess(user, id, 'operate');
+      }
+    }
     return this.storesService.publishToMultipleStores(
       dto.listingId,
       dto.storeIds,

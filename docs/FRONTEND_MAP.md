@@ -493,3 +493,9 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 ---
 
 *Last updated: 2026-05-29*
+
+## My Store / virtual stores UI (2026-12-15)
+
+- Route `/auto-parts/my-store` → `src/components/virtual-stores/MyStorePage.tsx` (permission `pim.claim`; sidebar "My Store").
+- `AddToStoreDrawer.tsx` is opened from the new Units column on `PimCatalogPage.tsx` (PIM Operations).
+- API client: `src/components/virtual-stores/virtualStoreApi.ts`. Rules: [docs/product/virtual-stores.md](product/virtual-stores.md).

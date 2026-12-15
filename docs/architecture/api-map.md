@@ -202,3 +202,8 @@ Frontend usage: `src/lib/authApi.ts` (token storage), `src/components/auth/*`.
 3. Add/extend DTOs with `class-validator` decorators (global ValidationPipe is strict).
 4. Add the matching client in `src/lib/<domain>Api.ts`.
 5. Update this file and the [task-completion-checklist](../development/task-completion-checklist.md).
+
+## Virtual stores (2026-12-15)
+
+`/api/virtual-stores`: `GET stores`, `GET availability`, `GET|POST claims`, `PATCH claims/:id`, `POST claims/:id/release|reassign|publish`, `POST listings/:id/end`, `GET claims/:id/history`, `GET team`, `GET people`. Table with permissions: [docs/product/virtual-stores.md](../product/virtual-stores.md#api).
+Changed: `POST /api/ebay/listings/publish` and `publish-bulk`, `/api/channels/ebay/publish|publish-batch|publish-by-listings|offers/*` and `POST /api/stores/publish-multi-store` now return 403 when a user limited to assigned stores targets a store they do not operate. They return 409 (catalog publish) when units of the auto-parts product are held in a virtual store.

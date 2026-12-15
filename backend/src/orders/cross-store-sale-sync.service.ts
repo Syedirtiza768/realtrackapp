@@ -462,10 +462,36 @@ export class CrossStoreSaleSyncService {
       ? await this.pushManagedStores(targets.map((t) => t.store_id))
       : new Set<string>();
 
+    // Units listed from a personal virtual store are allocated to that store
+    // listing alone (virtual_store_listings); a sale elsewhere does not take
+    // them, and VirtualStoreUpkeepService books sales made on them.
+    const virtualStoreIds = new Set(
+      (
+        await this.db.query<Array<{ store_id: string }>>(
+          `SELECT DISTINCT l.store_id FROM virtual_store_listings l
+             JOIN catalog_products p ON p.id = l.catalog_product_id
+            WHERE lower(p.sku) = lower($1) AND l.status IN ('pending','live')`,
+          [sku],
+        )
+      ).map((r) => r.store_id),
+    );
+
     const results: CrossStoreSyncResult[] = [...lookupFailures];
     for (const t of targets) {
       if (done.has(t.id)) continue;
       if (t.ebay_item_id && doneItems.has(t.ebay_item_id)) continue;
+      if (virtualStoreIds.has(t.store_id)) {
+        const r: CrossStoreSyncResult = {
+          ...lineOutcome('virtual_store_allocation'),
+          targetListingId: isLiveOnlyTarget(t.id) ? null : t.id,
+          targetStoreId: t.store_id,
+          targetStoreName: t.store_name,
+          targetItemId: t.ebay_item_id,
+        };
+        if (!ctx.dryRun) await this.record(r, t.id);
+        results.push(r);
+        continue;
+      }
       const r = await this.syncTarget(base, t, {
         ...ctx,
         pushManaged,

@@ -24,6 +24,7 @@ import { EbayApiError } from '../entities/ebay-api-error.entity.js';
 import { ListingActionLog } from '../entities/listing-action-log.entity.js';
 import { EbayBulkPublishJobDto } from '../dto/ebay-integrations.dto.js';
 import { Throttle } from '@nestjs/throttler';
+import { VirtualStorePublishGuard } from '../../../virtual-stores/virtual-store-publish.guard.js';
 
 @ApiTags('ebay-multi-store')
 @ApiBearerAuth()
@@ -39,6 +40,7 @@ export class EbayMultiStoreController {
     private readonly errorRepo: Repository<EbayApiError>,
     @InjectRepository(ListingActionLog)
     private readonly logRepo: Repository<ListingActionLog>,
+    private readonly virtualStores: VirtualStorePublishGuard,
   ) {}
 
   @Post('listings/validate')
@@ -63,6 +65,14 @@ export class EbayMultiStoreController {
     const { organizationId, member } =
       await this.permissions.resolveOrganization(user.id, dto.organizationId);
     this.permissions.assertCanPublish(member.role);
+    await this.virtualStores.assertAccounts(
+      user,
+      organizationId,
+      dto.targets.map((t) => t.ebayAccountId),
+    );
+    await this.virtualStores.assertOutsideVirtualStore(user, [
+      dto.catalogProductId,
+    ]);
     const { job, skipped } = await this.listings.createPublishJob({
       organizationId,
       requestedByUserId: user.id,
@@ -86,6 +96,8 @@ export class EbayMultiStoreController {
     const { organizationId, member } =
       await this.permissions.resolveOrganization(user.id, dto.organizationId);
     this.permissions.assertCanPublish(member.role);
+    await this.virtualStores.assertStores(user, dto.storeIds);
+    await this.virtualStores.assertOutsideVirtualStore(user, dto.listingIds);
     const result = await this.listings.createBulkPublishJob({
       organizationId,
       requestedByUserId: user.id,

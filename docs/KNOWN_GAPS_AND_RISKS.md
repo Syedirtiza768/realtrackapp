@@ -564,3 +564,11 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
 - **Expired store token** makes every row stop at `LIVE_CHECK_FAILED` (safe, but nothing runs).
 - **Cost**: about $0.024 per new check with two web searches; a reused result costs nothing. HTTP 402
   or credit errors pause the rows (`PAUSED`) instead of failing them.
+
+## Virtual stores (2026-12-15)
+
+- `users.store_access_all` defaults to `true`, so everyone counts as assigned to every store until an admin turns it off per person.
+- Other routes that call eBay and were not part of this change (for example Fashion Studio, `/api/channels/publish` by channel connection, published-listings bulk actions) still do not check store assignments on the server.
+- A cancelled or refunded order does not return its units to the claim.
+- The bulk publish claim check matches `listingIds` against catalog product ids only.
+- Listings published before this feature have no claim. A product already live outside virtual stores blocks a My Store publish to that store until a manager ends the listing.

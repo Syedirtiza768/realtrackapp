@@ -22,6 +22,7 @@ const FitmentManager = lazy(() => import('./components/fitment/FitmentManager'))
 
 const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'));
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
+const MyStorePage = lazy(() => import('./components/virtual-stores/MyStorePage'));
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const BulkActionsPage = lazy(() => import('./components/catalog/BulkActionsPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
@@ -143,6 +144,8 @@ function AutoPartsRoutes() {
         {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
         <Route path="catalog/pim" element={protect('catalog.view', <PimCatalogPage />)} />
         <Route path="pim-stock" element={protect('pim.stock.lookup', <PimStockPage />)} />
+        {/* Personal virtual stores: PIM units a person holds and lists on their assigned eBay stores (/api/virtual-stores) */}
+        <Route path="my-store" element={protect('pim.claim', <MyStorePage />)} />
         <Route path="catalog/import" element={protect('catalog.import', <CatalogImportDashboard />)} />
         {/* Product information (PIM): /api/pim, gated on pim.view */}
         <Route path="pim" element={protect('pim.view', <PimPage />)} />

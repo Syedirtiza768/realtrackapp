@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-15 — Virtual stores claim units, not SKUs; once claimed, a product publishes only from My Store
+**Decision:** A claim holds N units of a catalog product. Several people may hold the same SKU, but the total held never exceeds `catalog_products.quantity`. Once any units of an auto-parts product are claimed, the older publish routes refuse that product, so a claim's per-store split is never overwritten with the full catalog quantity. Users limited to assigned stores always publish auto-parts stock from My Store.
+**Why:** The user chose the default "exclusive on units" over "first person locks the SKU". The listing builder uses `quantity_override ?? catalog quantity`, so a publish outside My Store would advertise units that someone else holds.
+**Also:** On PostgreSQL, TypeORM's raw `query()` returns `[rows, count]` for `UPDATE … RETURNING`. Virtual-store code goes through `updateReturning()` (`virtual-store-sql.ts`); the integration test caught `const [row] = …` reading the wrong value.
+
 ## 2026-12-14 — Studio bulk jobs are queued with a priority so result-recording jobs go first
 **Decision:** Fashion batch `process` jobs added in bulk (new run, next batch of a run) carry `priority: BULK_PROCESS_PRIORITY` (10). `sync` jobs, which record an eBay result, and single-item retries are queued without a priority.
 **Why:** BullMQ takes the plain wait list before prioritized jobs and runs each list oldest first. With every job unprioritized, a delayed `sync` job re-entered the wait list behind the whole run. Run group 374217a9 (2,913 rows, 2026-12-14) showed 718 listings that were live on eBay as "Publishing" for hours. Raising concurrency was not an option: the 2-CPU host was already at load 6.5.

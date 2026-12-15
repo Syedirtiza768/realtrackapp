@@ -192,24 +192,43 @@ class EndListingDto {
  *  DELETE /channels/ebay/offers/:offerId    - End a listing (withdraw offer)
  */
 import { RequirePermissions } from '../../rbac/decorators/require-permissions.decorator.js';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
+import type { User } from '../../auth/entities/user.entity.js';
+import { StoreAccessService } from '../store-access.service.js';
 
 @ApiTags('eBay Publish')
 @Controller('channels/ebay')
 @RequirePermissions('ebay.publish')
 export class EbayPublishController {
-  constructor(private readonly publishService: EbayPublishService) {}
+  constructor(
+    private readonly publishService: EbayPublishService,
+    private readonly storeAccess: StoreAccessService,
+  ) {}
+
+  /** Users limited to assigned stores may act only on stores they operate. */
+  private async assertStores(user: User, storeIds: Array<string | undefined>) {
+    if (user.storeAccessAll) return;
+    for (const id of new Set(storeIds.filter((x): x is string => !!x))) {
+      await this.storeAccess.assertStoreAccess(user, id, 'operate');
+    }
+  }
 
   @Post('publish')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish a listing to one or more eBay stores' })
-  async publish(@Body() dto: PublishDto) {
+  async publish(@Body() dto: PublishDto, @CurrentUser() user: User) {
+    await this.assertStores(user, dto.storeIds);
     return this.publishService.publish(dto as unknown as PublishRequest);
   }
 
   @Post('publish-batch')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Batch publish multiple listings to eBay stores' })
-  async publishBatch(@Body() dto: BulkPublishDto) {
+  async publishBatch(@Body() dto: BulkPublishDto, @CurrentUser() user: User) {
+    await this.assertStores(
+      user,
+      dto.items.flatMap((item) => item.storeIds),
+    );
     const allResults: Array<{ listingId: string; results: PublishResult[] }> =
       [];
     for (const item of dto.items) {
@@ -227,7 +246,11 @@ export class EbayPublishController {
     summary:
       'Publish listing records by ID; backend enriches SKU, images, condition, and policies',
   })
-  async publishByListingIds(@Body() dto: PublishByListingIdsDto) {
+  async publishByListingIds(
+    @Body() dto: PublishByListingIdsDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.assertStores(user, dto.storeIds);
     return this.publishService.publishByListingIds(
       dto.listingIds,
       dto.storeIds,
@@ -246,7 +269,11 @@ export class EbayPublishController {
   @ApiOperation({
     summary: 'Update price and quantity for existing eBay offers',
   })
-  async updatePriceQuantity(@Body() dto: UpdatePriceQuantityDto) {
+  async updatePriceQuantity(
+    @Body() dto: UpdatePriceQuantityDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.assertStores(user, [dto.storeId]);
     return this.publishService.updatePriceQuantity(dto.storeId, dto.offers);
   }
 
@@ -257,7 +284,9 @@ export class EbayPublishController {
   async endListing(
     @Param('offerId') offerId: string,
     @Body() dto: EndListingDto,
+    @CurrentUser() user: User,
   ) {
+    await this.assertStores(user, [dto.storeId]);
     return this.publishService.endListing(dto.storeId, offerId);
   }
 }
