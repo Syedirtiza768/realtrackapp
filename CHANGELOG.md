@@ -5,7 +5,7 @@
 - The PIM Products tab has **Export for eBay Seller Hub**. It downloads a zip of upload-ready listing files (Action=Add, eBay Motors, USD) for the current filters or the selected rows. Each listing carries every item specific as a `C:` column, full-size photo URLs (up to 24) and one vehicle compatibility row per year (up to eBay's 3,000). The zip also holds a per-SKU report and a README.
 - Files stay under eBay's upload limits, and a listing's rows are never split. By default, products Seller Hub would reject are left out (no category, price, stock, condition, photo or Brand), with reasons in the report.
 - New route `GET /api/pim/products/export-ebay.zip`. Rules in `docs/product/pim.md`. Tests: `pim-ebay-export.spec.ts` (11), `pim-ebay-export.int.spec.ts` (3, PostgreSQL).
-- Deployment: see `docs/architecture/deployment.md`.
+- **Live on production 2026-12-15 10:58 UTC** (backend and frontend `pimhub-58aabe19-20261215`; see `docs/architecture/deployment.md`).
 
 ## 2026-12-15 — Personal virtual stores ("My Store") and server-side store access on publish
 

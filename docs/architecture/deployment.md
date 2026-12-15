@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Personal virtual stores (2026-12-15 10:29 UTC, main `67d60580`) — current
+## PIM export for eBay Seller Hub (2026-12-15 10:58 UTC, main `58aabe19`) — current
+
+Release dir `/home/ubuntu/realtrackapp-pimhub-58aabe19-20261215/` (`be.tgz`, `fe.tgz`, `stage.sh`, `pause-switch-backend.sh`, `switch-frontend.sh`, `rollback.sh [backend|frontend|both]`, `smoke.cjs`).
+
+**Images.** Backend `pimhub-58aabe19-20261215` = live `vstores-67d60580-20261215` + whole dist; frontend `pimhub-58aabe19-20261215` = live `vstores-67d60580-20261215` + whole html. Both were built from a clean tree at `58aabe19`. Only `pim/pim-ebay-export`, `pim.controller`, `pim.dto` and `pim.service` differ from the live backend dist. There was no pending migration, and the compose configs differ only in the image line (ANTHROPIC, EBAY_VERIFICATION_TOKEN and order-poll overrides kept).
+
+**Switch.** A Fashion Studio run was in progress (about 2,250 queued). `pause-switch-backend.sh` paused `fashion-batch-publish` at 10:57:28 UTC and switched once no job was active. The backend was healthy at 10:58:42 and the queue resumed at 10:58:43. The frontend was switched at 10:59:25.
+
+**Checks.**
+- `/api/health` 200.
+- The backend log maps `GET /api/pim/products/export-ebay.zip`.
+- The public `PimPage` chunk contains "Export for eBay Seller Hub".
+- `smoke.cjs` ran read-only inside the new image on production data (20 newest ready products, direct DB host, read-only transaction). It produced one 5.2 MB file with 20 listings and 35,147 compatibility rows, 0 left out, in 6 s.
+- A signed-in download on production was not checked.
+
+**Rollback:** `rollback.sh both` (tags `rollback-pimhub-58aabe19-20261215`), back to `vstores-67d60580-20261215`.
+
+## Personal virtual stores (2026-12-15 10:29 UTC, main `67d60580`) — superseded by pimhub-58aabe19
 
 Release dir `/home/ubuntu/realtrackapp-vstores-67d60580-20261215/`. It holds `be.tgz` and `fe.tgz` plus these scripts:
 - `stage.sh`
