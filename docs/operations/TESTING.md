@@ -8,6 +8,13 @@
 - Chromium with authenticated API fixtures exercised product classification, daily production, uploaded SKU comparison with leading zeros, draft review and sales evidence, manual lookup, inbox lookup, and the stock-only sign-in route.
 - Live WATI and eBay verification still needs approved staging connections.
 
+## PIM Seller Hub export (2026-12-15)
+
+- `npx jest src/pim/pim-ebay-export.spec.ts` (11) and, with `PIM_IT_DATABASE_URL` on the disposable PostgreSQL 16, `src/pim/pim-ebay-export.int.spec.ts` (3): filters, ids, item-specific columns, year expansion with deduplication, report order, and policy and location options. The existing `pim.service.export.spec.ts` and `pim.service.filters.spec.ts` still pass.
+- Real data: 500 "ready" products and their 15,218 fitment ranges were copied read-only from production into the disposable database. The export gave one 11 MB file of 42,966 lines: every row is one physical line with 102 cells, there are 79 `C:` columns, and photos use eBay's full-size rendition.
+- Browser (local backend and frontend): the PIM Products tab shows the button and panel, and Download zip returns 200 `application/zip`. The archive tested valid, and an invalid `country` returns 400.
+- Not done: no file was uploaded to eBay Seller Hub.
+
 ## Virtual stores (2026-12-15)
 
 - Migrations from an empty schema passed on disposable PostgreSQL 16 (Docker, port 5547). `1793700000000-CreateVirtualStores` passed a revert and reapply.

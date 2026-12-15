@@ -207,3 +207,7 @@ Frontend usage: `src/lib/authApi.ts` (token storage), `src/components/auth/*`.
 
 `/api/virtual-stores`: `GET stores`, `GET availability`, `GET|POST claims`, `PATCH claims/:id`, `POST claims/:id/release|reassign|publish`, `POST listings/:id/end`, `GET claims/:id/history`, `GET team`, `GET people`. Table with permissions: [docs/product/virtual-stores.md](../product/virtual-stores.md#api).
 Changed: `POST /api/ebay/listings/publish` and `publish-bulk`, `/api/channels/ebay/publish|publish-batch|publish-by-listings|offers/*` and `POST /api/stores/publish-multi-store` now return 403 when a user limited to assigned stores targets a store they do not operate. They return 409 (catalog publish) when units of the auto-parts product are held in a virtual store.
+
+## PIM Seller Hub export (2026-12-15)
+
+`GET /api/pim/products/export-ebay.zip` (`pim.view`): a zip of eBay Seller Hub upload CSVs plus a report and a README, for the PIM filters or `ids`. Options: `country`, `location`, `shippingProfile`, `returnProfile`, `paymentProfile`, `fitment`, `skipProblems`, `zeroQtyAsOne`. Throttle: 6 a minute. Details: [docs/product/pim.md](../product/pim.md#export-for-ebay-seller-hub-2026-12-15).

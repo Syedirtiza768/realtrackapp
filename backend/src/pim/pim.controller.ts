@@ -11,12 +11,14 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import * as archiver from 'archiver';
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import {
   PimAggregateDto,
+  PimEbayExportDto,
   PimFilterDto,
   PimSearchDto,
   PimSuggestionDecisionDto,
@@ -82,6 +84,44 @@ export class PimController {
       for await (const chunk of rows) res.write(chunk);
     } finally {
       res.end();
+    }
+  }
+
+  @Get('products/export-ebay.zip')
+  @Throttle({ medium: { limit: 6, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'eBay Seller Hub upload files (zip): listings with item specifics, photos and vehicle compatibility rows, plus a per-SKU report',
+  })
+  async exportSellerHub(@Query() dto: PimEbayExportDto, @Res() res: Response) {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const files = this.pim.sellerHubFiles(dto, stamp);
+    // The filters are checked on this first read, before any header is sent.
+    const first = await files.next();
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="pim-ebay-seller-hub-${stamp}.zip"`,
+    );
+    const zip = archiver.default('zip', { zlib: { level: 6 } });
+    zip.on('error', (error) => res.destroy(error));
+    zip.pipe(res);
+    // One file in the zip at a time, so a large export never sits in memory.
+    const add = (file: { name: string; content: string }) =>
+      new Promise<void>((resolve) => {
+        zip.once('entry', () => resolve());
+        zip.append(Buffer.from(file.content, 'utf8'), { name: file.name });
+      });
+    try {
+      if (!first.done) await add(first.value);
+      for await (const file of files) {
+        if (res.destroyed) break;
+        await add(file);
+      }
+      await zip.finalize();
+    } catch (error) {
+      zip.abort();
+      res.destroy(error as Error);
     }
   }
 

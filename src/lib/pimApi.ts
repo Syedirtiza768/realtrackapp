@@ -22,7 +22,7 @@ export async function downloadPimCsv(url: string): Promise<void> {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = name ?? "pim-products.csv";
+  link.download = name ?? (url.includes(".zip") ? "pim-export.zip" : "pim-products.csv");
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -350,6 +350,8 @@ export const pimApi = {
     }),
   /** URL of the CSV export for these filters (download with downloadPimCsv). */
   exportUrl: (params: object) => `${base}/products/export.csv${query(params)}`,
+  /** URL of the eBay Seller Hub upload zip for these filters or ids (download with downloadPimCsv). */
+  sellerHubUrl: (params: object) => `${base}/products/export-ebay.zip${query(params)}`,
   facets: (params: PimFilters, signal?: AbortSignal) =>
     fetchWithAuth<PimFacets>(`${base}/products/facets${query(params)}`, {
       signal,

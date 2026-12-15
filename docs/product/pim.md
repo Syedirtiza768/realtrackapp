@@ -133,6 +133,38 @@ Not built: the column-level Image column (thumbnails are shown in the Product co
 - **Not deployed.** Production has the column and the values, but the live Source picker shows feed names until a release. Migration `1793500000000-AddPimStockSource` adds the column with IF NOT EXISTS.
 - **Unused:** `catalog_products.pim_stock_source` (created by migration `1793400000000-AddAutomotivePim`) is empty and not read by the PIM.
 
+## Export for eBay Seller Hub (2026-12-15)
+
+The Products tab has an **Export for eBay Seller Hub** button next to **Export CSV**. It downloads a zip of upload-ready listing files for Seller Hub (Reports → Uploads → Upload template).
+
+**What goes in**
+- The products matching the current filters, or the selected rows (at most 1,000).
+- Up to the export cap of 100,000 products and 100 files per download.
+
+**Rows and columns** (layout of eBay's Motors category template):
+- One `Add` row per product on eBay Motors, priced in USD. It carries the SKU, category id and name, title (cut to 80 characters), price, quantity, condition id (new 1000, remanufactured 2500, used 3000), FixedPrice / GTC, and the description.
+  - The description is the stored HTML, or plain text wrapped in `<p>`. Line breaks are flattened so each row stays on one line.
+- Item location, plus optional shipping / return / payment policy names.
+- **Item specifics:** one `C:` column per specific name, for the 120 most common names among the exported products. Brand, Manufacturer Part Number, OE/OEM Part Number, Type, Placement on Vehicle and Country of Origin always come first. Gaps are filled from the product fields (brand, mpn, primary part number, part type, placement, country). Several values are joined with `|`; values are cut to 65 characters.
+- **Photos:** up to 24 per listing, joined with `|`. eBay-hosted photos are switched from the stored 400 px rendition (`$_1`, `s-l400`) to full size (`$_57`, `s-l1600`).
+- **Vehicle compatibility:** one child row per vehicle and year (`Relationship = Compatibility`, `Relationship details = Year=…|Make=…|Model=…[|Trim=…][|Engine=…]`). The rows are expanded from `pim_product_fitments` year ranges, deduplicated, and capped at eBay's 3,000 per listing.
+
+**Files**
+- Each file stays under 14 MB and 140,000 lines (eBay's limits are about 15 MB / 150k).
+- A listing and its compatibility rows are never split across files.
+- The zip also holds `…-report.csv` (one row per SKU: file, status, problems, warnings, photos, compatibility rows written / in PIM) and `README.txt`.
+
+**Options**
+- Item location and country (default Dubai, AE).
+- Policy names (left empty by default).
+- Compatibility rows (on by default).
+- "Leave out products eBay would reject" (on by default): no category, no price, non-USD price, no stock, no condition, no photo, or no Brand.
+- "List out-of-stock products with quantity 1" (off by default).
+
+Measured on 500 production "ready" products (2026-12-15): one 11 MB file with 42,466 rows (500 listings, 42,462 compatibility rows) and 79 `C:` columns, built in 0.3 s. Brand, part numbers and Type were filled on every row.
+
+API: `GET /api/pim/products/export-ebay.zip` (`pim.view`). It takes the product-list filters plus `ids`, `country`, `location`, `shippingProfile`, `returnProfile`, `paymentProfile`, `fitment`, `skipProblems` and `zeroQtyAsOne`. Code: `backend/src/pim/pim-ebay-export.ts` (rules), `PimService.sellerHubFiles`, `src/components/pim/PimSellerHubExport.tsx`. Nothing is sent to eBay; the files are for upload by hand.
+
 ## Analysis
 
 `pim-rules.ts` holds 46 rules. Each is one set-based SELECT returning `(product_id, detail)`.

@@ -215,6 +215,58 @@ export class PimFilterDto {
   notListed?: boolean;
 }
 
+/** Seller Hub upload files: the PIM filters plus the listing settings. */
+export class PimEbayExportDto extends PimFilterDto {
+  /** Comma-separated product ids (the selected rows); at most 1,000. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,18}(,\d{1,18}){0,999}$/)
+  ids?: string;
+
+  /** Item location country (ISO 3166 alpha-2). */
+  @IsOptional()
+  @Matches(/^[A-Z]{2}$/)
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(45)
+  location?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  shippingProfile?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  returnProfile?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  paymentProfile?: string;
+
+  /** Leave out products Seller Hub would reject (default on). */
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  skipProblems?: boolean;
+
+  /** Write vehicle compatibility rows (default on). */
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  fitment?: boolean;
+
+  /** List products with no stock as quantity 1 (default off). */
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  zeroQtyAsOne?: boolean;
+}
+
 export class PimSearchDto extends PimFilterDto {
   @IsOptional()
   @IsIn(PIM_SORTS)

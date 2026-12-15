@@ -23,11 +23,25 @@ import {
 } from './pim-rules.js';
 import type {
   PimAggregateDto,
+  PimEbayExportDto,
   PimFilterDto,
   PimSearchDto,
   PimSuggestionDecisionDto,
   PimSuggestionQueryDto,
 } from './pim.dto.js';
+import {
+  actionHeader,
+  chooseSpecificColumns,
+  headerColumns,
+  hubCell,
+  infoLines,
+  listingBlock,
+  MAX_EXPORT_FILES,
+  SellerHubFileSplitter,
+  type FitmentRange,
+  type PimExportProduct,
+  type SellerHubOptions,
+} from './pim-ebay-export.js';
 
 /** Field name in the API → SQL expression. Also the whitelist for `fields`. */
 const FIELDS: Record<string, string> = {
@@ -548,6 +562,192 @@ export class PimService implements OnModuleInit {
       last = Number(rows[rows.length - 1].cursor);
       if (rows.length < take) break;
     }
+  }
+
+  /**
+   * eBay Seller Hub upload files for every product matching the filters (or
+   * the given ids): CSV parts under eBay's size limits, then a per-SKU report
+   * and a README. Products are read a batch at a time with their vehicle
+   * compatibility. Layout and rules: pim-ebay-export.ts.
+   */
+  async *sellerHubFiles(
+    f: PimEbayExportDto,
+    stamp = new Date().toISOString().slice(0, 10),
+  ): AsyncGenerator<{ name: string; content: string }> {
+    const opts: SellerHubOptions = {
+      country: f.country ?? 'AE',
+      location: f.location?.trim() || 'Dubai',
+      shippingProfile: f.shippingProfile?.trim() || undefined,
+      returnProfile: f.returnProfile?.trim() || undefined,
+      paymentProfile: f.paymentProfile?.trim() || undefined,
+      skipProblems: f.skipProblems ?? true,
+      fitment: f.fitment ?? true,
+      zeroQtyAsOne: f.zeroQtyAsOne ?? false,
+    };
+    const base = this.where(f);
+    const params = [...base.params];
+    const clauses = base.sql ? [base.sql.replace(/^WHERE\s+/i, '')] : [];
+    if (f.ids) {
+      params.push(f.ids.split(',').map(Number));
+      clauses.push(`p.id = ANY($${params.length}::bigint[])`);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+
+    const counts = await this.rows(
+      `SELECT k AS name, count(*)::int AS count
+         FROM pim_products p
+         CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(p.specifics) = 'object' THEN p.specifics ELSE '{}'::jsonb END) k
+         ${where} GROUP BY k`,
+      params,
+    );
+    const { columns: specificColumns, dropped: droppedColumns } =
+      chooseSpecificColumns(
+        counts.map((c) => ({ name: String(c.name), count: Number(c.count) })),
+      );
+    const columns = headerColumns(specificColumns);
+    const header = [
+      ...infoLines(columns.length),
+      [actionHeader(opts.country), ...columns.slice(1)].map(hubCell).join(','),
+    ];
+    const splitter = new SellerHubFileSplitter(header);
+    const report: string[] = [
+      ['SKU', 'File', 'Status', 'Problems (Seller Hub would reject)', 'Warnings', 'Photos', 'Compatibility rows written', 'Compatibility rows in PIM']
+        .map(hubCell)
+        .join(','),
+    ];
+    /** Report rows (by index) of listings in the file being filled. */
+    const pending: number[] = [];
+    let part = 0;
+    let stopped = false;
+    let exported = 0;
+    let leftOut = 0;
+    let compat = 0;
+    const partName = (n: number) =>
+      `pim-ebay-seller-hub-${stamp}-part${String(n).padStart(2, '0')}.csv`;
+    const finish = (file: string) => {
+      part++;
+      for (const i of pending)
+        report[i] = report[i].replace('\u0000FILE\u0000', hubCell(partName(part)));
+      pending.length = 0;
+      return { name: partName(part), content: file };
+    };
+
+    let last = 0;
+    let read = 0;
+    outer: for (;;) {
+      const take = Math.min(200, PIM_EXPORT_CAP - read);
+      if (take <= 0) break;
+      const cursor = `$${params.length + 1}`;
+      const products = await this.rows(
+        `SELECT p.id, p.sku, p.title, p.brand, p.mpn, p.category_id, coalesce(p.category_leaf, p.category_name) AS category_name,
+                p.price, p.currency, p.quantity, p.images, p.specifics, p.description_text, p.part_type, p.placement,
+                p.country_of_origin, p.item_condition, p.primary_part_number, p.locale
+           FROM pim_products p ${where ? `${where} AND` : 'WHERE'} p.id > ${cursor}
+          ORDER BY p.id LIMIT ${take}`,
+        [...params, last],
+      );
+      if (!products.length) break;
+      const ids = products.map((p) => p.id);
+      const fits = opts.fitment
+        ? await this.rows(
+            `SELECT product_id, year_from, year_to, make, model, trim, engine FROM pim_product_fitments
+              WHERE product_id = ANY($1::bigint[])`,
+            [ids],
+          )
+        : [];
+      const byProduct = new Map<string, FitmentRange[]>();
+      for (const r of fits) {
+        const key = String(r.product_id);
+        const list = byProduct.get(key) ?? [];
+        list.push(r as unknown as FitmentRange);
+        byProduct.set(key, list);
+      }
+      for (const p of products) {
+        read++;
+        last = Number(p.id);
+        const product = p as unknown as PimExportProduct;
+        const block = listingBlock(
+          product,
+          byProduct.get(String(p.id)) ?? [],
+          specificColumns,
+          opts,
+        );
+        const rowOf = (file: string, status: string) =>
+          [
+            hubCell(product.sku),
+            file,
+            hubCell(status),
+            hubCell(block.problems.join('; ')),
+            hubCell(block.warnings.join('; ')),
+            block.photos,
+            block.fitmentWritten,
+            block.fitmentTotal,
+          ].join(',');
+        if (stopped) {
+          report.push(rowOf('', 'not exported: file limit reached'));
+          continue;
+        }
+        if (block.problems.length && opts.skipProblems) {
+          leftOut++;
+          report.push(rowOf('', 'left out'));
+          continue;
+        }
+        const done = splitter.add(block.lines);
+        if (done) {
+          yield finish(done);
+          if (part >= MAX_EXPORT_FILES) {
+            stopped = true;
+            // The block just added starts a file that will not be written.
+            splitter.flush();
+            report.push(rowOf('', 'not exported: file limit reached'));
+            continue;
+          }
+        }
+        exported++;
+        compat += block.fitmentWritten;
+        pending.push(
+          report.push(
+            rowOf('\u0000FILE\u0000', block.problems.length ? 'exported with problems' : 'exported'),
+          ) - 1,
+        );
+      }
+      if (products.length < take) break;
+      if (read >= PIM_EXPORT_CAP) break outer;
+    }
+    const lastFile = splitter.flush();
+    if (lastFile) yield finish(lastFile);
+
+    yield {
+      name: `pim-ebay-seller-hub-${stamp}-report.csv`,
+      content: `\uFEFF${report.join('\r\n')}\r\n`,
+    };
+    yield {
+      name: 'README.txt',
+      content: [
+        `eBay Seller Hub upload files from Omni Core PIM (${stamp})`,
+        '',
+        `Listings in the files: ${exported} (${compat} vehicle compatibility rows), in ${part} file(s).`,
+        `Left out because Seller Hub would reject them: ${leftOut} (reasons in the report).`,
+        stopped
+          ? `Stopped after ${MAX_EXPORT_FILES} files; the rest are marked "not exported" in the report. Narrow the filters and export again.`
+          : '',
+        read >= PIM_EXPORT_CAP
+          ? `Only the first ${PIM_EXPORT_CAP} matching products were read. Narrow the filters for the rest.`
+          : '',
+        '',
+        'Upload: Seller Hub > Reports > Uploads > Upload template, one part file at a time.',
+        'Each file uses Action=Add on eBay Motors (US site, prices in USD).',
+        `Item location: ${opts.location}, ${opts.country}. Business policies: ` +
+          (opts.shippingProfile || opts.returnProfile || opts.paymentProfile
+            ? `shipping "${opts.shippingProfile ?? ''}", returns "${opts.returnProfile ?? ''}", payment "${opts.paymentProfile ?? ''}".`
+            : 'not set; Seller Hub uses the account defaults, or set them in the files before uploading.'),
+        'Vehicle compatibility: one row per year (Relationship = Compatibility), at most 3,000 per listing (eBay limit).',
+        `Item specifics: ${specificColumns.length} C: columns (the most common names${droppedColumns ? `; ${droppedColumns} rarer names left out` : ''}).`,
+        'eBay photos are linked at full size ($_57). Uploading lists real items: check a few rows on the eBay preview first.',
+      ]
+        .filter((l, i, a) => l !== '' || a[i - 1] !== '')
+        .join('\r\n'),
+    };
   }
 
   // ── Search ────────────────────────────────────────────────────────────

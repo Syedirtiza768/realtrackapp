@@ -16,6 +16,7 @@ import { csvText, downloadText } from '../../lib/csv';
 import { toProxyUrl } from '../../lib/imageUrl';
 import { EmptyState, ErrorState, LoadingPlaceholder } from '../ui/StatusBlock';
 import PimProductDrawer from './PimProductDrawer';
+import PimSellerHubExport from './PimSellerHubExport';
 import {
   buttonClass,
   fmtDateTime,
@@ -663,6 +664,12 @@ export default function PimProductsTab({
                 <Download size={14} aria-hidden="true" />
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
+              <PimSellerHubExport
+                filters={filters}
+                selectedIds={[...selected]}
+                total={result?.total ?? null}
+                buttonClass={buttonClass}
+              />
             </div>
           </div>
           {exportError ? <p className="text-sm text-red-600 dark:text-red-400">{exportError}</p> : null}

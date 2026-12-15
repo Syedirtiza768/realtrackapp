@@ -499,3 +499,7 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 - Route `/auto-parts/my-store` → `src/components/virtual-stores/MyStorePage.tsx` (permission `pim.claim`; sidebar "My Store").
 - `AddToStoreDrawer.tsx` is opened from the new Units column on `PimCatalogPage.tsx` (PIM Operations).
 - API client: `src/components/virtual-stores/virtualStoreApi.ts`. Rules: [docs/product/virtual-stores.md](product/virtual-stores.md).
+
+## PIM Seller Hub export (2026-12-15)
+
+`src/components/pim/PimSellerHubExport.tsx` adds the "Export for eBay Seller Hub" button and settings panel next to Export CSV in `PimProductsTab.tsx`. It downloads `pimApi.sellerHubUrl(...)` with `downloadPimCsv`.
