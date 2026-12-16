@@ -823,7 +823,18 @@ export class EbayTradingApiService {
     return parseTradingGetItemResponse(xml);
   }
 
-  /** Create a new Seller Hub-editable fixed-price listing with AddFixedPriceItem. */
+  /**
+   * Create a new Seller Hub-editable fixed-price listing.
+   *
+   * Uses Trading AddItem, not AddFixedPriceItem. eBay meters AddItem in its
+   * own daily pool (100,000), while AddFixedPriceItem shares the 5,000/day
+   * Trading pool with GetItem, ReviseItem, GetSellerList and the cross-store
+   * sale sync. Proven on prod 2026-12-16: one AddItem call moved only the
+   * AddItem count. AddItem builds the same single-SKU FixedPriceItem listing
+   * (SKU, fitment, business policies); it cannot carry variations, which this
+   * path never sends, and it rejects InventoryTrackingMethod, whose default
+   * (ItemID) is what we set anyway. Method name kept for its callers.
+   */
   async addFixedPriceItem(
     storeId: string,
     input: TradingFixedPriceItemInput,
@@ -838,14 +849,14 @@ export class EbayTradingApiService {
     const buildBody = (
       includeCompatibility: boolean,
     ) => `<?xml version="1.0" encoding="utf-8"?>
-<AddFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+<AddItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <ErrorLanguage>en_US</ErrorLanguage>
   <WarningLevel>High</WarningLevel>
-${fixedPriceItemXml(input, includeCompatibility)}
-</AddFixedPriceItemRequest>`;
+${fixedPriceItemXml(input, includeCompatibility, false)}
+</AddItemRequest>`;
     let xml = await this.postTradingRequest(
       storeId,
-      'AddFixedPriceItem',
+      'AddItem',
       buildBody(Boolean(coreCompatibility?.compatibleProducts?.length)),
       marketplaceId,
     );
@@ -855,28 +866,28 @@ ${fixedPriceItemXml(input, includeCompatibility)}
       coreCompatibility?.compatibleProducts?.length
     ) {
       this.logger.warn(
-        `Trading AddFixedPriceItem rejected compatibility for SKU ${input.sku}; retrying without the compatibility block`,
+        `Trading AddItem rejected compatibility for SKU ${input.sku}; retrying without the compatibility block`,
       );
-      // AddFixedPriceItem is atomic: eBay reports Item not listed, so a
+      // AddItem is atomic: eBay reports Item not listed, so a
       // second request without ItemCompatibilityList is safe and avoids
       // leaving FEBEST products unpublished because one MVL row is stale.
       xml = await this.postTradingRequest(
         storeId,
-        'AddFixedPriceItem',
+        'AddItem',
         buildBody(false),
         marketplaceId,
       );
     }
     if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
-      const message = tradingFailureMessage(xml, 'AddFixedPriceItem failed');
+      const message = tradingFailureMessage(xml, 'AddItem failed');
       const code = tagValue(xml, 'ErrorCode');
       throw new Error(
-        code ? `AddFixedPriceItem failed (${code}): ${message}` : message,
+        code ? `AddItem failed (${code}): ${message}` : message,
       );
     }
     const itemId = tagValue(xml, 'ItemID');
     if (!itemId) {
-      throw new Error('AddFixedPriceItem succeeded without an ItemID');
+      throw new Error('AddItem succeeded without an ItemID');
     }
     return { itemId };
   }

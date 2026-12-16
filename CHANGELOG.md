@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 — New eBay Trading listings use AddItem, outside the shared 5,000/day pool
+
+- New non-fashion listings (car parts, FEBEST, PIM, My Store, "publish to another store") are created with Trading `AddItem` instead of `AddFixedPriceItem`. The listing is the same single-SKU fixed-price listing (SKU, fitment with the same no-fitment retry, business policies, photos, specifics). eBay meters `AddItem` in its own 100,000/day pool; `AddFixedPriceItem` shared the 5,000/day Trading pool with reads, revisions and the cross-store sale sync. Error messages now read `AddItem failed (<code>): …`.
+- Publish submission checks the `AddItem` pool for new listings and keeps 100 calls in the shared pool only when the job revises existing Trading listings. A new-listing job is no longer refused because the shared pool is low.
+- Checked on prod before the change (2026-12-16 ~09:20 UTC): one deliberately invalid `AddItem` request moved only the AddItem count (100,000 → 99,999).
+- Tests: `ebay-trading-api.service.spec.ts` (+2), `ebay-trading-quota.service.spec.ts` (+1), `ebay-multi-store-listing.service.spec.ts` (+2, 2 updated).
+
 ## 2026-12-16 — Fashion descriptions: shipping and returns text follows the listing's location and policies
 
 - **All MergeKart templates neutral (2026-12-16 ~08:45 UTC, user-approved):** the eight older templates (`Artistic Haul Template`, `Artistic_Haul_Modevera`, `ArtisticHaulTemplateNew`, `FashionStoryNew`, `ModeveraNew`, `PrimeWardrobeNew`, `StyleCartelNew`, `Style Cartel Template`) no longer say "dispatched from Dubai, UAE within 1 business day", "Free Shipping" domestic / worldwide with fixed delivery times, "1 Business Day" handling, "Returns within 30 days" or "buyer pays return shipping"; `artistic_UK` no longer names Buckinghamshire, a UK warehouse or "no customs for UK buyers"; and the "Returns & Exchanges" card of `FashionStoryNewUpdated` (missed in the morning pass) no longer fixes 30 days / buyer pays. Each now points to the listing's Shipping section and return policy. Backups of the versions before this pass: `outputs/mergekart-template-backup-20261216/templates_all_before_dubai_uk.json` (not committed). Live Fashion Story listings were already right: all its return policies are 30 days, buyer pays.

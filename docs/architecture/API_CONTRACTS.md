@@ -698,9 +698,13 @@ through the `ebay-listing-publish` BullMQ queue at bounded concurrency. The
 submission request is idempotent when `idempotencyKey` is supplied.
 The catalog client carries the same `organizationId` on the target-poll request
 so progress is resolved in the workspace where the job was created.
-For native OAuth stores, single and bulk submission reserve the requested targets, already
-pending/processing targets, and 100 calls for other Trading operations against
-eBay Developer Analytics' `AddFixedPriceItem` remaining allowance. Low capacity
+For native OAuth stores, single and bulk submission check eBay Developer Analytics
+(since 2026-12-16) in two pools. Targets that create a new listing (Trading
+`AddItem`), plus already pending/processing non-fashion targets, must fit in the
+`AddItem` pool (100,000/day). Targets that revise an existing Trading-only listing
+(listing ID, no Inventory offer) must leave 100 calls in the shared Trading pool
+(5,000/day, reported under `AddFixedPriceItem`), which reads, revisions and the
+cross-store sale sync also use. Low capacity
 returns a 400 with eBay's reset timestamp; unavailable Analytics returns a 503.
 Neither case persists targets or sends requests to eBay.
 

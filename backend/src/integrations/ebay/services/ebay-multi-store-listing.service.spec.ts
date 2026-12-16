@@ -81,6 +81,11 @@ describe('EbayMultiStoreListingService bulk publish', () => {
         limit: 5_000,
         reset: new Date('2026-10-08T07:00:00.000Z'),
       }),
+      getCreateCapacity: jest.fn().mockResolvedValue({
+        remaining: 100_000,
+        limit: 100_000,
+        reset: new Date('2026-10-08T07:00:00.000Z'),
+      }),
     };
     const channelRepo = {
       createQueryBuilder: jest.fn(() => channelQueryBuilder(tradingOnlyChannels)),
@@ -230,11 +235,11 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('rejects a bulk job before writing targets when eBay has too few calls left', async () => {
+  it('rejects a bulk job before writing targets when eBay has too few AddItem calls left', async () => {
     const { service, targetRepo, publishQueue, tradingQuota } = setup(0, 20);
-    tradingQuota.getPublishCapacity.mockResolvedValue({
-      remaining: 121,
-      limit: 5_000,
+    tradingQuota.getCreateCapacity.mockResolvedValue({
+      remaining: 21,
+      limit: 100_000,
       reset: new Date('2026-10-08T07:00:00.000Z'),
     });
 
@@ -252,9 +257,9 @@ describe('EbayMultiStoreListingService bulk publish', () => {
 
   it('rejects a single native publish before writing a job when the allowance is low', async () => {
     const { service, jobRepo, tradingQuota } = setup(20);
-    tradingQuota.getPublishCapacity.mockResolvedValue({
-      remaining: 120,
-      limit: 5_000,
+    tradingQuota.getCreateCapacity.mockResolvedValue({
+      remaining: 20,
+      limit: 100_000,
       reset: new Date('2026-10-08T07:00:00.000Z'),
     });
 
@@ -266,6 +271,58 @@ describe('EbayMultiStoreListingService bulk publish', () => {
         targets: [{ ebayAccountId: 'account-1', marketplaceId: 'EBAY_US' }],
       }),
     ).rejects.toThrow(/eBay Trading API allowance is low/);
+    expect(jobRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('creates new listings from the AddItem pool even when the shared Trading pool is empty', async () => {
+    const { service, targetRepo, publishQueue, tradingQuota } = setup(0, 0);
+    tradingQuota.getPublishCapacity.mockResolvedValue({
+      remaining: 0,
+      limit: 5_000,
+      reset: new Date('2026-12-17T08:00:00.000Z'),
+    });
+
+    const result = await service.createBulkPublishJob({
+      organizationId: 'org-1',
+      requestedByUserId: 'user-1',
+      listingIds: ['listing-1', 'listing-2'],
+      storeIds: ['store-1', 'store-2'],
+    });
+
+    expect(result.targetCount).toBe(4);
+    expect(tradingQuota.getCreateCapacity).toHaveBeenCalled();
+    expect(tradingQuota.getPublishCapacity).not.toHaveBeenCalled();
+    expect(targetRepo.save).toHaveBeenCalled();
+    expect(publishQueue.addBulk).toHaveBeenCalled();
+  });
+
+  it('checks the shared pool before revising an existing Trading listing', async () => {
+    const { service, jobRepo, tradingQuota, publishResolver } = setup(0, 0, [
+      {
+        ebayAccountId: 'account-1',
+        marketplaceId: 'EBAY_US',
+        catalogProductId: 'catalog-other',
+        internalSku: 'BLA-1',
+      },
+    ]);
+    publishResolver.resolve.mockResolvedValue({
+      snapshot: { catalogProductId: 'catalog-1', sku: 'BLA-1' },
+    });
+    tradingQuota.getPublishCapacity.mockResolvedValue({
+      remaining: 100,
+      limit: 5_000,
+      reset: new Date('2026-12-17T08:00:00.000Z'),
+    });
+
+    await expect(
+      service.createPublishJob({
+        organizationId: 'org-1',
+        requestedByUserId: 'user-1',
+        catalogProductId: 'catalog-1',
+        targets: [{ ebayAccountId: 'account-1', marketplaceId: 'EBAY_US' }],
+      }),
+    ).rejects.toThrow(/eBay Trading API allowance is low/);
+    expect(tradingQuota.getCreateCapacity).not.toHaveBeenCalled();
     expect(jobRepo.save).not.toHaveBeenCalled();
   });
 
@@ -290,6 +347,7 @@ describe('EbayMultiStoreListingService bulk publish', () => {
 
     expect(result.targetCount).toBe(4);
     expect(tradingQuota.getPublishCapacity).not.toHaveBeenCalled();
+    expect(tradingQuota.getCreateCapacity).not.toHaveBeenCalled();
     expect(targetRepo.save).toHaveBeenCalled();
     expect(publishQueue.addBulk).toHaveBeenCalled();
   });
