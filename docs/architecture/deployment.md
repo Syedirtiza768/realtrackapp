@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## New Trading listings via AddItem (2026-12-16 09:29 UTC, main `fb9e9111`) — current backend
+## Daily publish cap 20,000 (2026-12-16 09:39 UTC, main `87e2aa6b`) — current backend
+
+Backend `dailycap-87e2aa6b-20261216` = live `additem-fb9e9111-20261216` + whole dist built at `87e2aa6b` (PR #55). Only `integrations/ebay/services/ebay-multi-store-listing.service.js` differs (`MAX_DAILY_PUBLISH_TARGETS` 20,000). The release override `/home/ubuntu/realtrackapp-dailycap-87e2aa6b-20261216/backend.release.yml` sets the image and `EBAY_DAILY_PUBLISH_TARGET_LIMIT: "20000"`, because the server's base compose still defaults it to 5000. **Later backend releases must keep that env line** (replace this override in the chain with one that carries it), or the cap drops back to 5,000. Compose config differs only in that env line and the image. Switched 09:39:03 UTC with the Studio queue paused ~40 s; no migration; smoke load OK. `rollback.sh` → `additem-fb9e9111-20261216` (env back to 5000).
+
+## New Trading listings via AddItem (2026-12-16 09:29 UTC, main `fb9e9111`) — superseded by dailycap-87e2aa6b
 
 Backend `additem-fb9e9111-20261216` = live `shiptext-bd6c1027-20261216` + whole dist built at `fb9e9111` (PR #53). Only `channels/ebay/ebay-trading-api.service.js`, `integrations/ebay/services/ebay-multi-store-listing.service.js` and `integrations/ebay/services/ebay-trading-quota.service.js` differ. Dir `/home/ubuntu/realtrackapp-additem-fb9e9111-20261216/` (`stage.sh`, `pause-switch-backend.sh`, `rollback.sh` → `shiptext-bd6c1027-20261216`, tag `rollback-additem-fb9e9111-20261216`). Switched 09:29:18 UTC with the Studio queue paused ~35 s. The compose config differs only in the image line, and the order-poll-1min, ANTHROPIC_API_KEY and EBAY_VERIFICATION_TOKEN overrides are kept. No migration; smoke load OK. Frontend unchanged (`pimhub-58aabe19-20261215`).
 
