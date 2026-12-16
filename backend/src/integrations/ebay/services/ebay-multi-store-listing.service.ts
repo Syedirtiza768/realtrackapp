@@ -18,9 +18,13 @@ import { EbayListingChannel } from '../entities/ebay-listing-channel.entity.js';
 
 const MAX_BULK_LISTINGS = 500;
 const MAX_DAILY_PUBLISH_TARGETS = 5_000;
-// Leave room for Trading reads, revisions, and in-flight calls that share the
-// same application-wide allowance as AddFixedPriceItem.
+// Leave room in the shared Trading pool (reads, revisions, the cross-store
+// sale sync) when a publish job will revise existing Trading listings. New
+// listings are created with AddItem, which eBay meters in its own pool.
 const TRADING_CALL_RESERVE = 100;
+
+/** Trading calls a publish job will make, split by the eBay pool they use. */
+type TradingTargetCounts = { creates: number; revises: number };
 
 /** One planned publish target, as far as the Trading allowance cares. */
 type PlannedTradingTarget = {
@@ -113,26 +117,27 @@ export class EbayMultiStoreListingService {
   }
 
   /**
-   * How many of these native-store targets will call the Trading API.
+   * How many of these native-store targets will call the Trading API, and
+   * which pool each call draws on.
    *
-   * Fashion publishes through the Inventory API (see `shouldUseTradingApi` in
-   * channels/ebay/ebay-publish.service.ts), so a fashion target only needs
-   * Trading when its listing already exists on that store as a Trading-only
-   * listing (a listing ID with no Inventory offer). Every other vertical
-   * creates new listings with Trading AddFixedPriceItem.
+   * A target whose listing already exists on that store as a Trading-only
+   * listing (a listing ID with no Inventory offer) is revised with
+   * ReviseFixedPriceItem, in the shared pool. Otherwise a non-fashion target
+   * creates a new listing with AddItem (its own pool). Fashion publishes
+   * through the Inventory API (see `shouldUseTradingApi` in
+   * channels/ebay/ebay-publish.service.ts), so a fashion target only calls
+   * Trading when it revises a Trading-only listing.
    */
   private async countTradingTargets(
     targets: PlannedTradingTarget[],
-  ): Promise<number> {
-    const nonFashion = targets.filter((t) => t.vertical !== 'fashion').length;
-    const fashion = targets.filter((t) => t.vertical === 'fashion');
-    if (!fashion.length) return nonFashion;
+  ): Promise<TradingTargetCounts> {
+    if (!targets.length) return { creates: 0, revises: 0 };
 
-    const accountIds = [...new Set(fashion.map((t) => t.ebayAccountId))];
-    const productIds = [...new Set(fashion.map((t) => t.catalogProductId))];
+    const accountIds = [...new Set(targets.map((t) => t.ebayAccountId))];
+    const productIds = [...new Set(targets.map((t) => t.catalogProductId))];
     const skus = [
       ...new Set(
-        fashion
+        targets
           .map((t) => t.sku?.trim())
           .filter((sku): sku is string => Boolean(sku)),
       ),
@@ -159,37 +164,56 @@ export class EbayMultiStoreListingService {
       });
     }
     const tradingOnly = await query.getMany();
-    const fashionOnTrading = fashion.filter((t) =>
+    const revisesTradingListing = (t: PlannedTradingTarget) =>
       tradingOnly.some(
         (c) =>
           c.ebayAccountId === t.ebayAccountId &&
           c.marketplaceId === t.marketplaceId &&
           (c.catalogProductId === t.catalogProductId ||
             (Boolean(t.sku?.trim()) && c.internalSku === t.sku?.trim())),
-      ),
-    ).length;
-    return nonFashion + fashionOnTrading;
+      );
+
+    let creates = 0;
+    let revises = 0;
+    for (const target of targets) {
+      if (revisesTradingListing(target)) revises += 1;
+      else if (target.vertical !== 'fashion') creates += 1;
+    }
+    return { creates, revises };
   }
 
-  private async assertTradingCapacity(requestedNativeTargets: number): Promise<void> {
-    if (!requestedNativeTargets) return;
-    const quota = await this.tradingQuota.getPublishCapacity();
-    // Queued fashion targets publish through the Inventory API, so they do
-    // not hold back Trading calls (rare Trading-only fashion revisions are
-    // covered by TRADING_CALL_RESERVE).
-    const inFlight = await this.targetRepo
-      .createQueryBuilder('target')
-      .where('target.status IN (:...statuses)', {
-        statuses: ['pending', 'processing'],
-      })
-      .andWhere("(target.vertical IS NULL OR target.vertical <> 'fashion')")
-      .getCount();
-    if (requestedNativeTargets + inFlight + TRADING_CALL_RESERVE > quota.remaining) {
-      throw new BadRequestException(
-        `eBay Trading API allowance is low (${quota.remaining} call(s) remaining, ` +
-          `${inFlight} publish target(s) already queued). Publishing is paused ` +
-          `until the allowance resets at ${quota.reset.toISOString()}.`,
-      );
+  private async assertTradingCapacity(
+    counts: TradingTargetCounts,
+  ): Promise<void> {
+    if (counts.revises > 0) {
+      const shared = await this.tradingQuota.getPublishCapacity();
+      if (counts.revises + TRADING_CALL_RESERVE > shared.remaining) {
+        throw new BadRequestException(
+          `eBay Trading API allowance is low (${shared.remaining} call(s) remaining ` +
+            `in the shared pool; ${counts.revises} existing listing(s) to revise). ` +
+            `Publishing is paused until the allowance resets at ${shared.reset.toISOString()}.`,
+        );
+      }
+    }
+    if (counts.creates > 0) {
+      const create = await this.tradingQuota.getCreateCapacity();
+      // Queued non-fashion targets will mostly create listings too. Fashion
+      // targets publish through the Inventory API and hold back no AddItem
+      // calls.
+      const inFlight = await this.targetRepo
+        .createQueryBuilder('target')
+        .where('target.status IN (:...statuses)', {
+          statuses: ['pending', 'processing'],
+        })
+        .andWhere("(target.vertical IS NULL OR target.vertical <> 'fashion')")
+        .getCount();
+      if (counts.creates + inFlight > create.remaining) {
+        throw new BadRequestException(
+          `eBay Trading API allowance is low (${create.remaining} AddItem call(s) remaining, ` +
+            `${inFlight} publish target(s) already queued). Publishing is paused ` +
+            `until the allowance resets at ${create.reset.toISOString()}.`,
+        );
+      }
     }
   }
 

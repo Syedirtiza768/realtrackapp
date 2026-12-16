@@ -71,6 +71,41 @@ describe('EbayTradingApiService batch listing operations', () => {
     expect(requestBody).toContain('<SKU>SKU-2</SKU>');
   });
 
+  it('creates a single listing with AddItem, which eBay meters outside the shared Trading pool', async () => {
+    const { service, postTradingRequest } = setup(
+      '<AddItemResponse><Ack>Success</Ack><ItemID>2001</ItemID></AddItemResponse>',
+    );
+
+    await expect(
+      service.addFixedPriceItem('store-1', input('SKU-9'), 'EBAY_US'),
+    ).resolves.toEqual({ itemId: '2001' });
+
+    expect(postTradingRequest).toHaveBeenCalledTimes(1);
+    const [storeId, callName, body, marketplaceId] =
+      postTradingRequest.mock.calls[0];
+    expect([storeId, callName, marketplaceId]).toEqual([
+      'store-1',
+      'AddItem',
+      'EBAY_US',
+    ]);
+    expect(body).toContain('<AddItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">');
+    expect(body).not.toContain('AddFixedPriceItemRequest');
+    expect(body).not.toContain('<InventoryTrackingMethod>');
+    expect(body).toContain('<ListingType>FixedPriceItem</ListingType>');
+    expect(body).toContain('<SKU>SKU-9</SKU>');
+    expect(body).toContain('<ShippingProfileID>ship-1</ShippingProfileID>');
+  });
+
+  it('reports AddItem failures with the eBay error code', async () => {
+    const { service } = setup(
+      '<AddItemResponse><Ack>Failure</Ack><Errors><ErrorCode>21919188</ErrorCode><LongMessage>Selling limit reached</LongMessage></Errors></AddItemResponse>',
+    );
+
+    await expect(
+      service.addFixedPriceItem('store-1', input('SKU-9'), 'EBAY_US'),
+    ).rejects.toThrow('AddItem failed (21919188): Selling limit reached');
+  });
+
   it('returns per-item failure codes without misassigning successful siblings', async () => {
     const { service } = setup(`<AddItemsResponse>
       <AddItemResponseContainer><CorrelationID>batch-1</CorrelationID><Ack>Failure</Ack><Errors><ErrorCode>21917122</ErrorCode><LongMessage>Invalid fitment</LongMessage></Errors></AddItemResponseContainer>

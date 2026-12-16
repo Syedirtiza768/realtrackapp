@@ -49,6 +49,47 @@ describe('EbayTradingQuotaService', () => {
     });
   });
 
+  it('reads the AddItem pool separately from the shared pool, from one Analytics call', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        rateLimits: [
+          {
+            resources: [
+              {
+                name: 'AddFixedPriceItem',
+                rates: [
+                  { limit: 5_000, remaining: 0, reset: '2026-12-17T08:00:00.000Z' },
+                ],
+              },
+              {
+                name: 'AddItem',
+                rates: [
+                  {
+                    limit: 100_000,
+                    remaining: 99_999,
+                    reset: '2026-12-17T08:00:00.000Z',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    global.fetch = fetchMock as never;
+
+    await expect(service.getCreateCapacity()).resolves.toEqual({
+      limit: 100_000,
+      remaining: 99_999,
+      reset: new Date('2026-12-17T08:00:00.000Z'),
+    });
+    await expect(service.getPublishCapacity()).resolves.toMatchObject({
+      remaining: 0,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('pauses bulk publishing if eBay does not report a usable allowance', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
