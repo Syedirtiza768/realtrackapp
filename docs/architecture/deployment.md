@@ -1,6 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Thin fashion descriptions keep the store template (2026-12-16 08:24 UTC, main `bd6c1027`) — current backend
+## New Trading listings via AddItem (2026-12-16 09:29 UTC, main `fb9e9111`) — current backend
+
+Backend `additem-fb9e9111-20261216` = live `shiptext-bd6c1027-20261216` + whole dist built at `fb9e9111` (PR #53). Only `channels/ebay/ebay-trading-api.service.js`, `integrations/ebay/services/ebay-multi-store-listing.service.js` and `integrations/ebay/services/ebay-trading-quota.service.js` differ. Dir `/home/ubuntu/realtrackapp-additem-fb9e9111-20261216/` (`stage.sh`, `pause-switch-backend.sh`, `rollback.sh` → `shiptext-bd6c1027-20261216`, tag `rollback-additem-fb9e9111-20261216`). Switched 09:29:18 UTC with the Studio queue paused ~35 s. The compose config differs only in the image line, and the order-poll-1min, ANTHROPIC_API_KEY and EBAY_VERIFICATION_TOKEN overrides are kept. No migration; smoke load OK. Frontend unchanged (`pimhub-58aabe19-20261215`).
+
+Before the switch, one deliberately invalid Trading `AddItem` request (Artistic Haul token, no currency, nothing listed) moved only the AddItem count (100,000 → 99,999), which confirmed that AddItem is metered apart from the shared 5,000/day pool.
+
+## Thin fashion descriptions keep the store template (2026-12-16 08:24 UTC, main `bd6c1027`) — superseded by additem-fb9e9111
 
 Backend `shiptext-bd6c1027-20261216` = live `shiptext-5118579b-20261216` + whole dist from a clean LF tree at `bd6c1027` (PR #50); only `fashion-batch-publish/fashion-shipping-text.js` differs. Dir `/home/ubuntu/realtrackapp-shiptext-bd6c1027-20261216/` (`stage.sh`, `pause-switch-backend.sh`, `rollback.sh` → `shiptext-5118579b-20261216`). Switched 08:24:15 UTC with the Studio queue paused 30 s; compose config differs only in the image line; no migration; smoke load OK.
 
