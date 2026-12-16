@@ -189,6 +189,13 @@ describe('helpers', () => {
     expect(isPlaceholderDescription('<p>Description for AVP-1</p>', 'AVP-2')).toBe(false);
     expect(isPlaceholderDescription('', 'AVP-1')).toBe(true);
     expect(isPlaceholderDescription('A real description', 'AVP-1')).toBe(false);
+    const disclaimer = 'Details not listed were not confirmed from the photos or seller notes and are omitted.';
+    expect(isPlaceholderDescription(disclaimer, 'AVP-1')).toBe(true);
+    expect(isPlaceholderDescription(`Primary color: Black White<br>${disclaimer}`, 'AVP-1')).toBe(true);
+    expect(isPlaceholderDescription('Please review photos and item specifics carefully before purchase.', 'AVP-1')).toBe(true);
+    expect(
+      isPlaceholderDescription(`Item type: Sweater\nBrand: L.L.Bean\nDepartment: Men\nLabel size: XL\nPrimary color: Beige\n\n${disclaimer}`, 'AVP-1'),
+    ).toBe(false);
   });
 });
 
