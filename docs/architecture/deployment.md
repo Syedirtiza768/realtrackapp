@@ -1,6 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Fashion shipping text follows location and policies (2026-12-16 06:47 UTC, main `5118579b`) — current backend
+## Thin fashion descriptions keep the store template (2026-12-16 08:24 UTC, main `bd6c1027`) — current backend
+
+Backend `shiptext-bd6c1027-20261216` = live `shiptext-5118579b-20261216` + whole dist from a clean LF tree at `bd6c1027` (PR #50); only `fashion-batch-publish/fashion-shipping-text.js` differs. Dir `/home/ubuntu/realtrackapp-shiptext-bd6c1027-20261216/` (`stage.sh`, `pause-switch-backend.sh`, `rollback.sh` → `shiptext-5118579b-20261216`). Switched 08:24:15 UTC with the Studio queue paused 30 s; compose config differs only in the image line; no migration; smoke load OK.
+
+**Data change the same day (08:10–08:15 UTC):** 635 live fashion offers whose description was thin (Omni's closing "Details not listed were not confirmed…" line alone or with one or two facts, "Please review photos…", or a "Description for <SKU>" placeholder; 249 Primewardrobeusa Dubai, 246 The Fashion Story Dubai, 79 + 58 Artistic Haul Dubai / Karachi, 3 Primewardrobeusa Dallas) got their store's MergeKart template (`artistic_USA`, `PrimeWardrobe_New`, `FashionStoryNewUpdated`, neutral 2026-12-16 versions) rendered locally with EJS from the listing's live title, photos, specifics and condition, with location-correct shipping text. Each offer was re-read and only written while still thin; backups `/home/ubuntu/descfix-20261216/rebuild/backup/<offerId>.json.gz`. 635/635 sent, 0 errors (32 in a sale sent without `pricingSummary`). A 30-listing Browse sample showed the full layout, photos and the right "Ships from" on every listing.
+
+## Fashion shipping text follows location and policies (2026-12-16 06:47 UTC, main `5118579b`) — superseded by shiptext-bd6c1027
 
 Backend only; frontend stays `pimhub-58aabe19-20261215`. Three releases on the same day (each = previous live image + whole dist from a clean LF tree at the commit; only `fashion-batch-publish/fashion-shipping-text.js` and `fashion-live-update.service.js` differ from the one before):
 - `shiptext-654c2f1d-20261216` (PRs #46, #47) switched 06:41:25 UTC; dir `/home/ubuntu/realtrackapp-shiptext-654c2f1d-20261216/`. (`shiptext-07658d01-20261216` was staged but never switched.)
