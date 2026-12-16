@@ -1166,7 +1166,7 @@ The Auto Parts sidebar Catalog link also resolves to the canonical
 **2026-07-12** — High-volume catalog publishing:
 - Catalog search/page size supports 500 rows.
 - Bulk eBay publish submits one durable BullMQ job for up to 500 listings and 10 stores, with per-target persistence, concurrency 5, transient retries, and progress polling.
-- Organization quota is 5,000 listing/store publish targets per UTC day; normal application throttles remain unchanged while job-progress polling has scoped higher limits.
+- Organization quota is 20,000 listing/store publish targets per UTC day (5,000 before 2026-12-16); normal application throttles remain unchanged while job-progress polling has scoped higher limits.
 
 **2026-07-11** — Pipeline `1c3a0f2a` two-store publish hardening:
 - Repaired all 903 listing and catalog rows from non-Motors/non-leaf categories to verified eBay Motors leaf `9886` (`Other Car & Truck Parts & Accessories`) and published the complete pipeline to BLACKLINEAUTOPARTS and Primemotive.

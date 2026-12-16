@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-16 — Daily publish cap is 20,000 listing/store targets
+**Decision (user):** `MAX_DAILY_PUBLISH_TARGETS` and the `EBAY_DAILY_PUBLISH_TARGET_LIMIT` default go from 5,000 to 20,000.
+**Why:** the 5,000 cap matched the shared Trading pool that `AddFixedPriceItem` used. New listings now use `AddItem` (100,000/day), and the publish gate checks that pool directly, so the cap no longer protects an eBay limit. It still bounds one day's queue; eBay's account selling limits are unchanged.
+
 ## 2026-12-16 — New Trading listings are created with AddItem, not AddFixedPriceItem
 **Decision:** `EbayTradingApiService.addFixedPriceItem` (car-parts and every other non-fashion new listing, plus the Published Listings "publish to another store" action) now sends Trading `AddItem` with the same single-SKU `FixedPriceItem` body. The publish gate checks new listings against the `AddItem` pool and revisions of Trading-only listings against the shared pool.
 **Why:** eBay's Analytics API reports `AddItem` with its own 100,000/day limit, while `AddFixedPriceItem` sits in the one 5,000/day pool shared by GetItem, ReviseItem, GetSellerList, EndItem and the cross-store sale sync. Bulk publishing used most of that pool on 2026-12-11 and stopped sale syncs. Before switching, one deliberately invalid `AddItem` request (no currency, nothing listed) was sent on prod on 2026-12-16 from the Artistic Haul token: the AddItem count went 100,000 → 99,999 and the shared pool did not move for it.

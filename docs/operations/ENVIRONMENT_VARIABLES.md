@@ -187,7 +187,7 @@ bucket had no CORS rules until 2026-09-13.
 ---
 
 *Reorganized: 2026-06-06.*
-| `EBAY_DAILY_PUBLISH_TARGET_LIMIT` | `5000` | Organization-wide UTC-day quota for durable eBay listing/store publish targets; maximum 5,000 |
+| `EBAY_DAILY_PUBLISH_TARGET_LIMIT` | `20000` | Organization-wide UTC-day quota for durable eBay listing/store publish targets; maximum 20,000 (5,000 before 2026-12-16) |
 
 ## B&I image intake pilot
 
