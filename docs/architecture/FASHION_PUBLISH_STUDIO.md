@@ -212,6 +212,7 @@ Descriptions on the fashion stores are MergeKart store templates (see the decisi
 - keeps the live MergeKart template when the catalogue description is empty or a "Description for <SKU>" placeholder, instead of replacing the template with it;
 - rewrites the template's shipping / returns lines with `localizeShippingText` from the offer's merchant location (eBay location address, cached 10 minutes per store) and the fulfillment / return policy rows in `ebay_business_policies` (handling time, returns accepted, return period);
 - falls back to the neutral template text when the location or a policy is unknown, and never blocks the update on a lookup error.
+- reads the return policy's `internationalOverride` when the item ships from outside the marketplace's country (eBay applies that half to such listings: e.g. "New UAE Stock Return Policy" is no returns domestically but 30 days, buyer pays, for a Dubai item on eBay US), and says who pays return shipping.
 
 A description counts as a MergeKart template (`isTemplateDescription`) by the MergeKart footer, the artistic / PrimeWardrobe tab panes, or the Fashion Story title or its "Shipping Details" heading; the Fashion Story template has no `TITLE & SUBTITLE` marker.
 
