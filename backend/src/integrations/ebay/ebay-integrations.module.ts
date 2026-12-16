@@ -151,6 +151,7 @@ import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guar
     EbayIntegrationPermissionsService,
     EbayPolicySyncService,
     ListingBuilderService,
+    EbayTradingQuotaService,
   ],
 })
 export class EbayIntegrationsModule {}

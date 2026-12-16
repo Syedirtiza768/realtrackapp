@@ -334,4 +334,13 @@ export class ReconcileListingLivenessDto {
   @IsOptional()
   @IsBoolean()
   skipOffers?: boolean;
+
+  /**
+   * Also check Trading-only listings (no Inventory offer) on eBay. Uses the
+   * shared Trading allowance (about 25 calls per 1,000 listings); it also
+   * runs daily at 08:30 UTC.
+   */
+  @IsOptional()
+  @IsBoolean()
+  trading?: boolean;
 }

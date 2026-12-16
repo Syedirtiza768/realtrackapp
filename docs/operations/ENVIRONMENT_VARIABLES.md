@@ -82,6 +82,10 @@ authentication. This is not a secret or an environment override.
 
 | Var | Default | Purpose |
 |-----|---------|---------|
+| `LISTING_LIVENESS_CRON` | `30 5 * * *` | Daily run that marks listings ended on eBay as ended in Omni (listing mirror + Inventory offers). `off` disables it. |
+| `LISTING_LIVENESS_TRADING_CRON` | `30 8 * * *` | Daily Trading pass for listings with no Inventory offer (GetSellerList + SKUArray, 50 SKUs per call), 30 minutes after eBay resets the shared Trading allowance. `off` disables it. (2026-12-16) |
+| `LISTING_LIVENESS_TRADING_MAX_CALLS` | `800` | Most Trading calls one Trading pass may make; stores that do not fit wait for the next day (oldest-checked first). About 25 calls per 1,000 listings. |
+| `LISTING_LIVENESS_TRADING_MIN_REMAINING` | `2000` | The Trading pass does not start, or stops before the next store, when the shared Trading pool has fewer calls left than this (read from the Analytics rate-limit API, which costs no Trading call). |
 | `PUBLISHED_LISTINGS_SYNC_STALE_AFTER_HOURS` | `24` | Hours before a connected store is reported stale in listing sync status. Set to `192` when production's full mirror sync runs weekly (seven days plus one day of grace). This controls status reporting only; it does not schedule or trigger eBay calls. |
 | `PRIMEMOTIVE_SALES_WEBHOOK_SECRET` | _(unset)_ | **Secret.** Inbound sale-receipt key. The 2026-11-02 candidate adds missing standard Compose forwarding. Runtime inspection confirmed a value already exists through the deployed configuration; no value was displayed or rotated. |
 | `MOTOARK_ORDER_WEBHOOK_SECRET` | _(unset)_ | **Secret.** Separate HMAC key for `/api/integrations/motoark/order-events`; configure for rollout; missing value returns 503 |

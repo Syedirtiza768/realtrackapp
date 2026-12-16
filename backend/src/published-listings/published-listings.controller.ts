@@ -266,7 +266,7 @@ export class PublishedListingsController {
   @RequirePermissions('published_listings.sync')
   @ApiOperation({
     summary:
-      'Mark listings that ended on eBay as ended in Omni (listing mirror + Inventory offers), in the background',
+      'Mark listings that ended on eBay as ended in Omni (listing mirror + Inventory offers; Trading-only listings with `trading`), in the background',
   })
   async reconcileLiveness(
     @Body() dto: ReconcileListingLivenessDto,
@@ -279,6 +279,7 @@ export class PublishedListingsController {
     return this.liveness.startInBackground({
       organizationId,
       skipOffers: dto.skipOffers,
+      trading: dto.trading,
     });
   }
 
