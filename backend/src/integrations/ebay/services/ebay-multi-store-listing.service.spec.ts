@@ -124,7 +124,7 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     });
 
     expect(result.targetCount).toBe(4);
-    expect(result.dailyLimit).toBe(5_000);
+    expect(result.dailyLimit).toBe(20_000);
     expect(targetRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
         catalogProductId: 'catalog-listing-1',
@@ -222,8 +222,8 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('enforces the 5,000 daily listing/store target quota', async () => {
-    const { service } = setup(4_999);
+  it('enforces the 20,000 daily listing/store target quota', async () => {
+    const { service } = setup(19_999);
 
     await expect(
       service.createBulkPublishJob({

@@ -267,8 +267,9 @@ was verified before retrying Superior Auto Parts publication.
 
 For high-volume eBay publishing, Redis must remain persistent and healthy so
 durable jobs can resume after backend restarts. The optional
-`EBAY_DAILY_PUBLISH_TARGET_LIMIT` setting defaults to 5,000 and cannot raise the
-application maximum above 5,000 targets per organization per UTC day.
+`EBAY_DAILY_PUBLISH_TARGET_LIMIT` setting defaults to 20,000 and cannot raise the
+application maximum above 20,000 targets per organization per UTC day (5,000
+before 2026-12-16).
 Native-OAuth single and bulk publishing also check eBay Developer Analytics' live Trading
 API allowance before job creation. The per-organization target cap is not the
 eBay application quota: listing migration, enrichment, reads, and revisions

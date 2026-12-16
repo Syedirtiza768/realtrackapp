@@ -17,7 +17,10 @@ import { EbayTradingQuotaService } from './ebay-trading-quota.service.js';
 import { EbayListingChannel } from '../entities/ebay-listing-channel.entity.js';
 
 const MAX_BULK_LISTINGS = 500;
-const MAX_DAILY_PUBLISH_TARGETS = 5_000;
+// Omni's own cap on listing/store publish targets per organization per UTC
+// day. Raised from 5,000 to 20,000 on 2026-12-16 (user decision) once new
+// Trading listings moved to AddItem's 100,000/day eBay pool.
+const MAX_DAILY_PUBLISH_TARGETS = 20_000;
 // Leave room in the shared Trading pool (reads, revisions, the cross-store
 // sale sync) when a publish job will revise existing Trading listings. New
 // listings are created with AddItem, which eBay meters in its own pool.
@@ -82,7 +85,7 @@ export class EbayMultiStoreListingService {
 
   private dailyTargetLimit(): number {
     const configured = Number(
-      this.config.get<string>('EBAY_DAILY_PUBLISH_TARGET_LIMIT', '5000'),
+      this.config.get<string>('EBAY_DAILY_PUBLISH_TARGET_LIMIT', '20000'),
     );
     if (!Number.isFinite(configured)) return MAX_DAILY_PUBLISH_TARGETS;
     return Math.min(

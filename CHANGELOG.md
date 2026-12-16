@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 — Daily eBay publish cap raised to 20,000 listing/store targets
+
+- Omni's own cap on publish targets per organization per UTC day went from 5,000 to 20,000 (`MAX_DAILY_PUBLISH_TARGETS` and the `EBAY_DAILY_PUBLISH_TARGET_LIMIT` default in code and `docker-compose.yml`). Prod sets the env value in its release override. A job over the cap is still refused with "Daily eBay publish limit exceeded".
+- Why now: new Trading listings use AddItem's 100,000/day eBay pool since the same day, so the old 5,000 cap (sized for the shared Trading pool) was the tighter limit. eBay's per-account selling limits (e.g. the USD 4M monthly limit, error 21919188) still apply.
+
 ## 2026-12-16 — New eBay Trading listings use AddItem, outside the shared 5,000/day pool
 
 - New non-fashion listings (car parts, FEBEST, PIM, My Store, "publish to another store") are created with Trading `AddItem` instead of `AddFixedPriceItem`. The listing is the same single-SKU fixed-price listing (SKU, fitment with the same no-fitment retry, business policies, photos, specifics). eBay meters `AddItem` in its own 100,000/day pool; `AddFixedPriceItem` shared the 5,000/day Trading pool with reads, revisions and the cross-store sale sync. Error messages now read `AddItem failed (<code>): …`.
