@@ -288,11 +288,22 @@ export function isTemplateDescription(html?: string | null): boolean {
   );
 }
 
-/** Catalogue placeholder such as "Description for AVP-15392-XL". */
+/**
+ * A catalogue description with nothing of its own: empty, a placeholder such as
+ * "Description for AVP-15392-XL", the bare "Please review photos…" notice, or
+ * Omni's generated text with at most two facts before its closing "Details not
+ * listed were not confirmed…" line (buildFashionListingContent when the
+ * attributes were empty). A live store template is kept instead of these.
+ */
 export function isPlaceholderDescription(text?: string | null, sku?: string | null): boolean {
   const t = (text ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return true;
   if (/^Description for \S+$/i.test(t)) return !sku || t.toLowerCase() === `description for ${sku}`.toLowerCase();
+  if (/^Please review photos and item specifics carefully before purchase\.$/i.test(t)) return true;
+  if (/Details not listed were not confirmed from the photos or seller notes and are omitted\.$/.test(t)) {
+    const facts = t.replace(/Details not listed were not confirmed.*$/, '').match(/[A-Z][a-z ]+: /g) ?? [];
+    return facts.length <= 2 && t.length < 260;
+  }
   return false;
 }
 

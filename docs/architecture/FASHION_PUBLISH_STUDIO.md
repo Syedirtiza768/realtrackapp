@@ -209,7 +209,7 @@ An API client that does not send `onExisting` gets `skip`: live listings are lef
 
 Descriptions on the fashion stores are MergeKart store templates (see the decision log, 2026-12-16). When a live update sends the description (`description` is in the update fields, the default), `FashionLiveUpdateService.locatedDescription`:
 
-- keeps the live MergeKart template when the catalogue description is empty or a "Description for <SKU>" placeholder, instead of replacing the template with it;
+- keeps the live MergeKart template when the catalogue description has nothing of its own (empty, a "Description for <SKU>" placeholder, the bare "Please review photos…" notice, or Omni's generated text with at most two facts before its "Details not listed were not confirmed…" line), instead of replacing the template with it;
 - rewrites the template's shipping / returns lines with `localizeShippingText` from the offer's merchant location (eBay location address, cached 10 minutes per store) and the fulfillment / return policy rows in `ebay_business_policies` (handling time, returns accepted, return period);
 - falls back to the neutral template text when the location or a policy is unknown, and never blocks the update on a lookup error.
 - reads the return policy's `internationalOverride` when the item ships from outside the marketplace's country (eBay applies that half to such listings: e.g. "New UAE Stock Return Policy" is no returns domestically but 30 days, buyer pays, for a Dubai item on eBay US), and says who pays return shipping.
