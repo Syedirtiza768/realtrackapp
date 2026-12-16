@@ -205,6 +205,16 @@ An API client that does not send `onExisting` gets `skip`: live listings are lef
 - **Pages:** the checkbox "Skip the AI check" is off by default on the Studio page and in "Publish to other stores". A live start asks for confirmation.
 - A **stopped** run (`status = 'cancelled'`) now shows as stopped, with its paused rows ready to retry. There is no Stop button yet; stopping is done on the server (pause the `fashion-batch-publish` queue, let active rows finish, set the batches `cancelled` and the open rows `PAUSED`, remove their jobs, resume).
 
+## Shipping and returns text (2026-12-16)
+
+Descriptions on the fashion stores are MergeKart store templates (see the decision log, 2026-12-16). When a live update sends the description (`description` is in the update fields, the default), `FashionLiveUpdateService.locatedDescription`:
+
+- keeps the live MergeKart template when the catalogue description is empty or a "Description for <SKU>" placeholder, instead of replacing the template with it;
+- rewrites the template's shipping / returns lines with `localizeShippingText` from the offer's merchant location (eBay location address, cached 10 minutes per store) and the fulfillment / return policy rows in `ebay_business_policies` (handling time, returns accepted, return period);
+- falls back to the neutral template text when the location or a policy is unknown, and never blocks the update on a lookup error.
+
+Only Inventory API listings; Trading-only listings keep their description. A change of location or policy without a description update does not rewrite the text.
+
 ## API (`/api/fashion/publish-studio`)
 
 | Method | Path | Permission | Purpose |

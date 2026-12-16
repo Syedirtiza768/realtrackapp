@@ -32,6 +32,13 @@ import {
 } from './fashion-live-update.rules.js';
 import { preflightIssuesFromErrors } from './fashion-build-preflight.util.js';
 import { studioPolicies } from './fashion-studio.rules.js';
+import {
+  isPlaceholderDescription,
+  isTemplateDescription,
+  localizeShippingText,
+  shippingContextFrom,
+  type ShippingTextContext,
+} from './fashion-shipping-text.js';
 
 export type LiveListing =
   | { api: 'inventory'; listingId: string | null; sku: string; offer: EbayOffer }
@@ -69,6 +76,7 @@ export interface LiveUpdateResult {
 
 const POLICY_KEYS = ['fulfillmentPolicyId', 'paymentPolicyId', 'returnPolicyId'] as const;
 const TRADING_LOOKUP_TTL_MS = 30 * 60 * 1000;
+const LOCATION_TTL_MS = 10 * 60 * 1000;
 const errorText = (e: unknown) =>
   formatEbayApiError(e, e instanceof Error ? e.message : String(e));
 const httpStatus = (e: unknown) =>
@@ -96,6 +104,11 @@ async function withRetry<T>(call: () => Promise<T>, waitMs = 3000): Promise<T> {
 @Injectable()
 export class FashionLiveUpdateService {
   private readonly logger = new Logger(FashionLiveUpdateService.name);
+  /** eBay merchant location addresses per store, for the shipping text. */
+  private readonly locationAddresses = new Map<
+    string,
+    { at: number; byKey: Map<string, { city?: string | null; stateOrProvince?: string | null; country?: string | null }> }
+  >();
   private readonly tradingLookups = new Map<
     string,
     { at: number; result: Promise<Map<string, string[]>> }
@@ -465,6 +478,19 @@ export class FashionLiveUpdateService {
         );
       }
     }
+    if (listing.api === 'inventory' && fields.includes('description')) {
+      desired.description = await this.locatedDescription({
+        storeId,
+        marketplaceId,
+        ebayAccountId: batch.ebayAccountId!,
+        product,
+        live: current.description,
+        desired: desired.description,
+        locationKey: desired.merchantLocationKey ?? current.merchantLocationKey ?? null,
+        fulfillmentPolicyId: desired.fulfillmentPolicyId ?? current.fulfillmentPolicyId ?? null,
+        returnPolicyId: desired.returnPolicyId ?? current.returnPolicyId ?? null,
+      });
+    }
     const plan = planLiveUpdate(current, desired, fields, { photosUnhosted });
     let changes = await this.namePolicies(plan.changes, batch.ebayAccountId!);
     const snapshot: Record<string, unknown> = {
@@ -554,6 +580,81 @@ export class FashionLiveUpdateService {
     }
     await this.link(product, batch, listing, plan.send);
     return { ...result, changes };
+  }
+
+  /**
+   * The description to send, with the store template's shipping and returns
+   * lines matching this listing's item location and policies (2026-12-16).
+   * A live MergeKart template is kept when the catalogue has no description
+   * of its own (empty or "Description for <SKU>"), instead of replacing it
+   * with that placeholder.
+   */
+  private async locatedDescription(params: {
+    storeId: string;
+    marketplaceId: string;
+    ebayAccountId: string;
+    product: CatalogProduct;
+    live: string;
+    desired: string;
+    locationKey: string | null;
+    fulfillmentPolicyId: string | null;
+    returnPolicyId: string | null;
+  }): Promise<string> {
+    const keepLive =
+      isTemplateDescription(params.live) &&
+      isPlaceholderDescription(params.product.description, params.product.sku);
+    const base = keepLive ? params.live : params.desired;
+    if (!isTemplateDescription(base)) return base;
+    try {
+      const ctx = await this.shippingContext(params);
+      return localizeShippingText(base, ctx).html;
+    } catch (error) {
+      // Never block an update on this: the template's neutral text is true anyway.
+      this.logger.warn(`Shipping text for ${params.product.sku ?? params.product.id} not localized: ${errorText(error)}`);
+      return base;
+    }
+  }
+
+  private async shippingContext(params: {
+    storeId: string;
+    marketplaceId: string;
+    ebayAccountId: string;
+    locationKey: string | null;
+    fulfillmentPolicyId: string | null;
+    returnPolicyId: string | null;
+  }): Promise<ShippingTextContext> {
+    const address = params.locationKey
+      ? (await this.locationAddressesFor(params.storeId)).get(params.locationKey) ?? null
+      : null;
+    const ids = [params.fulfillmentPolicyId, params.returnPolicyId].filter((v): v is string => !!v);
+    const rows: Array<{ ebay_policy_id: string; raw_payload: Record<string, unknown> | null }> = ids.length
+      ? await this.db.query(
+          `SELECT DISTINCT ON (ebay_policy_id) ebay_policy_id, raw_payload FROM ebay_business_policies
+            WHERE ebay_account_id = $1 AND ebay_policy_id = ANY($2::text[])
+            ORDER BY ebay_policy_id, updated_at DESC`,
+          [params.ebayAccountId, ids],
+        )
+      : [];
+    const raw = (id: string | null) => rows.find((r) => r.ebay_policy_id === id)?.raw_payload ?? null;
+    return shippingContextFrom({
+      address,
+      fulfillmentPolicy: raw(params.fulfillmentPolicyId),
+      returnPolicy: raw(params.returnPolicyId),
+      marketplaceId: params.marketplaceId,
+    });
+  }
+
+  private async locationAddressesFor(storeId: string) {
+    const cached = this.locationAddresses.get(storeId);
+    if (cached && Date.now() - cached.at < LOCATION_TTL_MS) return cached.byKey;
+    const byKey = new Map<string, { city?: string | null; stateOrProvince?: string | null; country?: string | null }>();
+    for (let offset = 0; offset < 200; offset += 50) {
+      const { locations, total } = await this.inventoryApi.getLocations(storeId, 50, offset);
+      for (const l of locations) byKey.set(l.merchantLocationKey, l.location?.address ?? {});
+      if (offset + locations.length >= total || locations.length < 50) break;
+    }
+    this.locationAddresses.set(storeId, { at: Date.now(), byKey });
+    return byKey;
   }
 
   /** The report shows policy names, not eBay's policy numbers. */

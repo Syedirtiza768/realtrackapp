@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 — Fashion descriptions: shipping and returns text follows the listing's location and policies
+
+- The fashion stores' descriptions come from MergeKart (SellerPundit) EJS templates, one per store. MergeKart does not pass the item location or the business policies into a template, so `artistic_USA`, `PrimeWardrobe_New` and `FashionStoryNewUpdated` printed a fixed origin ("Ships from Texas, USA", "warehouse in Farmers Branch", "No customs or import fees for US buyers", "returns within 30 days", "Free shipping across USA") on every listing, including the thousands located in Karachi or Dubai under the PK / UAE policies.
+- **MergeKart templates (changed 2026-12-16 06:25 UTC, user-approved wording):** those three templates now say only things that are true for every listing: "Ships with tracking", "The item location, delivery time and shipping cost are shown in this listing's Shipping section", "Import duties and taxes may apply to international shipments", "Returns are accepted as shown in this listing's return policy". The originals are backed up in `outputs/mergekart-template-backup-20261216/` (not committed).
+- **Omni:** new `fashion-batch-publish/fashion-shipping-text.ts` rewrites those template lines (and the older Texas / UK / Dubai wording) from the listing's merchant location address and its fulfillment and return policy, e.g. "Ships from Karachi, Pakistan", handling "within 1 business day", "Returns are accepted within 30 days"; customs "No customs or import fees" only when the item is in the marketplace's own country. `FashionLiveUpdateService.update` applies it to Inventory listings whenever the description is updated, and keeps a live MergeKart template instead of replacing it with a "Description for <SKU>" catalogue placeholder. Tests: `fashion-shipping-text.spec.ts` (15).
+- **Live listings:** every published fashion Inventory offer was rewritten with the same module (see `docs/operations/` run notes and the decision log).
+
 ## 2026-12-15 — PIM: export for eBay Seller Hub
 
 - The PIM Products tab has **Export for eBay Seller Hub**. It downloads a zip of upload-ready listing files (Action=Add, eBay Motors, USD) for the current filters or the selected rows. Each listing carries every item specific as a `C:` column, full-size photo URLs (up to 24) and one vehicle compatibility row per year (up to eBay's 3,000). The zip also holds a per-SKU report and a README.
