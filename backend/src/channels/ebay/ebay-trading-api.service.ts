@@ -706,6 +706,58 @@ export class EbayTradingApiService {
   }
 
   /**
+   * Items of up to 50 SKUs whose end time falls in `window` (GetSellerList +
+   * SKUArray). With a window from now on the items are the live ones; with a
+   * window in the past they are the ended ones, with their ListingStatus.
+   * Returns how many Trading calls it made (all from the shared pool).
+   */
+  async findItemsBySkuInWindow(
+    storeId: string,
+    skus: string[],
+    window: { from: Date; to: Date },
+    marketplaceId?: string | null,
+    maxPages = 5,
+  ): Promise<{ items: Array<{ itemId: string; sku: string | null; listingStatus: string }>; calls: number }> {
+    const skuXml = skus
+      .slice(0, 50)
+      .map((value) => `<SKU>${value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</SKU>`)
+      .join('');
+    const items: Array<{ itemId: string; sku: string | null; listingStatus: string }> = [];
+    let calls = 0;
+    for (let page = 1; page <= maxPages; page++) {
+      const body = `<?xml version="1.0" encoding="utf-8"?>
+<GetSellerListRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+  <EndTimeFrom>${this.formatTradingDate(window.from)}</EndTimeFrom>
+  <EndTimeTo>${this.formatTradingDate(window.to)}</EndTimeTo>
+  <SKUArray>${skuXml}</SKUArray>
+  <GranularityLevel>Coarse</GranularityLevel>
+  <Pagination>
+    <EntriesPerPage>200</EntriesPerPage>
+    <PageNumber>${page}</PageNumber>
+  </Pagination>
+</GetSellerListRequest>`;
+      calls += 1;
+      const xml = await this.postTradingRequest(storeId, 'GetSellerList', body, marketplaceId);
+      if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+        throw new Error(tagValue(xml, 'LongMessage') ?? 'GetSellerList by SKU failed');
+      }
+      for (const block of xml.match(/<Item>[\s\S]*?<\/Item>/gi) ?? []) {
+        const itemId = tagValue(block, 'ItemID');
+        if (!itemId) continue;
+        items.push({
+          itemId,
+          sku: decodeXmlEntities(tagValue(block, 'SKU')),
+          listingStatus: tagValue(block, 'ListingStatus') ?? 'Active',
+        });
+      }
+      if (!/<HasMoreItems>\s*true\s*<\/HasMoreItems>/i.test(xml)) break;
+    }
+    return { items, calls };
+  }
+
+  /**
    * The seller's live listings that carry `sku` (or any of up to 50 SKUs), read from eBay itself
    * (GetSellerList + SKUArray), so it finds listings Omni's mirror has not
    * synced yet. eBay returns listings from every site of the seller. The

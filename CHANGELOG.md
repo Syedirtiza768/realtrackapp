@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 — Listing liveness covers Trading-only listings
+
+- `ListingLivenessService` only read Inventory offers; listings with no offer (Trading-only) relied on the weekly mirror, which misses listings ended outside Omni, so 3,905 ended listings still showed as published (122 fashion, 3,783 auto-parts; corrected by hand the same day, see `docs/context/KNOWN_ISSUES.md`).
+- New Trading pass, daily at 08:30 UTC (`LISTING_LIVENESS_TRADING_CRON`) and on demand with `POST /api/published-listings/liveness/reconcile` body `{ trading: true }`: per store, `GetSellerList` + `SKUArray` (50 SKUs per call; new `EbayTradingApiService.findItemsBySkuInWindow`) finds the items ending from now on (live); for rows not found live, the same SKUs over the past 119 days give the ended items. Only a row whose exact ItemID comes back ended is marked ended (channel + mirror row), then the usual product pass runs. Rows found live get `last_synced_at = now()`, and stores are taken oldest-checked first.
+- Guards: at most `LISTING_LIVENESS_TRADING_MAX_CALLS` (800) Trading calls per run, and it does not start or stops when the shared Trading pool has fewer than `LISTING_LIVENESS_TRADING_MIN_REMAINING` (2,000) calls left or the allowance cannot be read. A store whose login fails is skipped. `EbayTradingQuotaService` is now exported by `EbayIntegrationsModule`.
+- Tests: `listing-liveness.service.spec.ts` (12, 5 new).
+
 ## 2026-12-16 — Daily eBay publish cap raised to 20,000 listing/store targets
 
 - Omni's own cap on publish targets per organization per UTC day went from 5,000 to 20,000 (`MAX_DAILY_PUBLISH_TARGETS` and the `EBAY_DAILY_PUBLISH_TARGET_LIMIT` default in code and `docker-compose.yml`). Prod sets the env value in its release override. A job over the cap is still refused with "Daily eBay publish limit exceeded".

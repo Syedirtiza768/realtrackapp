@@ -13,6 +13,10 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-16 — Trading-only liveness: SKU batches, exact ItemID, its own early-day slot
+**Decision:** Trading-only listings are checked with `GetSellerList` + `SKUArray` (50 SKUs per call) instead of one `GetItem` per listing, and a row is ended only when eBay returns that exact ItemID with an ended status in the past 119 days. The pass runs at 08:30 UTC, after eBay's 08:00 reset of the shared Trading pool, with an 800-call cap and a 2,000-call floor.
+**Why:** ~24,000 Trading-only rows would need 24,000 `GetItem` calls against a 5,000/day pool that also serves the order poll, publishing and the cross-store sale sync; SKU batches did all of them in 586 calls on 2026-12-16. The Browse API is not used: it kept answering HTTP 200 for items ended weeks earlier. Exact-ItemID matching means a SKU relisted under a new item still ends the old row, while a SKU eBay does not return at all (changed SKU, ended over 119 days ago) is left alone rather than guessed. The 05:30 UTC slot of the main run would draw on the end of the previous day's pool.
+
 ## 2026-12-16 — Daily publish cap is 20,000 listing/store targets
 **Decision (user):** `MAX_DAILY_PUBLISH_TARGETS` and the `EBAY_DAILY_PUBLISH_TARGET_LIMIT` default go from 5,000 to 20,000.
 **Why:** the 5,000 cap matched the shared Trading pool that `AddFixedPriceItem` used. New listings now use `AddItem` (100,000/day), and the publish gate checks that pool directly, so the cap no longer protects an eBay limit. It still bounds one day's queue; eBay's account selling limits are unchanged.
