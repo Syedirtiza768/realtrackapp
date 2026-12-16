@@ -28,6 +28,8 @@ export interface ShippingTextContext {
   /** Return policy: null when unknown. */
   returnsAccepted?: boolean | null;
   returnDays?: number | null;
+  /** Who pays to send a return back: SELLER (free returns) or BUYER. */
+  returnShippingPayer?: string | null;
 }
 
 export interface ShippingTextResult {
@@ -81,6 +83,14 @@ function esc(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** "Dallas, Texas - United States" → "Dallas, Texas"; "Dubai, AE" → "Dubai". */
+function cleanCity(s: string): string {
+  return s
+    .split(' - ')[0]
+    .replace(/,\s*(United States|USA|US|United Arab Emirates|UAE|AE|Pakistan|PK|United Kingdom|UK|GB)\s*$/i, '')
+    .trim();
+}
+
 function titleCase(s: string): string {
   const t = s.trim();
   // eBay often stores cities in capitals (KARACHI); keep mixed-case input as is.
@@ -92,7 +102,7 @@ function titleCase(s: string): string {
 export function placeLabel(ctx: ShippingTextContext): string | null {
   const country = countryLabel(ctx.country);
   if (!country) return null;
-  const city = ctx.city?.trim() ? titleCase(ctx.city) : null;
+  const city = ctx.city?.trim() ? titleCase(cleanCity(ctx.city)) || null : null;
   const state =
     ctx.country?.toUpperCase() === 'US' && ctx.stateOrProvince?.trim()
       ? US_STATES[ctx.stateOrProvince.trim().toUpperCase()] ?? titleCase(ctx.stateOrProvince)
@@ -129,7 +139,11 @@ function customsSentence(ctx: ShippingTextContext): string {
 
 function returnsSentence(ctx: ShippingTextContext): string {
   if (ctx.returnsAccepted === false) return 'Returns are not accepted for this item, as shown in this listing&#39;s return policy.';
-  if (ctx.returnsAccepted && ctx.returnDays && ctx.returnDays > 0) return `Returns are accepted within ${ctx.returnDays} days.`;
+  if (ctx.returnsAccepted && ctx.returnDays && ctx.returnDays > 0) {
+    const payer = (ctx.returnShippingPayer ?? '').toUpperCase();
+    const who = payer === 'SELLER' ? ' (free return shipping)' : payer === 'BUYER' ? ' (buyer pays return shipping)' : '';
+    return `Returns are accepted within ${ctx.returnDays} days${who}.`;
+  }
   return POLICY_RETURNS;
 }
 
@@ -147,7 +161,7 @@ const RULES: Rule[] = [
     name: 'shippingHeading',
     re: /<h3>(?:Fast (?:US|UK) shipping from [^<]{2,40}|Tracked shipping(?: from [^<]{2,40})?)<\/h3>/g,
     to: (ctx) => {
-      const where = ctx.city?.trim() ? titleCase(ctx.city) : countryLabel(ctx.country);
+      const where = ctx.city?.trim() ? titleCase(cleanCity(ctx.city)).split(',')[0] : countryLabel(ctx.country);
       return `<h3>Tracked shipping${where ? ` from ${esc(where)}` : ''}</h3>`;
     },
   },
@@ -184,7 +198,7 @@ const RULES: Rule[] = [
   },
   {
     name: 'returns',
-    re: /<p>(?:Returns are accepted within \d+ days|Returns are accepted as shown in this listing&#39;s (?:eBay )?return policy|Returns are not accepted for this item, as shown in this listing&#39;s return policy)\.<\/p>/g,
+    re: /<p>(?:Returns are accepted within \d+ days(?: \((?:free return shipping|buyer pays return shipping)\))?|Returns are accepted as shown in this listing&#39;s (?:eBay )?return policy|Returns are not accepted for this item, as shown in this listing&#39;s return policy)\.<\/p>/g,
     to: (ctx) => `<p>${returnsSentence(ctx)}</p>`,
   },
   {
@@ -309,15 +323,24 @@ export function shippingContextFrom(params: {
   marketplaceId?: string | null;
 }): ShippingTextContext {
   const f = params.fulfillmentPolicy ?? null;
-  const r = params.returnPolicy ?? null;
+  const country = params.address?.country ?? null;
+  const buyers = marketplaceCountry(params.marketplaceId);
+  // eBay applies the policy's internationalOverride when the item ships from
+  // outside the marketplace's country (e.g. a Dubai item on eBay US).
+  const abroad = !!country && !!buyers && country.toUpperCase() !== buyers.toUpperCase();
+  const base = params.returnPolicy ?? null;
+  const intl = base ? ((base.internationalOverride ?? base.international_override) as Raw) : null;
+  const r = abroad && intl ? intl : base;
   const accepted = r ? (r.returnsAccepted ?? r.returns_accepted) : undefined;
+  const payer = r ? (r.returnShippingCostPayer ?? r.return_shipping_cost_payer) : undefined;
   return {
     city: params.address?.city ?? null,
     stateOrProvince: params.address?.stateOrProvince ?? null,
-    country: params.address?.country ?? null,
-    marketplaceCountry: marketplaceCountry(params.marketplaceId),
+    country,
+    marketplaceCountry: buyers,
     handlingDays: f ? periodDays(f.handlingTime ?? f.handling_time) : null,
     returnsAccepted: typeof accepted === 'boolean' ? accepted : null,
     returnDays: r ? periodDays(r.returnPeriod ?? r.return_period) : null,
+    returnShippingPayer: typeof payer === 'string' ? payer : null,
   };
 }

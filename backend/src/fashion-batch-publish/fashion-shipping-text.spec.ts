@@ -132,6 +132,9 @@ describe('localizeShippingText', () => {
 
   it('says returns are not accepted when the policy says so', () => {
     const r = localizeShippingText(NEUTRAL, { ...KARACHI, returnsAccepted: false, returnDays: null });
+    expect(localizeShippingText(NEUTRAL, { ...KARACHI, returnShippingPayer: 'SELLER' }).html).toContain(
+      '<p>Returns are accepted within 30 days (free return shipping).</p>',
+    );
     expect(r.html).toContain('Returns are not accepted for this item');
     expect(r.html).toContain('<h3>Fuss-free returns</h3>');
     // and back again once the policy changes
@@ -206,7 +209,28 @@ describe('shippingContextFrom', () => {
       handlingDays: 1,
       returnsAccepted: true,
       returnDays: 30,
+      returnShippingPayer: null,
     });
+  });
+
+  it('uses the international override for an item abroad (UAE stock on eBay US)', () => {
+    const uae = {
+      returnsAccepted: false,
+      internationalOverride: { returnsAccepted: true, returnPeriod: { unit: 'DAY', value: 30 }, returnShippingCostPayer: 'BUYER' },
+    };
+    const abroad = shippingContextFrom({ address: { city: 'Dubai', country: 'AE' }, returnPolicy: uae, marketplaceId: 'EBAY_US' });
+    expect(abroad).toMatchObject({ returnsAccepted: true, returnDays: 30, returnShippingPayer: 'BUYER' });
+    expect(localizeShippingText('<p>Returns are accepted within 30 days.</p>', abroad).html).toBe(
+      '<p>Returns are accepted within 30 days (buyer pays return shipping).</p>',
+    );
+    // A US item under the same policy is domestic: no returns.
+    const home = shippingContextFrom({ address: { city: 'Dallas', country: 'US' }, returnPolicy: uae, marketplaceId: 'EBAY_US' });
+    expect(home.returnsAccepted).toBe(false);
+  });
+
+  it('cleans city names that carry a region or country', () => {
+    expect(placeLabel({ city: 'Dallas, Texas - United States', country: 'US' })).toBe('Dallas, Texas, USA');
+    expect(placeLabel({ city: 'Dubai, AE', country: 'AE' })).toBe('Dubai, UAE');
   });
 
   it('copes with missing data', () => {
