@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-12-11
+**Last reviewed:** 2026-12-16
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,11 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-16 — Store templates stay location-neutral; Omni writes the location into the description
+**Decision:** The MergeKart description templates of the fashion stores carry no location, handling time, return period or customs promise. Omni fills those lines per listing from the offer's merchant location and its fulfillment / return policy (`fashion-shipping-text.ts`), when it updates a listing and in the 2026-12-16 bulk pass over all published fashion offers.
+**Why:** MergeKart applies one template per store and passes only title, photos, specifics, type and condition into it, so a template cannot know where an item is. Stock of one store sits in Dallas, Dubai and Karachi under different policies; the Texas template on Karachi listings misstated the origin, handling and customs. Earlier per-listing fixes (2026-12-07 Dubai wording) were overwritten within about 40 minutes when MergeKart re-applied its template, so the template itself had to stop making location claims; whatever MergeKart pushes now is still true, and Omni's location-specific text is a refinement on top.
+**Also:** MergeKart's `GET /templates/get-all?userId=…` answers without a login. Saving a hand-written EJS template through MergeKart's visual editor would rebuild it from an empty block document, so these templates were updated through `POST /templates/update` with the edited EJS.
 
 ## 2026-12-15 — Virtual stores claim units, not SKUs; once claimed, a product publishes only from My Store
 **Decision:** A claim holds N units of a catalog product. Several people may hold the same SKU, but the total held never exceeds `catalog_products.quantity`. Once any units of an auto-parts product are claimed, the older publish routes refuse that product, so a claim's per-store split is never overwritten with the full catalog quantity. Users limited to assigned stores always publish auto-parts stock from My Store.
