@@ -213,6 +213,8 @@ Descriptions on the fashion stores are MergeKart store templates (see the decisi
 - rewrites the template's shipping / returns lines with `localizeShippingText` from the offer's merchant location (eBay location address, cached 10 minutes per store) and the fulfillment / return policy rows in `ebay_business_policies` (handling time, returns accepted, return period);
 - falls back to the neutral template text when the location or a policy is unknown, and never blocks the update on a lookup error.
 
+A description counts as a MergeKart template (`isTemplateDescription`) by the MergeKart footer, the artistic / PrimeWardrobe tab panes, or the Fashion Story title or its "Shipping Details" heading; the Fashion Story template has no `TITLE & SUBTITLE` marker.
+
 Only Inventory API listings; Trading-only listings keep their description. A change of location or policy without a description update does not rewrite the text.
 
 ## API (`/api/fashion/publish-studio`)

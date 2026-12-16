@@ -268,7 +268,10 @@ export function localizeShippingText(html: string, ctx: ShippingTextContext): Sh
 
 /** A MergeKart store template (not Omni's own generated description). */
 export function isTemplateDescription(html?: string | null): boolean {
-  return !!html && /POWERED BY MERGEKART|<!-- TITLE & SUBTITLE -->|class="ahp ahp0"|class="pwp pwp0"/i.test(html);
+  return (
+    !!html &&
+    /POWERED BY MERGEKART|<!-- TITLE & SUBTITLE -->|class="ahp ahp0"|class="pwp pwp0"|Fashion Story - Premium Collection|<h4>Shipping Details<\/h4>/i.test(html)
+  );
 }
 
 /** Catalogue placeholder such as "Description for AVP-15392-XL". */
