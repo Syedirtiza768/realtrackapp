@@ -180,6 +180,8 @@ describe('helpers', () => {
   it('recognises MergeKart templates and catalogue placeholders', () => {
     expect(isTemplateDescription(TEXAS)).toBe(true);
     expect(isTemplateDescription('<p>Plain</p>')).toBe(false);
+    expect(isTemplateDescription('<title>Fashion Story - Premium Collection</title>')).toBe(true);
+    expect(isTemplateDescription('<h4>Shipping Details</h4><p>Ships with tracking.</p>')).toBe(true);
     expect(isPlaceholderDescription('Description for AVP-15392-XL', 'AVP-15392-XL')).toBe(true);
     expect(isPlaceholderDescription('<p>Description for AVP-1</p>', 'AVP-2')).toBe(false);
     expect(isPlaceholderDescription('', 'AVP-1')).toBe(true);
