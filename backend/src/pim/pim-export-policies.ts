@@ -7,7 +7,9 @@
  *     policy IDs for this eBay account and marketplace);
  *  2. the catalogue profile names on the same SKU (`catalog_products`
  *     `shipping_profile` / `return_profile` / `payment_profile`), if that
- *     account has a policy with exactly that name on the marketplace;
+ *     account has a policy with exactly that name on the marketplace (a name
+ *     stored with an ID suffix, "… - (ID: 257561429017)", matches by that ID,
+ *     then by the name without the suffix);
  *  3. only when the export asks for it, the store's default policy for the
  *     marketplace (`ebay_account_marketplaces`).
  *
@@ -74,6 +76,16 @@ export type ListingPolicies = {
   payment: ResolvedPolicy | null;
 };
 
+/**
+ * "Name - (ID: 257561429017)", "Name (278451831018)" → { name, id }; null when
+ * the text does not end in an eBay policy ID (9+ digits in brackets).
+ */
+export function splitPolicyIdSuffix(text: string): { name: string; id: string } | null {
+  const m = /^(.*?)[\s,-]*\((?:ID:\s*)?(\d{9,})\)\s*$/i.exec(text);
+  if (!m) return null;
+  return { name: m[1].trim(), id: m[2] };
+}
+
 function pick(
   type: PolicyType,
   index: PolicyIndex,
@@ -90,6 +102,17 @@ function pick(
   const profile = String(profileName ?? '').trim();
   if (profile && index.idByName.has(`${type}|${profile}`)) {
     return { name: profile, source: 'profile' };
+  }
+  // Older imports store the name with the policy ID on the end, e.g.
+  // "BLAP shipping policy 1 KG - (ID: 257561429017)". Use that ID if this store
+  // has it, else the name without the suffix if this store has that name.
+  const suffixed = profile ? splitPolicyIdSuffix(profile) : null;
+  if (suffixed) {
+    const byId = index.nameById.get(`${type}|${suffixed.id}`);
+    if (byId) return { name: byId, source: 'profile' };
+    if (suffixed.name && index.idByName.has(`${type}|${suffixed.name}`)) {
+      return { name: suffixed.name, source: 'profile' };
+    }
   }
   const fallbackId = String(defaultId ?? '').trim();
   if (useDefaults && fallbackId) {

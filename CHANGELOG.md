@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18 — PIM Seller Hub export: catalogue policy names stored with an ID suffix
+
+- **Bug:** the stored-policy lookup matched the catalogue profile name exactly, so names saved by older imports with the policy ID on the end (`BLAP shipping policy 1 KG - (ID: 257561429017)`) found no policy and the listing was left out of the file. On prod (2026-12-18, read-only) that was 815 PIM SKUs' shipping profile, and 2,599 return / 1,583 payment profile values in the catalogue.
+- **Fix:** `pim-export-policies.ts` (`splitPolicyIdSuffix`): such a name matches the store's policy with that ID, else the store's policy with the name without the suffix. The file still gets the real policy name, never the ID. Tests in `pim-export-policies.spec.ts` (+2).
+
 ## 2026-12-17 — PIM Seller Hub export: choose a store, use each listing's stored policies
 
 - The PIM **Export for eBay Seller Hub** dialog now takes a connected eBay store (`GET /api/pim/export/stores`) instead of typed policy names, like the catalogue publish dialog. Only EBAY_MOTORS_US stores can be exported (the Motors template).

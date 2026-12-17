@@ -1,4 +1,4 @@
-import { buildPolicyIndex, resolveListingPolicies } from './pim-export-policies.js';
+import { buildPolicyIndex, resolveListingPolicies, splitPolicyIdSuffix } from './pim-export-policies.js';
 
 const index = buildPolicyIndex([
   { policy_type: 'fulfillment', ebay_policy_id: '264471251019', name: 'BL Auto Speedpak shipping policy - Free Shipping' },
@@ -77,6 +77,38 @@ describe('resolveListingPolicies', () => {
       useDefaults: true,
     });
     expect(out.shipping?.source).toBe('profile');
+  });
+
+  it('reads a catalogue name stored with a policy ID suffix', () => {
+    // Suffix ID is a policy of this store: its real name is used.
+    const byId = resolveListingPolicies({
+      index,
+      profile: { shipping_profile: 'Old copy name - (ID: 264471251019)', return_profile: 'BL Auto Return policy 1 (264471195019)' },
+      useDefaults: false,
+    });
+    expect(byId.shipping).toEqual({ name: 'BL Auto Speedpak shipping policy - Free Shipping', source: 'profile' });
+    expect(byId.returns).toEqual({ name: 'BL Auto Return policy 1', source: 'profile' });
+    // Suffix ID is from another account: the name without the suffix is used.
+    const byName = resolveListingPolicies({
+      index,
+      profile: { shipping_profile: 'BLAP shipping policy 3 KG - (ID: 257561429017)' },
+      useDefaults: false,
+    });
+    expect(byName.shipping).toEqual({ name: 'BLAP shipping policy 3 KG', source: 'profile' });
+    // Neither the ID nor the bare name exists here.
+    const none = resolveListingPolicies({
+      index,
+      profile: { shipping_profile: 'Flat: Expedited $29.00, Copy - (ID: 318507418021)' },
+      useDefaults: false,
+    });
+    expect(none.shipping).toBeNull();
+  });
+
+  it('splits only a bracketed 9+ digit ID off the end', () => {
+    expect(splitPolicyIdSuffix('BLAP shipping policy 1 KG - (ID: 257561429017)')).toEqual({ name: 'BLAP shipping policy 1 KG', id: '257561429017' });
+    expect(splitPolicyIdSuffix('Flat: US_ExpeditedSppedPAK $145.00, 3 business (278451831018)')).toEqual({ name: 'Flat: US_ExpeditedSppedPAK $145.00, 3 business', id: '278451831018' });
+    expect(splitPolicyIdSuffix('BLAP shipping policy 3 KG')).toBeNull();
+    expect(splitPolicyIdSuffix('Weight (12)')).toBeNull();
   });
 
   it('writes names, never IDs, and ignores blank values', () => {

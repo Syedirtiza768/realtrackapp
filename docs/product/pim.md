@@ -153,6 +153,7 @@ The Products tab has an **Export for eBay Seller Hub** button next to **Export C
 - Each listing gets its own policies, not one set for the file. For the chosen store (`accountId` + `marketplaceId`), the first source that has a policy wins:
   1. the listing's store override: `listing_store_overrides.policy_overrides` (`fulfillmentPolicyId`, `returnPolicyId`, `paymentPolicyId`), resolved to the policy name;
   2. the catalogue profile names on the same SKU (`catalog_products.shipping_profile`, `return_profile`, `payment_profile`), if the store has a policy with exactly that name for that type;
+     A name stored with the policy ID on the end ("BLAP shipping policy 1 KG - (ID: 257561429017)", "… (278451831018)") is matched by that ID first, then by the name without the suffix (2026-12-18, `splitPolicyIdSuffix`). On prod that recovers 815 shipping profiles plus up to 2,599 return and 1,583 payment profiles that the exact match missed.
   3. only with the policy fallback: the store's default policy (`ebay_account_marketplaces.default_*`).
 - The file writes the policy **name**, never the ID. A listing with no policy from these sources is left out ("no shipping/return/payment policy stored for this store") unless "Leave out products eBay would reject" is off.
 - Pure rules: `backend/src/pim/pim-export-policies.ts` (tests `pim-export-policies.spec.ts`). The README reports how many policies came from each source.
