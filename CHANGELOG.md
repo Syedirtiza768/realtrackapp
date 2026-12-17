@@ -4,13 +4,14 @@
 
 - **Bug:** the stored-policy lookup matched the catalogue profile name exactly, so names saved by older imports with the policy ID on the end (`BLAP shipping policy 1 KG - (ID: 257561429017)`) found no policy and the listing was left out of the file. On prod (2026-12-18, read-only) that was 815 PIM SKUs' shipping profile, and 2,599 return / 1,583 payment profile values in the catalogue.
 - **Fix:** `pim-export-policies.ts` (`splitPolicyIdSuffix`): such a name matches the store's policy with that ID, else the store's policy with the name without the suffix. The file still gets the real policy name, never the ID. Tests in `pim-export-policies.spec.ts` (+2).
+- **Deployed** together with the 2026-12-17 store/stored-policies change as backend and frontend `pimpol-7183102a-20261218` (2026-12-17 20:41 UTC); see docs/architecture/deployment.md.
 
 ## 2026-12-17 — PIM Seller Hub export: choose a store, use each listing's stored policies
 
 - The PIM **Export for eBay Seller Hub** dialog now takes a connected eBay store (`GET /api/pim/export/stores`) instead of typed policy names, like the catalogue publish dialog. Only EBAY_MOTORS_US stores can be exported (the Motors template).
 - Each listing's shipping, return and payment policy is the one already stored for it on that store: the store override (`listing_store_overrides`), then the catalogue profile name (`catalog_products`) if the store has that policy. An optional fallback uses the store's default policy. Listings with none are left out and reported.
 - `GET /api/pim/products/export-ebay.zip` accepts `storeId` and `policyFallback`; the typed policy fields still work without a store. Rules in `pim-export-policies.ts`, tests in `pim-export-policies.spec.ts`.
-- Not deployed. Untested against PostgreSQL (the `int.spec` suite was not run).
+- Deployed 2026-12-17 20:41 UTC as `pimpol-7183102a-20261218` (see the 2026-12-18 entry). Read-only smoke on prod data passed; the `int.spec` suite was not run.
 
 ## 2026-12-17 — PIM Seller Hub export: compatibility cap 2,999
 
