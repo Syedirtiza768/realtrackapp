@@ -4,6 +4,8 @@ import {
   resolveInventoryLocationAddress,
   resolvePreferredMerchantLocationKey,
   DEFAULT_MERCHANT_LOCATION_KEY,
+  correctUaeCityCountry,
+  resolveTradingItemLocation,
 } from './ebay-inventory-location.util.js';
 
 function mockConfig(values: Record<string, string> = {}): {
@@ -171,5 +173,87 @@ describe('ebay-inventory-location.util', () => {
       },
     ]);
     expect(key).toBeUndefined();
+  });
+
+  describe('resolveTradingItemLocation', () => {
+    const store = { storeName: 'Parts Bazar 360', config: {} };
+    const dubai = (name: string) => ({
+      name,
+      location: { address: { city: 'Dubai', country: 'AE' } },
+    });
+
+    it('sends the city, not the location name, as the item location', () => {
+      expect(
+        resolveTradingItemLocation(
+          mockConfig() as never,
+          store,
+          dubai('Parts Bazar 360 - Dubai') as never,
+        ),
+      ).toEqual({ location: 'Dubai', country: 'AE', postalCode: null });
+    });
+
+    it('falls back to Dubai, AE (not the marketplace country) when the location is unreadable', () => {
+      expect(
+        resolveTradingItemLocation(mockConfig() as never, store, null),
+      ).toEqual({ location: 'Dubai', country: 'AE', postalCode: null });
+    });
+
+    it('ignores a leftover US location and an incomplete address', () => {
+      const houston = {
+        location: {
+          address: { city: 'Houston', country: 'US', postalCode: '77001' },
+        },
+      };
+      expect(
+        resolveTradingItemLocation(mockConfig() as never, store, houston as never),
+      ).toEqual({ location: 'Dubai', country: 'AE', postalCode: null });
+      const noCountry = { location: { address: { city: 'Dubai', country: '' } } };
+      expect(
+        resolveTradingItemLocation(mockConfig() as never, store, noCountry as never)
+          .country,
+      ).toBe('AE');
+    });
+
+    it('keeps another UAE city from the live address', () => {
+      const sharjah = {
+        location: { address: { city: 'Sharjah', country: 'ARE' } },
+      };
+      expect(
+        resolveTradingItemLocation(mockConfig() as never, store, sharjah as never),
+      ).toEqual({ location: 'Sharjah', country: 'AE', postalCode: null });
+    });
+
+    it('uses the store ship-from address when eBay has no location', () => {
+      expect(
+        resolveTradingItemLocation(
+          mockConfig() as never,
+          {
+            storeName: 'X',
+            config: { shipFromAddress: { city: 'Abu Dhabi', country: 'AE' } },
+          },
+          null,
+        ),
+      ).toEqual({ location: 'Abu Dhabi', country: 'AE', postalCode: null });
+    });
+  });
+
+  describe('correctUaeCityCountry', () => {
+    it('moves a Dubai listing stored with country US to AE', () => {
+      expect(
+        correctUaeCityCountry({
+          location: 'Dubai',
+          country: 'US',
+          postalCode: '77001',
+          title: 't',
+        }),
+      ).toEqual({ location: 'Dubai', country: 'AE', postalCode: null, title: 't' });
+    });
+
+    it('leaves non-UAE cities and correct listings alone', () => {
+      const us = { location: 'Dallas', country: 'US', postalCode: '75234' };
+      expect(correctUaeCityCountry(us)).toBe(us);
+      const ae = { location: 'Dubai', country: 'AE', postalCode: null };
+      expect(correctUaeCityCountry(ae)).toBe(ae);
+    });
   });
 });

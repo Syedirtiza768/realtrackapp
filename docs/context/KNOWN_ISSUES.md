@@ -114,6 +114,17 @@ in manual review; do not force-retry them until title selection is fixed.
 
 ## High Priority Issues
 
+### Live auto-parts listings located "Dubai, United States"
+
+**Type**: Data (live eBay listings)
+**Severity**: High
+**Status**: Open (found 2026-12-17); Omni's own publish path fixed the same day
+
+**Description**: A Browse API sample on 2026-12-17 (60 random live USD listings per store) found listings whose item location is city Dubai with country US. None had an Omni publish record (`ebay_listing_channels`); they came from Seller Hub or third-party uploads. Share of the sample: K. Southern Cross Auto Parts - AU ~50 % (started 2026-09-20 to 2026-11-27), VW & RR ~20 % (2026-12-08), K. TOYOTA LEXUS NISSAN ~12 % (2026-12-07), Salvage Auto Parts ~7 % (2026-12-08), BLACKLINEAUTOPARTS ~3 % (2026-12-08). Not sampled (Browse rate limit): Heritage uk, outbackprecisionspecialists AUS, K. Brit Auto Depot - UK, K. Salvage Dismantlers - DE. Omni-published listings sampled all read Dubai, AE; recent Parts Bazar 360 / outbackprecisionspecialists ones show the location name ("Parts Bazar 360 - Dubai") as the city, the Omni bug fixed on 2026-12-17 (see CHANGELOG).
+
+**Fix needed**: revise `Country` to AE on each affected listing. Through the Trading API that is one ReviseItem per listing against the shared 5,000/day pool (also used by the 1-minute order poll), so it must be batched over days; a Seller Hub revise upload does not use the API pool. Count the affected listings first with `GetSellerList` (`OutputSelector` ItemID, Location, Country; 200 per call).
+
+
 ### R20: Bulk Publish Progress Marked Running Listings as Failed After One Network Blip
 
 **Type**: Reliability bug (UI reporting)
