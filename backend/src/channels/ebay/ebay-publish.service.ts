@@ -7,6 +7,10 @@ import {
 import type { ProductVertical } from '../../verticals/vertical.types.js';
 import { isDedicatedFashionStore } from '../../verticals/vertical.config.js';
 import { ConfigService } from '@nestjs/config';
+import {
+  resolvePreferredMerchantLocationKey,
+  resolveTradingItemLocation,
+} from './ebay-inventory-location.util.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { Store } from '../entities/store.entity.js';
@@ -2239,37 +2243,32 @@ export class EbayPublishService {
         });
       }
 
-      const storeConfig = (store.config ?? {}) as Record<string, unknown>;
-      const locationKey =
-        req.merchantLocationKey?.trim() ||
-        store.locationKey?.trim() ||
-        (typeof storeConfig.locationKey === 'string'
-          ? storeConfig.locationKey.trim()
-          : '');
-      const liveLocation = locationKey
-        ? await this.inventoryApi.getLocation(storeId, locationKey).catch(() => null)
-        : null;
-      const address = liveLocation?.location?.address;
-      const location =
-        liveLocation?.name?.trim() ||
-        address?.city?.trim() ||
-        (typeof storeConfig.location === 'string'
-          ? storeConfig.location.trim()
-          : '') ||
-        store.storeName;
+      // Legacy keys ("default", "US") are normalised to AE_Dubai here, as
+      // they are for Inventory API offers.
+      const locationKey = resolvePreferredMerchantLocationKey(
+        this.config,
+        store,
+        req.merchantLocationKey,
+      );
+      const liveLocation = await this.inventoryApi
+        .getLocation(storeId, locationKey)
+        .catch((err: unknown) => {
+          this.logger.warn(
+            `Could not read inventory location "${locationKey}" for "${store.storeName}"; using the Dubai, AE ship-from default: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          return null;
+        });
+      // City and country come from the location's address (never its name,
+      // never the marketplace's country). See resolveTradingItemLocation.
+      const { location, country, postalCode } = resolveTradingItemLocation(
+        this.config,
+        store,
+        liveLocation,
+      );
       const marketplaceId = this.resolvePublishMarketplaceId(
         account,
         store,
       );
-      const country =
-        address?.country?.trim() ||
-        (marketplaceId === 'EBAY_GB'
-          ? 'GB'
-          : marketplaceId === 'EBAY_DE'
-            ? 'DE'
-            : marketplaceId === 'EBAY_AU'
-              ? 'AU'
-              : 'US');
       const created = await this.tradingApi.addFixedPriceItem(
         storeId,
         {
@@ -2291,7 +2290,7 @@ export class EbayPublishService {
           listingDuration: req.listingDuration ?? 'GTC',
           location,
           country,
-          postalCode: address?.postalCode?.trim() || null,
+          postalCode,
           conditionDescription: req.conditionDescription,
           paymentProfileId: req.paymentPolicyId,
           shippingProfileId: req.fulfillmentPolicyId,

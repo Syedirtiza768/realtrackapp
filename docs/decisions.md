@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-12-16
+**Last reviewed:** 2026-12-17
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,10 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-17 — Trading item location comes from the address, never the marketplace
+**Decision:** a new Trading listing's `<Location>` is the warehouse city and `<Country>` its country, taken from the eBay inventory location's address only when that address is complete and in the UAE; otherwise from the store's ship-from address and env defaults (Dubai, AE). The location's *name* and the listing's marketplace are never used.
+**Why:** the location name is "<store> - Dubai" (that is how Omni provisions it), and eBay shows `<Location>` to buyers as the city. The marketplace fallback turned every unreadable location into "Dubai, United States" on eBay US/Motors. All auto-parts stores ship from the UAE, the same rule `ensureMerchantLocation` already applies to Inventory offers.
 
 ## 2026-12-16 — Trading-only liveness: SKU batches, exact ItemID, its own early-day slot
 **Decision:** Trading-only listings are checked with `GetSellerList` + `SKUArray` (50 SKUs per call) instead of one `GetItem` per listing, and a row is ended only when eBay returns that exact ItemID with an ended status in the past 119 days. The pass runs at 08:30 UTC, after eBay's 08:00 reset of the shared Trading pool, with an 800-call cap and a 2,000-call floor.

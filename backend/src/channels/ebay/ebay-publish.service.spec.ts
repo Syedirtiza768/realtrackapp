@@ -1305,4 +1305,59 @@ describe('EbayPublishService', () => {
       ).toBe(false);
     });
   });
+
+  describe('Trading AddItem item location', () => {
+    const store = {
+      id: 'store-1',
+      storeName: 'VW & RR',
+      locationKey: 'AE_Dubai',
+      config: {},
+    } as any;
+
+    function addItemSpy() {
+      const addFixedPriceItem = jest
+        .fn()
+        .mockResolvedValue({ itemId: 'item-1' });
+      (svc as any).tradingApi = { addFixedPriceItem };
+      (svc as any).resolvePublishMarketplaceId = () => 'EBAY_MOTORS_US';
+      (svc as any).tradingConditionId = () => 3000;
+      return addFixedPriceItem;
+    }
+
+    it('sends Dubai, AE when the eBay location cannot be read (was Dubai, US)', async () => {
+      const addFixedPriceItem = addItemSpy();
+      inventoryApi.getLocation = jest.fn().mockRejectedValue(new Error('401'));
+      await (svc as any)
+        .publishViaTradingApi(store, 'store-1', validRequest(), null)
+        .catch(() => undefined);
+      expect(addFixedPriceItem).toHaveBeenCalled();
+      expect(addFixedPriceItem.mock.calls[0][1]).toMatchObject({
+        location: 'Dubai',
+        country: 'AE',
+        postalCode: null,
+      });
+    });
+
+    it('sends the location city, not its name, and normalises a legacy key', async () => {
+      const addFixedPriceItem = addItemSpy();
+      inventoryApi.getLocation = jest.fn().mockResolvedValue({
+        merchantLocationKey: 'AE_Dubai',
+        name: 'VW & RR - Dubai',
+        location: { address: { city: 'Dubai', country: 'AE' } },
+      });
+      await (svc as any)
+        .publishViaTradingApi(
+          store,
+          'store-1',
+          validRequest({ merchantLocationKey: 'default' }),
+          null,
+        )
+        .catch(() => undefined);
+      expect(inventoryApi.getLocation).toHaveBeenCalledWith('store-1', 'AE_Dubai');
+      expect(addFixedPriceItem.mock.calls[0][1]).toMatchObject({
+        location: 'Dubai',
+        country: 'AE',
+      });
+    });
+  });
 });

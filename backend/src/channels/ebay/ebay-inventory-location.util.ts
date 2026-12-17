@@ -203,6 +203,76 @@ export function pickPreferredInventoryLocationKey(
   return ranked[0]?.merchantLocationKey;
 }
 
+export interface TradingItemLocation {
+  /** Trading <Location>: the city buyers see, e.g. "Dubai". */
+  location: string;
+  /** Trading <Country>: ISO 3166 alpha-2, e.g. "AE". */
+  country: string;
+  /** Trading <PostalCode>; omitted for UAE, which has no postal codes. */
+  postalCode: string | null;
+}
+
+/**
+ * Item location for a Trading AddItem listing.
+ *
+ * The listing's city and country come from the eBay inventory location's
+ * address, else from the store's ship-from address and the env defaults
+ * (Dubai, AE). Two mistakes this replaces (2026-12-17):
+ * - the location *name* ("Parts Bazar 360 - Dubai") was sent as the city,
+ *   so buyers saw the store name in the item location;
+ * - when the location could not be read, the country fell back to the
+ *   marketplace's country (US for eBay US/Motors), so the item showed as
+ *   "Dubai, United States".
+ * The marketplace never decides the item's country.
+ */
+export function resolveTradingItemLocation(
+  config: ConfigService,
+  store?: Pick<Store, 'storeName' | 'config'> | null,
+  liveLocation?: Pick<EbayLocation, 'location'> | null,
+): TradingItemLocation {
+  const fallback = resolveInventoryLocationAddress(config, store);
+  const live = liveLocation?.location?.address;
+  const liveCountry = normalizeCountryCode(live?.country);
+  const liveCity = live?.city?.trim();
+
+  // Use the live address only when it is complete and in the UAE, the same
+  // rule ensureMerchantLocation applies to non-fashion stores. A half-filled
+  // eBay location must not pair its city with the fallback country, and a
+  // leftover US location (Houston) must not decide where the item is.
+  const useLive = Boolean(liveCountry === 'AE' && liveCity);
+  const country = useLive
+    ? liveCountry!
+    : (normalizeCountryCode(fallback.country) ?? 'AE');
+  const location = (useLive ? liveCity! : fallback.city) || 'Dubai';
+  const rawPostal = useLive ? live?.postalCode : fallback.postalCode;
+  const postalCode =
+    country === 'AE' ? null : rawPostal?.trim() ? rawPostal.trim() : null;
+  return { location, country, postalCode };
+}
+
+/**
+ * A listing whose city is Dubai (or another UAE emirate) is in the UAE, so its
+ * country is AE whatever an older upload stored (live listings on 2026-12-17
+ * showed "Dubai, US"). Used when an existing listing's location is copied.
+ */
+export function correctUaeCityCountry<
+  T extends { location?: string | null; country?: string | null; postalCode?: string | null },
+>(input: T): T {
+  const city = input.location?.trim().toLowerCase() ?? '';
+  const isUaeCity = /\b(dubai|sharjah|abu dhabi|ajman|ras al khaimah|fujairah|umm al quwain)\b/.test(
+    city,
+  );
+  if (!isUaeCity || normalizeCountryCode(input.country) === 'AE') return input;
+  return { ...input, country: 'AE', postalCode: null };
+}
+
+function normalizeCountryCode(value?: string | null): string | undefined {
+  const upper = value?.trim().toUpperCase();
+  if (!upper) return undefined;
+  if (upper === 'ARE' || upper === 'UNITED ARAB EMIRATES') return 'AE';
+  return /^[A-Z]{2}$/.test(upper) ? upper : undefined;
+}
+
 /** Payload for POST /sell/inventory/v1/location/{merchantLocationKey} */
 export function buildDefaultInventoryLocationPayload(
   config: ConfigService,

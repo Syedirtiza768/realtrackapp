@@ -17,6 +17,7 @@ import type {
   EbayCompatibilityPayload,
   EbayOffer,
 } from '../../channels/ebay/ebay-api.types.js';
+import { correctUaeCityCountry } from '../../channels/ebay/ebay-inventory-location.util.js';
 import { ListingActionLogWriterService } from '../../integrations/ebay/services/listing-action-log-writer.service.js';
 import { EbayListingChannel } from '../../integrations/ebay/entities/ebay-listing-channel.entity.js';
 import { EbayPublishedListing } from '../entities/ebay-published-listing.entity.js';
@@ -451,7 +452,9 @@ export class PublishedListingsActionService {
         listing.storeId,
         resolvedOfferId,
       );
-      const input = this.toTradingRelistInput(listing, details, offer);
+      const input = correctUaeCityCountry(
+        this.toTradingRelistInput(listing, details, offer),
+      );
 
       try {
         if (offer.status?.toUpperCase() === 'PUBLISHED') {

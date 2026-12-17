@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-17 — Auto-parts Trading listings: item location is always the city and country of the UAE warehouse
+
+- **Bug:** `EbayPublishService.publishViaTradingApi` (every new non-fashion listing: car parts, FEBEST, PIM, My Store, publish to another store) built the Trading `<Location>`/`<Country>` itself. It sent the eBay inventory location's *name* as the city, so recent Parts Bazar 360 and outbackprecisionspecialists listings show "Parts Bazar 360 - Dubai" / "outbackprecisionspecialists AUS - Dubai" as the item location. When the location could not be read (missing key, token or API error), the country fell back to the marketplace's country, `US` for eBay US/Motors, giving "Dubai, United States"; and a legacy key such as `default` was passed through unread.
+- **Fix:** new `resolveTradingItemLocation` in `ebay-inventory-location.util.ts`: city and country come from the location's address when it is complete and in the UAE, otherwise from the store's ship-from address and the env defaults (Dubai, AE). The marketplace never sets the item's country, and no postal code is sent for AE. The key is resolved with `resolvePreferredMerchantLocationKey` (legacy keys become `AE_Dubai`), and an unreadable location is logged instead of silently swallowed.
+- **Relist:** relisting a listing through Trading copies its old location; `correctUaeCityCountry` now moves a Dubai/Sharjah/… city stored with a non-AE country to AE.
+- **Data (prod, 2026-12-17):** 14 `ebay_account_marketplaces` rows (Parts Bazar 360 and inactive accounts) had the legacy key `default`; all now `AE_Dubai` (backup table `location_key_backup_20261217`). All 150 marketplace rows read `AE_Dubai`.
+- **Live listings not created by Omni** (Seller Hub / third-party uploads) also show "Dubai, US": a Browse sample on 2026-12-17 found them on K. Southern Cross Auto Parts - AU (~50 % of live listings, started Sept–Nov), VW & RR (~20 %, 8 Dec), K. TOYOTA LEXUS NISSAN (~12 %, 7 Dec), Salvage Auto Parts (~7 %, 8 Dec) and BLACKLINEAUTOPARTS (~3 %, 8 Dec). Every Omni-published listing sampled read Dubai, AE. Those listings need a revise; see `docs/context/KNOWN_ISSUES.md`.
+- Tests: `ebay-inventory-location.util.spec.ts` (+7), `ebay-publish.service.spec.ts` (+2; the 15 failures already on main are unchanged).
+
 ## 2026-12-16 — Listing liveness covers Trading-only listings
 
 - `ListingLivenessService` only read Inventory offers; listings with no offer (Trading-only) relied on the weekly mirror, which misses listings ended outside Omni, so 3,905 ended listings still showed as published (122 fashion, 3,783 auto-parts; corrected by hand the same day, see `docs/context/KNOWN_ISSUES.md`).
