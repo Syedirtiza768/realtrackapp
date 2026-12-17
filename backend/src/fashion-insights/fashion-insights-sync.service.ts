@@ -38,10 +38,14 @@ const EVENTS_CAP = 2900;
 const MAX_RECORD_CAP_SPLITS = 14;
 const MIN_SPLIT_WINDOW_MS = 15_000;
 
-/** eBay refuses a GetSellerList window that holds more than 3000 listings. */
-function isRecordCapError(err: unknown): boolean {
+/**
+ * A window worth halving: eBay refuses it for more than 3000 records, or the
+ * call timed out (a 24h window of bulk revises took longer than the 60s Trading
+ * timeout on 2026-12-17). A smaller window fits both.
+ */
+function isSplittableWindowError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
-  return /only 3000 results are supported|resulted in \d+ records/i.test(
+  return /only 3000 results are supported|resulted in \d+ records|timeout of \d+ms exceeded|ECONNABORTED|ETIMEDOUT/i.test(
     message,
   );
 }
@@ -329,7 +333,7 @@ export class FashionInsightsSyncService {
       const splittable =
         depth < MAX_RECORD_CAP_SPLITS &&
         to.getTime() - from.getTime() > MIN_SPLIT_WINDOW_MS;
-      if (!isRecordCapError(err) || !splittable) throw err;
+      if (!isSplittableWindowError(err) || !splittable) throw err;
       const mid = new Date(
         from.getTime() + (to.getTime() - from.getTime()) / 2,
       );

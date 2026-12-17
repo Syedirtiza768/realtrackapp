@@ -65,6 +65,30 @@ describe('FashionInsightsSyncService record-cap handling', () => {
     expect(covered).toBe(to.getTime() - from.getTime());
   });
 
+  it('halves a window whose Trading call timed out', async () => {
+    const detailCalls: Array<{ from: number; to: number }> = [];
+    const trading = {
+      getSellerEventsXml: jest.fn().mockResolvedValue(''),
+      getSellerListDetailXml: jest.fn(async (_s: string, w: Window) => {
+        if (w.startFrom && w.startTo) {
+          const span = w.startTo.getTime() - w.startFrom.getTime();
+          detailCalls.push({ from: w.startFrom.getTime(), to: w.startTo.getTime() });
+          if (span > 3 * HOUR) throw new Error('timeout of 60000ms exceeded');
+        }
+        return { xml: '', totalPages: 1 };
+      }),
+    };
+    const service = new FashionInsightsSyncService(trading as never, {} as never, {} as never, {} as never, {} as never);
+    const from = new Date('2026-12-16T16:20:00Z');
+    const to = new Date('2026-12-17T16:20:00Z');
+    await expect(
+      (service as unknown as { applyChanges: (s: string, st: string, f: Date, t: Date) => Promise<number> })
+        .applyChanges('artistichaulusa', 'store-1', from, to),
+    ).resolves.toBe(0);
+    const accepted = detailCalls.filter((c) => c.to - c.from <= 3 * HOUR);
+    expect(accepted.reduce((s, c) => s + (c.to - c.from), 0)).toBe(to.getTime() - from.getTime());
+  });
+
   it('rethrows other eBay errors without splitting the window', async () => {
     const { trading, applyChanges } = makeService(() => false);
     trading.getSellerListDetailXml.mockImplementation(async (_s: string, w: Window) => {
