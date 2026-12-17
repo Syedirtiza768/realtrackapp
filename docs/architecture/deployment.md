@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Daily publish cap 20,000 (2026-12-16 09:39 UTC, main `87e2aa6b`) — current backend
+## Trading item location = UAE warehouse city/country (2026-12-17 06:05 UTC, main `48ca9b7a`) — current backend
+
+Backend `tradeloc-39c100fc-20261217` = live `dailycap-87e2aa6b-20261216` + three compiled files built at `39c100fc` (PR #59): `channels/ebay/ebay-inventory-location.util.js`, `channels/ebay/ebay-publish.service.js`, `published-listings/services/published-listings-action.service.js` (none touched by PR #58). Release dir `/home/ubuntu/realtrackapp-tradeloc-39c100fc-20261217/`; its `backend.release.yml` replaces dailycap's in the chain and keeps `EBAY_DAILY_PUBLISH_TARGET_LIMIT: "20000"`. Compose config differs only in the image. Smoke load + location logic OK; switched 06:05:11 UTC with the Studio queue paused ~37 s, healthy 06:05:46; no migration. `rollback.sh` → `dailycap-87e2aa6b-20261216`. The staged `liveness-trading-581d86b3-20261216` image predates PR #59: rebuild it from main before switching or this fix is dropped.
+
+## Daily publish cap 20,000 (2026-12-16 09:39 UTC, main `87e2aa6b`) — superseded by tradeloc-39c100fc
 
 Backend `dailycap-87e2aa6b-20261216` = live `additem-fb9e9111-20261216` + whole dist built at `87e2aa6b` (PR #55). Only `integrations/ebay/services/ebay-multi-store-listing.service.js` differs (`MAX_DAILY_PUBLISH_TARGETS` 20,000). The release override `/home/ubuntu/realtrackapp-dailycap-87e2aa6b-20261216/backend.release.yml` sets the image and `EBAY_DAILY_PUBLISH_TARGET_LIMIT: "20000"`, because the server's base compose still defaults it to 5000. **Later backend releases must keep that env line** (replace this override in the chain with one that carries it), or the cap drops back to 5,000. Compose config differs only in that env line and the image. Switched 09:39:03 UTC with the Studio queue paused ~40 s; no migration; smoke load OK. `rollback.sh` → `additem-fb9e9111-20261216` (env back to 5000).
 

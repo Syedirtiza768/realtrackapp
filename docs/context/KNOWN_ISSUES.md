@@ -122,11 +122,25 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **Type**: Data (live eBay listings)
 **Severity**: High
-**Status**: Open (found 2026-12-17); Omni's own publish path fixed the same day
+**Status**: Fix running (found and counted 2026-12-17); Omni's own publish path fixed and live the same day (`tradeloc-39c100fc`)
 
-**Description**: A Browse API sample on 2026-12-17 (60 random live USD listings per store) found listings whose item location is city Dubai with country US. None had an Omni publish record (`ebay_listing_channels`); they came from Seller Hub or third-party uploads. Share of the sample: K. Southern Cross Auto Parts - AU ~50 % (started 2026-09-20 to 2026-11-27), VW & RR ~20 % (2026-12-08), K. TOYOTA LEXUS NISSAN ~12 % (2026-12-07), Salvage Auto Parts ~7 % (2026-12-08), BLACKLINEAUTOPARTS ~3 % (2026-12-08). Not sampled (Browse rate limit): Heritage uk, outbackprecisionspecialists AUS, K. Brit Auto Depot - UK, K. Salvage Dismantlers - DE. Omni-published listings sampled all read Dubai, AE; recent Parts Bazar 360 / outbackprecisionspecialists ones show the location name ("Parts Bazar 360 - Dubai") as the city, the Omni bug fixed on 2026-12-17 (see CHANGELOG).
+**Description**: A full Trading `GetSellerList` count on 2026-12-17 (live listings, all sites; output `/home/ubuntu/location-count-20261217/`, CSV `non_ae_listings_20261217.csv`) found **26,956 of 736,691** live auto-parts listings with item country US. Only 2 have an Omni publish record; the rest came from Seller Hub or third-party uploads.
 
-**Fix needed**: revise `Country` to AE on each affected listing. Through the Trading API that is one ReviseItem per listing against the shared 5,000/day pool (also used by the 1-minute order poll), so it must be batched over days; a Seller Hub revise upload does not use the API pool. Count the affected listings first with `GetSellerList` (`OutputSelector` ItemID, Location, Country; 200 per call).
+| Store | Live | Country US | Notes |
+|---|---:|---:|---|
+| K. Southern Cross Auto Parts - AU | 26,034 | 16,464 | city "United Arab Emirates"; all sites (10,413 eBay Motors, ~1,000 each AU/UK/DE/FR/IT/ES) |
+| Salvage Auto Parts | 86,120 | 4,921 | 2,491 "Dubai, AE" (Dec); 2,420 "Houston, Texas" (July, a real US address) |
+| VW & RR | 15,316 | 3,033 | "Dubai, AE" / "Dubai", eBay Motors |
+| BLACKLINEAUTOPARTS | 123,757 | 1,927 | "Dubai, AE", Dec 2026 |
+| Primemotive | 216,573 | 500 | mostly "Dubai", Aug–Sep; 12 Houston |
+| Heritage uk | 83,999 | 56 | |
+| outbackprecisionspecialists AUS | 43,806 | 45 | plus 51 with country AU/IN |
+| Parts Bazar 360, GMCadiFordRover, Motor Supply | — | 5 / 3 / 2 | |
+| K. Salvage Dismantlers - DE, K. TOYOTA LEXUS NISSAN | 19,661 / 8,226 | 0 | |
+
+Not counted: K. Brit Auto Depot - UK, K. Euro Japan Auto Parts, Business & Industrial eBay store and "prime motive" (eBay login expired, need reconnecting), and Superior Auto Parts (GetSellerList returned no live listings, unexplained).
+
+**Fix (in progress since 2026-12-17 19:09 UTC)**: Seller Hub Revise uploads cannot change the item country (tested on 10 VW & RR listings: header `Country=AE`, with or without a per-row `Country` column, changed only `Location`). Trading `ReviseItem` with `<Country>AE</Country><Location>Dubai</Location>` does (read back on 10 listings). A detached runner on prod (`/home/ubuntu/location-fix-20261218/`: `loop.sh`, `fix.cjs`, `todo.tsv` 24,579 rows, results in `done.log`, progress in `loop.log`) revises each listing on its own eBay site and pauses until after the 08:00 UTC reset whenever the shared Trading pool has fewer than 1,500 calls left (~3,500 revises a day, ~7 days). It survives backend recreation (state on the host). The 2,433 "Houston, Texas" listings are excluded pending a decision.
 
 
 ### R20: Bulk Publish Progress Marked Running Listings as Failed After One Network Blip
