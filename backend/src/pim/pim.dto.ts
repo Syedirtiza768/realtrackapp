@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -222,6 +223,21 @@ export class PimEbayExportDto extends PimFilterDto {
   @IsString()
   @Matches(/^\d{1,18}(,\d{1,18}){0,999}$/)
   ids?: string;
+
+  /**
+   * The connected eBay store to export for (Stores → eBay). Its shipping,
+   * return and payment policies come from each listing's stored data; the
+   * shipping/return/payment name fields below are then ignored.
+   */
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
+
+  /** With a store: use the store's default policy for a listing that has none stored. */
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  policyFallback?: boolean;
 
   /** Item location country (ISO 3166 alpha-2). */
   @IsOptional()

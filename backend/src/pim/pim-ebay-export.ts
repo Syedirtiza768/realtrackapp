@@ -24,7 +24,13 @@ export const SELLER_HUB_MAX_BYTES = 14_000_000;
 export const SELLER_HUB_MAX_LINES = 140_000;
 /** eBay limits. */
 export const EBAY_MAX_PHOTOS = 24;
-export const EBAY_MAX_COMPATIBILITY = 3_000;
+/**
+ * Compatibility rows per listing. eBay's limit is 3,000, but Seller Hub counts
+ * the listing row together with its compatibility rows: a listing with exactly
+ * 3,000 rows fails with BAF.Error.3 ("exceeds the maximum limit of 3000") and
+ * aborts the rest of the upload file (2026-12-17). Keep one row of headroom.
+ */
+export const EBAY_MAX_COMPATIBILITY = 2_999;
 export const EBAY_TITLE_MAX = 80;
 export const EBAY_SPECIFIC_MAX = 65;
 /** Item-specific columns: the most common names among the exported products. */

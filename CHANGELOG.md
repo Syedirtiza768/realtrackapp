@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-17 — PIM Seller Hub export: choose a store, use each listing's stored policies
+
+- The PIM **Export for eBay Seller Hub** dialog now takes a connected eBay store (`GET /api/pim/export/stores`) instead of typed policy names, like the catalogue publish dialog. Only EBAY_MOTORS_US stores can be exported (the Motors template).
+- Each listing's shipping, return and payment policy is the one already stored for it on that store: the store override (`listing_store_overrides`), then the catalogue profile name (`catalog_products`) if the store has that policy. An optional fallback uses the store's default policy. Listings with none are left out and reported.
+- `GET /api/pim/products/export-ebay.zip` accepts `storeId` and `policyFallback`; the typed policy fields still work without a store. Rules in `pim-export-policies.ts`, tests in `pim-export-policies.spec.ts`.
+- Not deployed. Untested against PostgreSQL (the `int.spec` suite was not run).
+
+## 2026-12-17 — PIM Seller Hub export: compatibility cap 2,999
+
+- **Bug:** eBay Seller Hub rejected any listing with exactly 3,000 compatibility rows (`BAF.Error.3`, "exceeds the maximum limit of 3000"), and that error aborted the rest of the upload file. Seller Hub counts the listing row together with its compatibility rows, so the limit is effectively 2,999 per listing.
+- **Fix:** `EBAY_MAX_COMPATIBILITY` is 2,999 (`backend/src/pim/pim-ebay-export.ts`); the UI label and the README text say 2,999. Tests in `pim-ebay-export.spec.ts` assert the value.
+- Not yet deployed to production. The export code has been released as `pimhub-58aabe19-20261215`, so the next release is needed for downloads to pick this up.
 ## 2026-12-17 — Fashion catalog page crash and Artistic Haul insights sync stuck on the 3000-listing cap
 
 - **Insights sync, third release:** a Trading call that timed out (60 s, on a 24-hour window of bulk revises at 2026-12-17 17:20 UTC) failed the whole run the same way as the cap. Timeouts now also halve the window (`isSplittableWindowError`).

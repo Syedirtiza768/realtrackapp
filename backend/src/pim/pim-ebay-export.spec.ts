@@ -122,6 +122,9 @@ describe('PIM → eBay Seller Hub export', () => {
     );
     expect(many.rows).toHaveLength(EBAY_MAX_COMPATIBILITY);
     expect(many).toMatchObject({ total: 4200, truncated: true });
+    // Seller Hub counts the listing row with its compatibility rows: 3,000 fails (BAF.Error.3).
+    expect(EBAY_MAX_COMPATIBILITY + 1).toBeLessThanOrEqual(3000);
+    expect(EBAY_MAX_COMPATIBILITY).toBe(2999);
   });
 
   it('joins several specific values with | and cuts long ones', () => {

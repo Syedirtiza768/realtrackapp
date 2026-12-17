@@ -103,3 +103,43 @@ describe('PimService.exportRows', () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe('PimService.sellerHubStores', () => {
+  const row = (over: Record<string, unknown>) => ({
+    id: 'store-1',
+    store_name: 'BLACKLINEAUTOPARTS',
+    status: 'active',
+    ebay_marketplace_id: 'EBAY_MOTORS_US',
+    is_primary: false,
+    account_id: 'acc-1',
+    account_display_name: 'BLACKLINEAUTOPARTS',
+    connection_status: 'active',
+    default_fulfillment_policy_id: '264471251019',
+    default_payment_policy_id: '264471151019',
+    default_return_policy_id: '264471195019',
+    ...over,
+  });
+
+  it('lists usable Motors US stores and says why others cannot be used', async () => {
+    const query = jest.fn().mockResolvedValueOnce([
+      row({}),
+      row({ id: 'store-2', store_name: 'Heritage uk', ebay_marketplace_id: 'EBAY_GB' }),
+      row({ id: 'store-3', store_name: 'Superior', connection_status: 'reconnect_required' }),
+      row({ id: 'store-4', store_name: 'Orphan', account_id: null }),
+    ]);
+    const stores = await new PimService(fakeDb(query)).sellerHubStores();
+    expect(stores.map((s) => [s.name, s.usable])).toEqual([
+      ['BLACKLINEAUTOPARTS', true],
+      ['Heritage uk', false],
+      ['Superior', false],
+      ['Orphan', false],
+    ]);
+    expect(stores[1].reason).toContain('EBAY_MOTORS_US');
+    expect(stores[2].reason).toContain('Reconnect');
+    expect(stores[0].defaults).toEqual({
+      fulfillment: '264471251019',
+      payment: '264471151019',
+      return: '264471195019',
+    });
+  });
+});

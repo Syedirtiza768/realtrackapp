@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Store } from 'lucide-react';
-import { downloadPimCsv, pimApi } from '../../lib/pimApi';
+import { downloadPimCsv, pimApi, type PimSellerHubStore } from '../../lib/pimApi';
 
 /**
  * "Export for eBay Seller Hub": a zip of upload-ready CSV files (Action=Add,
  * eBay Motors) with every item specific, full-size photo URLs and one vehicle
- * compatibility row per year, plus a per-SKU report. Backend:
- * GET /api/pim/products/export-ebay.zip (pim-ebay-export.ts).
+ * compatibility row per year, plus a per-SKU report. The connected store is
+ * chosen here, the same way as in the catalogue publish dialog; each listing's
+ * shipping, return and payment policy is the one already stored for it on
+ * that store. Backend: GET /api/pim/products/export-ebay.zip (pim.service.ts)
+ * and GET /api/pim/export/stores.
  */
 export default function PimSellerHubExport({ filters, selectedIds, total, buttonClass }: {
   filters: Record<string, string>;
@@ -19,13 +22,14 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
   const [form, setForm] = useState({
     location: 'Dubai',
     country: 'AE',
-    shippingProfile: '',
-    returnProfile: '',
-    paymentProfile: '',
+    storeId: '',
+    policyFallback: false,
     fitment: true,
     skipProblems: true,
     zeroQtyAsOne: false,
   });
+  const [stores, setStores] = useState<PimSellerHubStore[] | null>(null);
+  const [storesError, setStoresError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -33,6 +37,23 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
     setForm((f) => ({ ...f, [key]: value }));
   const useSelected = scope === 'selected' && selectedIds.length > 0;
   const tooMany = useSelected && selectedIds.length > 1000;
+  const chosen = stores?.find((s) => s.id === form.storeId) ?? null;
+
+  useEffect(() => {
+    if (!open || stores !== null) return;
+    let cancelled = false;
+    pimApi
+      .sellerHubStores()
+      .then((list) => {
+        if (!cancelled) setStores(list);
+      })
+      .catch((e) => {
+        if (!cancelled) setStoresError(e instanceof Error ? e.message : 'Could not load the stores.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, stores]);
 
   async function run() {
     setBusy(true);
@@ -44,9 +65,8 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
         ...(useSelected ? { ids: selectedIds.join(',') } : {}),
         location: form.location.trim(),
         country: form.country.trim().toUpperCase(),
-        shippingProfile: form.shippingProfile.trim(),
-        returnProfile: form.returnProfile.trim(),
-        paymentProfile: form.paymentProfile.trim(),
+        storeId: form.storeId,
+        policyFallback: String(form.policyFallback),
         fitment: String(form.fitment),
         skipProblems: String(form.skipProblems),
         zeroQtyAsOne: String(form.zeroQtyAsOne),
@@ -76,7 +96,7 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
         <div
           role="dialog"
           aria-label="Export for eBay Seller Hub"
-          className="absolute right-0 z-30 mt-2 w-[22rem] space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 z-30 mt-2 w-[24rem] space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           <p className="text-slate-600 dark:text-slate-300">
             A zip of Seller Hub upload files (Add, eBay Motors, USD) with all item specifics, photo URLs and one
@@ -93,6 +113,33 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
               Selected rows ({selectedIds.length.toLocaleString()})
             </label>
           </fieldset>
+          <label className="block font-medium">eBay store
+            <select
+              className={field}
+              value={form.storeId}
+              disabled={!stores}
+              onChange={(e) => set('storeId', e.target.value)}
+            >
+              <option value="">{stores ? 'Choose a connected store' : 'Loading stores…'}</option>
+              {(stores ?? []).map((s) => (
+                <option key={s.id} value={s.id} disabled={!s.usable}>
+                  {s.name}{s.marketplaceId ? ` (${s.marketplaceId})` : ''}{s.usable ? '' : ' — not usable'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {storesError ? <p role="alert" className="text-red-600 dark:text-red-400">{storesError}</p> : null}
+          {chosen && !chosen.usable ? (
+            <p className="text-red-600 dark:text-red-400">{chosen.reason}</p>
+          ) : null}
+          <div className="rounded-md bg-slate-50 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            Each listing&apos;s shipping, return and payment policy is the one already stored for it on this store:
+            the store override, then the catalogue profile. A listing with none stored is left out and listed in the report.
+          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.policyFallback} onChange={(e) => set('policyFallback', e.target.checked)} />
+            For listings with none stored, use this store&apos;s default policy
+          </label>
           <div className="grid grid-cols-[1fr_5rem] gap-2">
             <label className="block font-medium">Item location
               <input className={field} value={form.location} maxLength={45} onChange={(e) => set('location', e.target.value)} />
@@ -101,19 +148,10 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
               <input className={field} value={form.country} maxLength={2} onChange={(e) => set('country', e.target.value.toUpperCase())} />
             </label>
           </div>
-          <label className="block font-medium">Shipping policy name
-            <input className={field} value={form.shippingProfile} maxLength={80} placeholder="Leave empty to set in Seller Hub" onChange={(e) => set('shippingProfile', e.target.value)} />
-          </label>
-          <label className="block font-medium">Return policy name
-            <input className={field} value={form.returnProfile} maxLength={80} onChange={(e) => set('returnProfile', e.target.value)} />
-          </label>
-          <label className="block font-medium">Payment policy name
-            <input className={field} value={form.paymentProfile} maxLength={80} onChange={(e) => set('paymentProfile', e.target.value)} />
-          </label>
           <div className="space-y-1">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.fitment} onChange={(e) => set('fitment', e.target.checked)} />
-              Vehicle compatibility rows (up to 3,000 per listing)
+              Vehicle compatibility rows (up to 2,999 per listing)
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.skipProblems} onChange={(e) => set('skipProblems', e.target.checked)} />
@@ -132,7 +170,7 @@ export default function PimSellerHubExport({ filters, selectedIds, total, button
             <button
               type="button"
               className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              disabled={busy || tooMany || !/^[A-Za-z]{2}$/.test(form.country)}
+              disabled={busy || tooMany || !chosen?.usable || !/^[A-Za-z]{2}$/.test(form.country)}
               onClick={run}
             >
               {busy ? 'Building files…' : 'Download zip'}

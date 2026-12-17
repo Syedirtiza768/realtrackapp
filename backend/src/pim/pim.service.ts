@@ -42,6 +42,30 @@ import {
   type PimExportProduct,
   type SellerHubOptions,
 } from './pim-ebay-export.js';
+import {
+  buildPolicyIndex,
+  resolveListingPolicies,
+  type PolicyIndex,
+  type StoreDefaults,
+  type StoredOverride,
+  type StoredProfiles,
+} from './pim-export-policies.js';
+
+/** A connected eBay store as the Seller Hub export sees it. */
+export type SellerHubStore = {
+  id: string;
+  name: string;
+  marketplaceId: string | null;
+  accountId: string | null;
+  accountName: string | null;
+  /** Can be exported to right now; otherwise `reason` says why not. */
+  usable: boolean;
+  reason: string | null;
+  defaults: StoreDefaults;
+};
+
+/** The Seller Hub template is eBay Motors US; other marketplaces need their own template. */
+export const SELLER_HUB_MARKETPLACE = 'EBAY_MOTORS_US';
 
 /** Field name in the API → SQL expression. Also the whitelist for `fields`. */
 const FIELDS: Record<string, string> = {
@@ -565,6 +589,73 @@ export class PimService implements OnModuleInit {
   }
 
   /**
+   * Connected eBay stores for the Seller Hub export (active stores only), each
+   * with the reason it cannot be used, if it cannot.
+   */
+  async sellerHubStores(): Promise<SellerHubStore[]> {
+    const rows = await this.storeRows(`s.status = 'active'`, []);
+    return rows.map((r) => this.toSellerHubStore(r));
+  }
+
+  private async sellerHubStoreOrThrow(
+    storeId: string,
+  ): Promise<SellerHubStore & { accountId: string; marketplaceId: string }> {
+    const rows = await this.storeRows('s.id = $1', [storeId]);
+    if (!rows.length) throw new NotFoundException(`Store ${storeId} not found`);
+    const store = this.toSellerHubStore(rows[0]);
+    if (!store.usable || !store.accountId || !store.marketplaceId)
+      throw new BadRequestException(store.reason ?? 'This store cannot be used for the Seller Hub export.');
+    return store as SellerHubStore & { accountId: string; marketplaceId: string };
+  }
+
+  private storeRows(where: string, params: unknown[]): Promise<PimRow[]> {
+    return this.rows(
+      `SELECT s.id, s.store_name, s.status, s.ebay_marketplace_id, s.is_primary,
+              a.id AS account_id, a.account_display_name, a.connection_status,
+              m.default_fulfillment_policy_id, m.default_payment_policy_id, m.default_return_policy_id
+         FROM stores s
+         LEFT JOIN connected_ebay_accounts a ON a.channel_connection_id = s.connection_id
+         LEFT JOIN ebay_account_marketplaces m
+                ON m.ebay_account_id = a.id AND m.marketplace_id = s.ebay_marketplace_id
+        WHERE s.channel = 'ebay' AND ${where}
+        ORDER BY s.is_primary DESC, s.store_name`,
+      params,
+    );
+  }
+
+  private toSellerHubStore(r: PimRow): SellerHubStore {
+    const marketplaceId = r.ebay_marketplace_id ? String(r.ebay_marketplace_id) : null;
+    const accountId = r.account_id ? String(r.account_id) : null;
+    let reason: string | null = null;
+    if (r.status !== 'active') {
+      reason = 'This store is not active.';
+    } else if (!accountId) {
+      reason = 'No eBay account is connected to this store.';
+    } else if (r.connection_status !== 'active') {
+      reason =
+        r.connection_status === 'reconnect_required'
+          ? 'The eBay sign-in has expired. Reconnect the account in Settings → eBay Integrations.'
+          : `The eBay account is ${String(r.connection_status).replace(/_/g, ' ')}.`;
+    } else if (marketplaceId !== SELLER_HUB_MARKETPLACE) {
+      reason = `The Seller Hub file is for ${SELLER_HUB_MARKETPLACE}; this store is on ${marketplaceId ?? 'no marketplace'}.`;
+    }
+    return {
+      id: String(r.id),
+      name: String(r.store_name ?? ''),
+      marketplaceId,
+      accountId,
+      accountName: r.account_display_name ? String(r.account_display_name) : null,
+      usable: reason === null,
+      reason,
+      defaults: {
+        fulfillment: r.default_fulfillment_policy_id ? String(r.default_fulfillment_policy_id) : null,
+        payment: r.default_payment_policy_id ? String(r.default_payment_policy_id) : null,
+        return: r.default_return_policy_id ? String(r.default_return_policy_id) : null,
+      },
+    };
+  }
+
+  /**
    * eBay Seller Hub upload files for every product matching the filters (or
    * the given ids): CSV parts under eBay's size limits, then a per-SKU report
    * and a README. Products are read a batch at a time with their vehicle
@@ -574,12 +665,25 @@ export class PimService implements OnModuleInit {
     f: PimEbayExportDto,
     stamp = new Date().toISOString().slice(0, 10),
   ): AsyncGenerator<{ name: string; content: string }> {
+    // With a store, every listing's policies come from its stored data (see
+    // pim-export-policies.ts); without one, the typed policy names are used.
+    const store = f.storeId ? await this.sellerHubStoreOrThrow(f.storeId) : null;
+    const policyIndex: PolicyIndex | null = store
+      ? buildPolicyIndex(
+          (await this.rows(
+            `SELECT policy_type, ebay_policy_id, name FROM ebay_business_policies
+              WHERE ebay_account_id = $1 AND marketplace_id = $2`,
+            [store.accountId, store.marketplaceId],
+          )) as never,
+        )
+      : null;
+    const policySources = { override: 0, profile: 0, 'store default': 0 };
     const opts: SellerHubOptions = {
       country: f.country ?? 'AE',
       location: f.location?.trim() || 'Dubai',
-      shippingProfile: f.shippingProfile?.trim() || undefined,
-      returnProfile: f.returnProfile?.trim() || undefined,
-      paymentProfile: f.paymentProfile?.trim() || undefined,
+      shippingProfile: store ? undefined : f.shippingProfile?.trim() || undefined,
+      returnProfile: store ? undefined : f.returnProfile?.trim() || undefined,
+      paymentProfile: store ? undefined : f.paymentProfile?.trim() || undefined,
       skipProblems: f.skipProblems ?? true,
       fitment: f.fitment ?? true,
       zeroQtyAsOne: f.zeroQtyAsOne ?? false,
@@ -662,16 +766,62 @@ export class PimService implements OnModuleInit {
         list.push(r as unknown as FitmentRange);
         byProduct.set(key, list);
       }
+      // The stored policy data of this batch: catalogue profile names by SKU,
+      // and the store's policy overrides by catalogue product.
+      const catalog = store
+        ? await this.rows(
+            `SELECT DISTINCT ON (c.sku) c.id, c.sku, c.shipping_profile, c.return_profile, c.payment_profile
+               FROM catalog_products c
+              WHERE c.sku = ANY($1::text[])
+              ORDER BY c.sku, c."updatedAt" DESC NULLS LAST`,
+            [products.map((p) => String(p.sku))],
+          )
+        : [];
+      const catalogBySku = new Map(catalog.map((c) => [String(c.sku), c]));
+      const overrides = store && catalog.length
+        ? await this.rows(
+            `SELECT catalog_product_id, policy_overrides FROM listing_store_overrides
+              WHERE ebay_account_id = $1 AND marketplace_id = $2 AND catalog_product_id = ANY($3::uuid[])`,
+            [store.accountId, store.marketplaceId, catalog.map((c) => String(c.id))],
+          )
+        : [];
+      const overrideByCatalog = new Map(
+        overrides.map((o) => [String(o.catalog_product_id), o.policy_overrides as StoredOverride | null]),
+      );
+
       for (const p of products) {
         read++;
         last = Number(p.id);
         const product = p as unknown as PimExportProduct;
+        let productOpts = opts;
+        let picked: ReturnType<typeof resolveListingPolicies> | null = null;
+        const policyProblems: string[] = [];
+        if (store && policyIndex) {
+          const cat = catalogBySku.get(String(p.sku));
+          picked = resolveListingPolicies({
+            index: policyIndex,
+            override: cat ? overrideByCatalog.get(String(cat.id)) : null,
+            profile: cat as StoredProfiles | undefined,
+            defaults: store.defaults,
+            useDefaults: f.policyFallback ?? false,
+          });
+          productOpts = {
+            ...opts,
+            shippingProfile: picked.shipping?.name ?? '',
+            returnProfile: picked.returns?.name ?? '',
+            paymentProfile: picked.payment?.name ?? '',
+          };
+          if (!picked.shipping) policyProblems.push('no shipping policy stored for this store');
+          if (!picked.returns) policyProblems.push('no return policy stored for this store');
+          if (!picked.payment) policyProblems.push('no payment policy stored for this store');
+        }
         const block = listingBlock(
           product,
           byProduct.get(String(p.id)) ?? [],
           specificColumns,
-          opts,
+          productOpts,
         );
+        block.problems.push(...policyProblems);
         const rowOf = (file: string, status: string) =>
           [
             hubCell(product.sku),
@@ -705,6 +855,10 @@ export class PimService implements OnModuleInit {
         }
         exported++;
         compat += block.fitmentWritten;
+        if (picked) {
+          for (const r of [picked.shipping, picked.returns, picked.payment])
+            if (r) policySources[r.source]++;
+        }
         pending.push(
           report.push(
             rowOf('\u0000FILE\u0000', block.problems.length ? 'exported with problems' : 'exported'),
@@ -737,11 +891,16 @@ export class PimService implements OnModuleInit {
         '',
         'Upload: Seller Hub > Reports > Uploads > Upload template, one part file at a time.',
         'Each file uses Action=Add on eBay Motors (US site, prices in USD).',
-        `Item location: ${opts.location}, ${opts.country}. Business policies: ` +
-          (opts.shippingProfile || opts.returnProfile || opts.paymentProfile
-            ? `shipping "${opts.shippingProfile ?? ''}", returns "${opts.returnProfile ?? ''}", payment "${opts.paymentProfile ?? ''}".`
-            : 'not set; Seller Hub uses the account defaults, or set them in the files before uploading.'),
-        'Vehicle compatibility: one row per year (Relationship = Compatibility), at most 3,000 per listing (eBay limit).',
+        `Item location: ${opts.location}, ${opts.country}. ` +
+          (store
+            ? `Business policies: each listing's own stored policies for "${store.name}" (${store.marketplaceId}): ` +
+              `${policySources.override} from the store override, ${policySources.profile} from the catalogue profile, ` +
+              `${policySources['store default']} from the store default. A listing without one is left out (see the report).`
+            : `Business policies: ` +
+              (opts.shippingProfile || opts.returnProfile || opts.paymentProfile
+                ? `shipping "${opts.shippingProfile ?? ''}", returns "${opts.returnProfile ?? ''}", payment "${opts.paymentProfile ?? ''}".`
+                : 'not set; Seller Hub uses the account defaults, or set them in the files before uploading.')),
+        'Vehicle compatibility: one row per year (Relationship = Compatibility), at most 2,999 per listing (eBay limit 3,000, less one row: Seller Hub counts the listing row too).',
         `Item specifics: ${specificColumns.length} C: columns (the most common names${droppedColumns ? `; ${droppedColumns} rarer names left out` : ''}).`,
         'eBay photos are linked at full size ($_57). Uploading lists real items: check a few rows on the eBay preview first.',
       ]

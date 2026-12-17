@@ -64,6 +64,15 @@ export class PimController {
     return this.pim.facets(dto);
   }
 
+  @Get('export/stores')
+  @ApiOperation({
+    summary:
+      'Connected eBay stores for the Seller Hub export, each with usable=false and a reason when it cannot be used',
+  })
+  sellerHubStores() {
+    return this.pim.sellerHubStores();
+  }
+
   @Get('products/export.csv')
   @Throttle({ medium: { limit: 20, ttl: 60_000 } })
   @ApiOperation({

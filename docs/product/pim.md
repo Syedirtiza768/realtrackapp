@@ -144,10 +144,19 @@ The Products tab has an **Export for eBay Seller Hub** button next to **Export C
 **Rows and columns** (layout of eBay's Motors category template):
 - One `Add` row per product on eBay Motors, priced in USD. It carries the SKU, category id and name, title (cut to 80 characters), price, quantity, condition id (new 1000, remanufactured 2500, used 3000), FixedPrice / GTC, and the description.
   - The description is the stored HTML, or plain text wrapped in `<p>`. Line breaks are flattened so each row stays on one line.
-- Item location, plus optional shipping / return / payment policy names.
+- Item location, and the shipping / return / payment policies of the chosen store (see **Store and policies** below).
 - **Item specifics:** one `C:` column per specific name, for the 120 most common names among the exported products. Brand, Manufacturer Part Number, OE/OEM Part Number, Type, Placement on Vehicle and Country of Origin always come first. Gaps are filled from the product fields (brand, mpn, primary part number, part type, placement, country). Several values are joined with `|`; values are cut to 65 characters.
 - **Photos:** up to 24 per listing, joined with `|`. eBay-hosted photos are switched from the stored 400 px rendition (`$_1`, `s-l400`) to full size (`$_57`, `s-l1600`).
-- **Vehicle compatibility:** one child row per vehicle and year (`Relationship = Compatibility`, `Relationship details = Year=…|Make=…|Model=…[|Trim=…][|Engine=…]`). The rows are expanded from `pim_product_fitments` year ranges, deduplicated, and capped at eBay's 3,000 per listing.
+- **Vehicle compatibility:** one child row per vehicle and year (`Relationship = Compatibility`, `Relationship details = Year=…|Make=…|Model=…[|Trim=…][|Engine=…]`). The rows are expanded from `pim_product_fitments` year ranges, deduplicated, and capped at 2,999 per listing. eBay's limit is 3,000, but Seller Hub counts the listing row too, so exactly 3,000 fails with BAF.Error.3 and aborts the rest of the file (found 2026-12-17; constant `EBAY_MAX_COMPATIBILITY`). Policy cells hold the policy names as they appear in Seller Hub, with no ID suffix.
+
+**Store and policies (2026-12-17)**
+- Each listing gets its own policies, not one set for the file. For the chosen store (`accountId` + `marketplaceId`), the first source that has a policy wins:
+  1. the listing's store override: `listing_store_overrides.policy_overrides` (`fulfillmentPolicyId`, `returnPolicyId`, `paymentPolicyId`), resolved to the policy name;
+  2. the catalogue profile names on the same SKU (`catalog_products.shipping_profile`, `return_profile`, `payment_profile`), if the store has a policy with exactly that name for that type;
+  3. only with the policy fallback: the store's default policy (`ebay_account_marketplaces.default_*`).
+- The file writes the policy **name**, never the ID. A listing with no policy from these sources is left out ("no shipping/return/payment policy stored for this store") unless "Leave out products eBay would reject" is off.
+- Pure rules: `backend/src/pim/pim-export-policies.ts` (tests `pim-export-policies.spec.ts`). The README reports how many policies came from each source.
+- Coverage check on prod, 2026-12-17 (BLACKLINEAUTOPARTS, EBAY_MOTORS_US, read-only): of 83,582 PIM SKUs, 28,933 are in the catalogue, 24,902 of those have a shipping profile name that BLACKLINE has, and no store override exists for that account yet. So about 24.9k listings get stored policies; the rest need the fallback or new catalogue data.
 
 **Files**
 - Each file stays under 14 MB and 140,000 lines (eBay's limits are about 15 MB / 150k).
@@ -156,7 +165,8 @@ The Products tab has an **Export for eBay Seller Hub** button next to **Export C
 
 **Options**
 - Item location and country (default Dubai, AE).
-- Policy names (left empty by default).
+- **Store** (required): one of the connected eBay stores, the same list as the catalogue publish dialog (`GET /api/pim/export/stores`). Only stores on EBAY_MOTORS_US can be exported, because the file uses the eBay Motors template. Stores with no account, an expired sign-in or another marketplace are listed greyed out with the reason.
+- **Policy fallback** (off by default): for a listing with no stored policy, use the store's default policy for that marketplace.
 - Compatibility rows (on by default).
 - "Leave out products eBay would reject" (on by default): no category, no price, non-USD price, no stock, no condition, no photo, or no Brand.
 - "List out-of-stock products with quantity 1" (off by default).

@@ -30,6 +30,16 @@ export async function downloadPimCsv(url: string): Promise<void> {
 }
 
 export type PimEbayStatus = "ready" | "optimize" | "blocked";
+
+/** A connected eBay store for the Seller Hub export; `reason` says why it cannot be used. */
+export interface PimSellerHubStore {
+  id: string;
+  name: string;
+  marketplaceId: string | null;
+  accountName: string | null;
+  usable: boolean;
+  reason: string | null;
+}
 export type PimSeverity = "critical" | "warning" | "info";
 
 export interface PimRule {
@@ -352,6 +362,7 @@ export const pimApi = {
   exportUrl: (params: object) => `${base}/products/export.csv${query(params)}`,
   /** URL of the eBay Seller Hub upload zip for these filters or ids (download with downloadPimCsv). */
   sellerHubUrl: (params: object) => `${base}/products/export-ebay.zip${query(params)}`,
+  sellerHubStores: () => fetchWithAuth<PimSellerHubStore[]>(`${base}/export/stores`),
   facets: (params: PimFilters, signal?: AbortSignal) =>
     fetchWithAuth<PimFacets>(`${base}/products/facets${query(params)}`, {
       signal,
