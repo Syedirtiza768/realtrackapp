@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17 — Fashion catalog page crash and Artistic Haul insights sync stuck on the 3000-listing cap
+
+- **Catalog crash (`/fashion/catalog`):** a fashion product with a JSON-null attribute (`AVP-15113-M`, `size: null`) made the facet query return a bucket with no value and no label. `CatalogQuickFilterBar` then called `formatLabel(null)` inside the Array.sort comparator and the page threw "Cannot read properties of null (reading 'replace')". Fix: `catalog-workspace.service.ts` drops null/blank attribute facet values; the quick filter bar and `CatalogFilterControls` skip valueless buckets and `formatLabel` accepts null. Affected product not yet changed in the data (the row has `size` JSON null; fix it in the catalog, the code now ignores it).
+- **Insights sync (`artistichaulusa`, Sales insights "Sync failed"):** `GetSellerList` refuses a window with more than 3000 listings ("only 3000 results are supported at a time"). `applyChanges` split only on the events cap, so the 24-hour window from 2026-12-15 16:20 UTC failed on every run and the listings watermark never moved (stuck since 2026-12-15, so the dashboard showed 13,428 stale listings). Fix: `applyChanges` now wraps `applyWindow` and halves a window that eBay refuses for this reason, down to about 5 minutes (depth 8). Other errors still throw without splitting. Each split costs Trading calls from the shared daily pool, so a two-day backlog can use several hundred calls.
+- Tests: `fashion-insights-sync.record-cap.spec.ts` (2, new); `catalog-workspace.service.spec.ts` (+1 null attribute bucket case).
+
 ## 2026-12-17 — Auto-parts Trading listings: item location is always the city and country of the UAE warehouse
 
 - **Bug:** `EbayPublishService.publishViaTradingApi` (every new non-fashion listing: car parts, FEBEST, PIM, My Store, publish to another store) built the Trading `<Location>`/`<Country>` itself. It sent the eBay inventory location's *name* as the city, so recent Parts Bazar 360 and outbackprecisionspecialists listings show "Parts Bazar 360 - Dubai" / "outbackprecisionspecialists AUS - Dubai" as the item location. When the location could not be read (missing key, token or API error), the country fell back to the marketplace's country, `US` for eBay US/Motors, giving "Dubai, United States"; and a legacy key such as `default` was passed through unread.

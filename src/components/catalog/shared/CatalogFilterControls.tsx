@@ -6,7 +6,7 @@ type Props = { config: CatalogConfig; filters: CatalogFilters; facets: CatalogFa
 type FacetSectionProps = { title: string; buckets: FacetBucket[]; selected: string[]; loading?: boolean; defaultExpanded?: boolean; valueLabels?: Record<string, string>; onChange: (values: string[]) => void };
 
 function toggle(values: string[], value: string) { return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]; }
-function displayLabel(bucket: FacetBucket, valueLabels?: Record<string, string>) { return valueLabels?.[bucket.value] || bucket.label || bucket.value.replace(/[_-]+/g, ' '); }
+function displayLabel(bucket: FacetBucket, valueLabels?: Record<string, string>) { return valueLabels?.[bucket.value] || bucket.label || (bucket.value ?? '').replace(/[_-]+/g, ' '); }
 
 function FacetSection({ title, buckets, selected, loading = false, defaultExpanded = false, valueLabels, onChange }: FacetSectionProps) {
   const [expanded, setExpanded] = useState(defaultExpanded || selected.length > 0);

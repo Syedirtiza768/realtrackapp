@@ -18,8 +18,8 @@ const STOCK_OPTIONS: Array<{ value: CatalogStock; label: string }> = [
   { value: 'out_of_stock', label: 'Out of stock' },
 ];
 
-function formatLabel(value: string): string {
-  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
+function formatLabel(value: string | null | undefined): string {
+  return (value ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function labelFor(bucket: FacetBucket | undefined, value: string, valueLabels?: Record<string, string>): string {
@@ -130,6 +130,8 @@ function FacetDropdown({
   const visibleBuckets = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return [...buckets]
+      // Skip buckets without a value: they cannot be selected and break label lookups.
+      .filter((bucket) => Boolean(bucket.value))
       .filter((bucket) => !query || labelFor(bucket, bucket.value, valueLabels).toLocaleLowerCase().includes(query) || bucket.value.toLocaleLowerCase().includes(query))
       .sort((left, right) => Number(selected.includes(right.value)) - Number(selected.includes(left.value)) || right.count - left.count || labelFor(left, left.value, valueLabels).localeCompare(labelFor(right, right.value, valueLabels)));
   }, [buckets, search, selected, valueLabels]);

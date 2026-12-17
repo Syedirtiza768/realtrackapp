@@ -191,6 +191,8 @@ describe('CatalogWorkspaceService', () => {
       row('price', { facet_key: 'max' }),
       row('brands', { value: 'Nike', count: '4' }),
       row('attribute', { facet_key: 'size', value: 'M', count: '2' }),
+      // A JSON null attribute value must not become a bucket without a value.
+      row('attribute', { facet_key: 'size', value: null, count: '1' }),
     ]);
     const result = await service.facets(user, 'fashion', {});
     expect(result.totalFiltered).toBe(7);

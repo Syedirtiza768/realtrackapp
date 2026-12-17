@@ -625,6 +625,9 @@ export class CatalogWorkspaceService {
     };
     const attributeFacets: Record<string, FacetBucket[]> = {};
     for (const row of rowsFor('attribute')) {
+      // A JSON null attribute (e.g. "size": null) comes back as a NULL value.
+      // Those buckets have no label, so the UI cannot display or sort them.
+      if (row.value == null || !String(row.value).trim()) continue;
       (attributeFacets[String(row.facet_key)] ??= []).push({
         value: row.value as string,
         label: row.value as string,

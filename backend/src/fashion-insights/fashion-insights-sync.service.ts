@@ -29,6 +29,16 @@ const MAX_REPLAY_MS = 30 * 24 * HOUR;
 /** GetSellerEvents windows; shorter when a window holds too many changes. */
 const EVENT_WINDOW_MS = 24 * HOUR;
 const EVENTS_CAP = 2900;
+/** How many times a refused GetSellerList window may be halved (24h -> ~5 min). */
+const MAX_RECORD_CAP_SPLITS = 8;
+
+/** eBay refuses a GetSellerList window that holds more than 3000 listings. */
+function isRecordCapError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /only 3000 results are supported|resulted in \d+ records/i.test(
+    message,
+  );
+}
 
 export type FashionStoreLink = {
   storeId: string;
@@ -294,13 +304,43 @@ export class FashionInsightsSyncService {
     return result;
   }
 
-  /** Listings changed in [from, to): events for every change, plus details of new listings. */
+  /**
+   * Listings changed in [from, to). When eBay refuses the window because it
+   * holds more than 3000 listings, the window is halved and each half retried.
+   * Before this split, such a window failed on every run and the listings
+   * watermark never moved past it.
+   */
   private async applyChanges(
     sellerId: string,
     storeId: string,
     from: Date,
     to: Date,
     depth = 0,
+  ): Promise<number> {
+    try {
+      return await this.applyWindow(sellerId, storeId, from, to, depth);
+    } catch (err) {
+      const splittable =
+        depth < MAX_RECORD_CAP_SPLITS &&
+        to.getTime() - from.getTime() > 10 * 60_000;
+      if (!isRecordCapError(err) || !splittable) throw err;
+      const mid = new Date(
+        from.getTime() + (to.getTime() - from.getTime()) / 2,
+      );
+      return (
+        (await this.applyChanges(sellerId, storeId, from, mid, depth + 1)) +
+        (await this.applyChanges(sellerId, storeId, mid, to, depth + 1))
+      );
+    }
+  }
+
+  /** Listings changed in [from, to): events for every change, plus details of new listings. */
+  private async applyWindow(
+    sellerId: string,
+    storeId: string,
+    from: Date,
+    to: Date,
+    depth: number,
   ): Promise<number> {
     const eventsXml = await this.trading.getSellerEventsXml(storeId, from, to);
     const eventBlocks = xmlItemBlocks(eventsXml);
