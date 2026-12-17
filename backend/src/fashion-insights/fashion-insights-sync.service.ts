@@ -29,8 +29,14 @@ const MAX_REPLAY_MS = 30 * 24 * HOUR;
 /** GetSellerEvents windows; shorter when a window holds too many changes. */
 const EVENT_WINDOW_MS = 24 * HOUR;
 const EVENTS_CAP = 2900;
-/** How many times a refused GetSellerList window may be halved (24h -> ~5 min). */
-const MAX_RECORD_CAP_SPLITS = 8;
+/**
+ * How many times a refused window may be halved. 24h -> about 5 s at depth 14.
+ * eBay refuses GetSellerEvents for more than 3000 modified items in one window,
+ * and bulk revise runs put 2,000-3,000 changes into a single minute
+ * (Artistic Haul, 2026-12-15 20:40 and 2026-12-16 15:20 UTC).
+ */
+const MAX_RECORD_CAP_SPLITS = 14;
+const MIN_SPLIT_WINDOW_MS = 15_000;
 
 /** eBay refuses a GetSellerList window that holds more than 3000 listings. */
 function isRecordCapError(err: unknown): boolean {
@@ -322,7 +328,7 @@ export class FashionInsightsSyncService {
     } catch (err) {
       const splittable =
         depth < MAX_RECORD_CAP_SPLITS &&
-        to.getTime() - from.getTime() > 10 * 60_000;
+        to.getTime() - from.getTime() > MIN_SPLIT_WINDOW_MS;
       if (!isRecordCapError(err) || !splittable) throw err;
       const mid = new Date(
         from.getTime() + (to.getTime() - from.getTime()) / 2,

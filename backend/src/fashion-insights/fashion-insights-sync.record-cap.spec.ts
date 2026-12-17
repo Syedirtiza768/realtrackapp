@@ -50,6 +50,21 @@ describe('FashionInsightsSyncService record-cap handling', () => {
     expect(accepted.every((c) => c.from >= from.getTime() && c.to <= to.getTime())).toBe(true);
   });
 
+  it('keeps splitting a burst that only fits in windows of two minutes', async () => {
+    // A bulk revise run: more than 3000 changes in any window longer than 2 minutes.
+    const { detailCalls, applyChanges } = makeService(
+      (w) => (w.startTo!.getTime() - w.startFrom!.getTime()) > 2 * 60_000,
+    );
+    const from = new Date('2026-12-15T16:20:00Z');
+    const to = new Date('2026-12-16T16:20:00Z');
+
+    await expect(applyChanges(from, to)).resolves.toBe(0);
+
+    const accepted = detailCalls.filter((c) => c.to - c.from <= 2 * 60_000);
+    const covered = accepted.reduce((sum, c) => sum + (c.to - c.from), 0);
+    expect(covered).toBe(to.getTime() - from.getTime());
+  });
+
   it('rethrows other eBay errors without splitting the window', async () => {
     const { trading, applyChanges } = makeService(() => false);
     trading.getSellerListDetailXml.mockImplementation(async (_s: string, w: Window) => {
