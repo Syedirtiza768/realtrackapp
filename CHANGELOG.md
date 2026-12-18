@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-18 — WhatsApp assistant: agents quote prices, never the assistant
+
+- User rule: the human agent quotes the price. The assistant no longer sees or states prices. It finds the exact part, says what we have, and on a price question asks at most two short questions (or none if the part is clear), then hands off with reason `price_or_discount`.
+- Enforced in code, not only in the prompt:
+  - prices are removed from the search and part-detail results given to Claude;
+  - after two replies since a price question an agent takes over without calling Claude (`priceAskState`);
+  - every reply passes a price check (`containsPrice`; one rewrite, then the reply is blocked and an agent takes over).
+- The agent's handoff summary gets the listed Parts Search prices of the requested parts (`withPriceReference`). WATI also gets them as contact attribute `omni_listed_prices`.
+- Tests: `price-guard.spec.ts` (new) plus `wati-assistant.spec.ts`, 99 in total with parts-search. Two real dry runs gave no price. Rolled-back prod-schema check 7/7 (a first run failed only because one transaction gives every row the same `now()`; the check now uses `clock_timestamp()` inside its transaction).
+
 ## 2026-12-18 — WhatsApp assistant: faster replies, answer auto-assigned chats until an agent replies
 
 - **Why replies looked late:** in the first live test, the third message got no reply at all. WATI had auto-assigned the chat to an agent, and the assistant stays silent on agent-owned chats. The replies that did go out took 7.8 s and 12.7 s (3 s debounce, several Claude rounds, part searches one after another).

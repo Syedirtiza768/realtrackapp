@@ -27,7 +27,8 @@ import { WATI_MODES, type WatiAssistantMode } from './entities/wati-account.enti
 import { WATI_LEAD_STAGES, WatiConversation } from './entities/wati-conversation.entity.js';
 import { WatiMessage } from './entities/wati-message.entity.js';
 import { WatiAccountsService } from './wati-accounts.service.js';
-import { WatiAssistantService } from './wati-assistant.service.js';
+import { WatiAssistantService, withPriceReference } from './wati-assistant.service.js';
+import { asksForPrice } from './wati.constants.js';
 import { WatiConversationService } from './wati-conversation.service.js';
 
 class WatiAccountUpdateDto {
@@ -190,13 +191,17 @@ export class WatiAdminController {
   @Throttle({ short: { limit: 1, ttl: 1000 }, medium: { limit: 20, ttl: 60_000 } })
   async simulate(@Body() dto: WatiSimulateDto) {
     const account = dto.accountId ? await this.accounts.get(dto.accountId) : null;
-    return this.assistant.run({
+    const result = await this.assistant.run({
       businessName: account?.businessName ?? 'PartsBazar360',
       partLinkTemplate: account?.partLinkTemplate ?? null,
       history: dto.messages.map((text) => ({ role: 'user' as const, text })),
       customerName: null,
       customerDetails: {},
       leadStage: 'new',
+      priceAsked: dto.messages.some(asksForPrice) ? { repliesSince: 0 } : null,
     });
+    // Same as a live handoff: the agent's summary gets the listed prices.
+    if (result.handoff) result.handoff.summary = withPriceReference(result.handoff.summary, result.seenParts);
+    return result;
   }
 }

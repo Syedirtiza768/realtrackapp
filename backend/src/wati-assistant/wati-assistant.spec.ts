@@ -4,7 +4,8 @@ import { TokenEncryptionService } from '../channels/token-encryption.service.js'
 import { validateEndpoint, WatiAccountsService } from './wati-accounts.service.js';
 import { splitMessage } from './wati.client.js';
 import { compactDetail, compactPart, WatiAssistantService } from './wati-assistant.service.js';
-import { WatiConversationService } from './wati-conversation.service.js';
+import { priceAskState, WatiConversationService } from './wati-conversation.service.js';
+import { asksForPrice } from './wati.constants.js';
 import { FALLBACK_REPLY } from './wati.constants.js';
 
 const ACCOUNT = {
@@ -76,7 +77,8 @@ describe('buyer-facing part data', () => {
       'https://x/p1',
     );
     expect(JSON.stringify(out)).not.toMatch(/Secret Supplier|napa/);
-    expect(out.price).toBe('10-12 AED');
+    // Agents quote prices: Claude never sees them.
+    expect(JSON.stringify(out)).not.toMatch(/AED|"10|12"|price/i);
     expect(out.fits.years).toBe('2016-2018');
   });
 
@@ -85,8 +87,8 @@ describe('buyer-facing part data', () => {
       title: 'Pad',
       offers: [{ price: 10, sellerName: 'S', sellerBasePrice: 5, condition: 'new' }],
     });
-    expect(JSON.stringify(out)).not.toMatch(/sellerName|BasePrice/);
-    expect(JSON.stringify(out)).toContain('"price":10');
+    expect(JSON.stringify(out)).not.toMatch(/sellerName|BasePrice|price/i);
+    expect(JSON.stringify(out)).toContain('"condition":"new"');
   });
 });
 
@@ -138,6 +140,8 @@ describe('WatiAssistantService.run', () => {
     expect(result.leadStage).toBe('ready_to_buy');
     expect(partsSearch.searchPublic).toHaveBeenCalledWith(expect.objectContaining({ q: 'oil filter' }));
     expect(create.mock.calls[1][0].messages.at(-1).content[0].content).toContain('https://shop.example/p/p1');
+    expect(create.mock.calls[1][0].messages.at(-1).content[0].content).not.toMatch(/AED|price/i);
+    expect(result.seenParts).toEqual([{ id: 'p1', title: 'Oil filter', price: '20 AED' }]);
     // Second call carries the tool results back.
     const second = create.mock.calls[1][0].messages;
     expect(second[second.length - 1].content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 't1' });
@@ -174,6 +178,47 @@ describe('WatiAssistantService tools run in parallel', () => {
     expect(r.timings.claudeMs).toHaveLength(2);
     const ids = create.mock.calls[1][0].messages.at(-1).content.map((b: { tool_use_id: string }) => b.tool_use_id);
     expect(ids).toEqual(['a', 'b']);
+  });
+});
+
+describe('price questions', () => {
+  it.each(['How much is it?', 'price?', 'كم السعر', 'بكم', 'كم؟', 'كم تكلف', 'iska kitna hai', 'any discount?', 'قیمت کیا ہے', 'افرهول كم يكلف'])('detects %s', (t) =>
+    expect(asksForPrice(t)).toBe(true),
+  );
+  it.each(['I need camry 2018 tail lights', 'left side please', 'السلام عليكم', 'وعليكم السلام، أحتاج فانوس'])('ignores %s', (t) =>
+    expect(asksForPrice(t)).toBe(false),
+  );
+
+  it('counts assistant replies since the first price question, reset by a handoff note', () => {
+    const r = (direction: string, text: string, kind = 'text') => ({ direction, text, kind }) as never;
+    expect(priceAskState([r('in', 'tail light'), r('out', 'which side?')])).toBeNull();
+    expect(priceAskState([r('in', 'how much?'), r('out', 'which side?'), r('in', 'left'), r('out', 'how many?')])?.repliesSince).toBe(2);
+    expect(priceAskState([r('in', 'how much?'), r('note', 'handed off', 'handoff'), r('in', 'hello')])).toBeNull();
+    expect(priceAskState([r('in', 'how much?'), r('note', 'not delivered', 'text'), r('out', 'x')])?.repliesSince).toBe(1);
+  });
+});
+
+describe('assistant never sends a price', () => {
+  it('asks Claude to rewrite a reply with a price, and hands off if it still has one', async () => {
+    const reply = (text: string) => ({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text }] });
+    const mk = (...replies: unknown[]) => {
+      const create = jest.fn();
+      for (const r of replies) create.mockResolvedValueOnce(r);
+      return { create, service: new WatiAssistantService({ create, isConfigured: () => true } as never, {} as never, {} as never) };
+    };
+    const input = { businessName: 'X', partLinkTemplate: null, history: [{ role: 'user' as const, text: 'how much?' }], customerName: null, customerDetails: {}, leadStage: 'new' as const };
+
+    const a = mk(reply('It is 185 AED'), reply('A sales specialist will send the best price shortly.'));
+    const ra = await a.service.run(input);
+    expect(ra.reply).toBe('A sales specialist will send the best price shortly.');
+    expect(ra.handoff).toBeNull();
+    expect(JSON.stringify(a.create.mock.calls[1][0].messages.at(-1))).toMatch(/Never state prices/);
+
+    const b = mk(reply('It is 185 AED'), reply('Fine, USD 50'));
+    const rb = await b.service.run(input);
+    expect(rb.reply).toBe('');
+    expect(rb.blockedReply).toBe('Fine, USD 50');
+    expect(rb.handoff?.reason).toBe('price_or_discount');
   });
 });
 
@@ -328,6 +373,30 @@ describe('WatiConversationService', () => {
     (t.service as unknown as { queue: unknown }).queue = { add: jest.fn() };
     await t.service.ingest(t.account as never, { eventType: 'message', type: 'text', text: 'hi', waId: '971500000001', whatsappMessageId: 'x', operatorEmail: 'auto@x.com' });
     expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'bot', handoffReason: null }));
+  });
+
+  it('after two replies since a price question, an agent takes over without asking Claude', async () => {
+    const run = jest.fn();
+    const t = build({}, run);
+    const rows = [
+      { id: 'r1', direction: 'in', kind: 'text', text: 'كم السعر part-0009', createdAt: new Date(), meta: null },
+      { id: 'r2', direction: 'out', kind: 'text', text: 'يمين أو يسار؟', createdAt: new Date(), meta: { seenParts: [{ id: 'part-0009', title: 'Tail lamp', price: '199.99 USD' }] } },
+      { id: 'r3', direction: 'in', kind: 'text', text: 'يسار', createdAt: new Date(), meta: null },
+      { id: 'r4', direction: 'out', kind: 'text', text: 'كم قطعة؟', createdAt: new Date(), meta: null },
+      { id: 'r5', direction: 'in', kind: 'text', text: 'واحدة', createdAt: new Date(), meta: null },
+    ];
+    (t.messages as unknown as { find: jest.Mock }).find.mockImplementation(async (q: { where: Record<string, unknown> }) => {
+      if (q.where.repliedAt !== undefined) return [rows[4]];
+      if (q.where.direction === 'out') return rows.filter((r) => r.direction === 'out');
+      return [...rows].reverse();
+    });
+    await t.service.process('c1');
+    expect(run).not.toHaveBeenCalled();
+    expect(t.wati.sendText.mock.calls[0][2]).toMatch(/أفضل سعر/);
+    const update = (t.conversations.update as jest.Mock).mock.calls.find((c) => c[1].status === 'human')[1];
+    expect(update.handoffReason).toBe('price_or_discount');
+    expect(update.handoffSummary).toContain('Tail lamp (id part-0009): 199.99 USD');
+    expect(t.wati.updateContactAttributes).toHaveBeenCalledWith(t.conn, '971500000001', expect.objectContaining({ omni_listed_prices: 'Tail lamp: 199.99 USD' }));
   });
 
   it('sweeper hands over chats left unanswered', async () => {

@@ -53,6 +53,18 @@ User rule (2026-12-18): test on live with test numbers first, then switch to `al
 
 Vehicle filters (`make`, `model`, `year`) are tried as facets first; if they narrow to nothing (catalogue spelling differs), the search is repeated with the vehicle words in the text query.
 
+## Prices: the agent quotes, never the assistant
+
+User rule (2026-12-18): the human agent quotes prices. The assistant finds out exactly what is needed, says what we have (part, brand, condition, in stock, fits), and hands over.
+
+- **Claude never sees a price.** `compactPart` and `compactDetail` drop price, amount, currency, discount, shipping and total fields. Listed prices are recorded separately (`listedPrice`, `detailPrice`) as `seenParts` on the outbound message's `meta`.
+- **When the customer asks about price** (`asksForPrice`: English, Arabic, Urdu/Hindi, incl. "كم", "بكم", "سعر", "kitna", "qeemat"): if the part is clear, the assistant searches once and hands off with reason `price_or_discount`. Otherwise it asks at most two short questions. The code enforces this: `priceAskState` counts the assistant replies since the first price question (reset by a handoff or agent note), passes the count to Claude, and after two replies hands off without calling Claude. The holding reply is in Arabic for Arabic-script customers and in English otherwise (`PRICE_HANDOFF_REPLY`).
+- **The agent gets the listed prices.** At every handoff, `withPriceReference` appends the listed Parts Search prices to the summary: only the parts named in the summary or saved wanted part (by id or part number) if any, otherwise the 4 most recent finds marked unconfirmed. They appear on `/auto-parts/whatsapp` and in WATI as contact attributes `omni_handoff_summary` (summary without prices) and `omni_listed_prices`.
+- **Final guard.** `containsPrice` checks every reply (currency codes and symbols in English, Arabic and Urdu, "price/cost N", "السعر N", Arabic-Indic digits). A reply that trips it is rewritten once; if it still contains a price it is not sent (kept as `meta.blockedReply`) and an agent takes the chat.
+- Part links stay off for customers: the website shows prices.
+
+Checked 2026-12-18: two real dry runs (Haiku 5.5 + live Parts Search) gave no price. One asked "which side?"; the other searched, then handed off with the listed prices in the summary. A rolled-back prod-schema run (question, question, forced handoff in Arabic, price in summary and WATI attribute, no price to the customer) passed 7/7.
+
 ## When it hands off
 
 The model calls `handoff_to_human` with a reason: `ready_to_buy`, `price_or_discount`, `delivery_or_payment`, `sourcing_request`, `asked_for_human`, `complaint_or_order_issue`, `cannot_help`. The code adds `ai_error` (Claude failed, including no credit), `no_reply` (sweeper), and `turn_limit` (more than the account's daily reply limit, 40, in 24 h).

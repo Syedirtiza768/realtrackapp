@@ -11,10 +11,17 @@ import { answersFor, WatiAccount } from './entities/wati-account.entity.js';
 import { WatiConversation, type WatiLeadStage } from './entities/wati-conversation.entity.js';
 import { WatiMessage } from './entities/wati-message.entity.js';
 import type { HandoffReason } from './wati-assistant.prompt.js';
-import { type ChatTurn, WatiAssistantService } from './wati-assistant.service.js';
+import { type ChatTurn, type PriceRef, WatiAssistantService, withPriceReference } from './wati-assistant.service.js';
 import { WatiAccountsService } from './wati-accounts.service.js';
 import { WatiClient } from './wati.client.js';
-import { FALLBACK_REPLY, WATI_DEBOUNCE_MS, WATI_INBOUND_QUEUE, type WatiInboundJob } from './wati.constants.js';
+import {
+  FALLBACK_REPLY,
+  PRICE_HANDOFF_REPLY,
+  WATI_DEBOUNCE_MS,
+  WATI_INBOUND_QUEUE,
+  asksForPrice,
+  type WatiInboundJob,
+} from './wati.constants.js';
 
 /** The fields of WATI's "Message Received" webhook the assistant reads. */
 export interface WatiWebhookPayload {
@@ -242,13 +249,27 @@ export class WatiConversationService {
       return;
     }
 
+    const rows = await this.recentRows(conversation.id);
+    // Agents quote prices: once the customer asked, the assistant may send at
+    // most two more replies (to pin down the part) before an agent takes over.
+    const priceAsked = priceAskState(rows);
+    if (priceAsked && priceAsked.repliesSince >= 2) {
+      const last = pending[pending.length - 1]?.text ?? '';
+      await this.handoff(account, conversation, pending, PRICE_HANDOFF_REPLY(last), {
+        reason: 'price_or_discount',
+        summary: `The customer asked for a price${priceAsked.question ? ` ("${priceAsked.question.slice(0, 160)}")` : ''}. Known so far: ${describeDetails(conversation.customerDetails)}.`,
+      });
+      return;
+    }
+
     let run;
     try {
       if (!this.assistant.configured) throw new Error('ANTHROPIC_API_KEY is not set');
       run = await this.assistant.run({
         businessName: account.businessName,
         partLinkTemplate: account.partLinkTemplate,
-        history: await this.history(conversation.id),
+        history: rows.filter((r) => r.direction !== 'note').map(toTurn),
+        priceAsked: priceAsked ? { repliesSince: priceAsked.repliesSince } : null,
         customerName: conversation.senderName,
         customerDetails: conversation.customerDetails ?? {},
         leadStage: conversation.leadStage,
@@ -281,11 +302,14 @@ export class WatiConversationService {
       toolCalls: run.toolCalls,
       usage: run.usage,
       timings: run.timings,
+      seenParts: run.seenParts,
+      ...(run.blockedReply ? { blockedReply: run.blockedReply } : {}),
       // From the first unanswered message reaching us to the reply being ready.
       sinceInboundMs: pending[0].createdAt ? Date.now() - new Date(pending[0].createdAt).getTime() : null,
     };
     if (run.handoff) {
-      await this.handoff(account, conversation, pending, run.reply || FALLBACK_REPLY, run.handoff, meta);
+      const fallback = run.handoff.reason === 'price_or_discount' ? PRICE_HANDOFF_REPLY(pending[pending.length - 1]?.text ?? '') : FALLBACK_REPLY;
+      await this.handoff(account, conversation, pending, run.reply || fallback, run.handoff, meta);
       return;
     }
     if (!run.reply) {
@@ -310,18 +334,14 @@ export class WatiConversationService {
     return count >= account.maxAiTurnsPerDay;
   }
 
-  private async history(conversationId: string): Promise<ChatTurn[]> {
+  /** The last 40 messages and notes of a chat, oldest first. */
+  private async recentRows(conversationId: string): Promise<WatiMessage[]> {
     const rows = await this.messages.find({
-      where: [
-        { conversationId, direction: 'in' },
-        { conversationId, direction: 'out' },
-      ],
+      where: { conversationId },
       order: { createdAt: 'DESC' },
       take: 40,
     });
-    return rows
-      .reverse()
-      .map((row) => ({ role: row.direction === 'in' ? ('user' as const) : ('assistant' as const), text: row.text }));
+    return rows.reverse();
   }
 
   private async send(
@@ -382,6 +402,10 @@ export class WatiConversationService {
     handoff: { reason: HandoffReason | string; summary: string },
     meta: Record<string, unknown> = {},
   ): Promise<void> {
+    // The agent gets the listed Parts Search prices of every part shown in
+    // this chat; the customer never sees them.
+    const parts = await this.partsShown(conversation.id, (meta.seenParts as PriceRef[] | undefined) ?? []);
+    handoff = { ...handoff, summary: withPriceReference(handoff.summary, parts, conversation.customerDetails?.wanted_part ?? '') };
     let sendFailed = false;
     try {
       await this.send(account, conversation, customerText, { ...meta, handoff: handoff.reason });
@@ -429,8 +453,24 @@ export class WatiConversationService {
     if (assignee)
       await this.wati.updateContactAttributes(await this.accounts.connection(account.id), conversation.waId, {
         omni_handoff_reason: String(handoff.reason),
-        omni_handoff_summary: handoff.summary.slice(0, 250),
+        omni_handoff_summary: handoff.summary.split('\n\nListed prices')[0].slice(0, 250),
+        omni_listed_prices: parts
+          .slice(-6)
+          .map((p) => `${p.title || p.id}: ${p.price}`)
+          .join('; ')
+          .slice(0, 250),
       });
+  }
+
+  /** Parts (with listed prices) the assistant showed in this chat, oldest first. */
+  private async partsShown(conversationId: string, current: PriceRef[]): Promise<PriceRef[]> {
+    const rows = await this.messages.find({
+      where: { conversationId, direction: 'out' },
+      order: { createdAt: 'ASC' },
+      take: 60,
+    });
+    const all = [...rows.flatMap((r) => (Array.isArray(r.meta?.seenParts) ? (r.meta!.seenParts as PriceRef[]) : [])), ...current];
+    return [...new Map(all.filter((p) => p?.id && p.price).map((p) => [p.id, p])).values()];
   }
 
   /**
@@ -529,4 +569,33 @@ function hash(value: string): number {
   let h = 0;
   for (const char of value) h = (h * 31 + char.charCodeAt(0)) >>> 0;
   return h;
+}
+
+function toTurn(row: WatiMessage): ChatTurn {
+  return { role: row.direction === 'in' ? 'user' : 'assistant', text: row.text };
+}
+
+/**
+ * Where the chat stands on price: the customer's first price question since
+ * the last handoff/agent note, and how many assistant replies went out after it.
+ */
+export function priceAskState(
+  rows: Pick<WatiMessage, 'direction' | 'text' | 'kind'>[],
+): { repliesSince: number; question: string } | null {
+  let start = 0;
+  rows.forEach((r, i) => {
+    // A handoff or an agent reply starts a new round; undelivered-reply notes do not.
+    if (r.direction === 'note' && (r.kind === 'handoff' || r.kind === 'agent')) start = i + 1;
+  });
+  const idx = rows.findIndex((r, i) => i >= start && r.direction === 'in' && asksForPrice(r.text));
+  if (idx < 0) return null;
+  const repliesSince = rows.slice(idx + 1).filter((r) => r.direction === 'out').length;
+  return { repliesSince, question: rows[idx].text };
+}
+
+function describeDetails(details: Record<string, string> | null | undefined): string {
+  const parts = Object.entries(details ?? {})
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`);
+  return parts.length ? parts.join('; ') : 'see the chat';
 }

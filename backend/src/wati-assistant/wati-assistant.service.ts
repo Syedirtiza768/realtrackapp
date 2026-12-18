@@ -22,6 +22,19 @@ export interface AssistantRunInput {
   customerName: string | null;
   customerDetails: Record<string, string>;
   leadStage: WatiLeadStage;
+  /** Set when the customer asked about price: how many assistant replies have gone out since. */
+  priceAsked?: { repliesSince: number } | null;
+}
+
+/**
+ * A part the assistant showed, with its listed Parts Search price. Prices are
+ * kept out of everything Claude sees (agents quote prices, user rule
+ * 2026-12-18); this goes only into the agent's handoff summary.
+ */
+export interface PriceRef {
+  id: string;
+  title: string;
+  price: string;
 }
 
 export interface AssistantRunResult {
@@ -33,7 +46,13 @@ export interface AssistantRunResult {
   usage: { input: number; output: number; cacheRead: number };
   /** Claude time per round (ms) and the whole run, to see where a reply's time goes. */
   timings: { claudeMs: number[]; totalMs: number };
+  /** Parts shown in this run, with listed prices, for the agent only. */
+  seenParts: PriceRef[];
+  /** A reply that contained a price and was not sent. */
+  blockedReply?: string;
 }
+
+/** Rounds Claude may use; one more is allowed to rewrite a reply that contained a price. */
 
 const MAX_ROUNDS = 6;
 const MAX_HISTORY = 30;
@@ -69,7 +88,9 @@ export class WatiAssistantService {
       toolCalls: [],
       usage: { input: 0, output: 0, cacheRead: 0 },
       timings: { claudeMs: [], totalMs: 0 },
+      seenParts: [],
     };
+    let priceRetryUsed = false;
     const runStarted = Date.now();
     const done = () => {
       result.timings.totalMs = Date.now() - runStarted;
@@ -84,7 +105,7 @@ export class WatiAssistantService {
       content: contextNote(input),
     } as unknown as Anthropic.MessageParam);
 
-    for (let round = 0; round < MAX_ROUNDS; round++) {
+    for (let round = 0; round < MAX_ROUNDS + 1; round++) {
       const claudeStarted = Date.now();
       const response = await this.anthropic.create({
         max_tokens: 4000,
@@ -119,9 +140,31 @@ export class WatiAssistantService {
       );
 
       if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
-        result.reply = text;
+        if (!containsPrice(text)) {
+          result.reply = text;
+          return done();
+        }
+        // Agents quote prices. Ask once for a rewrite; if it still has a
+        // price, nothing is sent and an agent takes the chat.
+        if (!priceRetryUsed) {
+          priceRetryUsed = true;
+          this.logger.warn('Reply contained a price; asking Claude to rewrite it');
+          messages.push({
+            role: 'system',
+            content:
+              'Your draft reply mentioned a price, cost or currency amount. Never state prices: a sales specialist quotes them. Write the reply again without any price, amount or currency.',
+          } as unknown as Anthropic.MessageParam);
+          continue;
+        }
+        result.blockedReply = text;
+        result.reply = '';
+        result.handoff ??= {
+          reason: 'price_or_discount',
+          summary: 'The assistant tried to state a price, so its reply was not sent; please quote the customer.',
+        };
         return done();
       }
+      if (round >= MAX_ROUNDS) break;
 
       messages.push({ role: 'assistant', content: response.content });
       // Tool calls of one round run in parallel; results go back in one
@@ -162,11 +205,13 @@ export class WatiAssistantService {
       run.partLinkTemplate ? run.partLinkTemplate.replace('{id}', encodeURIComponent(id)) : undefined;
     switch (name) {
       case 'search_parts':
-        return JSON.stringify(await this.searchParts(input, link));
+        return JSON.stringify(await this.searchParts(input, link, result));
       case 'get_part_details': {
         const id = String(input.part_id ?? '').trim();
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error('Invalid part id');
-        return JSON.stringify(compactDetail(await this.partsSearch.partPublic(id), link(id))).slice(0, 6000);
+        const part = await this.partsSearch.partPublic(id);
+        rememberPrice(result, id, String(part.title ?? ''), detailPrice(part));
+        return JSON.stringify(compactDetail(part, link(id))).slice(0, 6000);
       }
       case 'decode_vin':
         return JSON.stringify(await this.partsOptions.decodeVin(String(input.vin ?? '')));
@@ -192,7 +237,11 @@ export class WatiAssistantService {
     }
   }
 
-  private async searchParts(input: Record<string, unknown>, link: (id: string) => string | undefined) {
+  private async searchParts(
+    input: Record<string, unknown>,
+    link: (id: string) => string | undefined,
+    result: AssistantRunResult,
+  ) {
     const query = String(input.query ?? '').trim().slice(0, 200);
     if (!query) throw new Error('query is required');
     const make = typeof input.make === 'string' ? input.make.trim() : '';
@@ -222,7 +271,9 @@ export class WatiAssistantService {
       response = await this.partsSearch.searchPublic({ ...base, q: q.slice(0, 200) });
       vehicleFilter = false;
     }
-    const results = (response.results ?? []).slice(0, 6).map((item) => compactPart(item, link(item.id)));
+    const shown = (response.results ?? []).slice(0, 6);
+    for (const item of shown) rememberPrice(result, item.id, item.title ?? '', listedPrice(item));
+    const results = shown.map((item) => compactPart(item, link(item.id)));
     return {
       total: response.pagination?.totalResults ?? results.length,
       vehicleFilterApplied: vehicleFilter,
@@ -252,6 +303,9 @@ function contextNote(input: AssistantRunInput): string {
     input.customerName ? `WhatsApp profile name: ${input.customerName}.` : '',
     known ? `Known about this customer: ${known}.` : 'Nothing saved about this customer yet.',
     `Lead stage so far: ${input.leadStage}.`,
+    input.priceAsked
+      ? `The customer has asked about price. You have sent ${input.priceAsked.repliesSince} repl${input.priceAsked.repliesSince === 1 ? 'y' : 'ies'} since; you may ask at most ${Math.max(0, 2 - input.priceAsked.repliesSince)} more short question(s) to pin down the exact part, then you must call handoff_to_human with reason price_or_discount.`
+      : '',
     'Answer the customer’s latest message(s).',
   ]
     .filter(Boolean)
@@ -264,9 +318,11 @@ function range(values: number[] | undefined): string | undefined {
   return sorted[0] === sorted[sorted.length - 1] ? String(sorted[0]) : `${sorted[0]}-${sorted[sorted.length - 1]}`;
 }
 
-/** What the model may show a buyer; seller and source fields are left out. */
+/**
+ * What the model may show a buyer. Seller and source fields are left out, and
+ * so is the price: agents quote prices (see listedPrice for their copy).
+ */
 export function compactPart(item: PartsSearchResultItem, link?: string) {
-  const currency = item.currencies?.[0] ?? null;
   return {
     id: item.id,
     title: item.title,
@@ -275,12 +331,6 @@ export function compactPart(item: PartsSearchResultItem, link?: string) {
     partNumber: item.manufacturerPartNumber ?? undefined,
     oemNumbers: item.oemNumbers?.slice(0, 5),
     conditions: item.conditions,
-    price:
-      item.minPrice == null
-        ? undefined
-        : item.maxPrice != null && item.maxPrice !== item.minPrice
-          ? `${item.minPrice}-${item.maxPrice} ${currency ?? ''}`.trim()
-          : `${item.minPrice} ${currency ?? ''}`.trim(),
     inStock: item.inStock,
     offers: item.offerCount,
     fits: {
@@ -293,9 +343,10 @@ export function compactPart(item: PartsSearchResultItem, link?: string) {
   };
 }
 
-const DETAIL_DROP = /seller|supplier|source|cost|base|internal|warehouse|sku|vendor|owner|email|phone/i;
+const DETAIL_DROP =
+  /seller|supplier|source|cost|base|internal|warehouse|sku|vendor|owner|email|phone|price|amount|currenc|discount|msrp|fee|total|shipping/i;
 
-/** Part detail with anything seller-, cost- or source-related removed. */
+/** Part detail with anything seller-, cost-, source- or price-related removed. */
 export function compactDetail(part: Record<string, unknown>, link?: string): Record<string, unknown> {
   const clean = (value: unknown, depth: number): unknown => {
     if (depth > 4) return undefined;
@@ -312,4 +363,88 @@ export function compactDetail(part: Record<string, unknown>, link?: string): Rec
     return typeof value === 'string' ? value.slice(0, 300) : value;
   };
   return { ...(clean(part, 0) as Record<string, unknown>), link };
+}
+
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+
+/** Listed price of a search result, e.g. "199.99 USD" or "160-185 AED". */
+export function listedPrice(item: PartsSearchResultItem): string {
+  if (item.minPrice == null) return '';
+  const currency = item.currencies?.[0] ?? '';
+  const price =
+    item.maxPrice != null && item.maxPrice !== item.minPrice ? `${fmt(item.minPrice)}-${fmt(item.maxPrice)}` : fmt(item.minPrice);
+  return `${price} ${currency}`.trim();
+}
+
+/** Lowest listed price in a part-detail payload (top level or its offers). */
+export function detailPrice(part: Record<string, unknown>): string {
+  const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  const cur = (o: Record<string, unknown>) => String(o.currency ?? (Array.isArray(o.currencies) ? o.currencies[0] : '') ?? '');
+  const candidates: Array<{ value: number; currency: string }> = [];
+  for (const key of ['minPrice', 'price']) {
+    const v = num(part[key]);
+    if (Number.isFinite(v)) candidates.push({ value: v, currency: cur(part) });
+  }
+  for (const offer of Array.isArray(part.offers) ? (part.offers as Record<string, unknown>[]) : []) {
+    const v = num(offer?.price);
+    if (Number.isFinite(v)) candidates.push({ value: v, currency: cur(offer) || cur(part) });
+  }
+  if (!candidates.length) return '';
+  const best = candidates.reduce((a, b) => (b.value < a.value ? b : a));
+  return `${fmt(best.value)} ${best.currency}`.trim();
+}
+
+function rememberPrice(result: AssistantRunResult, id: string, title: string, price: string): void {
+  if (!id || !price) return;
+  const existing = result.seenParts.find((p) => p.id === id);
+  if (existing) {
+    if (!existing.title && title) existing.title = title.slice(0, 160);
+    return;
+  }
+  result.seenParts.push({ id, title: title.slice(0, 160), price });
+}
+
+// Currency words must stand alone ("rs" must not match "years 2018").
+const CURRENCY =
+  '(?<![a-z\\u0600-\\u06ff])(?:\\$|usd|aed|sar|omr|qar|kwd|bhd|pkr|inr|eur|gbp|€|£|dhs?|dirhams?|riyals?|rials?|dinars?|rs\\.?|rupees?|درهم|ريال|دينار|روپے|روپیہ)(?![a-z])';
+const DIGIT = '[\\d٠-٩۰-۹]';
+const PRICE_PATTERNS = [
+  new RegExp(`${CURRENCY}\\s*${DIGIT}`, 'i'),
+  new RegExp(`${DIGIT}[\\d٠-٩۰-۹.,]*\\s*${CURRENCY}`, 'i'),
+  new RegExp(`\\b(?:price|priced at|costs?)\\b[^\\n\\d٠-٩]{0,20}${DIGIT}`, 'i'),
+  new RegExp(`(?:السعر|سعر|بسعر|التكلفة|قیمت|قيمت)[^\\n\\d٠-٩]{0,20}${DIGIT}`),
+];
+
+/** True when a reply states a price (agents quote prices, not the assistant). */
+export function containsPrice(text: string): boolean {
+  return PRICE_PATTERNS.some((re) => re.test(text));
+}
+
+const alnum = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Part-number-like tokens in a title (6+ letters/digits with a digit), normalised. */
+function partNumbers(title: string): string[] {
+  return (title.match(/[A-Za-z0-9][A-Za-z0-9-]{4,}[A-Za-z0-9]/g) ?? [])
+    .map(alnum)
+    .filter((t) => t.length >= 6 && /\d/.test(t) && !/^(19|20)\d{2}$/.test(t));
+}
+
+/**
+ * The agent's summary plus the listed Parts Search prices. Parts the summary
+ * (or the saved wanted part) names, by id or part number, are listed alone;
+ * when none is named, the most recent parts found are listed as unconfirmed.
+ */
+export function withPriceReference(summary: string, parts: PriceRef[], preferText = ''): string {
+  if (!parts.length) return summary;
+  const unique = [...new Map(parts.map((p) => [p.id, p])).values()];
+  const hay = `${summary} ${preferText}`.toLowerCase();
+  const hayAlnum = alnum(hay);
+  const chosen = unique.filter(
+    (p) => (p.id.length >= 6 && hay.includes(p.id.toLowerCase())) || partNumbers(p.title).some((n) => hayAlnum.includes(n)),
+  );
+  const line = (p: PriceRef) => `- ${p.title || 'Part'} (id ${p.id}): ${p.price}`;
+  const block = chosen.length
+    ? `Listed prices of the parts in this request (Parts Search, for the agent; not sent to the customer):\n${chosen.slice(0, 6).map(line).join('\n')}`
+    : `Listed prices of parts the assistant found, none confirmed by the customer (Parts Search, for the agent; not sent to the customer):\n${unique.slice(-4).reverse().map(line).join('\n')}`;
+  return `${summary}\n\n${block}`;
 }
