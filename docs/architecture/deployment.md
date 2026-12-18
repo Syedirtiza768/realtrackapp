@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## WhatsApp assistant: agents quote prices (2026-12-18 11:04 UTC, main `230be3ed`) — current backend
+## WhatsApp assistant: options first + agent fallback (2026-12-18 12:59 UTC, main `f533d8dd`) — current backend
+
+Backend `watiopts-20261218` (12:59:25 UTC) = live `watiprice-20261218` + 2 changed files (`wati-assistant.prompt.js`, `wati-conversation.service.js`). No migration; frontend unchanged (`watifast-20261218`). Studio queue paused for 35 s. Checked before: app module loads, rolled-back prod-schema check 7/7, three real dry runs. After: healthy, 0 errors (apart from the usual eBay policy-sync errors), webhooks 200. Dir `/home/ubuntu/realtrackapp-watiopts-20261218/` (rollback.sh → watiprice-20261218, dryrun.cjs).
+
+## WhatsApp assistant: agents quote prices (2026-12-18 11:04 UTC, main `230be3ed`) — superseded by watiopts
 
 Backend `watiprice-20261218` (11:04:04 UTC) = live `watifast-20261218` + 5 changed `wati-assistant/` files (prompt, assistant service, conversation service, constants, admin controller). No migration; frontend unchanged (`watifast-20261218`). The Studio queue paused for 35 s. Checked before the switch: app module loads; rolled-back prod-schema check 7/7 on four runs; two real dry runs gave no price. After: healthy, 0 errors (apart from the usual eBay policy-sync errors), webhooks 200. Dir `/home/ubuntu/realtrackapp-watiprice-20261218/` (rollback.sh → watifast-20261218, dbcheck3.cjs, dryrun.cjs).
 
