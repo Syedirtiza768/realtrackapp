@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## WhatsApp sales assistant over WATI (2026-12-18 07:36 UTC, PR #61 `4eeb41d5` + sweeper fix) — current backend and frontend
+## WhatsApp assistant page contrast fix (2026-12-18 08:16 UTC, main `de89d071`) — current frontend
+
+Frontend `watiui-de89d071-20261218` = live `wati-4eeb41d5-20261218` image + whole dist of `de89d071`. The WhatsApp page is rebuilt on the shared light/dark UI kit, and `/whatsapp` redirects to `/auto-parts/whatsapp`. Backend unchanged (`wati2-sweepfix-20261218`). Dir `/home/ubuntu/realtrackapp-watiui-de89d071-20261218/` (rollback.sh → wati-4eeb41d5). Checked: live index bundle equals the local build, oauth forward kept, new page chunk served.
+
+## WhatsApp sales assistant over WATI (2026-12-18 07:36 UTC, PR #61 `4eeb41d5` + sweeper fix) — current backend; frontend superseded by watiui-de89d071
 
 Backend `wati-4eeb41d5-20261218` (07:36:56 UTC) = live `pimpol-7183102a-20261218` + the compiled `wati-assistant/` module, migration `1793800000000-CreateWatiAssistant` and 4 changed files (`app.module`, `parts-search/parts-search.service`, `parts-search/parts-search.module`, `rbac/permission-registry`). The live compiled copies of those 4 files, and of every module the new code imports, were byte-identical to a main build before the change. This is not a whole-dist build, so main's undeployed liveness-trading pass (`cae1f1d8`) stays off. The migration ran on boot (3 new tables). Then backend `wati2-sweepfix-20261218` (07:41:51 UTC) = that image + fixed `wati-conversation.service.js` and `wati-admin.controller.js`. The first image's unanswered-message sweeper joined `wati_accounts` by table name, and TypeORM threw `databaseName` of undefined every minute. Harmless while no account existed; fixed by joining the entity and ordering by property. Before the switch, the fix was checked against the prod schema in one rolled-back transaction: connect account, webhook ingest and dedupe, reply, sweeper handoff, list and status (15/15 pass, 0 rows left).
 
