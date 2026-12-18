@@ -21,7 +21,7 @@ cron every minute (leader only): any inbound message unanswered for the
 account's max silence (180 s) → holding reply + handoff (reason no_reply)
 ```
 
-Code: `backend/src/wati-assistant/`. UI: `/whatsapp` (`src/components/whatsapp/WhatsAppAssistantPage.tsx`).
+Code: `backend/src/wati-assistant/`. UI: `/auto-parts/whatsapp` in the Auto Parts workspace (sidebar "WhatsApp assistant"; `/whatsapp` redirects there), `src/components/whatsapp/WhatsAppAssistantPage.tsx` + `WatiAccountsPanel.tsx`, built on the shared `stock/stockUi` kit.
 
 ## Connecting a WATI account
 

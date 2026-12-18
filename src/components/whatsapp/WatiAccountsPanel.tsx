@@ -1,10 +1,14 @@
 /**
- * Connected WATI accounts: add any WATI workspace, set its rollout mode
- * (off → test numbers → everyone), handoff agents, and copy its webhook URL.
+ * Connected WATI accounts: connect any WATI workspace, set its rollout mode
+ * (Off → Test numbers → Live), handoff agents, and copy its webhook URL.
  * The API token is write-only: it is sent once and never shown again.
+ * Styling: the shared stock UI kit (light-first, with dark variants).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Check, Copy, Plug, RefreshCw } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { Badge, Drawer, Empty, Notice, PrimaryButton, Section, btn, card, field, fmtDate } from '../stock/stockUi';
 import {
   createWatiAccount,
   getWatiWebhook,
@@ -18,17 +22,19 @@ import {
   type WatiMode,
 } from '../../lib/watiApi';
 
-const MODE_TEXT: Record<WatiMode, string> = {
-  off: 'Off: records only, answers nobody',
-  test: 'Test: answers only the test numbers',
-  all: 'Live: answers every customer',
+const MODES: Array<{ value: WatiMode; label: string; hint: string }> = [
+  { value: 'off', label: 'Off', hint: 'Records messages only. Nobody is answered.' },
+  { value: 'test', label: 'Test', hint: 'Answers only the test numbers.' },
+  { value: 'all', label: 'Live', hint: 'Answers every customer.' },
+];
+
+export const MODE_BADGE: Record<WatiMode, { tone: string; label: string }> = {
+  off: { tone: 'slate', label: 'Off' },
+  test: { tone: 'blue', label: 'Test' },
+  all: { tone: 'green', label: 'Live' },
 };
 
-function when(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : 'never';
-}
-
-const list = (text: string) =>
+const splitList = (text: string) =>
   text
     .split(/[\n,]/)
     .map((x) => x.trim())
@@ -36,115 +42,277 @@ const list = (text: string) =>
 
 export default function WatiAccountsPanel({ canManage }: { canManage: boolean }) {
   const accounts = useQuery({ queryKey: ['wati', 'accounts'], queryFn: listWatiAccounts, refetchInterval: 30_000 });
-  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState<{ account?: WatiAccount } | null>(null);
 
   return (
-    <div className="space-y-2 rounded-lg border border-slate-800 p-3 text-sm">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">WATI accounts</h2>
-        {canManage && !adding && (
-          <button className="rounded bg-emerald-700 px-2 py-1 text-xs" onClick={() => setAdding(true)}>
-            Connect a WATI account
-          </button>
-        )}
+    <Section
+      title="WATI accounts"
+      actions={
+        canManage ? (
+          <PrimaryButton onClick={() => setForm({})}>
+            <Plug className="h-4 w-4" aria-hidden="true" /> Connect a WATI account
+          </PrimaryButton>
+        ) : null
+      }
+    >
+      {accounts.error ? <Notice error={(accounts.error as Error).message} /> : null}
+      {accounts.isLoading ? <p className="text-sm text-slate-500 dark:text-slate-400">Loading accounts…</p> : null}
+      {accounts.data?.length === 0 ? (
+        <Empty title="No WATI account connected yet">
+          {canManage
+            ? 'Connect one with the API endpoint and token from WATI → API Docs. It starts Off, so nobody is answered until you switch it on.'
+            : 'Ask an admin to connect a WATI account.'}
+        </Empty>
+      ) : null}
+      <div className="space-y-3">
+        {accounts.data?.map((a) => (
+          <AccountCard key={a.id} account={a} canManage={canManage} onEdit={() => setForm({ account: a })} />
+        ))}
       </div>
-      {accounts.error && <div className="text-red-300">{(accounts.error as Error).message}</div>}
-      {accounts.data?.length === 0 && !adding && (
-        <div className="text-slate-400">No WATI account connected yet.</div>
-      )}
-      {adding && <AccountForm onDone={() => setAdding(false)} />}
-      {accounts.data?.map((a) => <AccountCard key={a.id} account={a} canManage={canManage} />)}
+      {form ? <AccountDrawer account={form.account} onClose={() => setForm(null)} /> : null}
+    </Section>
+  );
+}
+
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm text-slate-800 dark:text-slate-200">{children}</dd>
     </div>
   );
 }
 
-function AccountCard({ account: a, canManage }: { account: WatiAccount; canManage: boolean }) {
+function CopyField({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <input
+        readOnly
+        aria-label="Webhook URL"
+        className={`${field} mt-0 font-mono text-xs sm:text-xs`}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
+      />
+      <button type="button" className={btn} onClick={copy}>
+        {copied ? <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  );
+}
+
+function ModeSwitch({ value, disabled, onChange }: { value: WatiMode; disabled: boolean; onChange: (mode: WatiMode) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Assistant mode" className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+      {MODES.map((m) => {
+        const active = m.value === value;
+        const activeTone =
+          m.value === 'all'
+            ? 'bg-emerald-600 text-white shadow-sm'
+            : m.value === 'test'
+              ? 'bg-sky-600 text-white shadow-sm'
+              : 'bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white';
+        return (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={m.hint}
+            disabled={disabled}
+            onClick={() => onChange(m.value)}
+            className={`min-h-9 min-w-[4.5rem] rounded-md px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${
+              active ? activeTone : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
+            }`}
+          >
+            {m.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function AccountCard({ account: a, canManage, onEdit }: { account: WatiAccount; canManage: boolean; onEdit: () => void }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
   const [hook, setHook] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<'live' | 'rotate' | null>(null);
+  const [notice, setNotice] = useState<{ error?: string; message?: string }>({});
   const refresh = () => qc.invalidateQueries({ queryKey: ['wati'] });
-  const test = useMutation({ mutationFn: () => testWatiAccount(a.id), onSuccess: refresh });
+
+  const test = useMutation({
+    mutationFn: () => testWatiAccount(a.id),
+    onSuccess: (r) => {
+      setNotice(r.ok ? { message: 'Connection OK: WATI accepted the endpoint and token.' } : { error: `Connection failed: ${r.error}` });
+      refresh();
+    },
+    onError: (e) => setNotice({ error: (e as Error).message }),
+  });
   const reveal = useMutation({ mutationFn: () => getWatiWebhook(a.id), onSuccess: (r) => setHook(webhookUrl(r.path)) });
-  const rotate = useMutation({ mutationFn: () => rotateWatiWebhook(a.id), onSuccess: (r) => setHook(webhookUrl(r.path)) });
+  const rotate = useMutation({
+    mutationFn: () => rotateWatiWebhook(a.id),
+    onSuccess: (r) => {
+      setHook(webhookUrl(r.path));
+      setConfirm(null);
+      setNotice({ message: 'New webhook URL made. Paste it into WATI → Webhooks; the old one no longer works.' });
+    },
+  });
   const setMode = useMutation({
     mutationFn: (mode: WatiMode) => updateWatiAccount(a.id, { mode }),
-    onSuccess: refresh,
+    onSuccess: (r) => {
+      setConfirm(null);
+      setNotice({ message: `Mode is now ${MODE_BADGE[r.mode].label}.` });
+      refresh();
+    },
+    onError: (e) => setNotice({ error: (e as Error).message }),
   });
 
   const chooseMode = (mode: WatiMode) => {
     if (mode === a.mode) return;
-    if (mode === 'all' && !window.confirm(`Answer EVERY customer on "${a.name}" with the assistant?`)) return;
+    setNotice({});
     if (mode === 'test' && a.testNumbers.length === 0) {
-      window.alert('Add at least one test number first (Edit).');
+      setNotice({ error: 'Add at least one test number first (Edit settings).' });
+      return;
+    }
+    if (mode === 'all') {
+      setConfirm('live');
       return;
     }
     setMode.mutate(mode);
   };
 
-  if (editing) return <AccountForm account={a} onDone={() => setEditing(false)} />;
+  const connection =
+    a.lastTestOk == null ? (
+      <Badge tone="slate">Not tested</Badge>
+    ) : a.lastTestOk ? (
+      <Badge tone="green">Connection OK</Badge>
+    ) : (
+      <Badge tone="red">Connection failed</Badge>
+    );
+
   return (
-    <div className="space-y-1 rounded border border-slate-800 bg-slate-900/50 p-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span className="font-medium">{a.name}</span>{' '}
-          <span className="text-xs text-slate-500">{a.apiEndpoint}</span>
-          {!a.isActive && <span className="ml-2 text-xs text-amber-300">disconnected</span>}
+    <article className={`${card} space-y-4`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">{a.name}</h4>
+            <Badge tone={MODE_BADGE[a.mode].tone}>{MODE_BADGE[a.mode].label}</Badge>
+            {!a.isActive ? <Badge tone="amber">Disconnected</Badge> : null}
+            {connection}
+          </div>
+          <p className="mt-1 break-all font-mono text-xs text-slate-500 dark:text-slate-400">{a.apiEndpoint}</p>
         </div>
-        <div className="flex gap-1">
-          {(['off', 'test', 'all'] as WatiMode[]).map((m) => (
-            <button
-              key={m}
-              disabled={!canManage || setMode.isPending}
-              onClick={() => chooseMode(m)}
-              title={MODE_TEXT[m]}
-              className={`rounded px-2 py-0.5 text-xs ${a.mode === m ? (m === 'all' ? 'bg-emerald-700' : m === 'test' ? 'bg-sky-700' : 'bg-slate-600') : 'bg-slate-800 text-slate-400'}`}
-            >
-              {m === 'all' ? 'Live' : m === 'test' ? 'Test' : 'Off'}
-            </button>
-          ))}
+        <div className="flex flex-col items-start gap-1 sm:items-end">
+          <ModeSwitch value={a.mode} disabled={!canManage || setMode.isPending || !a.isActive} onChange={chooseMode} />
+          <p className="text-xs text-slate-500 dark:text-slate-400">{MODES.find((m) => m.value === a.mode)?.hint}</p>
         </div>
       </div>
-      <div className="text-xs text-slate-400">
-        {MODE_TEXT[a.mode]}
-        {a.mode === 'test' ? ` (${a.testNumbers.map((n) => `+${n}`).join(', ')})` : ''} · handoff to{' '}
-        {a.handoffEmails.length ? a.handoffEmails.join(', ') : <span className="text-amber-300">nobody set</span>} · last
-        webhook {when(a.lastWebhookAt)} · connection{' '}
-        {a.lastTestOk == null ? 'not tested' : a.lastTestOk ? `OK (${when(a.lastTestedAt)})` : 'FAILED'}
-      </div>
-      {a.lastError && <div className="text-xs text-red-300">Last error: {a.lastError}</div>}
-      {test.data && !test.data.ok && <div className="text-xs text-red-300">Test failed: {test.data.error}</div>}
-      {hook && (
-        <div className="flex items-center gap-2 text-xs">
-          <code className="break-all rounded bg-slate-800 px-1 py-0.5">{hook}</code>
-          <button className="rounded bg-slate-700 px-1.5 py-0.5" onClick={() => navigator.clipboard?.writeText(hook)}>
-            Copy
-          </button>
+
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <InfoRow label="Hands off to">
+          {a.handoffEmails.length ? (
+            <ul>
+              {a.handoffEmails.map((e) => (
+                <li key={e} className="truncate" title={e}>
+                  {e}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="font-medium text-amber-700 dark:text-amber-300">Nobody set</span>
+          )}
+        </InfoRow>
+        <InfoRow label="Test numbers">
+          {a.testNumbers.length ? (
+            <ul>
+              {a.testNumbers.map((n) => (
+                <li key={n}>+{n}</li>
+              ))}
+            </ul>
+          ) : (
+            '—'
+          )}
+        </InfoRow>
+        <InfoRow label="Last message from WATI">{a.lastWebhookAt ? fmtDate(a.lastWebhookAt) : 'None yet'}</InfoRow>
+        <InfoRow label="Person takes over after">{a.maxSilenceSeconds} s without a reply</InfoRow>
+      </dl>
+
+      {a.lastError ? <Notice error={`Last error: ${a.lastError}`} /> : null}
+      <Notice error={notice.error} message={notice.message} />
+
+      {hook ? (
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            Webhook URL <span className="font-normal text-slate-500 dark:text-slate-400">(WATI → Webhooks, event “Message Received”)</span>
+          </p>
+          <CopyField value={hook} />
         </div>
-      )}
-      {canManage && (
-        <div className="flex flex-wrap gap-2 pt-1 text-xs">
-          <button className="rounded bg-slate-700 px-2 py-0.5" disabled={test.isPending} onClick={() => test.mutate()}>
+      ) : null}
+
+      {canManage ? (
+        <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+          <button type="button" className={btn} disabled={test.isPending} onClick={() => test.mutate()}>
+            <RefreshCw className={`h-4 w-4 ${test.isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
             {test.isPending ? 'Testing…' : 'Test connection'}
           </button>
-          <button className="rounded bg-slate-700 px-2 py-0.5" onClick={() => reveal.mutate()}>
+          <button type="button" className={btn} disabled={reveal.isPending} onClick={() => reveal.mutate()}>
             Show webhook URL
           </button>
-          <button
-            className="rounded bg-slate-700 px-2 py-0.5"
-            onClick={() => window.confirm('Make a new webhook URL? The old one stops working now; update it in WATI.') && rotate.mutate()}
-          >
+          <button type="button" className={btn} onClick={onEdit}>
+            Edit settings
+          </button>
+          <button type="button" className={`${btn} text-red-700 dark:text-red-300`} onClick={() => setConfirm('rotate')}>
             New webhook URL
           </button>
-          <button className="rounded bg-slate-700 px-2 py-0.5" onClick={() => setEditing(true)}>
-            Edit
-          </button>
         </div>
-      )}
+      ) : null}
+
+      <ConfirmDialog
+        open={confirm === 'live'}
+        title={`Go live on “${a.name}”?`}
+        description="The assistant will answer every customer who messages this WhatsApp number. Buyers close to ordering are handed to your sales agents."
+        confirmLabel="Go live"
+        busy={setMode.isPending}
+        onConfirm={() => setMode.mutate('all')}
+        onClose={() => setConfirm(null)}
+      />
+      <ConfirmDialog
+        open={confirm === 'rotate'}
+        title="Make a new webhook URL?"
+        description="The current URL stops working at once. You must paste the new one into WATI → Webhooks, or messages stop reaching the assistant."
+        confirmLabel="Make new URL"
+        tone="danger"
+        busy={rotate.isPending}
+        onConfirm={() => rotate.mutate()}
+        onClose={() => setConfirm(null)}
+      />
+    </article>
+  );
+}
+
+function FormField({ id, label, hint, children }: { id: string; label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+        {label}
+      </label>
+      {children}
+      {hint ? <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
     </div>
   );
 }
 
-function AccountForm({ account, onDone }: { account?: WatiAccount; onDone: () => void }) {
+function AccountDrawer({ account, onClose }: { account?: WatiAccount; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
     name: account?.name ?? '',
@@ -159,16 +327,15 @@ function AccountForm({ account, onDone }: { account?: WatiAccount; onDone: () =>
     isActive: account?.isActive ?? true,
   });
   const [created, setCreated] = useState<string | null>(null);
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const update = (key: keyof typeof form, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = useMutation({
     mutationFn: async () => {
       const input: WatiAccountInput = {
         name: form.name.trim(),
         apiEndpoint: form.apiEndpoint.trim(),
-        testNumbers: list(form.testNumbers),
-        handoffEmails: list(form.handoffEmails),
+        testNumbers: splitList(form.testNumbers),
+        handoffEmails: splitList(form.handoffEmails),
         botOperatorEmail: form.botOperatorEmail.trim() || null,
         businessName: form.businessName.trim(),
         partLinkTemplate: form.partLinkTemplate.trim() || null,
@@ -182,80 +349,116 @@ function AccountForm({ account, onDone }: { account?: WatiAccount; onDone: () =>
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['wati'] });
       if ('created' in result && result.created) setCreated(webhookUrl(`/api/wati/webhook/${result.created.webhookSecret}`));
-      else onDone();
+      else onClose();
     },
   });
 
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate();
+  };
+
   if (created)
     return (
-      <div className="space-y-2 rounded border border-emerald-800 bg-emerald-950/40 p-2 text-xs">
-        <div className="font-medium text-emerald-200">Connected. It starts Off (records only).</div>
-        <div>In WATI, open Webhooks, add this URL and tick the "Message Received" event:</div>
-        <div className="flex items-center gap-2">
-          <code className="break-all rounded bg-slate-800 px-1 py-0.5">{created}</code>
-          <button className="rounded bg-slate-700 px-1.5 py-0.5" onClick={() => navigator.clipboard?.writeText(created)}>
-            Copy
-          </button>
+      <Drawer title="WATI account connected" subtitle="It starts Off, so nobody is answered yet." onClose={onClose}>
+        <div className="space-y-4">
+          <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-700 dark:text-slate-200">
+            <li>
+              In WATI, open <strong>Webhooks</strong>, add this URL and tick the <strong>Message Received</strong> event:
+              <div className="mt-2">
+                <CopyField value={created} />
+              </div>
+            </li>
+            <li>
+              Back here, press <strong>Test connection</strong> on the account.
+            </li>
+            <li>
+              Switch the mode to <strong>Test</strong> and message the number from one of your test phones.
+            </li>
+            <li>
+              When the replies look right, switch to <strong>Live</strong>.
+            </li>
+          </ol>
+          <PrimaryButton onClick={onClose}>Done</PrimaryButton>
         </div>
-        <div>Then press Test connection, add your test numbers, and switch to Test.</div>
-        <button className="rounded bg-slate-700 px-2 py-0.5" onClick={onDone}>
-          Done
-        </button>
-      </div>
+      </Drawer>
     );
 
-  const field = (label: string, key: keyof typeof form, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="block">
-      <span className="text-xs text-slate-400">{label}</span>
-      <input
-        className="mt-0.5 w-full rounded bg-slate-800 px-2 py-1"
-        value={String(form[key])}
-        onChange={set(key)}
-        {...props}
-      />
-    </label>
-  );
-
   return (
-    <form
-      className="grid gap-2 rounded border border-slate-700 p-2 md:grid-cols-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save.mutate();
-      }}
+    <Drawer
+      title={account ? `Edit ${account.name}` : 'Connect a WATI account'}
+      subtitle="Endpoint and token are in WATI → API Docs."
+      onClose={onClose}
     >
-      {field('Name (for you)', 'name', { required: true, placeholder: 'e.g. PartsBazar360 UAE' })}
-      {field('WATI API endpoint (WATI → API Docs)', 'apiEndpoint', {
-        required: true,
-        placeholder: 'https://live-mt-server.wati.io/123456',
-      })}
-      {field(account ? 'API token (leave empty to keep the saved one)' : 'API token (WATI → API Docs)', 'apiToken', {
-        type: 'password',
-        autoComplete: 'off',
-        required: !account,
-      })}
-      {field('Sales agents to hand off to (WATI login emails, comma separated)', 'handoffEmails')}
-      {field('Test WhatsApp numbers (with country code, comma separated)', 'testNumbers', {
-        placeholder: '971501234567, 923001234567',
-      })}
-      {field('Business name the assistant uses', 'businessName')}
-      {field('Bot operator email in WATI (only for Connect AI Agents)', 'botOperatorEmail')}
-      {field('Part link for customers (optional, https URL with {id})', 'partLinkTemplate')}
-      {field('Hand to a person if unanswered after (seconds)', 'maxSilenceSeconds', { type: 'number', min: 30, max: 3600 })}
-      {account && (
-        <label className="flex items-center gap-2 self-end text-xs">
-          <input type="checkbox" checked={form.isActive} onChange={set('isActive')} /> Connected (untick to disconnect)
-        </label>
-      )}
-      <div className="flex items-center gap-2 md:col-span-2">
-        <button className="rounded bg-emerald-700 px-3 py-1 disabled:opacity-50" disabled={save.isPending} type="submit">
-          {save.isPending ? 'Saving…' : account ? 'Save' : 'Connect'}
-        </button>
-        <button className="rounded bg-slate-700 px-3 py-1" type="button" onClick={onDone}>
-          Cancel
-        </button>
-        {save.error && <span className="text-red-300">{(save.error as Error).message}</span>}
-      </div>
-    </form>
+      <form className="space-y-4" onSubmit={submit}>
+        <FormField id="wati-name" label="Name" hint="Only for you, e.g. the brand or country of this WhatsApp number.">
+          <input id="wati-name" className={field} required value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="PartsBazar360 UAE" />
+        </FormField>
+        <FormField id="wati-endpoint" label="API endpoint">
+          <input
+            id="wati-endpoint"
+            className={field}
+            required
+            inputMode="url"
+            value={form.apiEndpoint}
+            onChange={(e) => update('apiEndpoint', e.target.value)}
+            placeholder="https://live-mt-server.wati.io/123456"
+          />
+        </FormField>
+        <FormField
+          id="wati-token"
+          label="API token"
+          hint={account ? 'Leave empty to keep the saved token. Saved tokens are encrypted and never shown again.' : 'Stored encrypted and never shown again.'}
+        >
+          <input
+            id="wati-token"
+            className={field}
+            type="password"
+            autoComplete="off"
+            required={!account}
+            value={form.apiToken}
+            onChange={(e) => update('apiToken', e.target.value)}
+          />
+        </FormField>
+        <FormField id="wati-agents" label="Sales agents to hand off to" hint="Their WATI login emails, separated by commas. Each customer keeps the same agent.">
+          <input id="wati-agents" className={field} value={form.handoffEmails} onChange={(e) => update('handoffEmails', e.target.value)} placeholder="sales1@company.com, sales2@company.com" />
+        </FormField>
+        <FormField id="wati-tests" label="Test WhatsApp numbers" hint="With country code, separated by commas. Only these get answers in Test mode.">
+          <input id="wati-tests" className={field} inputMode="tel" value={form.testNumbers} onChange={(e) => update('testNumbers', e.target.value)} placeholder="971501234567, 923001234567" />
+        </FormField>
+        <FormField id="wati-business" label="Business name the assistant uses">
+          <input id="wati-business" className={field} value={form.businessName} onChange={(e) => update('businessName', e.target.value)} />
+        </FormField>
+        <FormField id="wati-silence" label="Hand to a person if not answered within (seconds)" hint="Safety net: a holding reply is sent and the chat goes to an agent.">
+          <input id="wati-silence" className={field} type="number" min={30} max={3600} value={form.maxSilenceSeconds} onChange={(e) => update('maxSilenceSeconds', e.target.value)} />
+        </FormField>
+        <details className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+          <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">Advanced</summary>
+          <div className="mt-3 space-y-4">
+            <FormField id="wati-bot" label="Bot operator email in WATI" hint="Only if you use WATI's Connect AI Agents add-on.">
+              <input id="wati-bot" className={field} value={form.botOperatorEmail} onChange={(e) => update('botOperatorEmail', e.target.value)} />
+            </FormField>
+            <FormField id="wati-link" label="Part link for customers" hint="Optional https URL containing {id}, sent with each option.">
+              <input id="wati-link" className={field} value={form.partLinkTemplate} onChange={(e) => update('partLinkTemplate', e.target.value)} placeholder="https://partsbazar360.com/parts/{id}" />
+            </FormField>
+            {account ? (
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <input type="checkbox" className="h-4 w-4" checked={form.isActive} onChange={(e) => update('isActive', e.target.checked)} />
+                Connected (untick to disconnect this account; its webhook stops working)
+              </label>
+            ) : null}
+          </div>
+        </details>
+        {save.error ? <Notice error={(save.error as Error).message} /> : null}
+        <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <PrimaryButton type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : account ? 'Save changes' : 'Connect account'}
+          </PrimaryButton>
+          <button type="button" className={btn} onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Drawer>
   );
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 — WhatsApp assistant page: contrast and layout
+
+- **Bug:** the `/auto-parts/whatsapp` page used dark-only colours (light grey text) on the app's light theme, so text and controls were hard or impossible to read.
+- **Fix:** `WhatsAppAssistantPage.tsx` and `WatiAccountsPanel.tsx` are rebuilt on the shared `stock/stockUi` kit (light-first with dark variants): stat cards, sections, Off/Test/Live as a labelled segmented control with mode badges, the connect/edit form in a side drawer with labelled fields and hints, the app's ConfirmDialog for going Live and for a new webhook URL, copy-with-confirmation for the webhook URL, readable chat bubbles, a compact filter bar. Checked in a browser in light, dark and phone width.
+- `/whatsapp` now redirects to `/auto-parts/whatsapp` (the page lives in the Auto Parts workspace; `/whatsapp` alone showed "Page not found").
+
 ## 2026-12-18 — WhatsApp sales assistant over WATI (Claude Haiku 5.5)
 
 - New module `backend/src/wati-assistant/`. Any number of WATI accounts are connected from `/whatsapp` (table `wati_accounts`: endpoint, encrypted token, per-account webhook URL, mode, test numbers, handoff agents); nothing WATI-specific is in env. WATI webhook `POST /api/wati/webhook/<account secret>`, queue `wati-inbound`, Claude Haiku 5.5 (pinned, medium effort) with tools `search_parts`, `get_part_details`, `decode_vin`, `save_customer_details` and `handoff_to_human`. Replies through WATI `sendSessionMessage`. Near-close buyers are assigned to one of the account's WATI operators with a summary.

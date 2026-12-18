@@ -225,6 +225,8 @@ function App() {
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/channels/ebay/callback" element={<EbayOAuthCallback />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
+                {/* Short link to the WhatsApp assistant, which lives in the Auto Parts workspace. */}
+                <Route path="/whatsapp" element={<Navigate to="/auto-parts/whatsapp" replace />} />
 
                 {/* Auto Parts owns its complete route tree under one vertical prefix;
                     AutoPartsRoutes also repairs links with a duplicated prefix. */}

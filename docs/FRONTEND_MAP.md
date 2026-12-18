@@ -112,7 +112,7 @@ A sibling of the Auto Parts, Fashion and B&I workspaces (not under `/auto-parts`
 
 | Route | Component | Permission | Notes |
 |-------|-----------|------------|-------|
-| `/whatsapp` | `WhatsAppAssistantPage` | `whatsapp.view` | WATI assistant: connected accounts (`WatiAccountsPanel`: connect, mode Off/Test/Live, webhook URL, test connection), chats by lead stage, transcript with handoff summary, hand back / take over and dry run (`whatsapp.manage`). API in `src/lib/watiApi.ts` |
+| `/auto-parts/whatsapp` (short link `/whatsapp` redirects) | `WhatsAppAssistantPage` | `whatsapp.view` | WATI assistant: connected accounts (`WatiAccountsPanel`: connect, mode Off/Test/Live, webhook URL, test connection), chats by lead stage, transcript with handoff summary, hand back / take over and dry run (`whatsapp.manage`). API in `src/lib/watiApi.ts` |
 | `/parts-search/login` | `LoginPage` (`heading="Sign in to Parts Search"`) | public | Logs in with `vertical: 'automotive'`; returns to the requested URL including its query string |
 | `/parts-search/change-password` | `FashionPasswordPage` | authenticated | Same pattern as other workspaces |
 | `/parts-search` | `PartsSearchHomePage` | `dashboard.view` | Search box, recent searches (per browser), example queries, data-source status |
