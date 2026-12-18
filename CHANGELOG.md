@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 — WhatsApp assistant: options first; handoff falls back to the next agent
+
+- User: the assistant should give options from Parts Search. It now always shows up to 4 numbered options (no prices, no internal ids) and asks which one. On a price question without options shown yet, it shows them first (counting as one of the two questions); once an option is picked it hands off.
+- **Bug:** a handoff at 10:27 UTC went to nobody. The hashed agent `syedirtiza973@gmail.com` is not an agent in the WATI workspace ("Assignee Not Found"). The handoff now tries the next agent email and keeps the failure in `handoff_error`.
+- Tests 100 pass; three real dry runs (options listed, no price, no ids; handoff when picked); rolled-back prod-schema check 7/7.
+
 ## 2026-12-18 — WhatsApp assistant: agents quote prices, never the assistant
 
 - User rule: the human agent quotes the price. The assistant no longer sees or states prices. It finds the exact part, says what we have, and on a price question asks at most two short questions (or none if the part is clear), then hands off with reason `price_or_discount`.

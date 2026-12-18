@@ -323,6 +323,19 @@ describe('WatiConversationService', () => {
     );
   });
 
+  it('falls back to the next agent when WATI does not know the first one', async () => {
+    const run = jest.fn().mockResolvedValue({ reply: 'A specialist will continue.', handoff: { reason: 'ready_to_buy', summary: 'x' }, details: {}, leadStage: null, toolCalls: [], usage: {}, timings: { claudeMs: [], totalMs: 0 }, seenParts: [] });
+    const t = build({ handoffEmails: ['ghost@x.com', 'real@x.com'] }, run);
+    // Whichever agent is tried first is unknown to WATI; the other one takes the chat.
+    t.wati.assignOperator.mockRejectedValueOnce(new Error('Assignee Not Found'));
+    await t.service.process('c1');
+    const [first, second] = t.wati.assignOperator.mock.calls.map((c: unknown[]) => c[2]);
+    expect(new Set([first, second])).toEqual(new Set(['ghost@x.com', 'real@x.com']));
+    const update = (t.conversations.update as jest.Mock).mock.calls.find((c) => c[1].status === 'human')[1];
+    expect(update.handoffAssignee).toBe(second);
+    expect(update.handoffError).toBe(`Assigned to ${second} after: ${first}: Assignee Not Found`);
+  });
+
   it('when Claude fails, the customer still gets an answer and a human gets the chat', async () => {
     const run = jest.fn().mockRejectedValue(new Error('credit balance is too low'));
     const t = build({}, run);

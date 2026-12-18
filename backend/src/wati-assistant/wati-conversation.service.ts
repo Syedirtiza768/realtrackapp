@@ -418,14 +418,23 @@ export class WatiConversationService {
     let assignee: string | null = null;
     let assignError: string | null = null;
     if (emails.length) {
-      const email = emails[hash(conversation.waId) % emails.length];
-      try {
-        await this.wati.assignOperator(await this.accounts.connection(account.id), conversation.waId, email);
-        assignee = email;
-      } catch (error) {
-        assignError = (error as Error).message.slice(0, 1000);
-        this.logger.error(`WATI handoff assignment failed: ${assignError}`);
+      // The customer's own agent first (same agent every time), then the
+      // others, so one wrong or removed agent email never leaves a buyer unassigned.
+      const start = hash(conversation.waId) % emails.length;
+      const order = emails.map((_, i) => emails[(start + i) % emails.length]);
+      const failures: string[] = [];
+      for (const email of order) {
+        try {
+          await this.wati.assignOperator(await this.accounts.connection(account.id), conversation.waId, email);
+          assignee = email;
+          break;
+        } catch (error) {
+          failures.push(`${email}: ${(error as Error).message.slice(0, 300)}`);
+          this.logger.error(`WATI handoff assignment to an agent failed: ${(error as Error).message.slice(0, 300)}`);
+        }
       }
+      // Keep the failures visible even when another agent took the chat, so a wrong email gets fixed.
+      if (failures.length) assignError = (assignee ? `Assigned to ${assignee} after: ` : '') + failures.join(' | ').slice(0, 1000);
     } else {
       assignError = 'No handoff agent email is set for this WATI account; the chat is waiting unassigned in the WATI inbox.';
     }
