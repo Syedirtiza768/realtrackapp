@@ -52,6 +52,7 @@ import { PartsSearchModule } from './parts-search/parts-search.module.js';
 import { PimModule } from './pim/pim.module.js';
 import { PimOperationsModule } from './catalog-import/pim/pim.module.js';
 import { VirtualStoresModule } from './virtual-stores/virtual-stores.module.js';
+import { WatiAssistantModule } from './wati-assistant/wati-assistant.module.js';
 import { MotoarkModule } from './integrations/motoark/motoark.module.js';
 
 @Module({
@@ -152,6 +153,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     PimModule,
     PimOperationsModule,
     VirtualStoresModule,
+    WatiAssistantModule,
   ],
   controllers: [AppController],
   providers: [

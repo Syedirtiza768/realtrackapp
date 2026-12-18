@@ -13,6 +13,8 @@ import LandingPage from './components/landing/LandingPage';
 const Dashboard = lazy(() => import('./components/dashboard/Dashboard'));
 // Per-vertical store performance (each vertical sees only its own stores).
 const StoreOverviewPage = lazy(() => import('./components/dashboard/StoreOverviewPage'));
+// WhatsApp sales assistant inbox (WATI + Claude Haiku 5.5) — gated on whatsapp.view.
+const WhatsAppAssistantPage = lazy(() => import('./components/whatsapp/WhatsAppAssistantPage'));
 
 const ListingEditor = lazy(() => import('./components/listings/ListingEditor'));
 const RevisionHistory = lazy(() => import('./components/listings/RevisionHistory'));
@@ -134,6 +136,7 @@ function AutoPartsRoutes() {
             ? protect('dashboard.view', <Dashboard />)
             : <Navigate to="/auto-parts/pim-stock" replace />} />
         <Route path="store-overview" element={protect('dashboard.view', <StoreOverviewPage vertical="automotive" />)} />
+        <Route path="whatsapp" element={protect('whatsapp.view', <WhatsAppAssistantPage />)} />
         <Route path="listings/new" element={protect('listings.create', <SingleListingPipeline />)} />
         <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
         <Route path="listings/:id/history" element={protect('listings.view', <RevisionHistory />)} />

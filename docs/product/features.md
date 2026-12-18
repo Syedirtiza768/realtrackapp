@@ -196,6 +196,10 @@ Standardize before external use. (Tracked in known-gaps.)
 
 Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM export. It finds a product by words, SKU or part number in any notation, says for each product whether it is ready for eBay, needs optimization or is blocked, lists what is missing or inconsistent, and proposes values it can fill from data already present. Details: [pim.md](pim.md).
 
+## WhatsApp sales assistant (2026-12-18)
+
+Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Parts Search (buyer prices, stock, fitment). It collects the vehicle and part, and hands buyers who are ready to order, want a price or delivery quote, need sourcing, or ask for a person to a WATI sales agent with a summary. If it cannot answer within 3 minutes, a person gets the chat. Any WATI account can be connected from `/whatsapp` (no deploy); each goes off → test numbers → everyone. See [WATI_ASSISTANT.md](../architecture/WATI_ASSISTANT.md).
+
 ## Personal virtual stores — "My Store" (2026-12-15)
 
 People pick PIM units into their own store and publish them to their assigned eBay stores, split across stores. Units are exclusive and expire after 14 days unlisted. Sales and PIM stock drops are booked automatically. Managers get a team view and can release or move items. Full rules: [docs/product/virtual-stores.md](virtual-stores.md).

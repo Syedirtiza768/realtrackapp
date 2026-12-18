@@ -1,0 +1,282 @@
+import { BadRequestException } from '@nestjs/common';
+import { answersFor } from './entities/wati-account.entity.js';
+import { TokenEncryptionService } from '../channels/token-encryption.service.js';
+import { validateEndpoint, WatiAccountsService } from './wati-accounts.service.js';
+import { splitMessage } from './wati.client.js';
+import { compactDetail, compactPart, WatiAssistantService } from './wati-assistant.service.js';
+import { WatiConversationService } from './wati-conversation.service.js';
+import { FALLBACK_REPLY } from './wati.constants.js';
+
+const ACCOUNT = {
+  id: 'a1',
+  name: 'Test WATI',
+  mode: 'all' as const,
+  isActive: true,
+  testNumbers: [] as string[],
+  handoffEmails: ['sales@x.com'],
+  botOperatorEmail: null,
+  businessName: 'PartsBazar360',
+  partLinkTemplate: null,
+  maxSilenceSeconds: 180,
+  humanHoldHours: 24,
+  maxAiTurnsPerDay: 40,
+};
+
+describe('answersFor (rollout modes)', () => {
+  it('answers nobody when off or inactive', () => {
+    expect(answersFor({ ...ACCOUNT, mode: 'off' }, '971500000001')).toBe(false);
+    expect(answersFor({ ...ACCOUNT, isActive: false }, '971500000001')).toBe(false);
+  });
+
+  it('test mode answers only allow-listed numbers', () => {
+    const account = { ...ACCOUNT, mode: 'test' as const, testNumbers: ['971500000001', '923001234567'] };
+    expect(answersFor(account, '+971 50 000 0001')).toBe(true);
+    expect(answersFor(account, '923001234567')).toBe(true);
+    expect(answersFor(account, '971500000002')).toBe(false);
+  });
+
+  it('all mode answers everyone', () => {
+    expect(answersFor(ACCOUNT, '1')).toBe(true);
+  });
+});
+
+describe('validateEndpoint', () => {
+  it('accepts a WATI endpoint and trims the trailing slash', () => {
+    expect(validateEndpoint('https://live-mt-server.wati.io/123456/')).toBe('https://live-mt-server.wati.io/123456');
+  });
+  it.each(['http://live-mt-server.wati.io/1', 'https://127.0.0.1/1', 'https://localhost/1', 'https://x.wati.io/1?a=b', 'nope'])(
+    'rejects %s',
+    (url) => expect(() => validateEndpoint(url)).toThrow(BadRequestException),
+  );
+});
+
+describe('splitMessage', () => {
+  it('keeps short text whole and splits long text under the limit', () => {
+    expect(splitMessage('hi')).toEqual(['hi']);
+    const long = Array.from({ length: 30 }, (_, i) => `Paragraph ${i} ${'x'.repeat(200)}`).join('\n\n');
+    const parts = splitMessage(long, 1000);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => p.length <= 1000)).toBe(true);
+  });
+});
+
+describe('buyer-facing part data', () => {
+  it('compactPart leaves out seller and source fields', () => {
+    const out = compactPart(
+      {
+        id: 'p1',
+        title: 'Brake pad',
+        minPrice: 10,
+        maxPrice: 12,
+        currencies: ['AED'],
+        sellerNames: ['Secret Supplier'],
+        sourceTags: ['napa'],
+        years: [2018, 2016, 2017],
+      },
+      'https://x/p1',
+    );
+    expect(JSON.stringify(out)).not.toMatch(/Secret Supplier|napa/);
+    expect(out.price).toBe('10-12 AED');
+    expect(out.fits.years).toBe('2016-2018');
+  });
+
+  it('compactDetail strips nested seller/cost keys', () => {
+    const out = compactDetail({
+      title: 'Pad',
+      offers: [{ price: 10, sellerName: 'S', sellerBasePrice: 5, condition: 'new' }],
+    });
+    expect(JSON.stringify(out)).not.toMatch(/sellerName|BasePrice/);
+    expect(JSON.stringify(out)).toContain('"price":10');
+  });
+});
+
+describe('WatiAssistantService.run', () => {
+  const partsSearch = {
+    searchPublic: jest.fn().mockResolvedValue({
+      results: [{ id: 'p1', title: 'Oil filter', minPrice: 20, currencies: ['AED'], inStock: true }],
+      pagination: { totalResults: 1 },
+      corrections: [],
+    }),
+  };
+
+  it('runs tools then returns the final text and handoff', async () => {
+    const create = jest
+      .fn()
+      .mockResolvedValueOnce({
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 10, output_tokens: 5 },
+        content: [
+          { type: 'tool_use', id: 't1', name: 'search_parts', input: { query: 'oil filter' } },
+          {
+            type: 'tool_use',
+            id: 't2',
+            name: 'handoff_to_human',
+            input: { reason: 'ready_to_buy', summary: 'Wants p1 x2' },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 10, output_tokens: 5 },
+        content: [{ type: 'text', text: 'A specialist will continue here.' }],
+      });
+    const service = new WatiAssistantService(
+      { create, isConfigured: () => true } as never,
+      partsSearch as never,
+      {} as never,
+    );
+    const result = await service.run({
+      businessName: 'PartsBazar360',
+      partLinkTemplate: 'https://shop.example/p/{id}',
+      history: [{ role: 'user', text: 'I need an oil filter, I will take 2' }],
+      customerName: null,
+      customerDetails: {},
+      leadStage: 'new',
+    });
+    expect(result.reply).toBe('A specialist will continue here.');
+    expect(result.handoff).toEqual({ reason: 'ready_to_buy', summary: 'Wants p1 x2' });
+    expect(result.leadStage).toBe('ready_to_buy');
+    expect(partsSearch.searchPublic).toHaveBeenCalledWith(expect.objectContaining({ q: 'oil filter' }));
+    expect(create.mock.calls[1][0].messages.at(-1).content[0].content).toContain('https://shop.example/p/p1');
+    // Second call carries the tool results back.
+    const second = create.mock.calls[1][0].messages;
+    expect(second[second.length - 1].content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 't1' });
+  });
+});
+
+describe('WatiConversationService', () => {
+  function build(accountPatch: Partial<typeof ACCOUNT>, assistantRun?: jest.Mock) {
+    const account = { ...ACCOUNT, ...accountPatch };
+    const conn = { endpoint: 'https://live-mt-server.wati.io/1', token: 't' };
+    const accounts = {
+      get: jest.fn().mockResolvedValue(account),
+      connection: jest.fn().mockResolvedValue(conn),
+      recordError: jest.fn(),
+      touchWebhook: jest.fn(),
+    };
+    const conversation = {
+      id: 'c1',
+      accountId: 'a1',
+      waId: '971500000001',
+      status: 'bot',
+      leadStage: 'new',
+      customerDetails: {},
+      aiTurns: 0,
+      senderName: 'Ali',
+    };
+    const pending = [{ id: 'm1', direction: 'in', text: 'hi' }];
+    const conversations = {
+      findOneBy: jest.fn().mockResolvedValue(conversation),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const qb: Record<string, jest.Mock> = {};
+    for (const k of ['where', 'andWhere', 'update', 'set', 'whereInIds', 'innerJoin', 'orderBy', 'take']) qb[k] = jest.fn(() => qb);
+    qb.getCount = jest.fn().mockResolvedValue(0);
+    qb.execute = jest.fn().mockResolvedValue({});
+    const messages = {
+      find: jest.fn().mockResolvedValue(pending),
+      save: jest.fn().mockResolvedValue({}),
+      create: jest.fn((v) => v),
+      createQueryBuilder: jest.fn(() => qb),
+    };
+    const redis = { set: jest.fn().mockResolvedValue('OK'), get: jest.fn(), del: jest.fn(), exists: jest.fn().mockResolvedValue(0) };
+    const assistant = { configured: true, run: assistantRun ?? jest.fn() };
+    const wati = {
+      sendText: jest.fn().mockResolvedValue(['w1']),
+      assignOperator: jest.fn().mockResolvedValue(undefined),
+      updateContactAttributes: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new WatiConversationService(
+      conversations as never,
+      messages as never,
+      {} as never,
+      redis as never,
+      assistant as never,
+      wati as never,
+      accounts as never,
+    );
+    return { service, conversations, messages, assistant, wati, qb, conn };
+  }
+
+  it('in test mode, a number not on the list is recorded only', async () => {
+    const t = build({ mode: 'test', testNumbers: ['111111111'] });
+    await t.service.process('c1');
+    expect(t.assistant.run).not.toHaveBeenCalled();
+    expect(t.wati.sendText).not.toHaveBeenCalled();
+  });
+
+  it('replies to a test number', async () => {
+    const run = jest.fn().mockResolvedValue({ reply: 'Hello!', handoff: null, details: {}, leadStage: null, toolCalls: [], usage: {} });
+    const t = build({ mode: 'test', testNumbers: ['971500000001'] }, run);
+    await t.service.process('c1');
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'Hello!');
+    expect(t.wati.assignOperator).not.toHaveBeenCalled();
+  });
+
+  it('hands a ready buyer to a human operator', async () => {
+    const run = jest.fn().mockResolvedValue({
+      reply: 'A specialist will continue here.',
+      handoff: { reason: 'ready_to_buy', summary: 'Wants p1' },
+      details: { name: 'Ali' },
+      leadStage: 'ready_to_buy',
+      toolCalls: [],
+      usage: {},
+    });
+    const t = build({}, run);
+    await t.service.process('c1');
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'A specialist will continue here.');
+    expect(t.wati.assignOperator).toHaveBeenCalledWith(t.conn, '971500000001', 'sales@x.com');
+    expect(t.conversations.update).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ status: 'human', handoffReason: 'ready_to_buy', handoffAssignee: 'sales@x.com' }),
+    );
+  });
+
+  it('when Claude fails, the customer still gets an answer and a human gets the chat', async () => {
+    const run = jest.fn().mockRejectedValue(new Error('credit balance is too low'));
+    const t = build({}, run);
+    await t.service.process('c1');
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', FALLBACK_REPLY);
+    expect(t.wati.assignOperator).toHaveBeenCalled();
+    expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'human', handoffReason: 'ai_error' }));
+  });
+
+  it('sweeper hands over chats left unanswered', async () => {
+    const t = build({});
+    t.qb.getMany = jest.fn().mockResolvedValue([{ id: 'm1', conversationId: 'c1', direction: 'in' }]);
+    const handed = await t.service.sweepUnanswered();
+    expect(handed).toBe(1);
+    expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ handoffReason: 'no_reply' }));
+  });
+});
+
+describe('WatiAccountsService credentials', () => {
+  it('stores the token and webhook secret encrypted and finds the account by secret', async () => {
+    const crypto = new TokenEncryptionService({ get: (_k: string, d = '') => (_k === 'TOKEN_ENCRYPTION_KEY' ? 'a'.repeat(64) : d) } as never);
+    let row: Record<string, unknown> = {};
+    const qb = {
+      addSelect: jest.fn(() => qb),
+      where: jest.fn(() => qb),
+      getOne: jest.fn(async () => ({ ...row })),
+    };
+    const repo = {
+      exist: jest.fn().mockResolvedValue(false),
+      create: jest.fn((v) => v),
+      save: jest.fn(async (v) => (row = { ...v, id: 'a1' })),
+      createQueryBuilder: jest.fn(() => qb),
+      findOne: jest.fn(async ({ where }) => (where.webhookSecretHash === row.webhookSecretHash ? { id: 'a1' } : null)),
+      update: jest.fn(),
+    };
+    const service = new WatiAccountsService(repo as never, crypto, {} as never);
+    const token = 'eyJhbGciOiJIUzI1NiJ9.secret-token-value';
+    const { webhookSecret } = await service.create(
+      { name: 'Shop', apiEndpoint: 'https://live-mt-server.wati.io/99', apiToken: `Bearer ${token}` },
+      null,
+    );
+    expect(JSON.stringify(row)).not.toContain(token);
+    expect(JSON.stringify(row)).not.toContain(webhookSecret);
+    expect(await service.connection('a1')).toEqual({ endpoint: 'https://live-mt-server.wati.io/99', token });
+    expect((await service.findBySecret(webhookSecret))?.id).toBe('a1');
+    expect(await service.findBySecret('x'.repeat(32))).toBeNull();
+  });
+});

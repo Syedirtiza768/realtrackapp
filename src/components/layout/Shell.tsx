@@ -30,6 +30,7 @@ import {
   PackageSearch,
   Store,
   BarChart3,
+  MessageCircle,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -70,6 +71,13 @@ const NAV_ITEMS: NavItem[] = [
     permission: "business_industrial.access",
     moduleKey: "business-industrial",
     absolute: true,
+  },
+  {
+    icon: MessageCircle,
+    label: "WhatsApp assistant",
+    path: "/whatsapp",
+    permission: "whatsapp.view",
+    moduleKey: "whatsapp",
   },
   {
     icon: SearchCode,

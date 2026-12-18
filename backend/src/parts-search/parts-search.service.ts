@@ -102,6 +102,30 @@ export class PartsSearchService {
     return response;
   }
 
+  /**
+   * Buyer-facing search only: the public PartsBazar360 endpoint, never the
+   * internal one, so seller names, base prices and hidden offers cannot reach
+   * a customer. Used by the WhatsApp assistant (wati-assistant module).
+   */
+  async searchPublic(dto: PartsSearchQueryDto): Promise<PartsSearchResponse> {
+    const cacheKey = this.cacheKey('query', 'public', toUpstreamParams(dto, 'public'));
+    const cached = await this.cacheGet<PartsSearchResponse>(cacheKey);
+    if (cached) return { ...cached, meta: { ...cached.meta, cached: true } };
+    const response = await this.publicSearch(dto);
+    if (!response.meta?.degraded) await this.cacheSet(cacheKey, response, this.cacheTtlSeconds);
+    return response;
+  }
+
+  /** Buyer-facing part detail (public endpoint only); see searchPublic. */
+  async partPublic(id: string): Promise<Record<string, unknown>> {
+    const cacheKey = this.cacheKey('part', 'public', [['id', id]]);
+    const cached = await this.cacheGet<Record<string, unknown>>(cacheKey);
+    if (cached) return cached;
+    const part = await this.publicPart(`/${encodeURIComponent(id)}`);
+    await this.cacheSet(cacheKey, part, Math.max(this.cacheTtlSeconds, 120));
+    return part;
+  }
+
   private async publicSearch(dto: PartsSearchQueryDto): Promise<PartsSearchResponse> {
     try {
       const response = await this.client.get<PartsSearchResponse>(

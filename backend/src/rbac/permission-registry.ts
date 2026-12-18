@@ -468,6 +468,22 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'Sign in from Claude, ChatGPT or another MCP client at /api/mcp. The assistant gets read-only tools that act with this user’s own permissions.',
   ),
 
+  // ── WhatsApp sales assistant (WATI) ──
+  p(
+    'whatsapp.view',
+    'View WhatsApp assistant chats',
+    'whatsapp',
+    SUPER_AND_ADMIN,
+    'See WATI WhatsApp conversations the assistant answered, lead stages and handoffs (/whatsapp).',
+  ),
+  p(
+    'whatsapp.manage',
+    'Manage WhatsApp assistant',
+    'whatsapp',
+    SUPER_AND_ADMIN,
+    'Hand chats back to the assistant, take them over, and dry-run the assistant on sample messages (calls Claude).',
+  ),
+
   // ── Product information management (PIM) ──
   p(
     'pim.view',
@@ -888,4 +904,6 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   pim: 'pim.view',
   // Parts Search portal (/parts-search) — same gate as the Auto Parts workspace.
   'parts-search': 'dashboard.view',
+  // WhatsApp sales assistant inbox (/whatsapp).
+  whatsapp: 'whatsapp.view',
 };

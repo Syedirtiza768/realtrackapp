@@ -140,6 +140,8 @@ services:
       # Fashion Publish Studio AI check + enrichment. The model is pinned in code
       # to claude-haiku-5-5 at medium effort (operator rule 2026-11-27).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # WhatsApp sales assistant: WATI accounts, tokens and modes are set in the
+      # app (/whatsapp, table wati_accounts), not here. Uses ANTHROPIC_API_KEY.
       # "off" disables the web search Claude runs during enrichment.
       FASHION_STUDIO_WEB_SEARCH: ${FASHION_STUDIO_WEB_SEARCH:-on}
       # Required only for the public Google Drive folder pilot.

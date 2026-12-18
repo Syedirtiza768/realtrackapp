@@ -19,5 +19,7 @@ import { PartsSearchService } from './parts-search.service.js';
   imports: [TypeOrmModule.forFeature([PartsSearchEvent]), AuthModule, StorageModule],
   controllers: [PartsSearchController],
   providers: [PartsSearchClient, PartsSearchService, PartsSearchOptionsService, PartsSearchImagesService],
+  // The WhatsApp assistant reuses buyer-facing search and VIN decoding.
+  exports: [PartsSearchService, PartsSearchOptionsService],
 })
 export class PartsSearchModule {}

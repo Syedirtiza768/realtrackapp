@@ -595,6 +595,10 @@ Module `backend/src/fashion-insights/`; record [product/fashion-sales-insights.m
 
 Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) and not implemented yet. Data map of buyer personal data and the proposed plan: `docs/operations/EBAY_ACCOUNT_DELETION.md`.
 
+## WhatsApp assistant tables (2026-12-18)
+
+`wati_accounts` (connected WATI workspaces: endpoint, encrypted token and webhook secret, mode, test numbers, handoff agents), `wati_conversations` (one per account and WhatsApp number: bot/human status, lead stage, handoff record) and `wati_messages` (inbound/outbound/note; inbound `replied_at` NULL = unanswered). Migration `1793800000000-CreateWatiAssistant`. See [architecture/WATI_ASSISTANT.md](architecture/WATI_ASSISTANT.md#data).
+
 ## Related Documentation
 
 - **Architecture**: `/docs/architecture/overview.md`

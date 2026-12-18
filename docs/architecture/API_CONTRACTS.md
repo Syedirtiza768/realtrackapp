@@ -1076,6 +1076,14 @@ OAuth endpoints:
 - `POST /api/mcp/oauth/token` — `authorization_code` with PKCE S256, and `refresh_token`.
 - `POST /api/mcp/oauth/revoke`.
 
+### WhatsApp assistant (`/api/wati`, 2026-12-18)
+
+- `POST /api/wati/webhook/:secret` — public; WATI Message Received payload; `{accepted, reason?}`; 404 on a wrong secret.
+- `GET /api/wati/status`, `GET /api/wati/accounts`, `GET /api/wati/conversations?accountId&status&stage&page`, `GET /api/wati/conversations/:id` — `whatsapp.view`.
+- `POST /api/wati/accounts`, `PATCH /api/wati/accounts/:id`, `POST /api/wati/accounts/:id/test`, `GET /api/wati/accounts/:id/webhook`, `POST /api/wati/accounts/:id/rotate-webhook` — `whatsapp.manage`.
+- `POST /api/wati/conversations/:id/return-to-bot`, `POST /api/wati/conversations/:id/take-over`, `POST /api/wati/simulate {messages}` — `whatsapp.manage`.
+Details: [WATI_ASSISTANT.md](WATI_ASSISTANT.md#api).
+
 Tools are read-only and call the GET routes above as the signed-in user. Details:
 [MCP_SERVER.md](MCP_SERVER.md).
 

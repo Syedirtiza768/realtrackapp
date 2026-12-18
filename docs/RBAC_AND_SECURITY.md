@@ -404,6 +404,13 @@ See `/docs/operations/security-checklist.md` for full checklist.
 
 ---
 
+## WhatsApp assistant permissions and webhook (2026-12-18)
+
+- `whatsapp.view` (inbox `/whatsapp`) and `whatsapp.manage` (hand back, take over, dry run that calls Claude), default roles super_admin and admin. Prod super_admin and admin are customised roles, so the registry sync does not add these: grant them by SQL on release.
+- `POST /api/wati/webhook/:secret` is `@Public()`; WATI does not sign webhooks, so each account's random 32-character secret path segment (stored encrypted, looked up by SHA-256; 404 otherwise) is the only check.
+- WATI API tokens are entered on `/whatsapp` (`whatsapp.manage`), stored AES-256-GCM encrypted and never returned. The endpoint must be https on a public host name (no IPs, localhost or credentials), because the backend calls it with the token.
+- Customer-facing part data comes only from the public PartsBazar360 endpoint; customer messages are treated as data in the prompt.
+
 ## Related Documentation
 
 - **Permission Registry**: `backend/src/rbac/permission-registry.ts`

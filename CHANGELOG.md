@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-18 — WhatsApp sales assistant over WATI (Claude Haiku 5.5)
+
+- New module `backend/src/wati-assistant/`. Any number of WATI accounts are connected from `/whatsapp` (table `wati_accounts`: endpoint, encrypted token, per-account webhook URL, mode, test numbers, handoff agents); nothing WATI-specific is in env. WATI webhook `POST /api/wati/webhook/<account secret>`, queue `wati-inbound`, Claude Haiku 5.5 (pinned, medium effort) with tools `search_parts`, `get_part_details`, `decode_vin`, `save_customer_details` and `handoff_to_human`. Replies through WATI `sendSessionMessage`. Near-close buyers are assigned to one of the account's WATI operators with a summary.
+- No query missed: Claude failure, refusal, no reply within 180 s (sweeper cron) or 40 replies in a day all send a holding reply and hand the chat to a person.
+- Rollout per account: `off` (default) / `test` (only its test numbers) / `all`, switched on the page.
+- Part data is buyer-facing only: new `PartsSearchService.searchPublic` / `partPublic` always use the public PartsBazar360 endpoint. `PartsSearchModule` now exports `PartsSearchService` and `PartsSearchOptionsService`.
+- Staff page `/whatsapp` (permissions `whatsapp.view`, `whatsapp.manage`): connect/edit/test WATI accounts, copy or replace the webhook URL, chats per account, lead stage, handoff summary, hand back / take over, dry-run box.
+- Migration `1793800000000-CreateWatiAssistant` (`wati_accounts`, `wati_conversations`, `wati_messages`). Guide: `docs/architecture/WATI_ASSISTANT.md`.
+- Tests: `wati-assistant.spec.ts` (19). Not deployed; not yet run against live WATI or the live Anthropic API.
+
 ## 2026-12-18 — PIM Seller Hub export: catalogue policy names stored with an ID suffix
 
 - **Bug:** the stored-policy lookup matched the catalogue profile name exactly, so names saved by older imports with the policy ID on the end (`BLAP shipping policy 1 KG - (ID: 257561429017)`) found no policy and the listing was left out of the file. On prod (2026-12-18, read-only) that was 815 PIM SKUs' shipping profile, and 2,599 return / 1,583 payment profile values in the catalogue.

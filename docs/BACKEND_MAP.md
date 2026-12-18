@@ -611,6 +611,10 @@ Applied in order in `app.module.ts`:
 
 *Last updated: 2026-05-29*
 
+## WhatsApp assistant module (2026-12-18)
+
+`backend/src/wati-assistant/`: `WatiWebhookController` (public webhook), `WatiAdminController` (`/api/wati/*`), `WatiConversationService` (ingest, reply, handoff, sweep), `WatiAssistantService` (Claude tool loop), `WatiAccountsService` (accounts, encrypted credentials, webhook secrets), `WatiClient` (stateless WATI HTTP per connection), `WatiInboundProcessor` (queue `wati-inbound`), `WatiSweeperService` (cron, leader). Imports `AnthropicModule`, `PartsSearchModule`, `SchedulerModule`. See [architecture/WATI_ASSISTANT.md](architecture/WATI_ASSISTANT.md).
+
 ## Virtual stores module (2026-12-15)
 
 `backend/src/virtual-stores/`:

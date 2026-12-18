@@ -13,6 +13,11 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-18 — WhatsApp assistant: public part data only, test numbers first, every silence ends with a person
+**Decision:** the WATI assistant searches the public PartsBazar360 endpoint even when the internal key is set. WATI accounts live in the database (`wati_accounts`, token encrypted, one webhook secret each) so any WATI workspace can be connected from the page without a deploy (user: "connect it to any WATI account later"). Each account starts `off`, goes to `test` (only its test numbers) and to `all` only after live testing (user rule). Any failure path (Claude error or no credit, refusal, out of rounds, a message unanswered for 180 s, 40 replies a day) sends a holding reply and assigns the chat to a human in WATI.
+**Why:** the internal search returns seller names and base prices that must never reach a customer. The user asked that "no query is missed", so the fallback is a person, never silence. Anthropic credit ran out once (2026-12-05).
+**Revisit when:** the assistant should read photos or voice notes, or send WhatsApp templates outside the 24 h window.
+
 ## 2026-12-17 — Trading item location comes from the address, never the marketplace
 **Decision:** a new Trading listing's `<Location>` is the warehouse city and `<Country>` its country, taken from the eBay inventory location's address only when that address is complete and in the UAE; otherwise from the store's ship-from address and env defaults (Dubai, AE). The location's *name* and the listing's marketplace are never used.
 **Why:** the location name is "<store> - Dubai" (that is how Omni provisions it), and eBay shows `<Location>` to buyers as the city. The marketplace fallback turned every unreadable location into "Dubai, United States" on eBay US/Motors. All auto-parts stores ship from the UAE, the same rule `ensureMerchantLocation` already applies to Inventory offers.
