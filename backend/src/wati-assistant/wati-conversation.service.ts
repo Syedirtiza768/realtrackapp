@@ -6,7 +6,7 @@ import type Redis from 'ioredis';
 import { IsNull, Repository } from 'typeorm';
 import { AnthropicBillingError } from '../common/anthropic/anthropic.service.js';
 import { APP_REDIS } from '../common/redis/app-redis.constants.js';
-import { answersFor, type WatiAccount } from './entities/wati-account.entity.js';
+import { answersFor, WatiAccount } from './entities/wati-account.entity.js';
 import { WatiConversation, type WatiLeadStage } from './entities/wati-conversation.entity.js';
 import { WatiMessage } from './entities/wati-message.entity.js';
 import type { HandoffReason } from './wati-assistant.prompt.js';
@@ -362,12 +362,12 @@ export class WatiConversationService {
     const stale = await this.messages
       .createQueryBuilder('m')
       .innerJoin(WatiConversation, 'c', 'c.id = m.conversation_id')
-      .innerJoin('wati_accounts', 'a', 'a.id = c.account_id')
+      .innerJoin(WatiAccount, 'a', 'a.id = c.account_id')
       .where(`m.direction = 'in' AND m.replied_at IS NULL`)
       .andWhere(`a.mode <> 'off' AND a.is_active`)
       .andWhere(`m.created_at < now() - make_interval(secs => a.max_silence_seconds)`)
-      .orderBy('m.created_at', 'ASC')
-      .take(200)
+      .orderBy('m.createdAt', 'ASC')
+      .limit(200)
       .getMany();
     const byConversation = new Map<string, WatiMessage[]>();
     for (const row of stale) {

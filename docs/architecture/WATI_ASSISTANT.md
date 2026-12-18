@@ -1,6 +1,6 @@
 # WhatsApp sales assistant (WATI + Claude Haiku 5.5)
 
-**Status:** built 2026-12-18 on branch `feat/wati-sales-assistant`. Not deployed. Not yet run against a live WATI workspace or the live Anthropic API.
+**Status:** live on prod since 2026-12-18 07:36 UTC (backend `wati2-sweepfix-20261218`, frontend `wati-4eeb41d5-20261218`). No WATI account connected at release. Not yet run against a live WATI workspace or the live Anthropic API.
 
 Customers who message a business WhatsApp number on WATI are answered by Claude Haiku 5.5. Any number of WATI accounts (workspaces) can be connected from the `/whatsapp` page; nothing about WATI is configured on the server. The assistant searches the live parts catalogue through the app's Parts Search, shows real options with price, stock and fitment, and keeps the conversation moving. Once a buyer is close to ordering, or the chat needs a person, it hands the chat to a human sales agent in WATI. No inbound message is left without an answer.
 

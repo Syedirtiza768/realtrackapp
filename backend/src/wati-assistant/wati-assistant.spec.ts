@@ -170,7 +170,7 @@ describe('WatiConversationService', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     const qb: Record<string, jest.Mock> = {};
-    for (const k of ['where', 'andWhere', 'update', 'set', 'whereInIds', 'innerJoin', 'orderBy', 'take']) qb[k] = jest.fn(() => qb);
+    for (const k of ['where', 'andWhere', 'update', 'set', 'whereInIds', 'innerJoin', 'orderBy', 'take', 'limit']) qb[k] = jest.fn(() => qb);
     qb.getCount = jest.fn().mockResolvedValue(0);
     qb.execute = jest.fn().mockResolvedValue({});
     const messages = {

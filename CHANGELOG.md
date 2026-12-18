@@ -8,7 +8,9 @@
 - Part data is buyer-facing only: new `PartsSearchService.searchPublic` / `partPublic` always use the public PartsBazar360 endpoint. `PartsSearchModule` now exports `PartsSearchService` and `PartsSearchOptionsService`.
 - Staff page `/whatsapp` (permissions `whatsapp.view`, `whatsapp.manage`): connect/edit/test WATI accounts, copy or replace the webhook URL, chats per account, lead stage, handoff summary, hand back / take over, dry-run box.
 - Migration `1793800000000-CreateWatiAssistant` (`wati_accounts`, `wati_conversations`, `wati_messages`). Guide: `docs/architecture/WATI_ASSISTANT.md`.
-- Tests: `wati-assistant.spec.ts` (19). Not deployed; not yet run against live WATI or the live Anthropic API.
+- **Deployed** 2026-12-18 07:36 UTC as backend and frontend `wati-4eeb41d5-20261218`, then backend `wati2-sweepfix-20261218` (07:41 UTC). See docs/architecture/deployment.md.
+- **Bug fixed during release:** the unanswered-message sweeper joined `wati_accounts` by table name; TypeORM needs the entity (`databaseName` of undefined, every minute). The conversation list now orders by the `lastInboundAt` property. Checked against the prod schema in a rolled-back transaction.
+- Tests: `wati-assistant.spec.ts` (19). Not yet run against a live WATI account or the live Anthropic API.
 
 ## 2026-12-18 — PIM Seller Hub export: catalogue policy names stored with an ID suffix
 

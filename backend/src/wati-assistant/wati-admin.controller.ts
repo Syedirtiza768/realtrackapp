@@ -148,7 +148,7 @@ export class WatiAdminController {
   @RequirePermissions('whatsapp.view')
   async list(@Query() dto: WatiConversationListDto) {
     const page = dto.page ?? 1;
-    const qb = this.conversations.createQueryBuilder('c').orderBy('c.last_inbound_at', 'DESC', 'NULLS LAST');
+    const qb = this.conversations.createQueryBuilder('c').orderBy('c.lastInboundAt', 'DESC', 'NULLS LAST');
     if (dto.accountId) qb.andWhere('c.account_id = :accountId', { accountId: dto.accountId });
     if (dto.status) qb.andWhere('c.status = :status', { status: dto.status });
     if (dto.stage) qb.andWhere('c.lead_stage = :stage', { stage: dto.stage });
