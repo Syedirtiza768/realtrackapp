@@ -6,6 +6,7 @@
 - **Faster:** the debounce is 1.5 s; tool calls of one Claude round run in parallel; the prompt asks for search variants in one step. Timings are stored on each message (`webhookDelayMs`, `timings`, `sinceInboundMs`, `sendMs`) and shown as "replied in N s".
 - **New per-account option** "Answer chats that WATI auto-assigns to an agent" (`wati_accounts.answer_assigned_chats`, migration `1793810000000`, default off). The webhook also handles WATI's Session Message Sent event: a reply by a human agent makes the chat human (`staff_replied`) in every mode. The assistant's own sends are recognised by `localMessageId`.
 - Tests: `wati-assistant.spec.ts` (24). Checked against the prod schema in a rolled-back transaction (12/12).
+- **Deployed** 2026-12-18 09:13 UTC as backend and frontend `watifast-20261218`.
 
 ## 2026-12-18 — WhatsApp assistant page: contrast and layout
 

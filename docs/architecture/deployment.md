@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## WhatsApp assistant page contrast fix (2026-12-18 08:16 UTC, main `de89d071`) — current frontend
+## WhatsApp assistant: faster replies + answer auto-assigned chats (2026-12-18 09:13 UTC, main `d6b00d36`) — current backend and frontend
+
+Backend `watifast-20261218` (09:13:42 UTC) = live `wati2-sweepfix-20261218` + the 8 changed `wati-assistant/` files and migration `1793810000000-WatiAnswerAssignedChats`. The migration ran on boot and adds `wati_accounts.answer_assigned_chats`, default false. Before the switch, the code was checked against the prod schema in a rolled-back transaction (12/12). The Studio queue paused for 35 s. Frontend `watifast-20261218` (09:13:56 UTC) = live `watiui-de89d071` image + whole dist of `d6b00d36`; the live index bundle equals the local build. Dir `/home/ubuntu/realtrackapp-watifast-20261218/` (switch-backend.sh, switch-frontend.sh, `rollback.sh backend|frontend|both` → wati2-sweepfix / watiui-de89d071, dbcheck2.cjs). After the switch: healthy, 0 errors (apart from the usual eBay policy-sync errors), page 200, API 401 without login.
+
+## WhatsApp assistant page contrast fix (2026-12-18 08:16 UTC, main `de89d071`) — frontend superseded by watifast
 
 Frontend `watiui-de89d071-20261218` = live `wati-4eeb41d5-20261218` image + whole dist of `de89d071`. The WhatsApp page is rebuilt on the shared light/dark UI kit, and `/whatsapp` redirects to `/auto-parts/whatsapp`. Backend unchanged (`wati2-sweepfix-20261218`). Dir `/home/ubuntu/realtrackapp-watiui-de89d071-20261218/` (rollback.sh → wati-4eeb41d5). Checked: live index bundle equals the local build, oauth forward kept, new page chunk served.
 
