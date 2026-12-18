@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## WhatsApp assistant: faster replies + answer auto-assigned chats (2026-12-18 09:13 UTC, main `d6b00d36`) — current backend and frontend
+## WhatsApp assistant: agents quote prices (2026-12-18 11:04 UTC, main `230be3ed`) — current backend
+
+Backend `watiprice-20261218` (11:04:04 UTC) = live `watifast-20261218` + 5 changed `wati-assistant/` files (prompt, assistant service, conversation service, constants, admin controller). No migration; frontend unchanged (`watifast-20261218`). The Studio queue paused for 35 s. Checked before the switch: app module loads; rolled-back prod-schema check 7/7 on four runs; two real dry runs gave no price. After: healthy, 0 errors (apart from the usual eBay policy-sync errors), webhooks 200. Dir `/home/ubuntu/realtrackapp-watiprice-20261218/` (rollback.sh → watifast-20261218, dbcheck3.cjs, dryrun.cjs).
+
+## WhatsApp assistant: faster replies + answer auto-assigned chats (2026-12-18 09:13 UTC, main `d6b00d36`) — frontend current; backend superseded by watiprice
 
 Backend `watifast-20261218` (09:13:42 UTC) = live `wati2-sweepfix-20261218` + the 8 changed `wati-assistant/` files and migration `1793810000000-WatiAnswerAssignedChats`. The migration ran on boot and adds `wati_accounts.answer_assigned_chats`, default false. Before the switch, the code was checked against the prod schema in a rolled-back transaction (12/12). The Studio queue paused for 35 s. Frontend `watifast-20261218` (09:13:56 UTC) = live `watiui-de89d071` image + whole dist of `d6b00d36`; the live index bundle equals the local build. Dir `/home/ubuntu/realtrackapp-watifast-20261218/` (switch-backend.sh, switch-frontend.sh, `rollback.sh backend|frontend|both` → wati2-sweepfix / watiui-de89d071, dbcheck2.cjs). After the switch: healthy, 0 errors (apart from the usual eBay policy-sync errors), page 200, API 401 without login.
 

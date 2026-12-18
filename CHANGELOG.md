@@ -8,6 +8,7 @@
   - after two replies since a price question an agent takes over without calling Claude (`priceAskState`);
   - every reply passes a price check (`containsPrice`; one rewrite, then the reply is blocked and an agent takes over).
 - The agent's handoff summary gets the listed Parts Search prices of the requested parts (`withPriceReference`). WATI also gets them as contact attribute `omni_listed_prices`.
+- **Deployed** 2026-12-18 11:04 UTC as backend `watiprice-20261218`.
 - Tests: `price-guard.spec.ts` (new) plus `wati-assistant.spec.ts`, 99 in total with parts-search. Two real dry runs gave no price. Rolled-back prod-schema check 7/7 (a first run failed only because one transaction gives every row the same `now()`; the check now uses `clock_timestamp()` inside its transaction).
 
 ## 2026-12-18 — WhatsApp assistant: faster replies, answer auto-assigned chats until an agent replies
