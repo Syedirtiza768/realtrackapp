@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -32,7 +33,16 @@ export interface WatiWebhookPayload {
   buttonReply?: { text?: string; payload?: string } | null;
   interactiveButtonReply?: { title?: string; id?: string } | null;
   timestamp?: string;
+  /** Session Message Sent (v2): the id we passed when sending through the API. */
+  localMessageId?: string | null;
+  /** Session Message Sent: set when a WATI chatbot/automation sent it. */
+  chatbotTriggeredEventId?: string | null;
 }
+
+/** WATI sends these for messages the business sent (Team Inbox, API, chatbot). */
+const SENT_EVENTS = new Set(['sessionMessageSent', 'sessionMessageSent_v2']);
+/** Redis key marking a message the assistant is sending, so its own echo is not mistaken for an agent. */
+const SENT_KEY = (localId: string) => `wati:sent:${localId}`;
 
 const STAGE_ORDER: WatiLeadStage[] = ['new', 'browsing', 'interested', 'ready_to_buy'];
 
@@ -62,6 +72,7 @@ export class WatiConversationService {
   ): Promise<{ accepted: boolean; reason?: string }> {
     await this.accounts.touchWebhook(account.id);
     if (!payload || typeof payload !== 'object') return { accepted: false, reason: 'no payload' };
+    if (payload.eventType && SENT_EVENTS.has(payload.eventType)) return this.businessMessageSent(account, payload);
     if (payload.owner === true) return { accepted: false, reason: 'outbound echo' };
     if (payload.eventType && payload.eventType !== 'message') return { accepted: false, reason: `event ${payload.eventType}` };
     const waId = String(payload.waId ?? '').replace(/[^0-9]/g, '');
@@ -69,6 +80,9 @@ export class WatiConversationService {
 
     const watiMessageId = String(payload.whatsappMessageId ?? payload.id ?? '').slice(0, 200) || null;
     const now = new Date();
+    // How long WATI took to call us after the customer's message (WATI's timestamp is unix seconds).
+    const sentAtMs = Number(payload.timestamp) * 1000;
+    const webhookDelayMs = Number.isFinite(sentAtMs) && sentAtMs > 0 ? now.getTime() - sentAtMs : null;
 
     await this.conversations
       .createQueryBuilder()
@@ -89,7 +103,10 @@ export class WatiConversationService {
         watiMessageId,
         kind: String(payload.type ?? 'text').slice(0, 20),
         text: describeInbound(payload),
-        meta: payload.operatorEmail ? { operatorEmail: payload.operatorEmail } : null,
+        meta: {
+          ...(payload.operatorEmail ? { operatorEmail: payload.operatorEmail } : {}),
+          ...(webhookDelayMs !== null ? { webhookDelayMs } : {}),
+        },
       })
       .orIgnore()
       .returning(['id'])
@@ -100,10 +117,18 @@ export class WatiConversationService {
     if (payload.senderName) patch.senderName = payload.senderName.slice(0, 200);
 
     // Who owns the chat in WATI right now. A human operator other than the
-    // bot means staff are on it: stay silent.
+    // bot means staff are on it: stay silent. With answerAssignedChats the
+    // assignment alone does not count (WATI auto-assigns new chats); the
+    // assistant stops when an agent actually replies (businessMessageSent).
     const operator = (payload.operatorEmail ?? '').trim().toLowerCase();
-    const humanOwns = Boolean(operator) && operator !== (account.botOperatorEmail ?? '');
-    if (conversation.status === 'bot' && humanOwns) {
+    const assignedToHuman = Boolean(operator) && operator !== (account.botOperatorEmail ?? '');
+    const humanOwns = assignedToHuman && !account.answerAssignedChats;
+    if (account.answerAssignedChats && conversation.status === 'human' && conversation.handoffReason === 'staff_assigned') {
+      // Marked human only because of an auto-assignment before the option was on.
+      patch.status = 'bot';
+      patch.handoffReason = null;
+      patch.handoffAssignee = null;
+    } else if (conversation.status === 'bot' && humanOwns) {
       patch.status = 'human';
       patch.handoffReason = 'staff_assigned';
       patch.handedOffAt = now;
@@ -125,6 +150,51 @@ export class WatiConversationService {
       },
     );
     return { accepted: true };
+  }
+
+  /**
+   * WATI "Session Message Sent": the business sent a message in a chat. If a
+   * human agent sent it (not this assistant, not a WATI chatbot/automation),
+   * the agent has taken over: the assistant goes silent in that chat.
+   */
+  private async businessMessageSent(
+    account: WatiAccount,
+    payload: WatiWebhookPayload,
+  ): Promise<{ accepted: boolean; reason?: string }> {
+    const waId = String(payload.waId ?? '').replace(/[^0-9]/g, '');
+    if (!waId) return { accepted: false, reason: 'no waId' };
+    const localId = String(payload.localMessageId ?? '').trim();
+    // Long replies go out in parts tagged <id>-1, <id>-2: check the base id too.
+    const baseId = localId.replace(/-\d{1,2}$/, '');
+    if (localId && ((await this.redis.exists(SENT_KEY(localId))) || (await this.redis.exists(SENT_KEY(baseId)))))
+      return { accepted: false, reason: 'own message' };
+    if (payload.chatbotTriggeredEventId) return { accepted: false, reason: 'chatbot message' };
+    const operator = (payload.operatorEmail ?? '').trim().toLowerCase();
+    if (!operator || operator === (account.botOperatorEmail ?? '')) return { accepted: false, reason: 'not an agent' };
+    const conversation = await this.conversations.findOneBy({ accountId: account.id, waId });
+    if (!conversation) return { accepted: false, reason: 'unknown chat' };
+    // Our own send echoed without a localMessageId: match the WATI message id.
+    const id = String(payload.id ?? '').slice(0, 200);
+    if (id && (await this.messages.exist({ where: { conversationId: conversation.id, direction: 'out', watiMessageId: id } })))
+      return { accepted: false, reason: 'own message' };
+    if (conversation.status === 'human') return { accepted: true, reason: 'already with a person' };
+    await this.conversations.update(conversation.id, {
+      status: 'human',
+      handoffReason: 'staff_replied',
+      handedOffAt: new Date(),
+      handoffAssignee: operator,
+    });
+    await this.messages.save(
+      this.messages.create({
+        conversationId: conversation.id,
+        direction: 'note',
+        kind: 'agent',
+        text: `Agent ${operator} replied in WATI; the assistant stops in this chat.`,
+        meta: { watiMessageId: id || null },
+        repliedAt: new Date(),
+      }),
+    );
+    return { accepted: true, reason: 'agent took over' };
   }
 
   private holdExpired(account: WatiAccount, conversation: WatiConversation): boolean {
@@ -207,7 +277,13 @@ export class WatiConversationService {
     if (Object.keys(run.details).length)
       await this.wati.updateContactAttributes(await this.accounts.connection(account.id), waId, prefixed(run.details, leadStage));
 
-    const meta = { toolCalls: run.toolCalls, usage: run.usage };
+    const meta = {
+      toolCalls: run.toolCalls,
+      usage: run.usage,
+      timings: run.timings,
+      // From the first unanswered message reaching us to the reply being ready.
+      sinceInboundMs: pending[0].createdAt ? Date.now() - new Date(pending[0].createdAt).getTime() : null,
+    };
     if (run.handoff) {
       await this.handoff(account, conversation, pending, run.reply || FALLBACK_REPLY, run.handoff, meta);
       return;
@@ -256,8 +332,12 @@ export class WatiConversationService {
   ): Promise<boolean> {
     let ids: string[] = [];
     let error: string | null = null;
+    const localMessageId = randomUUID();
+    // Marked before sending: WATI's "message sent" webhook can arrive before sendText returns.
+    await this.redis.set(SENT_KEY(localMessageId), '1', 'EX', 3600);
+    const sendStarted = Date.now();
     try {
-      ids = await this.wati.sendText(await this.accounts.connection(account.id), conversation.waId, text);
+      ids = await this.wati.sendText(await this.accounts.connection(account.id), conversation.waId, text, localMessageId);
     } catch (err) {
       error = (err as Error).message;
       this.logger.error(`WATI send failed (${account.name}): ${error}`);
@@ -272,7 +352,7 @@ export class WatiConversationService {
         watiMessageId: ids[0] ?? null,
         kind: 'text',
         text,
-        meta: { ...meta, ...(error ? { sendError: error } : {}) },
+        meta: { ...meta, localMessageId, sendMs: Date.now() - sendStarted, ...(error ? { sendError: error } : {}) },
       }),
     );
     if (!error) await this.conversations.update(conversation.id, { lastReplyAt: new Date() });

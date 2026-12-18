@@ -45,6 +45,7 @@ class WatiAccountUpdateDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(30) @Max(3600) maxSilenceSeconds?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(720) humanHoldHours?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500) maxAiTurnsPerDay?: number;
+  @IsOptional() @IsBoolean() answerAssignedChats?: boolean;
 }
 
 class WatiConversationListDto {

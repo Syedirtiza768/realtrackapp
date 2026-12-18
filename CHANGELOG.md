@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18 — WhatsApp assistant: faster replies, answer auto-assigned chats until an agent replies
+
+- **Why replies looked late:** in the first live test, the third message got no reply at all. WATI had auto-assigned the chat to an agent, and the assistant stays silent on agent-owned chats. The replies that did go out took 7.8 s and 12.7 s (3 s debounce, several Claude rounds, part searches one after another).
+- **Faster:** the debounce is 1.5 s; tool calls of one Claude round run in parallel; the prompt asks for search variants in one step. Timings are stored on each message (`webhookDelayMs`, `timings`, `sinceInboundMs`, `sendMs`) and shown as "replied in N s".
+- **New per-account option** "Answer chats that WATI auto-assigns to an agent" (`wati_accounts.answer_assigned_chats`, migration `1793810000000`, default off). The webhook also handles WATI's Session Message Sent event: a reply by a human agent makes the chat human (`staff_replied`) in every mode. The assistant's own sends are recognised by `localMessageId`.
+- Tests: `wati-assistant.spec.ts` (24). Checked against the prod schema in a rolled-back transaction (12/12).
+
 ## 2026-12-18 — WhatsApp assistant page: contrast and layout
 
 - **Bug:** the `/auto-parts/whatsapp` page used dark-only colours (light grey text) on the app's light theme, so text and controls were hard or impossible to read.

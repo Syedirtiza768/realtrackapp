@@ -31,6 +31,8 @@ export interface AssistantRunResult {
   leadStage: WatiLeadStage | null;
   toolCalls: Array<{ name: string; input: unknown; ok: boolean; ms: number }>;
   usage: { input: number; output: number; cacheRead: number };
+  /** Claude time per round (ms) and the whole run, to see where a reply's time goes. */
+  timings: { claudeMs: number[]; totalMs: number };
 }
 
 const MAX_ROUNDS = 6;
@@ -66,6 +68,12 @@ export class WatiAssistantService {
       leadStage: null,
       toolCalls: [],
       usage: { input: 0, output: 0, cacheRead: 0 },
+      timings: { claudeMs: [], totalMs: 0 },
+    };
+    const runStarted = Date.now();
+    const done = () => {
+      result.timings.totalMs = Date.now() - runStarted;
+      return result;
     };
 
     const messages: Anthropic.MessageParam[] = toMessages(input.history);
@@ -77,6 +85,7 @@ export class WatiAssistantService {
     } as unknown as Anthropic.MessageParam);
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
+      const claudeStarted = Date.now();
       const response = await this.anthropic.create({
         max_tokens: 4000,
         system: [
@@ -89,6 +98,7 @@ export class WatiAssistantService {
         tools: ASSISTANT_TOOLS,
         messages,
       });
+      result.timings.claudeMs.push(Date.now() - claudeStarted);
       result.usage.input += response.usage.input_tokens ?? 0;
       result.usage.output += response.usage.output_tokens ?? 0;
       result.usage.cacheRead += response.usage.cache_read_input_tokens ?? 0;
@@ -96,7 +106,7 @@ export class WatiAssistantService {
       if (response.stop_reason === 'refusal') {
         result.handoff ??= { reason: 'cannot_help', summary: 'The assistant declined this conversation; please review it.' };
         result.reply = '';
-        return result;
+        return done();
       }
 
       const text = response.content
@@ -110,24 +120,27 @@ export class WatiAssistantService {
 
       if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
         result.reply = text;
-        return result;
+        return done();
       }
 
       messages.push({ role: 'assistant', content: response.content });
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const use of toolUses) {
-        const started = Date.now();
-        let ok = true;
-        let content: string;
-        try {
-          content = await this.runTool(use.name, (use.input ?? {}) as Record<string, unknown>, result, input);
-        } catch (error) {
-          ok = false;
-          content = `Error: ${(error as Error).message}`.slice(0, 500);
-        }
-        result.toolCalls.push({ name: use.name, input: use.input, ok, ms: Date.now() - started });
-        toolResults.push({ type: 'tool_result', tool_use_id: use.id, content, is_error: !ok });
-      }
+      // Tool calls of one round run in parallel; results go back in one
+      // message, in the order Claude asked for them.
+      const toolResults: Anthropic.ToolResultBlockParam[] = await Promise.all(
+        toolUses.map(async (use) => {
+          const started = Date.now();
+          let ok = true;
+          let content: string;
+          try {
+            content = await this.runTool(use.name, (use.input ?? {}) as Record<string, unknown>, result, input);
+          } catch (error) {
+            ok = false;
+            content = `Error: ${(error as Error).message}`.slice(0, 500);
+          }
+          result.toolCalls.push({ name: use.name, input: use.input, ok, ms: Date.now() - started });
+          return { type: 'tool_result' as const, tool_use_id: use.id, content, is_error: !ok };
+        }),
+      );
       messages.push({ role: 'user', content: toolResults });
     }
 
@@ -136,7 +149,7 @@ export class WatiAssistantService {
       reason: 'cannot_help',
       summary: 'The assistant could not finish answering; please read the chat.',
     };
-    return result;
+    return done();
   }
 
   private async runTool(

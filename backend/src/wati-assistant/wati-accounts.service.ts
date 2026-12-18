@@ -22,6 +22,7 @@ export interface WatiAccountInput {
   maxSilenceSeconds?: number;
   humanHoldHours?: number;
   maxAiTurnsPerDay?: number;
+  answerAssignedChats?: boolean;
 }
 
 const CACHE_MS = 30_000;
@@ -179,6 +180,7 @@ export class WatiAccountsService {
     if (input.maxSilenceSeconds !== undefined) out.maxSilenceSeconds = input.maxSilenceSeconds;
     if (input.humanHoldHours !== undefined) out.humanHoldHours = input.humanHoldHours;
     if (input.maxAiTurnsPerDay !== undefined) out.maxAiTurnsPerDay = input.maxAiTurnsPerDay;
+    if (input.answerAssignedChats !== undefined) out.answerAssignedChats = input.answerAssignedChats;
     if (out.mode === 'test' && input.testNumbers !== undefined && !out.testNumbers?.length)
       throw new BadRequestException('Test mode needs at least one test number');
     return out;

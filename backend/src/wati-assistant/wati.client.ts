@@ -86,10 +86,13 @@ export class WatiClient {
   }
 
   /** Send a free-text reply; long text is split at paragraph boundaries. */
-  async sendText(conn: WatiConnection, waId: string, text: string): Promise<string[]> {
+  async sendText(conn: WatiConnection, waId: string, text: string, localMessageId?: string): Promise<string[]> {
     const ids: string[] = [];
-    for (const part of splitMessage(text)) {
-      const url = `${conn.endpoint}/api/v1/sendSessionMessage/${encodeURIComponent(waId)}?messageText=${encodeURIComponent(part)}`;
+    const parts = splitMessage(text);
+    for (const [i, part] of parts.entries()) {
+      // WATI echoes localMessageId in its "message sent" webhook, which tells our own sends from an agent's.
+      const local = localMessageId ? `&localMessageId=${encodeURIComponent(i ? `${localMessageId}-${i}` : localMessageId)}` : '';
+      const url = `${conn.endpoint}/api/v1/sendSessionMessage/${encodeURIComponent(waId)}?messageText=${encodeURIComponent(part)}${local}`;
       const json = await this.call(conn, 'POST', url);
       const message = json.message as { id?: string } | null | undefined;
       if (message?.id) ids.push(message.id);

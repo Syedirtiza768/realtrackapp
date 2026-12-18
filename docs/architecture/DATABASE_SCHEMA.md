@@ -437,7 +437,7 @@ Authorization codes are kept in Redis (`mcp:oauth:code:*`, 10 minutes), not in P
 
 ### WhatsApp assistant (2026-12-18)
 
-- `wati_accounts` — connected WATI workspaces: `api_endpoint`, `api_token_enc` and `webhook_secret_enc` (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`), `webhook_secret_hash` (SHA-256, unique, webhook lookup), `mode` off/test/all, `is_active`, `test_numbers[]`, `handoff_emails[]`, limits, last webhook/test/error.
+- `wati_accounts` — connected WATI workspaces: `api_endpoint`, `api_token_enc` and `webhook_secret_enc` (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`), `webhook_secret_hash` (SHA-256, unique, webhook lookup), `mode` off/test/all, `is_active`, `test_numbers[]`, `handoff_emails[]`, `answer_assigned_chats` (migration `1793810000000`), limits, last webhook/test/error.
 - `wati_conversations` — one row per (`account_id`, `wa_id`), cascade-deleted with the account: `status` bot/human, `lead_stage`, `customer_details` jsonb, handoff reason/summary/assignee/error, last inbound/reply times.
 - `wati_messages` — `direction` in/out/note, unique inbound `wati_message_id`, `replied_at` (NULL = unanswered), `meta` (tool calls, usage, send errors). Cascade-deleted with the conversation.
 See [MCP_SERVER.md](MCP_SERVER.md).

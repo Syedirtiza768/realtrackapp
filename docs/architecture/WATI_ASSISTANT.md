@@ -65,7 +65,17 @@ On handoff:
 
 The assistant stays silent on a human chat. It answers again only if staff click **Hand back to assistant**, or if the account's hold time (24 h) has passed and WATI shows nobody (or the bot) assigned.
 
-A chat that WATI shows as assigned to a human operator (any `operatorEmail` other than the account's bot operator email) is treated as human. **If the WATI workspace auto-assigns every new chat to a person, the assistant will never answer.** Either turn that rule off or register the bot as an operator and set the account's bot operator email.
+A chat that WATI shows as assigned to a human operator (any `operatorEmail` other than the account's bot operator email) is treated as human. **If the WATI workspace auto-assigns every new chat to a person, the assistant will never answer.** Three ways around it:
+
+- turn auto-assignment off in WATI;
+- register the bot as an operator and set the account's bot operator email; or
+- turn on **Answer chats that WATI auto-assigns to an agent** (`answer_assigned_chats`, migration `1793810000000`). The assistant then ignores the assignment and stops only when an agent actually replies. Detecting that needs the **Session Message Sent** event (`sessionMessageSent` / `sessionMessageSent_v2`) ticked on the same webhook. A business message counts as an agent reply when it has an `operatorEmail` other than the bot's, no `chatbotTriggeredEventId`, and is not one of the assistant's own sends. The assistant's own sends are recognised by the `localMessageId` it passes to `sendSessionMessage`, marked in Redis `wati:sent:<id>` for 1 h before sending, or by the WATI message id stored on the outbound row. The chat then becomes human with reason `staff_replied`.
+
+These rules apply in every mode: an agent reply always silences the assistant in that chat.
+
+## Response time
+
+Measured 2026-12-18 on the first test chat: 7.8 s and 12.7 s from WATI's webhook to our send. That was a 3 s debounce, about 2–5 Claude rounds of 1–2 s each, and part searches run one after another. Changes since: the debounce is 1.5 s (`WATI_DEBOUNCE_MS`), tool calls of one round run in parallel, and the prompt asks for search variants in one step. Model and effort stay pinned (Haiku 5.5, medium). Each inbound row stores `meta.webhookDelayMs` (arrival minus WATI's `timestamp`). Each reply stores `meta.timings` (`claudeMs` per round, `totalMs`), `meta.sinceInboundMs` (first unanswered message to reply ready) and `meta.sendMs`. The `/auto-parts/whatsapp` chat view shows "replied in N s".
 
 ## Model and cost
 

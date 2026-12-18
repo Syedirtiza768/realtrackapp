@@ -245,6 +245,9 @@ function AccountCard({ account: a, canManage, onEdit }: { account: WatiAccount; 
         </InfoRow>
         <InfoRow label="Last message from WATI">{a.lastWebhookAt ? fmtDate(a.lastWebhookAt) : 'None yet'}</InfoRow>
         <InfoRow label="Person takes over after">{a.maxSilenceSeconds} s without a reply</InfoRow>
+        <InfoRow label="Chats WATI assigns to an agent">
+          {a.answerAssignedChats ? 'Assistant answers until the agent replies' : 'Left to the agent'}
+        </InfoRow>
       </dl>
 
       {a.lastError ? <Notice error={`Last error: ${a.lastError}`} /> : null}
@@ -325,6 +328,7 @@ function AccountDrawer({ account, onClose }: { account?: WatiAccount; onClose: (
     partLinkTemplate: account?.partLinkTemplate ?? '',
     maxSilenceSeconds: String(account?.maxSilenceSeconds ?? 180),
     isActive: account?.isActive ?? true,
+    answerAssignedChats: account?.answerAssignedChats ?? false,
   });
   const [created, setCreated] = useState<string | null>(null);
   const update = (key: keyof typeof form, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
@@ -341,6 +345,7 @@ function AccountDrawer({ account, onClose }: { account?: WatiAccount; onClose: (
         partLinkTemplate: form.partLinkTemplate.trim() || null,
         maxSilenceSeconds: Number(form.maxSilenceSeconds) || 180,
         isActive: form.isActive,
+        answerAssignedChats: form.answerAssignedChats,
         ...(form.apiToken.trim() ? { apiToken: form.apiToken.trim() } : {}),
       };
       if (account) return { updated: await updateWatiAccount(account.id, input) };
@@ -432,6 +437,21 @@ function AccountDrawer({ account, onClose }: { account?: WatiAccount; onClose: (
         <FormField id="wati-silence" label="Hand to a person if not answered within (seconds)" hint="Safety net: a holding reply is sent and the chat goes to an agent.">
           <input id="wati-silence" className={field} type="number" min={30} max={3600} value={form.maxSilenceSeconds} onChange={(e) => update('maxSilenceSeconds', e.target.value)} />
         </FormField>
+        <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={form.answerAssignedChats}
+            onChange={(e) => update('answerAssignedChats', e.target.checked)}
+          />
+          <span>
+            <span className="block font-medium text-slate-800 dark:text-slate-100">Answer chats that WATI auto-assigns to an agent</span>
+            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+              Use this if WATI assigns every new chat to someone. The assistant keeps answering until that agent actually replies in WATI, then stops.
+              Needs the <strong>Session Message Sent</strong> event ticked on the same webhook in WATI, otherwise it cannot see agent replies.
+            </span>
+          </span>
+        </label>
         <details className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
           <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">Advanced</summary>
           <div className="mt-3 space-y-4">

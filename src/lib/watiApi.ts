@@ -25,6 +25,8 @@ export interface WatiAccount {
   maxSilenceSeconds: number;
   humanHoldHours: number;
   maxAiTurnsPerDay: number;
+  /** Keep answering chats WATI auto-assigns, until an agent actually replies. */
+  answerAssignedChats: boolean;
   lastWebhookAt: string | null;
   lastTestedAt: string | null;
   lastTestOk: boolean | null;
@@ -47,6 +49,7 @@ export type WatiAccountInput = Partial<
     | 'maxSilenceSeconds'
     | 'humanHoldHours'
     | 'maxAiTurnsPerDay'
+    | 'answerAssignedChats'
   >
 > & { apiToken?: string };
 

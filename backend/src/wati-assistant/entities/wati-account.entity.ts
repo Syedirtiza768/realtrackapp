@@ -50,6 +50,13 @@ export class WatiAccount {
 
   @Column({ name: 'max_ai_turns_per_day', type: 'integer', default: 40 }) maxAiTurnsPerDay!: number;
 
+  /**
+   * Keep answering chats that WATI auto-assigns to an agent. The assistant then
+   * stops only when an agent actually replies (WATI "Session Message Sent"
+   * webhook) or after its own handoff. Off: any assignment means "a person has it".
+   */
+  @Column({ name: 'answer_assigned_chats', type: 'boolean', default: false }) answerAssignedChats!: boolean;
+
   @Column({ name: 'last_webhook_at', type: 'timestamptz', nullable: true }) lastWebhookAt!: Date | null;
 
   @Column({ name: 'last_tested_at', type: 'timestamptz', nullable: true }) lastTestedAt!: Date | null;

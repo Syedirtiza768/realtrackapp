@@ -48,6 +48,7 @@ const REASON: Record<string, string> = {
   turn_limit: 'Daily reply limit',
   staff_assigned: 'Assigned to staff in WATI',
   staff_took_over: 'Taken over by staff',
+  staff_replied: 'An agent replied in WATI',
 };
 
 export default function WhatsAppAssistantPage() {
@@ -217,6 +218,7 @@ function Bubble({ m }: { m: WatiMessage }) {
         <div className="whitespace-pre-wrap break-words">{m.text}</div>
         <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
           {out ? 'Assistant' : 'Customer'} · {fmtDate(m.createdAt)}
+          {out && typeof m.meta?.sinceInboundMs === 'number' ? ` · replied in ${Math.round((m.meta.sinceInboundMs as number) / 100) / 10} s` : ''}
           {tools.length ? ` · used ${tools.join(', ')}` : ''}
           {m.meta?.sendError ? <span className="font-medium text-red-700 dark:text-red-300"> · not delivered</span> : null}
         </div>

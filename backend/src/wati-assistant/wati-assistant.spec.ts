@@ -144,6 +144,39 @@ describe('WatiAssistantService.run', () => {
   });
 });
 
+describe('WatiAssistantService tools run in parallel', () => {
+  it('starts every tool call of a round before the first one finishes', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const slow = () =>
+      new Promise((resolve) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        setTimeout(() => {
+          inFlight--;
+          resolve({ results: [], pagination: { totalResults: 0 }, corrections: [] });
+        }, 30);
+      });
+    const create = jest
+      .fn()
+      .mockResolvedValueOnce({
+        stop_reason: 'tool_use',
+        usage: {},
+        content: [
+          { type: 'tool_use', id: 'a', name: 'search_parts', input: { query: 'camry tail light' } },
+          { type: 'tool_use', id: 'b', name: 'search_parts', input: { query: 'camrey tail light' } },
+        ],
+      })
+      .mockResolvedValueOnce({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: 'ok' }] });
+    const service = new WatiAssistantService({ create, isConfigured: () => true } as never, { searchPublic: jest.fn(slow) } as never, {} as never);
+    const r = await service.run({ businessName: 'X', partLinkTemplate: null, history: [{ role: 'user', text: 'tail light' }], customerName: null, customerDetails: {}, leadStage: 'new' });
+    expect(maxInFlight).toBe(2);
+    expect(r.timings.claudeMs).toHaveLength(2);
+    const ids = create.mock.calls[1][0].messages.at(-1).content.map((b: { tool_use_id: string }) => b.tool_use_id);
+    expect(ids).toEqual(['a', 'b']);
+  });
+});
+
 describe('WatiConversationService', () => {
   function build(accountPatch: Partial<typeof ACCOUNT>, assistantRun?: jest.Mock) {
     const account = { ...ACCOUNT, ...accountPatch };
@@ -164,7 +197,7 @@ describe('WatiConversationService', () => {
       aiTurns: 0,
       senderName: 'Ali',
     };
-    const pending = [{ id: 'm1', direction: 'in', text: 'hi' }];
+    const pending = [{ id: 'm1', direction: 'in', text: 'hi', createdAt: new Date(Date.now() - 2000) }];
     const conversations = {
       findOneBy: jest.fn().mockResolvedValue(conversation),
       update: jest.fn().mockResolvedValue(undefined),
@@ -174,12 +207,22 @@ describe('WatiConversationService', () => {
     qb.getCount = jest.fn().mockResolvedValue(0);
     qb.execute = jest.fn().mockResolvedValue({});
     const messages = {
+      exist: jest.fn().mockResolvedValue(false),
       find: jest.fn().mockResolvedValue(pending),
       save: jest.fn().mockResolvedValue({}),
       create: jest.fn((v) => v),
       createQueryBuilder: jest.fn(() => qb),
     };
-    const redis = { set: jest.fn().mockResolvedValue('OK'), get: jest.fn(), del: jest.fn(), exists: jest.fn().mockResolvedValue(0) };
+    const keys = new Set<string>();
+    const redis = {
+      set: jest.fn(async (k: string) => {
+        keys.add(k);
+        return 'OK';
+      }),
+      get: jest.fn(),
+      del: jest.fn(),
+      exists: jest.fn(async (k: string) => (keys.has(k) ? 1 : 0)),
+    };
     const assistant = { configured: true, run: assistantRun ?? jest.fn() };
     const wati = {
       sendText: jest.fn().mockResolvedValue(['w1']),
@@ -195,7 +238,7 @@ describe('WatiConversationService', () => {
       wati as never,
       accounts as never,
     );
-    return { service, conversations, messages, assistant, wati, qb, conn };
+    return { service, conversations, messages, assistant, wati, qb, conn, redis, keys, account, conversation };
   }
 
   it('in test mode, a number not on the list is recorded only', async () => {
@@ -206,10 +249,13 @@ describe('WatiConversationService', () => {
   });
 
   it('replies to a test number', async () => {
-    const run = jest.fn().mockResolvedValue({ reply: 'Hello!', handoff: null, details: {}, leadStage: null, toolCalls: [], usage: {} });
+    const run = jest.fn().mockResolvedValue({ reply: 'Hello!', handoff: null, details: {}, leadStage: null, toolCalls: [], usage: {}, timings: { claudeMs: [], totalMs: 0 } });
     const t = build({ mode: 'test', testNumbers: ['971500000001'] }, run);
     await t.service.process('c1');
-    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'Hello!');
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'Hello!', expect.any(String));
+    // The send is tagged, so WATI's "message sent" echo is recognised as ours.
+    const localId = t.wati.sendText.mock.calls[0][3];
+    expect(t.keys.has(`wati:sent:${localId}`)).toBe(true);
     expect(t.wati.assignOperator).not.toHaveBeenCalled();
   });
 
@@ -224,7 +270,7 @@ describe('WatiConversationService', () => {
     });
     const t = build({}, run);
     await t.service.process('c1');
-    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'A specialist will continue here.');
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', 'A specialist will continue here.', expect.any(String));
     expect(t.wati.assignOperator).toHaveBeenCalledWith(t.conn, '971500000001', 'sales@x.com');
     expect(t.conversations.update).toHaveBeenCalledWith(
       'c1',
@@ -236,9 +282,52 @@ describe('WatiConversationService', () => {
     const run = jest.fn().mockRejectedValue(new Error('credit balance is too low'));
     const t = build({}, run);
     await t.service.process('c1');
-    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', FALLBACK_REPLY);
+    expect(t.wati.sendText).toHaveBeenCalledWith(t.conn, '971500000001', FALLBACK_REPLY, expect.any(String));
     expect(t.wati.assignOperator).toHaveBeenCalled();
     expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'human', handoffReason: 'ai_error' }));
+  });
+
+  describe('agent replies in WATI (Session Message Sent)', () => {
+    const sent = { eventType: 'sessionMessageSent_v2', owner: true, waId: '971500000001', id: 'w-1', operatorEmail: 'agent@x.com' };
+    const withConv = (t: ReturnType<typeof build>) => {
+      (t.conversations as unknown as { findOneBy: jest.Mock }).findOneBy.mockResolvedValue(t.conversation);
+      return t;
+    };
+
+    it('an agent reply makes the chat human', async () => {
+      const t = withConv(build({}));
+      const r = await t.service.ingest(t.account as never, sent);
+      expect(r.reason).toBe('agent took over');
+      expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'human', handoffReason: 'staff_replied', handoffAssignee: 'agent@x.com' }));
+    });
+
+    it("the assistant's own message is ignored (by localMessageId, also for split parts)", async () => {
+      const t = withConv(build({}));
+      t.keys.add('wati:sent:abc-123');
+      expect((await t.service.ingest(t.account as never, { ...sent, localMessageId: 'abc-123' })).reason).toBe('own message');
+      expect((await t.service.ingest(t.account as never, { ...sent, localMessageId: 'abc-123-1' })).reason).toBe('own message');
+      expect(t.conversations.update).not.toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'human' }));
+    });
+
+    it('chatbot and operator-less messages are ignored', async () => {
+      const t = withConv(build({}));
+      expect((await t.service.ingest(t.account as never, { ...sent, chatbotTriggeredEventId: 'flow-1' })).reason).toBe('chatbot message');
+      expect((await t.service.ingest(t.account as never, { ...sent, operatorEmail: null })).reason).toBe('not an agent');
+    });
+  });
+
+  it('with answerAssignedChats, an auto-assignment does not silence the assistant', async () => {
+    const t = build({ answerAssignedChats: true } as never);
+    const conversations = t.conversations as unknown as Record<string, jest.Mock>;
+    const qbIns: Record<string, jest.Mock> = {};
+    for (const k of ['insert', 'into', 'values', 'orIgnore', 'returning']) qbIns[k] = jest.fn(() => qbIns);
+    qbIns.execute = jest.fn().mockResolvedValue({ raw: [{ id: 'm9' }] });
+    conversations.createQueryBuilder = jest.fn(() => qbIns);
+    conversations.findOneByOrFail = jest.fn().mockResolvedValue({ ...t.conversation, status: 'human', handoffReason: 'staff_assigned' });
+    (t.messages as unknown as Record<string, jest.Mock>).createQueryBuilder = jest.fn(() => qbIns);
+    (t.service as unknown as { queue: unknown }).queue = { add: jest.fn() };
+    await t.service.ingest(t.account as never, { eventType: 'message', type: 'text', text: 'hi', waId: '971500000001', whatsappMessageId: 'x', operatorEmail: 'auto@x.com' });
+    expect(t.conversations.update).toHaveBeenCalledWith('c1', expect.objectContaining({ status: 'bot', handoffReason: null }));
   });
 
   it('sweeper hands over chats left unanswered', async () => {
