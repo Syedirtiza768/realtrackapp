@@ -15,6 +15,7 @@ import { Organization } from './entities/organization.entity';
 import { OrganizationMember } from './entities/organization-member.entity';
 import { AutomotiveAccessScopeService } from './automotive-access-scope.service.js';
 import { AuthSessionService } from './auth-session.service.js';
+import { LoginAttemptLimiterService } from './login-attempt-limiter.service.js';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { AuthSessionService } from './auth-session.service.js';
     AuthAuditService,
     AutomotiveAccessScopeService,
     AuthSessionService,
+    LoginAttemptLimiterService,
   ],
   exports: [
     AuthService,

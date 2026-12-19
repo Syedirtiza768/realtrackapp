@@ -56,7 +56,37 @@ and rejects redirects and non-image content. It is not a general URL proxy.
 
 ### Rate Limiting
 
-`ThrottlerGuard`: 10/s, 100/min, 1000/hr per client — applied globally.
+`UserThrottlerGuard` (`common/guards/user-throttler.guard.ts`): 10/s, 100/min, 1000/hr per client — applied globally.
+It runs before `JwtAuthGuard`, so for ordinary requests the bucket is the client IP (the `user:<id>`
+branch only applies when something set `request.user` earlier).
+
+**Client IP (since 2026-12-19).** Every IP the backend uses for limits and audit rows comes from
+`clientIp(req)` (`common/http/client-ip.ts`) = Express `req.ip` with `trust proxy` set in `main.ts`
+(`TRUST_PROXY`, default `loopback, linklocal, uniquelocal`). Production path: host nginx appends
+`$remote_addr` to `X-Forwarded-For` and reaches the backend through Docker's port proxy, so the socket
+address is the compose gateway (172.19.0.1, private, trusted) and `req.ip` is the address nginx
+appended. Values a client puts in `X-Forwarded-For` itself sit left of that and are ignored. Before
+this, the guard and `AuthAuditService` took the *first* `X-Forwarded-For` value, so a client could
+pick its own rate-limit bucket and audit IP. `TRUST_PROXY=true` is refused (warning, default used).
+In-process MCP calls come from 127.0.0.1 (trusted) with the caller's resolved IP, or
+`mcp-run:<userId>` for action runs, in `X-Forwarded-For`; that value becomes `req.ip`, so MCP keeps
+its own buckets.
+
+Residual: the backend port 4191 is published on `0.0.0.0` on the prod host. Docker's port proxy hides
+the real source, so if that port were ever reachable from outside (today the security group blocks
+it), a direct caller could set `X-Forwarded-For`. Binding it to `127.0.0.1` would close that.
+
+**Failed-login lockout (since 2026-12-19).** `LoginAttemptLimiterService` (`auth/login-attempt-limiter.service.ts`),
+state in Redis (`auth:login-fail:<hash>`, `auth:login-lock:<hash>`, hash = sha256 of IP + lowercased email):
+after `LOGIN_MAX_FAILURES` (5) failed logins from one client IP for one email within
+`LOGIN_FAILURE_WINDOW_SECONDS` (900), that IP + email pair is locked for one full window.
+`POST /api/auth/login` then answers **429** with `Retry-After` (seconds left) and
+`{ message, retryAfterSeconds }`, without checking the password. A successful login clears the
+counter. Audit: each checked failure still writes `auth.login_failed`; the failure that starts the
+lock carries `lockout: true, failures, lockedForSeconds`; refused requests write nothing (at most 5
+rows per pair per window). Redis errors fail open (logged). Added after the PartsBazar360 worker
+looped on a stale password for 3 days (~944 failed logins/hour, under the global throttler limits).
+Not covered: one email attacked from many IPs (each IP gets its own 5 tries).
 
 ### Input Validation
 
@@ -98,7 +128,8 @@ Run before every production deployment.
 
 ### AuthN / AuthZ
 
-- [ ] Global guard stack intact: `ThrottlerGuard` → `JwtAuthGuard` → `PermissionsGuard` (`app.module.ts`).
+- [ ] Global guard stack intact: `UserThrottlerGuard` → `JwtAuthGuard` → `PermissionsGuard` (`app.module.ts`).
+- [ ] Client IPs come from `clientIp(req)` / `req.ip` (Express `trust proxy`), never the raw `X-Forwarded-For` header.
 - [ ] New endpoints carry `@RequirePermissions(...)`; `@Public()` used only where intended (login, register, health, branding, OAuth callback, webhooks).
 - [ ] New permissions registered in `rbac/permission-registry.ts`.
 - [ ] Super-admin-only areas (client settings, role mgmt) verified gated.

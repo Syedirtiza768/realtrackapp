@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Request } from 'express';
 import { Repository } from 'typeorm';
 import { AuditLog } from '../dashboard/entities/audit-log.entity.js';
+import { clientIp } from '../common/http/client-ip.js';
 
 @Injectable()
 export class AuthAuditService {
@@ -21,10 +22,9 @@ export class AuthAuditService {
       req?: Request;
     },
   ): Promise<void> {
-    const ip =
-      (opts.req?.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ??
-      opts.req?.ip ??
-      null;
+    // Resolved by Express `trust proxy`, not the client-controlled first
+    // X-Forwarded-For value.
+    const ip = clientIp(opts.req);
     const userAgent = (opts.req?.headers['user-agent'] as string) ?? null;
 
     await this.auditRepo.save(

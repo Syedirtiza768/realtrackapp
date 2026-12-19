@@ -1,4 +1,4 @@
-import { RequestMethod, ValidationPipe } from '@nestjs/common';
+import { Logger, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -8,12 +8,23 @@ import { AppModule } from './app.module';
 import { MCP_WELL_KNOWN_PATHS } from './mcp/mcp-oauth.controller.js';
 import { APP_REDIS } from './common/redis/app-redis.constants.js';
 import { RedisIoAdapter } from './common/redis/redis-io.adapter.js';
+import { resolveTrustProxy } from './common/http/client-ip.js';
 import type Redis from 'ioredis';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // preserve raw body for webhook HMAC verification
   });
+  // req.ip = the real client behind host nginx (it appends $remote_addr to
+  // X-Forwarded-For). Only private/loopback hops are trusted, so a client
+  // cannot choose its own address for rate limits or the login lockout.
+  // See common/http/client-ip.ts.
+  app.set(
+    'trust proxy',
+    resolveTrustProxy(process.env.TRUST_PROXY, (msg) =>
+      Logger.warn(msg, 'Bootstrap'),
+    ),
+  );
   // eBay Platform Notifications arrive as SOAP XML (text/xml). JSON and
   // urlencoded parsers are Nest's defaults; this adds a string body + rawBody
   // for XML so POST /api/integrations/ebay/platform-notifications can verify it.

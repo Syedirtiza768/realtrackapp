@@ -182,7 +182,7 @@ on eBay when a live run starts)
 
 | Method | Path | Handler | Auth | Purpose |
 |--------|------|---------|------|---------|
-| POST | `/api/auth/login` | `AuthController.login` | Public | Email+password → `{ accessToken, user }` |
+| POST | `/api/auth/login` | `AuthController.login` | Public | Email+password → `{ accessToken, user }`. 401 on bad credentials; 429 + `Retry-After` after 5 failures per client IP + email in 15 min (locked 15 min) |
 | POST | `/api/auth/register` | `AuthController.register` | Public | Create user (assigned `staff` role + default org) |
 | GET | `/api/auth/me` | `AuthController.me` | JWT | Current user profile + permissions + organizations |
 | POST | `/api/auth/logout` | `AuthController.logout` | JWT | Audit log only (client discards token) |

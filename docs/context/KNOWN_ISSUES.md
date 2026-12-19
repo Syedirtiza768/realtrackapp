@@ -19,10 +19,12 @@
   them explicitly; other callers of the mirror still have this gap.
 - `POST /api/listings/bulk` does not check `listings.revise` or `listings.price_override`;
   MCP edits use `PUT /api/listings/:id`, which does.
-- The global throttler runs before JWT and keys on the first `X-Forwarded-For` value, so
-  a client that sets that header chooses its own rate-limit bucket. MCP runs use this on
-  purpose (`mcp-run:<user>`); for outside clients it is a pre-existing weakness worth
-  fixing in nginx (overwrite, do not append, the header).
+- ~~The global throttler runs before JWT and keys on the first `X-Forwarded-For` value, so
+  a client that sets that header chooses its own rate-limit bucket.~~ **Fixed 2026-12-19 (not
+  yet deployed):** Express `trust proxy` (private/loopback hops only) resolves `req.ip`, and the
+  throttler, login lockout and auth audit use it. MCP runs keep `mcp-run:<user>` because their
+  calls come from 127.0.0.1, a trusted hop. The throttler still runs before JWT, so it is
+  per IP, not per user, for ordinary requests.
 - `src/storage/image-processor.service.spec.ts` and `processors/cleanup.processor.spec.ts`
   fail on main with stale mocks (`sharp.concurrency`, `buildDurableKey`), unrelated to MCP.
 
