@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 3a/3b: Workbench access scope; PIM and My Store product links fixed (not released)
+## 2026-12-19 — Phase 3 slice 3a/3b: Workbench access scope; PIM and My Store product links fixed (released 15:52 UTC: main `38164438`, backend and frontend `p3s3a-38164438-20261219`)
 
 - **Security fix (3a):** every `/api/inventory` route now checks organization, vertical and store access, the same rules as the Catalog endpoints.
   - **Before:** the Workbench list, facets and filter lists checked team only. The detail, delete, bulk-delete, photo, donor-vehicle, enrichment, part-lookup, send-to-catalog/pipeline, stock-ledger, allocation and editor/publish routes checked nothing.

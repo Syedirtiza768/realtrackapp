@@ -1,6 +1,33 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 7: VIN lookup and Motors readiness tabs (2026-12-19 15:15 UTC, PR #71, main `89b26e3a`) — current frontend
+## Phase 3 slice 3a/3b: Workbench access scope + product-id editor links (2026-12-19 15:52 UTC, PR #73, main `38164438`) — current backend and frontend
+
+**Backend `p3s3a-38164438-20261219`** (switched 15:52:21 UTC, healthy) = `p3s1-a0f00491` + 14 compiled files.
+- The files: `src/inventory/inventory-access.service.*` (new), plus `inventory.controller`, `inventory-editor.controller`, `inventory-workbench.service` and `inventory.module`.
+- The live copies of the 11 changed files matched a build of `598fee99` (md5).
+- The image has 2,410 dist files (live + 3). The inventory module loads with `--network none`.
+- Before the switch, the merged backend was booted against a local copy of the prod schema with test fixtures:
+  - list and facets returned automotive + legacy rows and not the fashion row;
+  - the fashion row's detail and delete returned 404;
+  - a mixed bulk delete returned 404 and deleted nothing.
+- The switch script paused `fashion-batch-publish`, waited until no jobs were active, and resumed the queue afterwards. No migration.
+
+**Frontend `p3s3a-38164438-20261219`** (switched 15:53:34 UTC) = `p3s7-89b26e3a` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64 through #71 and #73. Without #73, a rebuild matched all 199 live asset names.
+- After normalising hashes, only the `CatalogProductDetail` chunk differs from live.
+- Entry `index-BrQcfD6Y.js`, 199 assets, `nginx -t` OK.
+
+**Config:** both config diffs are the image line only. `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON` and `MCP_ACTIONS_ENABLED` are present.
+
+**Smoke checks:**
+- `/`, `/auto-parts/catalog`, `/auto-parts/catalog/products/:id`, `/auto-parts/inventory` and `/api/health` return 200.
+- `/api/inventory/listings` and its facets return 401 without a token.
+- The live entry bundle is the built one.
+- No backend errors after the switch.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3a-38164438-20261219/` (`rollback.sh backend|frontend|both` → backend p3s1-a0f00491 / frontend p3s7-89b26e3a).
+
+## Phase 3 slice 7: VIN lookup and Motors readiness tabs (2026-12-19 15:15 UTC, PR #71, main `89b26e3a`) — superseded by p3s3a-38164438
 
 **Frontend `p3s7-89b26e3a-20261219`** (15:15:24 UTC) = `p3s6-4fbe5f52` + a whole dist.
 - Source: `2b21d74a` + the `src` diffs of PR #64 through #71. A rebuild without #71 matched all 198 live bundle hashes.
