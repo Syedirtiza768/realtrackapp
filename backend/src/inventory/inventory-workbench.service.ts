@@ -7,7 +7,7 @@ import {
 import { InjectQueue } from '@nestjs/bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { VinDecodeService } from '../fitment/vin-decode.service.js';
 import { ImageAsset } from '../storage/entities/image-asset.entity.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -2040,6 +2040,7 @@ export class InventoryWorkbenchService {
     listingId: string,
     imageUrls: string[],
     uploadedAssetIds?: string[],
+    autoEnrich = true,
   ) {
     const listing = await this.listingRepo.findOne({
       where: { id: listingId },
@@ -2072,6 +2073,7 @@ export class InventoryWorkbenchService {
 
     listing.itemPhotoUrl = merged.join('|');
     await this.listingRepo.save(listing);
+    await this.syncImagesToProductAndSiblings(listing, merged);
 
     if (uploadedAssetIds?.length) {
       await this.imageAssetRepo.update(
@@ -2083,7 +2085,7 @@ export class InventoryWorkbenchService {
     const detail = await this.getListingDetail(listingId);
 
     const mergedCount = parseImageUrls(listing.itemPhotoUrl).length;
-    if (mergedCount >= 2) {
+    if (autoEnrich && mergedCount >= 2) {
       const stage = listing.enrichmentStage;
       const mayEnqueue =
         hasNewImages ||
@@ -2220,6 +2222,35 @@ export class InventoryWorkbenchService {
    * Accepts the complete desired URL array — replaces the existing pipe-delimited string.
    * Also syncs sort_order and isPrimary on image_assets so eBay publish respects the new order.
    */
+  /**
+   * Photos belong to the product, not to one marketplace version (slice 3
+   * design, 2026-12-19): the product master's `imageUrls` and every other
+   * active version of the SKU get the same ordered list. Before, a photo edit
+   * from the Catalog panel or the Workbench changed one row only. On prod
+   * only 28 of 2,812 multi-version SKUs had differing photos.
+   */
+  private async syncImagesToProductAndSiblings(
+    listing: ListingRecord,
+    urls: string[],
+  ): Promise<void> {
+    const sku = listing.customLabelSku?.trim();
+    if (!sku) return;
+    const scope = {
+      organizationId: listing.organizationId ?? IsNull(),
+      vertical: listing.vertical ?? IsNull(),
+    };
+    await this.listingRepo.update(
+      {
+        customLabelSku: sku,
+        ...scope,
+        id: Not(listing.id),
+        deletedAt: IsNull(),
+      },
+      { itemPhotoUrl: urls.length > 0 ? urls.join('|') : null },
+    );
+    await this.productRepo.update({ sku, ...scope }, { imageUrls: urls });
+  }
+
   async reorderListingImages(listingId: string, imageUrls: string[]) {
     const listing = await this.listingRepo.findOne({
       where: { id: listingId },
@@ -2243,6 +2274,7 @@ export class InventoryWorkbenchService {
     // Update the pipe-delimited string
     listing.itemPhotoUrl = incoming.length > 0 ? incoming.join('|') : null;
     await this.listingRepo.save(listing);
+    await this.syncImagesToProductAndSiblings(listing, incoming);
 
     // Sync sort_order and isPrimary on image_assets
     if (incoming.length > 0) {

@@ -179,12 +179,19 @@ describe('ListingsService concurrency', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('update syncs startPriceNum and propagates price to catalog + siblings', async () => {
+  it('update syncs startPriceNum and propagates price to catalog + siblings, converted per currency', async () => {
     const update = jest.fn().mockResolvedValue({ affected: 1 });
+    // Sibling versions of the SKU (the edited row is excluded by the query).
+    const find = jest.fn().mockResolvedValue([
+      { id: 'sib-au', marketplace: 'AU' },
+      { id: 'sib-de', marketplace: 'DE' },
+      { id: 'sib-uk', marketplace: 'UK' },
+    ]);
     const dataSource = {
       transaction: jest.fn(async (fn: (em: unknown) => Promise<unknown>) =>
         fn({
           findOne,
+          find,
           save,
           update,
           create: jest.fn((_entity: unknown, data: unknown) => data),
@@ -229,6 +236,7 @@ describe('ListingsService concurrency', () => {
 
     expect(result.listing.startPrice).toBe('59');
     expect(result.listing.startPriceNum).toBe(59);
+    // The edited row has no marketplace = US: base price 59 USD.
     expect(update).toHaveBeenCalledWith(
       CatalogProduct,
       expect.objectContaining({ sku: 'BLA-18699' }),
@@ -236,9 +244,64 @@ describe('ListingsService concurrency', () => {
     );
     expect(update).toHaveBeenCalledWith(
       ListingRecord,
-      expect.objectContaining({ customLabelSku: 'BLA-18699' }),
-      { startPrice: '59', startPriceNum: 59 },
+      { id: 'sib-au' },
+      { startPrice: '91.45', startPriceNum: 91.45 },
     );
+    expect(update).toHaveBeenCalledWith(
+      ListingRecord,
+      { id: 'sib-de' },
+      { startPrice: '54.28', startPriceNum: 54.28 },
+    );
+    // No known rate for UK: its price is left alone.
+    expect(update).not.toHaveBeenCalledWith(
+      ListingRecord,
+      { id: 'sib-uk' },
+      expect.anything(),
+    );
+  });
+
+  it('an AU price edit sets the US base and the other versions from it', async () => {
+    const update = jest.fn().mockResolvedValue({ affected: 1 });
+    const find = jest.fn().mockResolvedValue([
+      { id: 'sib-us', marketplace: 'US' },
+      { id: 'sib-de', marketplace: 'DE' },
+    ]);
+    (service as unknown as { dataSource: unknown }).dataSource = {
+      transaction: jest.fn(async (fn: (em: unknown) => Promise<unknown>) =>
+        fn({
+          findOne,
+          find,
+          save,
+          update,
+          create: jest.fn((_entity: unknown, data: unknown) => data),
+          createQueryBuilder: jest.fn(() => ({
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            withDeleted: jest.fn().mockReturnThis(),
+            getOne: findOne,
+          })),
+        }),
+      ),
+    };
+    findOne
+      .mockResolvedValueOnce({
+        id: 'listing-au',
+        status: 'draft',
+        version: 2,
+        customLabelSku: 'BLA-1',
+        marketplace: 'AU',
+        startPrice: '100.00',
+        startPriceNum: 100,
+        organizationId: null,
+      })
+      .mockResolvedValueOnce(null);
+    save.mockImplementation((_entity, data) => Promise.resolve({ ...data, version: 3 }));
+
+    await service.update('listing-au', { version: 2, startPrice: '155.00' }, mockUser as any);
+
+    expect(update).toHaveBeenCalledWith(CatalogProduct, expect.objectContaining({ sku: 'BLA-1' }), { price: 100 });
+    expect(update).toHaveBeenCalledWith(ListingRecord, { id: 'sib-us' }, { startPrice: '100.00', startPriceNum: 100 });
+    expect(update).toHaveBeenCalledWith(ListingRecord, { id: 'sib-de' }, { startPrice: '92.00', startPriceNum: 92 });
   });
   describe('bulkUpdate price changes (2026-12-19)', () => {
     function wireBulk(rows: Record<string, unknown>[]) {
@@ -247,6 +310,8 @@ describe('ListingsService concurrency', () => {
       rows.forEach((row) => getOne.mockResolvedValueOnce(row));
       const em = {
         save: jest.fn((_e: unknown, data: Record<string, unknown>) => Promise.resolve({ ...data })),
+        // Each SKU has one other version, on the US marketplace.
+        find: jest.fn(async () => [{ id: 'sibling', marketplace: 'US' }]),
         update,
         createQueryBuilder: jest.fn(() => ({
           where: jest.fn().mockReturnThis(),
@@ -277,9 +342,10 @@ describe('ListingsService concurrency', () => {
         ['21.99', 21.99],
       ]);
       expect(update).toHaveBeenCalledWith(CatalogProduct, expect.objectContaining({ sku: 'SKU-A' }), { price: 110 });
+      expect(update).toHaveBeenCalledWith(CatalogProduct, expect.objectContaining({ sku: 'SKU-B' }), { price: 21.99 });
       expect(update).toHaveBeenCalledWith(
         ListingRecord,
-        expect.objectContaining({ customLabelSku: 'SKU-B' }),
+        { id: 'sibling' },
         { startPrice: '21.99', startPriceNum: 21.99 },
       );
     });

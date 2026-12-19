@@ -195,6 +195,7 @@ export default function CatalogProductDetail() {
   const [editMode, setEditMode] = useState(false);
   const [editedFields, setEditedFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [publishState, setPublishState] = useState<'idle' | 'publishing' | 'success' | 'failed'>('idle');
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishResult, setPublishResult] = useState<PublishResult | null>(null);
@@ -401,69 +402,61 @@ export default function CatalogProductDetail() {
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
-      // Shared fields → catalog product (include title so catalog stays in sync)
-      const sharedFields: Record<string, string> = {};
-      const sharedKeys = [
-        'title',
-        'brand',
-        'mpn',
-        'oemPartNumber',
-        'partType',
-        'placement',
-        'material',
-        'features',
-        'countryOfOrigin',
-      ];
-      for (const k of sharedKeys) {
-        if (editedFields[k] !== undefined) sharedFields[k] = editedFields[k];
+      // One save (PATCH /api/listings/:id/product, Phase 3 slice 3c) on the
+      // marketplace tab being edited. The server puts each field where it
+      // belongs: title, description and policies on this version only (the US
+      // version also updates the product master); brand, part numbers and other
+      // specifics, price and quantity on every version of the SKU (price
+      // converted per currency). Before, the title went to the product master
+      // and from there overwrote every version's title.
+      const listingPart: Record<string, string> = {};
+      for (const k of ['title', 'description', 'shippingProfileName', 'returnProfileName', 'paymentProfileName'] as const) {
+        if (editedFields[k] !== undefined) listingPart[k] = editedFields[k];
       }
-      if (Object.keys(sharedFields).length > 0 && catalogProduct?.id) {
-        await fetchWithAuth(`/api/catalog-products/${catalogProduct.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(sharedFields),
-        });
+      const productPart: Record<string, string> = {};
+      for (const k of ['brand', 'mpn', 'oemPartNumber', 'partType', 'placement', 'material', 'features', 'countryOfOrigin'] as const) {
+        if (editedFields[k] !== undefined) productPart[k] = editedFields[k];
+      }
+      const price = editedFields.startPrice ?? editedFields.price;
+      if (price !== undefined) productPart.startPrice = price.trim().replace(',', '.');
+      if (editedFields.quantity !== undefined) {
+        productPart.quantity = editedFields.quantity.replace(/[^\d]/g, '') || '0';
       }
 
-      // Marketplace fields → listing record (API expects startPrice, not price)
-      const mktFields: Record<string, unknown> = {};
-      const mktKeys = [
-        'title',
-        'description',
-        'quantity',
-        'shippingProfileName',
-        'returnProfileName',
-        'paymentProfileName',
-      ] as const;
-      for (const k of mktKeys) {
-        if (editedFields[k] !== undefined) mktFields[k] = editedFields[k];
-      }
-      if (editedFields.price !== undefined) {
-        mktFields.startPrice = editedFields.price;
-      }
-      if (editedFields.startPrice !== undefined) {
-        mktFields.startPrice = editedFields.startPrice;
-      }
-      if (Object.keys(mktFields).length > 0) {
-        const targetId = mktData?.listingIds?.[selectedMktTab] ?? id;
-        if (targetId) {
-          await fetchWithAuth(`/api/listings/${targetId}`, {
-            method: 'PUT',
-            body: JSON.stringify({ ...mktFields, version: currentListing?.version ?? 1 }),
-          });
-        }
+      const targetId = mktData?.listingIds?.[selectedMktTab] ?? id;
+      if (targetId && (Object.keys(listingPart).length > 0 || Object.keys(productPart).length > 0)) {
+        await fetchWithAuth(`/api/listings/${targetId}/product`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            version: currentListing?.version ?? 1,
+            ...(Object.keys(listingPart).length > 0 ? { listing: listingPart } : {}),
+            ...(Object.keys(productPart).length > 0 ? { product: productPart } : {}),
+          }),
+        });
       }
 
       qc.invalidateQueries({ queryKey: ['listing', id] });
       qc.invalidateQueries({ queryKey: ['marketplace-listings', sku] });
       setEditedFields({});
       setEditMode(false);
+    } catch (err) {
+      const status = (err as { status?: number } | null)?.status;
+      setSaveError(
+        status === 409
+          ? 'This listing changed while you were editing. Reload the page, then apply your edits again.'
+          : err instanceof Error
+            ? err.message
+            : 'Failed to save changes',
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const cancelEditing = () => {
+    setSaveError(null);
     setEditedFields({});
     setEditMode(false);
   };
@@ -620,6 +613,9 @@ export default function CatalogProductDetail() {
               {/* Floating save/cancel bar when editing */}
               {editMode && (
                 <div className="sticky bottom-0 z-10 mt-4 -mx-4 px-4 py-3 bg-slate-900/95 backdrop-blur border-t border-slate-700 flex items-center justify-end gap-3 rounded-b-lg">
+                  {saveError && (
+                    <p role="alert" className="mr-auto text-sm text-red-300">{saveError}</p>
+                  )}
                   <button
                     onClick={cancelEditing}
                     disabled={saving}

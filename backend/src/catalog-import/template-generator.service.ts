@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import * as archiver from 'archiver';
 import { CatalogProduct } from './entities/catalog-product.entity.js';
+import { MARKETPLACE_PRICE_MULTIPLIERS } from '../listings/utils/marketplace-price.js';
 
 type TemplateFormat = 'us' | 'au' | 'de';
 
@@ -14,10 +15,10 @@ const DEFAULTS = {
   location: 'Dubai, AE',
 };
 
-// Currency conversion rates
+// Currency conversion rates (shared with the catalogue price sync).
 const FX = {
-  auMultiplier: 1.55,
-  deMultiplier: 0.92,
+  auMultiplier: MARKETPLACE_PRICE_MULTIPLIERS.AU,
+  deMultiplier: MARKETPLACE_PRICE_MULTIPLIERS.DE,
   deVat: 19,
 };
 

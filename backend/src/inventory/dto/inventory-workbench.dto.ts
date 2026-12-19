@@ -183,6 +183,15 @@ export class UpdateListingImagesDto {
   @IsArray()
   @IsUUID('4', { each: true })
   uploadedAssetIds?: string[];
+
+  /**
+   * Start AI enrichment when the listing has 2+ photos (default true, the
+   * Workbench / Add Part intake flow). The Catalog detail panel sends false:
+   * owner decision D3 (2026-12-19), enrichment there runs only on request.
+   */
+  @IsOptional()
+  @IsBoolean()
+  autoEnrich?: boolean;
 }
 
 export class ReorderImagesDto {

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -17,6 +18,7 @@ import { CreateListingDto } from './dto/create-listing.dto';
 import { ListingsQueryDto } from './dto/listings-query.dto';
 import { PatchStatusDto } from './dto/patch-status.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
+import { SaveProductDto } from './dto/save-product.dto.js';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingsService } from './listings.service';
 import { SearchService } from './search.service';
@@ -71,6 +73,21 @@ export class ListingsController {
     @CurrentUser() user: User,
   ) {
     return this.listingsService.update(id, dto, user);
+  }
+
+  /**
+   * One save for the Catalog detail panel and the product editor
+   * (Phase 3 slice 3c): this version's own fields plus the product's shared
+   * fields, each written where it belongs. See ListingsService.saveProduct.
+   */
+  @Patch(':id/product')
+  @RequirePermissions('listings.update')
+  saveProduct(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveProductDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.listingsService.saveProduct(id, dto, user);
   }
 
   @Patch(':id/status')

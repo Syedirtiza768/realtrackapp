@@ -143,7 +143,8 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 | GET | `/api/listings` | List all listings | listings.view |
 | GET | `/api/listings/:id` | Get listing by ID | listings.view |
 | POST | `/api/listings` | Create new listing | listings.create |
-| PUT | `/api/listings/:id` | Update listing | listings.update |
+| PUT | `/api/listings/:id` | Update listing. A price or quantity change is shared with the SKU's other marketplace versions: the price is converted to each version's currency (AU ×1.55, DE ×0.92, `listings/utils/marketplace-price.ts`) and `catalog_products.price` holds the US-dollar base (since 2026-12-19; before, the number was copied unconverted). | listings.update |
+| PATCH | `/api/listings/:id/product` | One save for the Catalog detail panel and the product editor (Phase 3 slice 3c, 2026-12-19). Body `{ version, listing?: { title, description, conditionId, location, customLabelSku, shippingProfileName, returnProfileName, paymentProfileName }, product?: { brand, mpn, oemPartNumber, partType, placement, material, features, countryOfOrigin, startPrice, quantity } }`. `listing` fields change this marketplace version only; on the US / no-marketplace version (or the only version) title, description and policies also update `catalog_products`. `product` fields reach `catalog_products` and every version of the SKU; `startPrice` is in this version's currency. Brand, part numbers and other `product` specifics also need `catalog.update`. Same guards as PUT (scope, version 409, `listings.revise`, `listings.price_override`, revision, audit log), one transaction. | listings.update |
 | DELETE | `/api/listings/:id` | Delete listing | listings.delete |
 | POST | `/api/listings/bulk` | `{ ids (≤500), changes, versions?, priceAdjust? }` → `{ updated, failed[] }`. `priceAdjust: { mode: 'markup'\|'markdown', percentage }` (2026-12-19) changes each listing's own price. Like a single `PUT`, a price/quantity change also reaches `catalog_products` and the SKU's marketplace siblings. Changes Omni records only, never live eBay listings | listings.update |
 | GET | `/api/listings/:id/history` | Get revision history | listings.view |
@@ -193,7 +194,7 @@ the hold before sending a marketplace request.
 |--------|------|-------------|------------|
 | GET | `/api/catalog-products` | List catalog products | catalog.view |
 | GET | `/api/catalog-products/:id` | Get product details | catalog.view |
-| PATCH | `/api/catalog-products/:id` | Update product | catalog.update |
+| PATCH | `/api/catalog-products/:id` | Update product. Changed fields are copied to the SKU's listing rows, except that title, description and policy names go only to the US / no-marketplace version (or every version when there is none), and the price is converted per currency (since 2026-12-19). | catalog.update |
 | PATCH | `/api/catalog-products/by-sku/:sku` | Update product by SKU. No UI caller since 2026-12-19: eBay Preview used to call it silently on every edit | catalog.update |
 | POST | `/api/catalog-products/backfill-categories` | Backfill missing eBay category IDs via Taxonomy API | catalog.update |
 | POST | `/api/catalog-products/export-templates` | Export listing templates as ZIP | catalog.export |
@@ -537,12 +538,12 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 | GET | `/api/inventory/listings/:listingId/enrichment-status` | Poll enrichment progress — returns `{ status, stage }`; a photo identity mismatch with 2+ saved images reports `needs_review`. | inventory.view |
 | DELETE | `/api/inventory/listings/:listingId` | Soft-delete inventory listing | inventory.delete |
 | POST | `/api/inventory/listings/bulk-delete` | Soft-delete multiple inventory listings (`{ ids }`) | inventory.delete |
-| PATCH | `/api/inventory/listings/:listingId/images` | Attach uploaded photo URLs to a draft listing; at least two photos queue enrichment, and new photos can rerun completed enrichment | listings.update |
+| PATCH | `/api/inventory/listings/:listingId/images` | Attach uploaded photo URLs to a draft listing; at least two photos queue enrichment (unless `autoEnrich: false`, which the Catalog detail panel sends), and new photos can rerun completed enrichment. Since 2026-12-19 the photo list is also written to `catalog_products.imageUrls` and every other version of the SKU. | listings.update |
 | PATCH | `/api/inventory/listings/:listingId/images/reorder` | Reorder or remove the complete image URL array for an automotive listing; the first image is primary | listings.update |
 | POST | `/api/inventory/part-lookup` | Fetch details for one listing; Add Part requires 2+ photos, reads private S3 images into bounded vision inputs, ignores stale `cType` prompt hints, requires the supplied MPN in visible label text plus complete label/overall coverage, fails closed when evidence is inconclusive, and syncs successful photo identity fields and normalized title to its CatalogProduct | inventory.enrich |
 | POST | `/api/inventory/part-lookup/bulk` | Vision-first fetch details for multiple listings | inventory.enrich |
 | POST | `/api/inventory/inline-enrich` | **Complete inline enrichment:** photo-first identity lookup, validation-gated EnrichmentPipeline, and AI content generation. Photo-derived identity is preserved; failed validation leaves the draft for review. | inventory.enrich |
-| PATCH | `/api/inventory/listings/:listingId/images` | Append uploaded photo URLs; at least two photos queue enrichment, and newly added photos can rerun a previously completed enrichment | listings.update |
+| PATCH | `/api/inventory/listings/:listingId/images` | Append uploaded photo URLs; at least two photos queue enrichment unless `autoEnrich: false`, and newly added photos can rerun a previously completed enrichment. The list also reaches the product master and the SKU's other versions (2026-12-19); so does `images/reorder`. | listings.update |
 | PATCH | `/api/inventory/listings/:listingId/images/reorder` | Replace the complete image URL array for an automotive listing; the first image is primary | listings.update |
 | POST | `/api/inventory/part-lookup` | Fetch details for one listing: Add Part records require 2+ photos; photo-based lookups fail closed when visual evidence is inconclusive or conflicts with the supplied number | inventory.enrich |
 | POST | `/api/inventory/part-lookup/bulk` | Fetch details for multiple listings using photo-first lookup and exact-MPN/vehicle-make checks | inventory.enrich |

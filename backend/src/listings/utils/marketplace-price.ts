@@ -1,0 +1,65 @@
+/**
+ * One price per SKU, shown in each marketplace's own currency.
+ *
+ * Owner decision 2026-12-19 (Phase 3 slice 3, D1): price and quantity are
+ * shared by every marketplace version (US / AU / DE) of a SKU. The shared price
+ * is the US-dollar base price kept on `catalog_products.price`. Each listing
+ * row stores it in its marketplace's currency at these fixed rates, the same
+ * rates the Seller Hub templates use. On prod (2026-12-19) AU rows sat at a
+ * median 1.55 x US and DE rows at 0.92 x US.
+ *
+ * Rows without a marketplace are the US/intake row. Marketplaces not listed
+ * here have no known rate, so their prices are never rewritten.
+ */
+export const MARKETPLACE_PRICE_MULTIPLIERS: Readonly<Record<string, number>> = {
+  US: 1,
+  AU: 1.55,
+  DE: 0.92,
+};
+
+export function normaliseMarketplace(
+  marketplace: string | null | undefined,
+): string {
+  const key = (marketplace ?? '').trim().toUpperCase().replace(/^EBAY_/, '');
+  return key || 'US';
+}
+
+/** Currency multiplier from US dollars, or null when the marketplace is unknown. */
+export function marketplaceMultiplier(
+  marketplace: string | null | undefined,
+): number | null {
+  return MARKETPLACE_PRICE_MULTIPLIERS[normaliseMarketplace(marketplace)] ?? null;
+}
+
+/** The primary version (US or no marketplace) carries the product master's title, description and policies. */
+export function isPrimaryMarketplace(
+  marketplace: string | null | undefined,
+): boolean {
+  return normaliseMarketplace(marketplace) === 'US';
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** A price in this marketplace's currency, converted to the US-dollar base. */
+export function toBasePrice(
+  price: number | null | undefined,
+  marketplace: string | null | undefined,
+): number | null {
+  if (price == null || !Number.isFinite(price)) return null;
+  const multiplier = marketplaceMultiplier(marketplace);
+  if (!multiplier) return null;
+  return round2(price / multiplier);
+}
+
+/** The US-dollar base price in this marketplace's currency. */
+export function fromBasePrice(
+  base: number | null | undefined,
+  marketplace: string | null | undefined,
+): number | null {
+  if (base == null || !Number.isFinite(base)) return null;
+  const multiplier = marketplaceMultiplier(marketplace);
+  if (!multiplier) return null;
+  return round2(base * multiplier);
+}
