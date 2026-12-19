@@ -260,6 +260,12 @@ and 19,415 of 50,762 prod auto-parts products had valid `fitmentRows` on 2026-12
 - Targets are the product's published Omni channels (`ebay_listing_channels`) plus active
   synced listings with the same SKU on that eBay site (`ebay_published_listings`, listings Omni
   did not create), each flagged with whether the user has `operate` access to its store.
+- Part-number check (2026-12-19): synced listings are matched by SKU only, and a SKU can be
+  reused for another part, so a synced listing is revised only when its title shows one of the
+  product's part numbers (`mpn` and the `oemPartNumber` list, split on `,` `;` `|`, letters
+  and digits only, at least 4 characters). Others are `skipped` and reported; a product with no
+  part number revises only Omni channels. On prod 96% of synced listings showed the part
+  number (126,486 of 131,769 in a 13,751-product sample).
 - Revise only: Inventory listings (with an offer) get `syncInventory` + `refreshPublishedOffer`
   + a GetItem check; Trading listings get `syncLiveListing` (GetItem, ReviseItem with the new
   ItemCompatibilityList, GetItem). It never re-creates an offer or a SKU, unlike the

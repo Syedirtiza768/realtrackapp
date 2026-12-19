@@ -1,10 +1,9 @@
 # Known Issues
 
 **MCP actions: open points (2026-12-19).**
-- Live fitment revise targets synced listings by exact SKU. On prod (2026-12-19) 104,463 SKUs
-  have more than one active listing and 64,922 of them have differing titles (often
-  translations, but possibly a SKU reused for a different part); such a listing would get
-  the product's fitment. Omni channels are linked by catalogue product and are not affected.
+- Live fitment revise matches synced listings by SKU and, since the part-number check
+  (mcp5), revises them only when the title shows the product's part number. A listing whose
+  title omits the number is skipped even if it is the same part (about 4% on prod).
 - Fitment proposals revise live listings only with `reviseLive: true` or `revise_live_fitment`.
   If a run restarts while revising one product's listings, that product's remaining listings
   are not retried; run `revise_live_fitment` for it again. Synced listings come from the weekly

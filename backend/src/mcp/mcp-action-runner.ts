@@ -635,13 +635,29 @@ export class McpActionRunner {
     const base = `/ebay-fitment/products/${catalogProductId}`;
     const res = (await call('GET', `${base}/targets`, {
       query: { marketplace },
-    })) as { targets?: { itemId: string; access?: boolean }[] };
+    })) as {
+      targets?: {
+        itemId: string;
+        access?: boolean;
+        revisable?: boolean;
+        skipReason?: string;
+      }[];
+    };
     const counts = (record.params.liveCounts ?? {
       revised: 0,
       failed: 0,
       ended: 0,
     }) as Record<string, number>;
-    for (const target of (res.targets ?? []).filter((t) => t.access)) {
+    const all = res.targets ?? [];
+    for (const t of all) {
+      if ((t.revisable ?? t.access) || !t.access) continue;
+      counts.skipped = (counts.skipped ?? 0) + 1;
+      record.errors.push({
+        item: `${itemId} / eBay ${t.itemId}`,
+        message: `not revised: ${t.skipReason ?? 'not confirmed as the same part'}`,
+      });
+    }
+    for (const target of all.filter((t) => t.revisable ?? t.access)) {
       if (await this.store.cancelRequested(record.id)) return;
       try {
         const out = (await call('POST', `${base}/revise`, {
@@ -676,7 +692,7 @@ export class McpActionRunner {
       (n) => !n.startsWith('Live eBay listings:'),
     );
     record.notes.push(
-      `Live eBay listings: ${counts.revised} revised, ${counts.failed} failed, ${counts.ended} ended.`,
+      `Live eBay listings: ${counts.revised} revised, ${counts.failed} failed, ${counts.ended} ended, ${counts.skipped ?? 0} skipped (part number not in title).`,
     );
   }
 

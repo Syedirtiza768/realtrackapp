@@ -217,6 +217,7 @@ function ApprovalDetail({ id }: { id: string }) {
         sku?: string;
         title?: string;
         liveListings: number;
+        skippedListings?: number;
         stores: string[];
       }[])
     : [];
@@ -343,6 +344,11 @@ function ApprovalDetail({ id }: { id: string }) {
                   <span className="text-slate-500">
                     {' '}· {item.liveListings} listing(s) in {item.stores.join(', ')}
                   </span>
+                  {item.skippedListings ? (
+                    <span className="text-amber-700 dark:text-amber-300">
+                      {' '}· {item.skippedListings} skipped (part number not in title, or no access)
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>

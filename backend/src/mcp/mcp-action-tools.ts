@@ -969,6 +969,7 @@ export async function liveTargets(
 ): Promise<{
   total: number;
   revisable: number;
+  skipped: number;
   stores: string[];
   compatibilityRows: number;
 }> {
@@ -978,13 +979,19 @@ export async function liveTargets(
     { marketplace },
   )) as {
     compatibilityRows?: number;
-    targets?: { access?: boolean; storeName?: string | null }[];
+    targets?: {
+      access?: boolean;
+      revisable?: boolean;
+      storeName?: string | null;
+    }[];
   };
   const targets = res.targets ?? [];
-  const revisable = targets.filter((t) => t.access);
+  // Older servers had no `revisable`; treat it as access only.
+  const revisable = targets.filter((t) => t.revisable ?? t.access);
   return {
     total: targets.length,
     revisable: revisable.length,
+    skipped: targets.length - revisable.length,
     stores: [...new Set(revisable.map((t) => t.storeName ?? 'store'))],
     compatibilityRows: res.compatibilityRows ?? 0,
   };
@@ -1000,6 +1007,8 @@ export interface ReviseProposal {
   sku?: string;
   title?: string;
   liveListings: number;
+  /** Live listings that will NOT be revised (no access, or part number not in the title). */
+  skippedListings?: number;
   stores: string[];
 }
 
@@ -1035,11 +1044,13 @@ export function revisePlan(
         sku: i.sku,
         title: i.title,
         liveListings: i.liveListings,
+        skippedListings: i.skippedListings,
         stores: i.stores,
       })),
       moreItems: Math.max(0, items.length - 40),
       warnings: [
         'Each live listing is revised in place (same item id, watchers and sales history) and checked afterwards with GetItem; nothing is re-created. A listing eBay does not update is reported, not retried another way.',
+        'Listings Omni did not create are matched by SKU, so they are only revised when their title shows the product’s part number; the others are skipped and listed in the run report.',
         'The run stops if the shared eBay Trading allowance would drop below the reserve kept for order sync.',
       ],
     },
@@ -1914,7 +1925,7 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
             problems.push({
               item: id,
               reason: live.total
-                ? `${live.total} live listing(s), none in a store you can operate`
+                ? `${live.total} live listing(s), none revisable (no operate access, or synced listings whose title does not show the product’s part number)`
                 : `no live listing on this eBay site`,
             });
             continue;
@@ -1925,6 +1936,7 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
             sku: res.listing?.customLabelSku,
             title: res.listing?.title,
             liveListings: live.revisable,
+            skippedListings: live.skipped,
             stores: live.stores,
           });
         }

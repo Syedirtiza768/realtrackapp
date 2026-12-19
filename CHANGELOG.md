@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — Live fitment revise: part-number check for synced listings
+
+- Synced eBay listings (not created by Omni) are matched to a product by SKU, and a SKU can be reused for a different part. They are now revised only when their title shows one of the product's part numbers (MPN or OEM list, any notation); others are skipped and reported in the run, and the approval page shows how many will be skipped. Omni channels (linked to the product) are unaffected. On prod 96% of synced listings show the part number.
+- Tests: `live-fitment-revise.service.spec.ts` (7) and `mcp.spec.ts` (28) pass.
+
 ## 2026-12-19 — MCP: revise live eBay listings after fitment changes; fitmentRows fix (released 05:46 UTC: main `3dca173b`, backend and frontend `mcp4-3dca173b-20261219`)
 
 - **Live revise:** new routes `GET /api/ebay-fitment/products/:id/targets` and `POST /api/ebay-fitment/products/:id/revise` (`LiveFitmentReviseService`). They find a product's live listings (Omni channels and synced listings with the same SKU) and revise their vehicle compatibility in place (Inventory offer update or Trading ReviseItem, then a GetItem check). Never re-creates a listing; refuses with no validated fitment, or when the shared Trading pool would fall below 1,500 calls; needs `listings.revise` and `operate` store access.

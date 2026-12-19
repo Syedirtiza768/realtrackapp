@@ -1,5 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- jest mocks */
-import { LiveFitmentReviseService } from './live-fitment-revise.service.js';
+import {
+  LiveFitmentReviseService,
+  productPartNumbers,
+  titleShowsPartNumber,
+} from './live-fitment-revise.service.js';
 import type { User } from '../auth/entities/user.entity.js';
 
 const user = { id: 'u1', storeAccessAll: false } as User;
@@ -7,6 +11,8 @@ const product = {
   id: 'p1',
   sku: 'BC-1',
   title: 'Brake caliper',
+  mpn: 'A71154400DG',
+  oemPartNumber: '22794558, 10R-044663',
   fitmentData: [
     { Make: 'Toyota', Model: 'Camry', Year: '2015', MvlStatus: 'valid' },
   ],
@@ -47,6 +53,19 @@ function setup(opts: { remaining?: number; compat?: unknown } = {}) {
       itemId: '222',
       offerId: null,
       publishedListingId: 'e2',
+      title: 'Brake Caliper Front A7115-4400DG OEM',
+    },
+    // Same SKU, different part (a reused SKU): never revised.
+    {
+      channelId: null,
+      storeId: 's2',
+      storeName: 'Store Two',
+      marketplaceId: 'EBAY_MOTORS_US',
+      sku: 'BC-1',
+      itemId: '444',
+      offerId: null,
+      publishedListingId: 'e4',
+      title: 'Wheel bearing hub 5512345',
     },
     // Same item as the Omni channel: listed once.
     {
@@ -68,6 +87,7 @@ function setup(opts: { remaining?: number; compat?: unknown } = {}) {
       itemId: '333',
       offerId: null,
       publishedListingId: 'e3',
+      title: 'Caliper 22794558',
     },
   ];
   const updates: unknown[][] = [];
@@ -123,15 +143,50 @@ function setup(opts: { remaining?: number; compat?: unknown } = {}) {
   return { service, reconciler, quota, updates, dataSource };
 }
 
+describe('part-number check', () => {
+  it('splits lists, keeps spaced numbers whole and matches any notation', () => {
+    expect(
+      productPartNumbers({
+        mpn: 'A 202 626 07 11',
+        oemPartNumber: '123; 45-678-90 | x',
+      }),
+    ).toEqual(['A2026260711', '4567890']);
+    expect(
+      titleShowsPartNumber('Mercedes W202 door A2026260711 OEM', [
+        'A2026260711',
+      ]),
+    ).toBe(true);
+    expect(
+      titleShowsPartNumber('Mercedes door A-202-626-07-11', ['A2026260711']),
+    ).toBe(true);
+    expect(titleShowsPartNumber('Mercedes door', ['A2026260711'])).toBe(false);
+    expect(titleShowsPartNumber('anything', [])).toBe(false);
+  });
+});
+
 describe('LiveFitmentReviseService', () => {
   it('lists Omni channels and synced listings once each, with store access', async () => {
     const { service } = setup();
     const res = await service.targets(user, 'p1', 'US');
     expect(res.compatibilityRows).toBe(1);
-    expect(res.targets.map((t) => [t.itemId, t.source, t.access])).toEqual([
-      ['111', 'omni', true],
-      ['222', 'mirror', true],
-      ['333', 'mirror', false],
+    expect(
+      res.targets.map((t) => [
+        t.itemId,
+        t.source,
+        t.access,
+        t.partNumberMatch,
+        t.revisable,
+      ]),
+    ).toEqual([
+      ['111', 'omni', true, true, true],
+      ['222', 'mirror', true, true, true],
+      ['444', 'mirror', true, false, false],
+      ['333', 'mirror', false, true, false],
+    ]);
+    expect(res.product.partNumbers).toEqual([
+      'A71154400DG',
+      '22794558',
+      '10R044663',
     ]);
   });
 
@@ -141,8 +196,12 @@ describe('LiveFitmentReviseService', () => {
     expect(res.results.map((r) => [r.itemId, r.status])).toEqual([
       ['111', 'revised'],
       ['222', 'revised'],
+      ['444', 'skipped'],
       ['333', 'no_access'],
     ]);
+    expect(res.results[2].message).toContain(
+      'does not show the product’s part number',
+    );
     expect(reconciler.syncInventory).toHaveBeenCalledWith(
       's1',
       'BC-1',

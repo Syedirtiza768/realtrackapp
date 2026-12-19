@@ -39,6 +39,36 @@ const MARKETPLACE_ID: Record<LiveFitmentMarketplace, string> = {
 export const LIVE_REVISE_TRADING_RESERVE = 1_500;
 const CALLS_PER_LISTING = 3;
 
+/**
+ * The product's part numbers (MPN and the OEM list), letters and digits
+ * only. Lists are split on commas, semicolons and bars but not on spaces, so
+ * "A 202 626 07 11" stays one number. Shorter than 4 characters is ignored.
+ */
+export function productPartNumbers(product: {
+  mpn?: string | null;
+  oemPartNumber?: string | null;
+}): string[] {
+  const out = new Set<string>();
+  for (const field of [product.mpn, product.oemPartNumber]) {
+    for (const piece of String(field ?? '').split(/[,;|]+/)) {
+      const n = piece.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (n.length >= 4) out.add(n);
+    }
+  }
+  return [...out];
+}
+
+/** True when the listing title shows one of the part numbers (any notation). */
+export function titleShowsPartNumber(
+  title: string | null | undefined,
+  partNumbers: string[],
+): boolean {
+  const t = String(title ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  return partNumbers.some((pn) => t.includes(pn));
+}
+
 export interface LiveFitmentTarget {
   source: 'omni' | 'mirror';
   itemId: string;
@@ -49,17 +79,30 @@ export interface LiveFitmentTarget {
   offerId: string | null;
   channelId: string | null;
   publishedListingId: string | null;
+  title: string | null;
   /** The user may change listings in this store (operate access). */
   access: boolean;
+  /**
+   * Synced listings are matched by SKU only, and a SKU can be reused for a
+   * different part: they are revised only when their title shows one of the
+   * product's part numbers. Omni channels are linked to the product itself.
+   */
+  partNumberMatch: boolean;
+  /** access, and (Omni channel or part number in the title). */
+  revisable: boolean;
+  skipReason?: string;
 }
 
-type TargetRow = Omit<LiveFitmentTarget, 'source' | 'access'>;
+type TargetRow = Omit<
+  LiveFitmentTarget,
+  'source' | 'access' | 'partNumberMatch' | 'revisable' | 'skipReason'
+>;
 
 export interface LiveFitmentReviseResult {
   itemId: string;
   storeName: string | null;
   source: 'omni' | 'mirror';
-  status: 'revised' | 'ended' | 'failed' | 'no_access';
+  status: 'revised' | 'ended' | 'failed' | 'no_access' | 'skipped';
   message?: string;
 }
 
@@ -116,18 +159,25 @@ export class LiveFitmentReviseService {
     productId: string,
     marketplace: LiveFitmentMarketplace,
   ): Promise<{
-    product: { id: string; sku: string | null; title: string | null };
+    product: {
+      id: string;
+      sku: string | null;
+      title: string | null;
+      partNumbers: string[];
+    };
     compatibilityRows: number;
     targets: LiveFitmentTarget[];
   }> {
     const product = await this.product(user, productId);
     const marketplaceId = MARKETPLACE_ID[marketplace];
     const operate = await this.storeAccess.getStoreIdsAtLevel(user, 'operate');
+    const partNumbers = productPartNumbers(product);
     const channels = await this.dataSource.query<TargetRow[]>(
       `SELECT elc.id AS "channelId", ca.primary_store_id AS "storeId", s.store_name AS "storeName",
               elc.marketplace_id AS "marketplaceId",
               COALESCE(elc.ebay_inventory_sku, elc.internal_sku, cp.sku) AS sku,
-              elc.listing_id AS "itemId", elc.offer_id AS "offerId", epl.id AS "publishedListingId"
+              elc.listing_id AS "itemId", elc.offer_id AS "offerId", epl.id AS "publishedListingId",
+              COALESCE(epl.title, cp.title) AS title
          FROM ebay_listing_channels elc
          JOIN connected_ebay_accounts ca ON ca.id = elc.ebay_account_id
          JOIN catalog_products cp ON cp.id = elc.catalog_product_id
@@ -150,7 +200,7 @@ export class LiveFitmentReviseService {
       ? await this.dataSource.query<TargetRow[]>(
           `SELECT NULL AS "channelId", epl.store_id AS "storeId", s.store_name AS "storeName",
                   epl.marketplace_id AS "marketplaceId", epl.sku, epl.ebay_item_id AS "itemId",
-                  epl.offer_id AS "offerId", epl.id AS "publishedListingId"
+                  epl.offer_id AS "offerId", epl.id AS "publishedListingId", epl.title
              FROM ebay_published_listings epl
              LEFT JOIN stores s ON s.id = epl.store_id
             WHERE epl.sku = $1 AND epl.listing_status = 'active'
@@ -164,9 +214,32 @@ export class LiveFitmentReviseService {
       ...mirror
         .filter((t) => !seen.has(t.itemId))
         .map((t) => ({ ...t, source: 'mirror' as const })),
-    ].map((t) => ({ ...t, access: operate.has(t.storeId) }));
+    ].map((t) => {
+      const access = operate.has(t.storeId);
+      const partNumberMatch =
+        t.source === 'omni' || titleShowsPartNumber(t.title, partNumbers);
+      const skipReason = !access
+        ? 'no operate access to this store'
+        : partNumberMatch
+          ? undefined
+          : partNumbers.length
+            ? 'synced listing whose title does not show the product’s part number (the SKU may be reused for another part)'
+            : 'synced listing, and the product has no part number to confirm it is the same part';
+      return {
+        ...t,
+        access,
+        partNumberMatch,
+        revisable: access && partNumberMatch,
+        ...(skipReason ? { skipReason } : {}),
+      };
+    });
     return {
-      product: { id: product.id, sku: product.sku, title: product.title },
+      product: {
+        id: product.id,
+        sku: product.sku,
+        title: product.title,
+        partNumbers,
+      },
       compatibilityRows: this.previewRows(product),
       targets,
     };
@@ -205,7 +278,7 @@ export class LiveFitmentReviseService {
         'This product has no validated fitment rows; revising would remove the listings’ compatibility, so nothing was changed.',
       );
     }
-    const allowed = chosen.filter((t) => t.access);
+    const allowed = chosen.filter((t) => t.revisable);
     if (allowed.length) {
       const pool = await this.tradingQuota.getPublishCapacity();
       const needed = allowed.length * CALLS_PER_LISTING;
@@ -224,6 +297,16 @@ export class LiveFitmentReviseService {
           source: target.source,
           status: 'no_access',
           message: 'You do not have operate access to this store',
+        });
+        continue;
+      }
+      if (!target.revisable) {
+        results.push({
+          itemId: target.itemId,
+          storeName: target.storeName,
+          source: target.source,
+          status: 'skipped',
+          message: target.skipReason,
         });
         continue;
       }

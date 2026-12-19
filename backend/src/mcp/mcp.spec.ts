@@ -1720,6 +1720,13 @@ describe('MCP server', () => {
                   { itemId: '111', access: true },
                   { itemId: '112', access: true },
                   { itemId: '113', access: false },
+                  {
+                    itemId: '114',
+                    access: true,
+                    revisable: false,
+                    skipReason:
+                      'synced listing whose title does not show the product’s part number',
+                  },
                 ],
               }
             : { targets: [{ itemId: '221', access: true }] };
@@ -1759,8 +1766,14 @@ describe('MCP server', () => {
       expect(status.progress.done).toBe(2);
       expect(status.errors[0].message).toContain('allowance is low');
       expect(status.notes.join(' ')).toContain(
-        'Live eBay listings: 1 revised, 1 failed, 0 ended.',
+        'Live eBay listings: 1 revised, 1 failed, 0 ended, 1 skipped (part number not in title).',
       );
+      expect(
+        status.errors.some(
+          (e) =>
+            e.item?.endsWith('eBay 114') && e.message.includes('not revised'),
+        ),
+      ).toBe(true);
     } finally {
       getSpy.mockRestore();
     }
