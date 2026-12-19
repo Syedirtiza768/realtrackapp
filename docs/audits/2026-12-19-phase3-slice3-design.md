@@ -133,7 +133,19 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 
 **Slice 4** (one Publish dialog) comes after 3d / 3e. The panel and editor will open it.
 
-## 5. Decisions needed
+## 5. Decisions
+
+**Taken by the owner, 2026-12-19:**
+- **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version, as the main save already behaves. They sit at Product level in §3.1.
+- **D2 Title and description: separate per marketplace.** A save must never overwrite another version's title. This fixes today's overwrite.
+- **D3 Photos uploaded in the Catalog panel: no automatic enrichment.** Enrichment runs only when asked for (Intake view or a "Run enrichment" button).
+- **3a and 3b go first,** as one small PR.
+
+**Still open (recommended defaults, to confirm before 3e and 3f):**
+- **D4:** retire `ListingEditor` and `InventoryListingEditor`, with redirects. Recommended: yes.
+- **D5:** "In stock" means quantity > 0, Catalog's definition. Recommended: yes.
+
+Original questions:
 
 - **D1 Price and quantity:** shared across a SKU's US/AU/DE versions (today's behaviour of the main save), or separate per marketplace (what the unused Inventory editor tried to do)?
 - **D2 Title and description:** separate per marketplace, so localised titles are kept? Today one save can overwrite them all.
