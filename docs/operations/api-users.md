@@ -19,6 +19,30 @@ the permissions the integration needs.
 > were preserved. Provision this credential through protected consumer
 > configuration; do not copy the historical password examples below.
 
+> **Password reset 2026-12-16 15:47 UTC:** With user approval, a credential-recovery session
+> reset this account's password and updated the file above (`auth.admin_password_reset` audit
+> row, source `user-authorized-credential-recovery`).
+
+> **The 2026-12-16 reset broke PartsBazar360; it now has its own account (2026-12-19):**
+> PartsBazar360's production `worker` and `api` (host 3.217.241.37) logged in with this reader
+> account (`REALTRACK_API_EMAIL` / `REALTRACK_API_PASSWORD` in `/home/ubuntu/PartsBazar360/.env`),
+> and nobody updated them after the reset. Its last good login was 2026-12-16 12:34 UTC. From
+> 16:35 UTC its enrichment worker failed about 944 logins an hour (64k `auth.login_failed` rows,
+> about two thirds of all prod API traffic), and PartsBazar360's Omni-backed enrichment stalled.
+> The global throttle (1,000 an hour per IP) never stopped it.
+> With user approval, PartsBazar360 got its own service account,
+> **API - PartsBazar360 Bridge (service)** (user `6b618daa-a92e-4102-b49b-28ccecd8c245`). It is a
+> copy of this account's `user_roles` and `organization_members` rows (same
+> `api_published_listings_reader` role, viewer in the Super Admin workspace, `store_access_all`).
+> It has a random 48-character password, bcrypt cost 12, and an `auth.service_account_created`
+> audit row. The credential is only in `/home/ubuntu/.config/realtrack/pb360-service-20261219.env`
+> (mode `0600`) on the Omni host and in PartsBazar360's `.env`. The previous `.env` was kept as
+> `.env.bak-pre-omni-svc-20261219`. After the PartsBazar360 `worker` and `api` were recreated, login
+> returned 201, `/auth/me` returned the reader role, and the failed logins stopped (2026-12-19 12:44 UTC).
+> This reader account is unchanged and is still used by the external Python clients.
+> **Before rotating either account, find every consumer first** (successful-login IPs in
+> `audit_logs`) and update them in the same change.
+
 > **Outdated credentials — verified 2026-11-05:** With explicit user approval,
 > the documented reader login below was tested against production and returned
 > HTTP 401. The account exists and is active, with no password-change-required
