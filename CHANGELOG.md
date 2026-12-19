@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — `mcp.write` for fashion_admin
+## 2026-12-19 — `mcp.write` for fashion_admin (released 07:44 UTC: main `46802502`, backend `mcp7-46802502-20261219`)
 
 - User request: fashion admins may let AI assistants make changes. Granted on prod by SQL (2 active users) and added to the registry defaults of `mcp.write`, because `fashion_admin` is not a customized role and the startup sync removes any permission that is not a default.
 

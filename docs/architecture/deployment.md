@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## "AI approvals" menu links (2026-12-19 06:12 UTC, main `51ba9a8e`) — current backend and frontend
+## `mcp.write` default for fashion_admin (2026-12-19 07:44 UTC, main `46802502`) — current backend
+
+Backend `mcp7-46802502-20261219` (07:44:40 UTC) = live `mcp6-51ba9a8e-20261219` + `rbac/permission-registry.js` (+map); the only difference from the live copy is the `mcp.write` default roles line. Override keeps `MCP_ACTIONS_ENABLED` and the 20,000 limit; config diff = image line only; Studio queue paused 36 s. After: healthy, 0 errors, smoke checks pass, and after the restart `mcp.write` is held by super_admin, admin and fashion_admin (the startup sync kept it). Frontend unchanged (`mcp6-51ba9a8e-20261219`). Dir `/home/ubuntu/realtrackapp-mcp7-46802502-20261219/` (`rollback.sh` → backend mcp6).
+
+## "AI approvals" menu links (2026-12-19 06:12 UTC, main `51ba9a8e`) — current frontend; backend superseded by mcp7-46802502
 
 Backend `mcp6-51ba9a8e-20261219` (06:12:49 UTC) = live `mcp5-833a46c6-20261219` + `rbac/permission-registry.js` (+map) with sidebar module key `ai-approvals` → `mcp.write`; live copy md5-equal to the 833a46c6 build. Frontend `mcp6-51ba9a8e-20261219` (06:13:19 UTC) = mcp5 image + whole dist: the menus and approvals page changed; the `bot` icon chunk folded into the main bundle, so other chunks differ only by minifier import renames (spot-checked). Override keeps `MCP_ACTIONS_ENABLED` and the 20,000 limit; Studio queue paused 35 s; healthy, 0 errors, smoke checks pass. Switched on the user's explicit approval of the switch command. Dir `/home/ubuntu/realtrackapp-mcp6-51ba9a8e-20261219/` (`rollback.sh backend|frontend|both` → mcp5).
 
