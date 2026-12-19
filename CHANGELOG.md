@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 2: Catalog and the Inventory workbench under one entry (not released)
+## 2026-12-19 — Phase 3 slice 2: Catalog and the Inventory workbench under one entry (released 14:58 UTC: main `a0bbc868`, frontend `p3s2-a0bbc868-20261219`)
 
 - **One menu entry with tabs:** Catalog and Inventory now share one **Catalog** menu entry and a tab bar: **Catalog** (search, bulk edit, policies, publish) and **Workbench** (photos, storage location, part lookup, enrichment, send to catalog). Each tab has a one-line hint.
 - **Rename:** the Inventory page is renamed **Workbench**, so it is no longer confused with warehouse **Stock**.

@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 5: one Add products entry (2026-12-19 14:44 UTC, PR #68, main `49934c6f`) — current frontend
+## Phase 3 slice 2: Catalog / Workbench tabs (2026-12-19 14:58 UTC, PR #69, main `a0bbc868`) — current frontend
+
+**Frontend `p3s2-a0bbc868-20261219`** (14:58:14 UTC) = `p3s5-49934c6f` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64 through #69. A rebuild without #69 matched all 198 live bundle hashes.
+- After normalisation, only the entry bundle (`index-B3ftwwnj.js`) and the Workbench heading change. Other chunks differ only by renamed variables, because the Wrench and Package icons moved.
+- 199 assets, `nginx -t` OK, config diff is the image line only.
+
+**Backend** unchanged (`p3s1-a0f00491`).
+
+**Smoke checks:** `/auto-parts`, `/auto-parts/catalog`, `/auto-parts/inventory`, `/auto-parts/listings/new`, `/fashion`, the OAuth discovery page and `/api/health` all return 200.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s2-a0bbc868-20261219/` (`rollback.sh` → frontend p3s5-49934c6f).
+
+## Phase 3 slice 5: one Add products entry (2026-12-19 14:44 UTC, PR #68, main `49934c6f`) — superseded by p3s2-a0bbc868
 
 **Frontend `p3s5-49934c6f-20261219`** (14:44:16 UTC) = `p3s1-a0f00491` + a whole dist.
 - Source: `2b21d74a` + the `src` diffs of PR #64 through #68. A rebuild without #68 matched all 198 live bundle hashes.
