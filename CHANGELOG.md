@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 5: one "Add products" entry for the three intake pages (not released)
+
+- **Tab bar:** Add Part, Pipeline and CSV Import now share one tab bar: One part, Spreadsheet pipeline and Catalogue file import, each with a one-line hint on when to use it, plus a link to Image Drive. It is `components/add-products/AddProductsLayout.tsx`.
+- **Menu:** the three menu entries became one **Add products** item in the Products group, and the separate "Add products" group is gone.
+  - New `NavItem.alternatives` in `Shell.tsx`: an entry shows when any of its pages is allowed, links to the first allowed one, and is highlighted on all of them.
+  - Role sidebar settings keep working through the existing module keys.
+- **Unchanged:** the three pages keep their URLs, so `/pipeline?job=` and every existing link still work. Frontend only.
+- **Checked:** in a browser against a mock API: the tabs, the active tab and its hint on all three pages, the menu highlight (including `?job=`), Catalog unaffected, and the production build.
+
 ## 2026-12-19 — Phase 3 slice 1: Bulk Actions folded into Catalog (released 14:34 UTC: main `a0f00491`, backend and frontend `p3s1-a0f00491-20261219`)
 
 Plan: `docs/audits/2026-12-19-phase3-plan.md`.

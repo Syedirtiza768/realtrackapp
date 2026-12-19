@@ -221,8 +221,7 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 | Group | Items |
 |---|---|
 | (no heading) | Dashboard, Store performance |
-| Products | Catalog, Inventory, Product Info (PIM), PIM Operations |
-| Add products | Add Part, Pipeline, CSV Import |
+| Products | Catalog, **Add products**, Inventory, Product Info (PIM), PIM Operations |
 | Selling | Published Listings, My Store, Orders |
 | Stock | Stock, Stock Lookup |
 | Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview |
@@ -236,6 +235,21 @@ How the menu behaves:
 - **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
 - **Fitment page:** `/auto-parts/fitment` is no longer in the menu. Since Phase 2 it takes `?listing=<id>`; without one it explains where fitment is set.
 - **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
+
+## Add products (2026-12-19, Phase 3 slice 5)
+
+`/listings/new`, `/pipeline` and `/catalog/import` each render inside `AddProductsLayout` (`components/add-products/`), a shared tab bar:
+
+| Tab | Route | Permission | Use it for |
+|---|---|---|---|
+| One part | `/listings/new` | `listings.create` | One part by hand, with photos and a part-number lookup |
+| Spreadsheet pipeline | `/pipeline` | `pipeline.view` | A team's Excel/CSV sheet; titles, categories and fitment are optimised first |
+| Catalogue file import | `/catalog/import` | `catalog.import` | A catalogue or eBay File Exchange file mapped straight into the product master |
+
+How it works:
+- **Addresses unchanged:** the pages keep their URLs (deep links such as `/pipeline?job=` and Inventory's "Add Part" link still work).
+- **Tab bar:** shows only the tabs the user may open, plus a link to Image Drive.
+- **Menu:** the three entries became one **Add products** item in the Products group. It uses `NavItem.alternatives`: it shows if any of the three is allowed (permission and role sidebar module key), links to the first allowed one, and is highlighted on all three.
 
 ## Unified vertical routing and account switching (2026-09-11)
 

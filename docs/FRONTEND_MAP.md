@@ -72,14 +72,14 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | Route | Component | Permission | Purpose |
 |-------|-----------|------------|---------|
 | `/` | `Dashboard` | `dashboard.view` | Main dashboard |
-| `/listings/new` | `ListingEditor` | `listings.create` | Create listing |
+| `/listings/new` | `SingleListingPipeline` in `AddProductsLayout` | `listings.create` | Add products › One part |
 | `/listings/:id/edit` | `ListingEditor` | `listings.update` | Edit listing |
 | `/listings/:id/history` | `RevisionHistory` | `listings.view` | View revisions |
 | `/catalog` | `CatalogManager` | `catalog.view` | Catalog browser |
-| `/catalog/import` | `CatalogImportDashboard` | `catalog.import` | CSV import |
+| `/catalog/import` | `CatalogImportDashboard` in `AddProductsLayout` | `catalog.import` | Add products › Catalogue file import |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
 | `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
-| `/pipeline` | `PipelineWizard` | `pipeline.view` | Pipeline wizard |
+| `/pipeline` | `PipelinePage` in `AddProductsLayout` | `pipeline.view` | Add products › Spreadsheet pipeline (`?job=` opens a job) |
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
 | `/inventory` | `InventoryManager` | `inventory.view` | Inventory management; bulk eBay publish via `publishListingIdsToEbay()` → `POST /channels/ebay/publish-by-listings` |
