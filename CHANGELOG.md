@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — AU/DE prices: inline-enrich converts, prod rows repaired
+
+- **Bug fix, inline enrichment (`InventoryWorkbenchService.inlineEnrichListing`):** an AU or DE version made from the US intake row copied the US price unconverted. It now stores the US-dollar base converted at the Seller Hub rates (AU ×1.55, DE ×0.92) through the new `marketplacePriceFields` helper in `backend/src/listings/utils/marketplace-price.ts`; with no base price or no known rate it leaves the price empty instead of copying the US number. AU/DE generation there is still switched off (`MARKETPLACES = ['US']`), so this only matters once it is switched back on.
+- **Prod data repair (2026-12-19, approved by the owner):** the "Not repaired here" rows from slice 3c were traced. They were not overwritten by the price sync: 590 AU rows were created unconverted by inline enrichment in July 2026 (`sourceFileName = inline-enrich-au`), and 17 AU + 17 DE Audi drafts came unconverted from the 2026-07-01 Category-Listings files. All 624 rows whose price equalled a single US price were set to US ×1.55 / ×0.92 with `version` bumped; backup and undo source in prod table `price_fix_backup_20261219`. No eBay listing changed: none of these rows is linked to an eBay AU/DE listing. Left for review: 35 kit-variant rows (`MRC-C350-8867-*`, `TOY-CAM-9731-EL-*`) whose US prices look shuffled, 14 AU rows whose US SKU has a $100 placeholder twin, and rows with no US version. 339 of the repaired AU rows carry a US eBay item id (publish stamps it on the source row), so republishing from them would send the AU price to the US listing.
+
 ## 2026-12-19 — Phase 3 slice 3c: one save for the detail panel and editor, per field ownership (not released)
 
 - **New `PATCH /api/listings/:id/product`.** The Catalog detail panel and the full product editor each save through it with one request, in one transaction, with the guards of `PUT /api/listings/:id`.
@@ -9,7 +14,7 @@
   - **Before, there were overwrites:** a title edit, from the panel or the editor's AU/DE tab, overwrote every version's title. On prod, 2,528 of the 2,812 SKUs with several versions have distinct localised titles, and 1,862 have per-marketplace policies.
   - **Brand, part numbers, part type, placement, material, features and country** are shared by the SKU's versions and need `catalog.update`. Without it, the panel shows them read-only.
   - **Price and quantity** are shared per SKU (D1). The price is entered in the version's own currency and converted for the others at the Seller Hub template rates (AU ×1.55, DE ×0.92); `catalog_products.price` is the US-dollar base.
-- **Bug fix, price sync (also bulk edit and the PIM):** a price change used to copy the same number to the AU and DE versions, so a US $100 price became AU 100 instead of AU 155. On prod (2026-12-19), AU rows sit at a median 1.55 × US, but 621 of 1,825 AU rows equal the US number, probably from that copy. **Not repaired here.**
+- **Bug fix, price sync (also bulk edit and the PIM):** a price change used to copy the same number to the AU and DE versions, so a US $100 price became AU 100 instead of AU 155. On prod (2026-12-19), AU rows sit at a median 1.55 × US, but 621 of 1,825 AU rows equal the US number, probably from that copy. **Not repaired here.** (Traced and repaired the same day, see the entry above: they were created unconverted, not copied.)
 - **Photos are shared:** saving or reordering photos (Catalog panel or Workbench) updates `catalog_products.imageUrls` and every version of the SKU. Before, only one row changed. Only 28 of the 2,812 multi-version SKUs had differing photos.
 - **No automatic enrichment from the Catalog panel (D3):** uploads there send `autoEnrich: false`. The Workbench / Add Part intake still starts enrichment at 2+ photos.
 - **Product editor:** save errors are shown (they were silently dropped), including the 409 "changed while you were editing".

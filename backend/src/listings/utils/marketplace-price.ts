@@ -63,3 +63,31 @@ export function fromBasePrice(
   if (!multiplier) return null;
   return round2(base * multiplier);
 }
+
+/**
+ * startPrice / startPriceNum for a marketplace version made from the US row.
+ * The US (or no-marketplace) version keeps the base fields untouched. Other
+ * versions get the base price converted to their currency; when the base is
+ * missing or the marketplace has no known rate, both fields are null rather
+ * than an unconverted US number.
+ */
+export function marketplacePriceFields(
+  baseText: string | null | undefined,
+  baseNum: number | string | null | undefined,
+  marketplace: string | null | undefined,
+): { startPrice: string | null; startPriceNum: number | null } {
+  if (isPrimaryMarketplace(marketplace)) {
+    return {
+      startPrice: baseText ?? null,
+      startPriceNum: baseNum == null || baseNum === '' ? null : Number(baseNum),
+    };
+  }
+  let base: number | null = null;
+  if (baseNum != null && baseNum !== '') base = Number(baseNum);
+  else if (baseText?.trim()) base = Number(baseText.trim().replace(',', '.'));
+  const converted = fromBasePrice(base, marketplace);
+  return {
+    startPrice: converted == null ? null : String(converted),
+    startPriceNum: converted,
+  };
+}
