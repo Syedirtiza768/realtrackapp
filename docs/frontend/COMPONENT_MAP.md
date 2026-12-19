@@ -107,7 +107,8 @@ src/components/
 │   └── RevisionHistory.tsx
 ├── catalog/            # Catalog
 │   ├── CatalogManager.tsx      # Table-first search + bulk ops
-│   ├── CatalogInventoryDetailModal.tsx  # Row quick-view; photo zoom uses image proxy; links to product editor
+│   ├── CatalogInventoryDetailModal.tsx  # The one part detail panel (Catalog AND Workbench since 2026-12-19, slice 3d); photo zoom uses image proxy; links to product editor
+│   ├── ListingInsightsSection.tsx  # Panel section: part numbers, readiness + AI enrichment run/retry, marketplace versions, live store listings, pipeline job (replaces inventory/InventoryDetailModal)
 │   ├── CatalogTable.tsx
 │   ├── CatalogFilterBar.tsx
 │   ├── CatalogBulkBar.tsx

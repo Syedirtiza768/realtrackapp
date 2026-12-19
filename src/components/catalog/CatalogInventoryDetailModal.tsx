@@ -68,6 +68,7 @@ import ImageZoom from '../ui/ImageZoom';
 import type { UploadedImage } from '../../lib/storageApi';
 import { usePermissions } from '../../hooks/usePermissions';
 import OptimizedImage from '../ui/OptimizedImage';
+import ListingInsightsSection from './ListingInsightsSection';
 
 interface CatalogProductSummary {
   id: string;
@@ -105,6 +106,12 @@ interface Props {
   searchItem?: SearchItem | null;
   onClose: () => void;
   onSaved?: () => void;
+  /**
+   * Start AI enrichment when photos are uploaded (2+ photos). True only when
+   * opened from Workbench (intake); from Catalog, enrichment runs on request
+   * (owner decision D3, 2026-12-19).
+   */
+  autoEnrichUploads?: boolean;
 }
 
 const inputClass =
@@ -313,7 +320,7 @@ function SortableImage({ id, url, index, canEdit, onRemove, onZoom }: SortableIm
   );
 }
 
-export default function CatalogInventoryDetailModal({ id, searchItem, onClose, onSaved }: Props) {
+export default function CatalogInventoryDetailModal({ id, searchItem, onClose, onSaved, autoEnrichUploads = false }: Props) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { has: hasPermission } = usePermissions();
@@ -579,6 +586,9 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
 
       await qc.invalidateQueries({ queryKey: ['catalog-listing-detail', id] });
       await qc.invalidateQueries({ queryKey: ['listing', id] });
+      // The panel's Workbench section and the Workbench list read other caches.
+      await qc.invalidateQueries({ queryKey: ['inventory-detail', id] });
+      await qc.invalidateQueries({ queryKey: ['inventory-listings'] });
       onSaved?.();
       setEditMode(false);
       setDraft(null);
@@ -648,9 +658,9 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
       if (uploadedAssetIds.length > 0 && canEditListing) {
         await fetchWithAuth(`/api/inventory/listings/${id}/images`, {
           method: 'PATCH',
-          // No automatic AI enrichment from the Catalog panel (owner decision
-          // D3, 2026-12-19); the Workbench intake flow still starts it.
-          body: JSON.stringify({ imageUrls: urls, uploadedAssetIds, autoEnrich: false }),
+          // No automatic AI enrichment from Catalog (owner decision D3,
+          // 2026-12-19); the Workbench intake flow still starts it.
+          body: JSON.stringify({ imageUrls: urls, uploadedAssetIds, autoEnrich: autoEnrichUploads }),
         });
       } else if (canEditListing) {
         // Automotive catalog rows are backed by listing_records. The shared
@@ -663,8 +673,11 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
       }
       await qc.invalidateQueries({ queryKey: ['catalog-listing-detail', id] });
       await qc.invalidateQueries({ queryKey: ['listing', id] });
+      // The panel's Workbench section and the Workbench list read other caches.
+      await qc.invalidateQueries({ queryKey: ['inventory-detail', id] });
+      await qc.invalidateQueries({ queryKey: ['inventory-listings'] });
     },
-    [id, listing, canEditListing, qc],
+    [id, listing, canEditListing, qc, autoEnrichUploads],
   );
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
@@ -754,7 +767,7 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3 dark:border-slate-800">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Inventory Details
+            Part details
           </h3>
           <div className="flex items-center gap-2">
             {canEdit && (
@@ -1144,6 +1157,11 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
                     {categoryParts.join(' › ')}
                   </p>
                 </div>
+              )}
+
+              {/* Part numbers, readiness, where it is listed (from the former Workbench panel) */}
+              {id && (
+                <ListingInsightsSection listingId={id} showPartFitments={fitmentLabels.length === 0} />
               )}
 
               {/* Images */}
