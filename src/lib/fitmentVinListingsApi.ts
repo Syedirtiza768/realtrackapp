@@ -4,6 +4,10 @@ const BASE = '/api/fitment';
 
 export interface VinListingRecord {
   id: string;
+  /** Set on eBay marketplace results (other sellers' items, not saved anywhere). */
+  source?: 'ebay_browse';
+  /** eBay item page for marketplace results. */
+  externalUrl?: string | null;
   customLabelSku: string | null;
   title: string | null;
   cBrand: string | null;

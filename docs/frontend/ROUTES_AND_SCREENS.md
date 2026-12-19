@@ -56,10 +56,10 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
 | `/pipeline` | `PipelinePage` | `pipeline.view` | Team-scoped bulk upload (product vertical + condition + team), pipeline queue table (`UPL-*` IDs, status filter), job detail via `?job=` |
 | `/pipeline` (FEBEST mode) | `PipelinePage` | `pipeline.run` | Select `pre_enriched_febest_v1`; client checks exact Manifest/Products/Fitments sheet names and the server dry-run validator rechecks the workbook before enqueue |
-| `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
-| `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
+| `/fitment` | `FitmentPage` → `FitmentManager` | `fitment.view` | Fitment rows of one listing, via `?listing=<id>`. Without it, the page explains where fitment is set (donor vehicle, PIM, AI approvals). Not in the menu |
+| `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup. If none of our listings match, other sellers' eBay items are shown with an amber "not in your catalogue" notice and a link to eBay; they are not saved (2026-12-19) |
 | `/inventory` | `InventoryManager` | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
-| `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk operations |
+| `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk price / category / status changes. The "Image Ops" action was removed 2026-12-19 because its API route never existed |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications; opened from the header bell, which shows the live unread count (`GET /api/notifications/unread-count`). No sidebar item since 2026-12-19 |
 | `/audit` | `AuditTrailPage` | `audit.view` | Audit trail |
@@ -182,7 +182,7 @@ A 401 from a Fashion page preserves the Fashion login route. A Fashion-authentic
 | /business-industrial/stores | BusinessIndustrialStoresPage | business_industrial.stores.view | Dedicated eBay seller connections, policies, and marketplace configuration |
 | /business-industrial/incidents | BusinessIndustrialIncidentsPage | business_industrial.incidents.view | Verified enforcement, remote takedown status/retry, and gated release |
 | /business-industrial/users | BusinessIndustrialUsersPage | business_industrial.users.manage | Temporary-password account creation, B&I roles, store assignments, and deactivation |
-| /business-industrial/change-password | FashionPasswordPage | authenticated B&I account | Required first-login password change with B&I branding, light canvas, and return path |
+| /business-industrial/change-password | ChangePasswordPage (`components/auth`, shared by all four workspaces since 2026-12-19) | authenticated B&I account | Required first-login password change with B&I branding, light canvas, and return path |
 
 The B&I route tree uses a separate Auto Parts-style sidebar shell
 (`VerticalWorkspaceShell` via `BusinessIndustrialShell`) with an Outlet-based
@@ -234,7 +234,7 @@ How the menu behaves:
 - **Unchanged links and settings:** paths and sidebar module keys are the same as before, so role sidebar configs (`SIDEBAR_MODULE_PERMISSIONS`) still apply. A group with no visible item is hidden.
 - **Collapsible groups:** Tools and Admin start closed. They open on their own when the current page is in them. The user's open/closed choice is saved in `localStorage` under `omni.autoparts.nav.collapsed`.
 - **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
-- **Fitment page:** `/auto-parts/fitment` is no longer in the menu. It opens without a listing and cannot load anything (audit, section 6). The route still exists.
+- **Fitment page:** `/auto-parts/fitment` is no longer in the menu. Since Phase 2 it takes `?listing=<id>`; without one it explains where fitment is set.
 - **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
 
 ## Unified vertical routing and account switching (2026-09-11)

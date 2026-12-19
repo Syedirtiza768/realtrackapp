@@ -22,7 +22,8 @@ const ListingEditor = lazy(() => import('./components/listings/ListingEditor'));
 const RevisionHistory = lazy(() => import('./components/listings/RevisionHistory'));
 const SingleListingPipeline = lazy(() => import('./components/listings/SingleListingPipeline'));
 
-const FitmentManager = lazy(() => import('./components/fitment/FitmentManager'));
+// Fitment editor for one listing (?listing=<id>); explains where fitment lives when opened without one.
+const FitmentPage = lazy(() => import('./components/fitment/FitmentPage'));
 
 const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'));
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
@@ -73,7 +74,8 @@ const FashionUsersPage = lazy(() => import('./components/fashion/FashionUsersPag
 const FashionListingEditorPage = lazy(() => import('./components/fashion/FashionListingEditorPage'));
 const FashionIncidentsPage = lazy(() => import('./components/fashion/FashionIncidentsPage'));
 const FashionSettingsPage = lazy(() => import('./components/fashion/FashionSettingsPage'));
-const FashionPasswordPage = lazy(() => import('./components/fashion/FashionPasswordPage'));
+// One change-password page for every workspace; it reads the workspace from the URL.
+const ChangePasswordPage = lazy(() => import('./components/auth/ChangePasswordPage'));
 const FashionCapturePage = lazy(() => import('./components/fashion/FashionCapturePage'));
 const FashionIntakePage = lazy(() => import('./components/fashion/FashionIntakePage'));
 const FashionActivityReportPage = lazy(() => import('./components/fashion/FashionActivityReportPage'));
@@ -140,7 +142,7 @@ function AutoPartsRoutes() {
         {['ingestion', 'motors/*', 'automation', 'templates'].map((path) => (
             <Route key={path} path={path} element={<Navigate to="/auto-parts" replace />} />
         ))}
-        <Route path="fitment" element={protect('fitment.view', <FitmentManager />)} />
+        <Route path="fitment" element={protect('fitment.view', <FitmentPage />)} />
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
         <Route path="catalog" element={protect('catalog.view', <CatalogManager />)} />
         {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
@@ -207,13 +209,13 @@ function App() {
                 <Route path="/login" element={<LoginPage redirectTo="/auto-parts" />} />
                 <Route path="/auto-parts/login" element={<LoginPage redirectTo="/auto-parts" />} />
                 <Route path="/fashion/login" element={<FashionLoginPage />} />
-                <Route path="/fashion/change-password" element={<ProtectedRoute loginPath="/fashion/login"><FashionPasswordPage /></ProtectedRoute>} />
-                <Route path="/auto-parts/change-password" element={<ProtectedRoute loginPath="/auto-parts/login"><FashionPasswordPage /></ProtectedRoute>} />
-                <Route path="/business-industrial/change-password" element={<ProtectedRoute loginPath="/business-industrial/login"><FashionPasswordPage /></ProtectedRoute>} />
+                <Route path="/fashion/change-password" element={<ProtectedRoute loginPath="/fashion/login"><ChangePasswordPage /></ProtectedRoute>} />
+                <Route path="/auto-parts/change-password" element={<ProtectedRoute loginPath="/auto-parts/login"><ChangePasswordPage /></ProtectedRoute>} />
+                <Route path="/business-industrial/change-password" element={<ProtectedRoute loginPath="/business-industrial/login"><ChangePasswordPage /></ProtectedRoute>} />
                 <Route path="/business-industrial/login" element={<BusinessIndustrialLoginPage />} />
                 {/* Parts Search signs in with the Auto Parts check (dashboard.view). */}
                 <Route path="/parts-search/login" element={<LoginPage redirectTo="/parts-search" heading="Sign in to Parts Search" />} />
-                <Route path="/parts-search/change-password" element={<ProtectedRoute loginPath="/parts-search/login"><FashionPasswordPage /></ProtectedRoute>} />
+                <Route path="/parts-search/change-password" element={<ProtectedRoute loginPath="/parts-search/login"><ChangePasswordPage /></ProtectedRoute>} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/channels/ebay/callback" element={<EbayOAuthCallback />} />

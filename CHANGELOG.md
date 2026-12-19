@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-19 — Phase 2 bug fixes (not released)
+
+From the audit's bug list (`docs/audits/2026-12-19-app-coherence-audit.md` §6):
+
+- **VIN lookup no longer saves other sellers' eBay items into the catalogue.**
+  - When none of our listings matched a VIN, `EbayVinSearchService` used to write up to 50 eBay Browse results into `listing_records` (SKU `EBAY-<itemId>`, origin `pipeline_import`, no organization). They then showed in Catalog and Inventory as our own drafts. 50 such rows exist on prod.
+  - Results are now returned for display only, cached in memory for 24 h per VIN. The page shows an amber "not in your catalogue" notice and links each title to eBay.
+  - The 50 rows are removed at release time, backed up first.
+- **eBay Preview** no longer PATCHes `catalog_products` by SKU in the background on every edit. That call silently overwrote catalogue title, price, images and fitment with values from an uploaded file. Edits now stay in the file you download.
+- **Bulk Actions:** the "Image Ops" action is removed. Its three operations called `POST /api/listings/bulk-image-ops`, which never existed, so every click failed.
+- **Change-password page:**
+  - One shared `ChangePasswordPage` (was `FashionPasswordPage`) with each workspace's label, colour and return path.
+  - Parts Search users went to `/fashion` after saving. `ProtectedRoute` now sends them to `/parts-search/change-password`.
+  - Auto Parts is no longer pink.
+- **Fitment page** (`/auto-parts/fitment`) takes `?listing=<id>`. Without one it explains where fitment is set, instead of a form that posted to an empty listing id.
+- **Tests:** new `ebay-vin-search.service.spec.ts` (4 tests); fitment suites 72/72. Backend and frontend builds pass.
+- **Checked:** in the browser against a mock API (VIN results notice and link, Fitment page, Bulk Actions, password page on all three paths).
+
 ## 2026-12-19 — Auto Parts menu grouped by job (Phase 1; released 13:36 UTC: main `aa6f8a86`, frontend `nav-aa6f8a86-20261219`, built on the live frontend, so item locations are still off)
 
 - **Groups:** the Auto Parts sidebar was one flat list of 32 items. It is now grouped: Products, Add products, Selling, Stock, Tools, Assistants, Other workspaces and Admin.

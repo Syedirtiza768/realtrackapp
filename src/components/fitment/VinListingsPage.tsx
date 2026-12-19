@@ -311,6 +311,13 @@ export default function VinListingsPage() {
                 </div>
               )}
 
+              {data.matchStrategy === 'ebay_browse' && enrichedListings.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  None of your own listings matched this vehicle. These are other sellers&apos; live eBay
+                  listings for reference only; they are not in your catalogue.
+                </div>
+              )}
+
               {enrichedListings.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-slate-500 dark:text-slate-400">
                   <Search size={32} className="mb-2 opacity-50" />
@@ -362,7 +369,19 @@ export default function VinListingsPage() {
                               )}
                               <div className="min-w-0">
                                 <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                                  {row.title || 'Untitled listing'}
+                                  {row.externalUrl ? (
+                                    <a
+                                      href={row.externalUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="hover:underline"
+                                      title="Open on eBay"
+                                    >
+                                      {row.title || 'Untitled listing'}
+                                    </a>
+                                  ) : (
+                                    row.title || 'Untitled listing'
+                                  )}
                                 </div>
                                 <div className="text-xs text-slate-500 dark:text-slate-400">
                                   SKU:{' '}

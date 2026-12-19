@@ -247,10 +247,8 @@ export class FitmentService {
 
     // eBay Browse API fallback: search eBay for parts matching this vehicle
     if (listings.length === 0) {
-      const ebayListings = await this.ebayVinSearch.searchAndPersist(
-        vin,
-        decoded,
-      );
+      // Other sellers' live eBay items, for reference only (never saved).
+      const ebayListings = await this.ebayVinSearch.search(vin, decoded);
       if (ebayListings.length > 0) {
         listings = ebayListings;
         matchStrategy = 'ebay_browse';

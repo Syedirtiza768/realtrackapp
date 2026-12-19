@@ -109,7 +109,7 @@ A sibling of the Auto Parts, Fashion and B&I workspaces (not under `/auto-parts`
 |-------|-----------|------------|-------|
 | `/auto-parts/whatsapp` (short link `/whatsapp` redirects) | `WhatsAppAssistantPage` | `whatsapp.view` | WATI assistant: connected accounts (`WatiAccountsPanel`: connect, mode Off/Test/Live, webhook URL, test connection), chats by lead stage, transcript with handoff summary, hand back / take over and dry run (`whatsapp.manage`). API in `src/lib/watiApi.ts` |
 | `/parts-search/login` | `LoginPage` (`heading="Sign in to Parts Search"`) | public | Logs in with `vertical: 'automotive'`; returns to the requested URL including its query string |
-| `/parts-search/change-password` | `FashionPasswordPage` | authenticated | Same pattern as other workspaces |
+| `/parts-search/change-password` | `ChangePasswordPage` | authenticated | Shared page: reads the workspace from the URL (label, colour, return path). Before 2026-12-19 Parts Search users were sent to `/fashion` after saving, and `ProtectedRoute` never sent them here |
 | `/parts-search` | `PartsSearchHomePage` | `dashboard.view` | Search box, recent searches (per browser), example queries, data-source status |
 | `/parts-search/results` | `PartsSearchResultsPage` | `dashboard.view` | All state in the query string (`q`, repeated list filters, `year`, `inStock`, `hasImage`, `sort`, `page`, `pageSize`) |
 | `/parts-search/parts/:id` | `PartsSearchPartPage` | `dashboard.view` | Deep link / new tab: the same `PartDetailView` the result list opens in a modal |

@@ -13,6 +13,13 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — VIN lookup shows eBay marketplace items but never stores them
+
+- **Why:** when no listing of ours fits a VIN, the lookup falls back to an eBay Browse search. Its results used to be upserted into `listing_records` "for future lookups". That mixed other sellers' items into our catalogue with no organization and status `draft`.
+- **Now:** results stay in a 24 h in-memory cache (per backend process, max 500 VINs), which is enough to avoid repeat Browse calls. Nothing is written.
+- **Old rows:** the 50 old `EBAY-*` rows are removed at release with a backup table.
+- **Same principle elsewhere:** eBay Preview's background PATCH of `catalog_products` was removed. A preview tool must not change the product master.
+
 ## 2026-12-19 — Auto Parts menu grouped by job; module keys kept
 
 The flat 32-item sidebar is grouped into Products / Add products / Selling / Stock / Tools / Assistants / Other workspaces / Admin.

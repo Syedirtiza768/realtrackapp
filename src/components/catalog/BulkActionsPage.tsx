@@ -2,7 +2,7 @@
  *  Bulk operations for selected listings:
  *   - Bulk price adjust (markup / markdown / set price)
  *   - Bulk category change
- *   - Bulk image operations (regenerate thumbnails, remove images)
+ *   (An "Image Ops" action was removed on 2026-12-19: its /api/listings/bulk-image-ops route never existed.)
  *   - Bulk status change
  *  Phase 2 — new isolated page alongside existing CatalogManager bulk-publish.
  * ────────────────────────────────────────────────────────── */
@@ -20,12 +20,10 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Edit3,
-  Trash2,
-  RefreshCw,
   ToggleLeft,
 } from 'lucide-react';
 import { bulkUpdateListings } from '../../lib/listingsApi';
-import { authPost, fetchWithAuth } from '../../lib/authApi';
+import { fetchWithAuth } from '../../lib/authApi';
 import OptimizedImage from '../ui/OptimizedImage';
 
 const API = '/api';
@@ -53,7 +51,7 @@ function buildVersionsMap(
   return versions;
 }
 
-type BulkAction = 'price' | 'category' | 'images' | 'status';
+type BulkAction = 'price' | 'category' | 'status';
 
 export default function BulkActionsPage() {
   const [search, setSearch] = useState('');
@@ -107,7 +105,7 @@ export default function BulkActionsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Bulk Actions</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Select listings and apply bulk operations — price adjustments, category changes, image ops, or status updates.
+          Select listings and apply bulk operations — price adjustments, category changes, or status updates.
         </p>
       </div>
 
@@ -227,7 +225,6 @@ export default function BulkActionsPage() {
 
           <ActionButton icon={DollarSign} label="Adjust Price" active={activeAction === 'price'} onClick={() => setActiveAction(activeAction === 'price' ? null : 'price')} />
           <ActionButton icon={Tag} label="Change Category" active={activeAction === 'category'} onClick={() => setActiveAction(activeAction === 'category' ? null : 'category')} />
-          <ActionButton icon={Image} label="Image Ops" active={activeAction === 'images'} onClick={() => setActiveAction(activeAction === 'images' ? null : 'images')} />
           <ActionButton icon={ToggleLeft} label="Change Status" active={activeAction === 'status'} onClick={() => setActiveAction(activeAction === 'status' ? null : 'status')} />
         </div>
       )}
@@ -286,29 +283,6 @@ export default function BulkActionsPage() {
                     ? `Updated ${res.updated}; ${conflicts} conflict(s) — refresh and retry`
                     : `Category updated for ${res.updated ?? selectedCount} listings`,
               });
-              setActiveAction(null);
-              doSearch();
-            } catch (e: any) {
-              setActionResult({ ok: false, message: e.message });
-            } finally {
-              setProcessing(false);
-            }
-          }}
-        />
-      )}
-
-      {activeAction === 'images' && selectedCount > 0 && (
-        <BulkImagePanel
-          ids={Array.from(selectedIds)}
-          processing={processing}
-          onExecute={async (op) => {
-            setProcessing(true);
-            try {
-              const data = await authPost<{ processed?: number }>(
-                `${API}/listings/bulk-image-ops`,
-                { ids: Array.from(selectedIds), operation: op },
-              );
-              setActionResult({ ok: true, message: `Image operation "${op}" completed for ${data.processed ?? selectedCount} listings` });
               setActiveAction(null);
               doSearch();
             } catch (e: any) {
@@ -523,54 +497,6 @@ function BulkCategoryPanel({
         {processing ? <Loader2 className="w-4 h-4 animate-spin inline mr-1" /> : <Tag className="w-4 h-4 inline mr-1" />}
         Apply Category
       </button>
-    </div>
-  );
-}
-
-function BulkImagePanel({
-  ids,
-  processing,
-  onExecute,
-}: {
-  ids: string[];
-  processing: boolean;
-  onExecute: (operation: string) => void;
-}) {
-  return (
-    <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-4">
-      <h3 className="font-semibold text-slate-800">Bulk Image Operations — {ids.length} listings</h3>
-
-      <div className="grid grid-cols-3 gap-3">
-        <button
-          onClick={() => onExecute('regenerate-thumbnails')}
-          disabled={processing}
-          className="flex flex-col items-center gap-2 p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`w-6 h-6 text-blue-600 ${processing ? 'animate-spin' : ''}`} />
-          <span className="text-sm font-medium text-slate-700">Regenerate Thumbnails</span>
-          <span className="text-xs text-slate-500">Re-process all images through the thumbnail pipeline</span>
-        </button>
-
-        <button
-          onClick={() => onExecute('remove-broken')}
-          disabled={processing}
-          className="flex flex-col items-center gap-2 p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
-        >
-          <Trash2 className="w-6 h-6 text-red-600" />
-          <span className="text-sm font-medium text-slate-700">Remove Broken Images</span>
-          <span className="text-xs text-slate-500">Scan and remove references to images that no longer exist</span>
-        </button>
-
-        <button
-          onClick={() => onExecute('reorder-primary')}
-          disabled={processing}
-          className="flex flex-col items-center gap-2 p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
-        >
-          <Image className="w-6 h-6 text-green-600" />
-          <span className="text-sm font-medium text-slate-700">Set Best Primary</span>
-          <span className="text-xs text-slate-500">Auto-select the highest quality image as primary</span>
-        </button>
-      </div>
     </div>
   );
 }
