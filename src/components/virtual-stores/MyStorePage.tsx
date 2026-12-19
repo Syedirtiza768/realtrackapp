@@ -199,7 +199,7 @@ function ClaimsTable({ org, page, mineOnly, userId, onPanel, onChanged }: {
     if (out) onChanged();
   }
   if (!page.items.length) return <Empty title={mineOnly ? 'Your store is empty' : 'No items'}>
-    {mineOnly && <>Pick stock from <Link className="text-blue-700 underline dark:text-blue-300" to="/auto-parts/catalog/pim">PIM Operations</Link> with “Add to my store”.</>}
+    {mineOnly && <>Pick stock from <Link className="text-blue-700 underline dark:text-blue-300" to="/auto-parts/catalog/pim">Product data › Review &amp; stock</Link> with “Add to my store”.</>}
   </Empty>;
   return <div className="space-y-2">
     <Notice error={ending.error} message={ending.message} />

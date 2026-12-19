@@ -11,6 +11,9 @@ import LandingPage from './components/landing/LandingPage';
 import AddProductsLayout from './components/add-products/AddProductsLayout';
 // Catalog + Inventory workbench tabs (Phase 3 slice 2).
 import ProductsLayout from './components/catalog/ProductsLayout';
+// PIM pages and Auto Parts stock pages, each under one menu entry with tabs (Phase 3 slice 6).
+import ProductDataLayout from './components/pim/ProductDataLayout';
+import AutoPartsStockLayout from './components/stock/AutoPartsStockLayout';
 
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
 // The shell, providers, auth guard and landing page stay in the entry bundle.
@@ -149,20 +152,20 @@ function AutoPartsRoutes() {
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
         <Route path="catalog" element={protect('catalog.view', <ProductsLayout><CatalogManager /></ProductsLayout>)} />
         {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
-        <Route path="catalog/pim" element={protect('catalog.view', <PimCatalogPage />)} />
-        <Route path="pim-stock" element={protect('pim.stock.lookup', <PimStockPage />)} />
+        <Route path="catalog/pim" element={protect('catalog.view', <ProductDataLayout><PimCatalogPage /></ProductDataLayout>)} />
+        <Route path="pim-stock" element={protect('pim.stock.lookup', <AutoPartsStockLayout><PimStockPage /></AutoPartsStockLayout>)} />
         {/* Personal virtual stores: PIM units a person holds and lists on their assigned eBay stores (/api/virtual-stores) */}
         <Route path="my-store" element={protect('pim.claim', <MyStorePage />)} />
         <Route path="catalog/import" element={protect('catalog.import', <AddProductsLayout><CatalogImportDashboard /></AddProductsLayout>)} />
         {/* Product information (PIM): /api/pim, gated on pim.view */}
-        <Route path="pim" element={protect('pim.view', <PimPage />)} />
+        <Route path="pim" element={protect('pim.view', <ProductDataLayout><PimPage /></ProductDataLayout>)} />
         <Route path="catalog/motors-filters" element={protect('catalog.view', <CatalogMotorsFiltersPage />)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
         <Route path="inventory" element={protect('inventory.view', <ProductsLayout><InventoryManager /></ProductsLayout>)} />
         <Route path="inventory/:id/edit" element={<ProtectedRoute permissions={['inventory.view', 'listings.update']} mode="all" loginPath="/auto-parts/login"><InventoryListingEditor /></ProtectedRoute>} />
         {/* Warehouse stock (/api/stock) — shared StockWorkspace, also mounted under /fashion and /business-industrial */}
-        <Route path="stock" element={protect('stock.view', <StockWorkspace vertical="automotive" />)} />
+        <Route path="stock" element={protect('stock.view', <AutoPartsStockLayout><StockWorkspace vertical="automotive" /></AutoPartsStockLayout>)} />
         <Route path="published-listings" element={protect('published_listings.view', <PublishedListingsPage />)} />
         <Route path="published-listings/:id" element={protect('published_listings.view', <PublishedListingDetailPage />)} />
         {/* Bulk price / category / status moved into Catalog's bulk bar (Phase 3 slice 1, 2026-12-19). */}

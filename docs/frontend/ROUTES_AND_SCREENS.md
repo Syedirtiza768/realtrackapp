@@ -221,9 +221,9 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 | Group | Items |
 |---|---|
 | (no heading) | Dashboard, Store performance |
-| Products | **Catalog** (tabs Catalog / Workbench), **Add products**, Product Info (PIM), PIM Operations |
+| Products | **Catalog** (tabs Catalog / Workbench), **Add products**, **Product data** (tabs Quality & readiness / Review & stock) |
 | Selling | Published Listings, My Store, Orders |
-| Stock | Stock, Stock Lookup |
+| Warehouse | **Stock** (tabs Warehouse stock / Part lookup) |
 | Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview |
 | Assistants | WhatsApp assistant, AI approvals |
 | Other workspaces | B&I workspace, Parts Search |
@@ -235,6 +235,20 @@ How the menu behaves:
 - **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
 - **Fitment page:** `/auto-parts/fitment` is no longer in the menu. Since Phase 2 it takes `?listing=<id>`; without one it explains where fitment is set.
 - **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
+
+## Product data and Stock tabs (2026-12-19, Phase 3 slice 6)
+
+Both are built on `PageTabsLayout`. The URLs are unchanged, and each pair has one menu entry through `NavItem.alternatives`.
+
+| Menu entry | Tab | Route | Permission | Page |
+|---|---|---|---|---|
+| Product data | Quality & readiness | `/pim` | `pim.view` | `PimPage`: the `pim_products` master (readiness, findings, enrichment, exports) |
+| Product data | Review & stock | `/catalog/pim` | `catalog.view` | `PimCatalogPage` (was "PIM Operations", heading "Auto Parts PIM"): review, production, reconciliation, store drafts |
+| Stock | Warehouse stock | `/stock` | `stock.view` | `StockWorkspace vertical="automotive"` |
+| Stock | Part lookup | `/pim-stock` | `pim.stock.lookup` | `PimStockPage` (was "Stock Lookup" / "PIM Stock Lookup") |
+
+- **Where the tabs show:** only the Auto Parts stock routes get the Stock tab bar. Fashion and B&I mount `StockWorkspace` without it.
+- **Menu group:** the menu group holding Stock is titled **Warehouse**.
 
 ## Products: Catalog / Workbench (2026-12-19, Phase 3 slice 2)
 

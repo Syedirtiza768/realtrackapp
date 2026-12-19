@@ -60,7 +60,7 @@ function PimStockLookup({ org }: { org: string }) {
 
   return (
     <main className="space-y-4 text-slate-900 dark:text-slate-100">
-      <h2 className="text-2xl font-bold">PIM Stock Lookup</h2>
+      <h2 className="text-2xl font-bold">Part lookup</h2>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
           <form className={`${panel} grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end`} onSubmit={lookup}>

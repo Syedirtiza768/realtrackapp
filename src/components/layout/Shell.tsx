@@ -14,7 +14,6 @@ import {
   Filter,
   ShoppingBag,
   ShoppingCart,
-  ListChecks,
   HardDrive,
   Warehouse,
   SearchCode,
@@ -105,8 +104,16 @@ const NAV_GROUPS: NavGroup[] = [
           { path: "/catalog/import", permission: "catalog.import", moduleKey: "catalog/import" },
         ],
       },
-      { icon: PackageSearch, label: "Product Info (PIM)", path: "/pim", permission: "pim.view", moduleKey: "pim" },
-      { icon: ListChecks, label: "PIM Operations", path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
+      // PIM (quality & readiness) and PIM Operations (review & stock) share one entry (Phase 3 slice 6).
+      {
+        icon: PackageSearch,
+        label: "Product data",
+        path: "/pim",
+        alternatives: [
+          { path: "/pim", permission: "pim.view", moduleKey: "pim" },
+          { path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
+        ],
+      },
     ],
   },
   {
@@ -120,10 +127,18 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "stock",
-    label: "Stock",
+    label: "Warehouse",
     items: [
-      { icon: Warehouse, label: "Stock", path: "/stock", permission: "stock.view", moduleKey: "stock" },
-      { icon: SearchCode, label: "Stock Lookup", path: "/pim-stock", permission: "pim.stock.lookup", moduleKey: "pim-stock" },
+      // Warehouse stock and the part-number lookup share one entry (Phase 3 slice 6).
+      {
+        icon: Warehouse,
+        label: "Stock",
+        path: "/stock",
+        alternatives: [
+          { path: "/stock", permission: "stock.view", moduleKey: "stock" },
+          { path: "/pim-stock", permission: "pim.stock.lookup", moduleKey: "pim-stock" },
+        ],
+      },
     ],
   },
   {
