@@ -135,6 +135,8 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 
 ## 5. Decisions
 
+**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`).
+
 **Taken by the owner, 2026-12-19:**
 - **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version, as the main save already behaves. They sit at Product level in §3.1.
 - **D2 Title and description: separate per marketplace.** A save must never overwrite another version's title. This fixes today's overwrite.
