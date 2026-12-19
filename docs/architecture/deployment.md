@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## MCP live fitment revise + fitmentRows fix (2026-12-19 05:46 UTC, main `3dca173b`) — current backend and frontend
+## Live fitment revise: part-number check (2026-12-19 05:58 UTC, main `833a46c6`) — current backend and frontend
+
+Backend `mcp5-833a46c6-20261219` (05:58:27 UTC) = live `mcp4-3dca173b-20261219` + 9 changed files (`live-fitment-revise.{service,controller}`, `mcp-action-{runner,tools}`); live copies md5-equal to the 3dca173b build; built alone with a stable file count (2,563). Override keeps `MCP_ACTIONS_ENABLED` and the 20,000 limit; config diff = image line only; Studio queue paused 41 s. Frontend `mcp5-833a46c6-20261219` (05:58:56 UTC) = mcp4 image + whole dist (only `AiApprovalsPage` differs after hash normalisation). After: healthy, 0 errors, smoke checks pass; read-only targets for SKU BLA-03550 found its part numbers in all 20 synced listing titles (20 revisable, 0 skipped). Dir `/home/ubuntu/realtrackapp-mcp5-833a46c6-20261219/` (`rollback.sh backend|frontend|both` → mcp4).
+
+## MCP live fitment revise + fitmentRows fix (2026-12-19 05:46 UTC, main `3dca173b`) — superseded by mcp5-833a46c6
 
 Backend `mcp4-3dca173b-20261219` (05:46:29 UTC) = live `mcp3-140357da-20261219` + 19 files (new `listing-optimization/live-fitment-revise.{service,controller}`; changed `listing-optimization.module`, `catalog-product.service`, `mcp/mcp-action-{runner,store,tools}`); the live copies of the 13 changed ones were md5-equal to the 140357da build. Override keeps `MCP_ACTIONS_ENABLED: "true"` and the 20,000 limit; config diff = image line only. Studio queue paused 41 s. Frontend `mcp4-3dca173b-20261219` (05:47:06 UTC) = mcp3 image + whole dist (only `AiApprovalsPage` differs after hash normalisation). After: healthy, 0 errors, `/api/ebay-fitment/products/:id/targets` and `/revise` mapped (401 without login); a read-only targets call as a super admin for SKU BLA-03550 returned 8 compatibility rows and 20 live synced listings in 6 stores. Dir `/home/ubuntu/realtrackapp-mcp4-3dca173b-20261219/` (`rollback.sh backend|frontend|both` → mcp3). Build gotcha: the first local `nest build` was md5-summed while still writing (2,205 of 2,562 files); rebuilt from clean and checked the file count was stable before diffing.
 
