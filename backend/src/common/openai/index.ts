@@ -1,6 +1,5 @@
 export { OpenAiModule } from './openai.module.js';
 export { OpenAiService } from './openai.service.js';
-export { OpenAiQueueService } from './openai-queue.service.js';
 export { ModelRouter, inferPartType } from './model-router.js';
 export {
   ListingQualityValidator,

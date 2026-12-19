@@ -35,9 +35,6 @@ import {
 /* ── Sidebar module definitions (mirrors NAV_ITEMS in Shell.tsx) ── */
 const SIDEBAR_MODULES: Array<{ key: string; label: string }> = [
   { key: "", label: "Dashboard" },
-  { key: "ingestion", label: "Ingestion" },
-  { key: "motors", label: "Motors Intel" },
-  { key: "motors/review", label: "Review Queue" },
   { key: "listings/new", label: "Add Part" },
   { key: "fitment", label: "Fitment" },
   { key: "fitment/vin", label: "VIN Lookup" },
@@ -50,8 +47,6 @@ const SIDEBAR_MODULES: Array<{ key: string; label: string }> = [
   { key: "preview", label: "eBay Preview" },
   { key: "bulk-actions", label: "Bulk Actions" },
   { key: "orders", label: "Orders" },
-  { key: "automation", label: "Automation" },
-  { key: "templates", label: "Templates" },
   { key: "audit", label: "Audit Trail" },
   { key: "notifications", label: "Notifications" },
   { key: "settings", label: "Settings" },

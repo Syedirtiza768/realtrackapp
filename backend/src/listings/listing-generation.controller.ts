@@ -20,9 +20,6 @@ class GenerateDto {
   @IsString()
   masterProductId!: string;
 
-  @IsOptional()
-  @IsString()
-  templateId?: string;
 
   @IsOptional()
   @IsString()
@@ -37,9 +34,6 @@ class GenerateAndPublishDto {
   @IsString()
   masterProductId!: string;
 
-  @IsOptional()
-  @IsString()
-  templateId?: string;
 
   @IsArray()
   @IsString({ each: true })
@@ -85,7 +79,6 @@ export class ListingGenerationController {
   generate(@Body() dto: GenerateDto) {
     const input: GenerateListingInput = {
       masterProductId: dto.masterProductId,
-      templateId: dto.templateId,
       storeId: dto.storeId,
       categoryName: dto.categoryName,
     };
@@ -99,7 +92,6 @@ export class ListingGenerationController {
   generateBatch(@Body() dto: GenerateBatchDto) {
     const inputs: GenerateListingInput[] = dto.items.map((item) => ({
       masterProductId: item.masterProductId,
-      templateId: item.templateId,
       storeId: item.storeId,
       categoryName: item.categoryName,
     }));
@@ -116,7 +108,6 @@ export class ListingGenerationController {
   generateAndPublish(@Body() dto: GenerateAndPublishDto) {
     const input: GenerateAndPublishInput = {
       masterProductId: dto.masterProductId,
-      templateId: dto.templateId,
       storeIds: dto.storeIds,
       categoryName: dto.categoryName,
       publishImmediately: dto.publishImmediately,

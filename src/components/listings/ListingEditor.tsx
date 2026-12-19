@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
-    Info,
     Save,
     Eye,
     CheckCircle,
@@ -11,7 +10,6 @@ import {
     Loader2,
     AlertTriangle,
     Wand2,
-    FileText,
 } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent } from '../ui/card';
@@ -24,7 +22,6 @@ import {
 } from '../../lib/listingsApi';
 import { useListingDetail } from '../../lib/searchApi';
 import { generateListing, type ListingGenerationResult } from '../../lib/listingGenerationApi';
-import { getTemplates, type ListingTemplate } from '../../lib/templateApi';
 import type { IngestionListingSeed, ProductCondition } from '../../types/platform';
 import type { ListingStatus } from '../../types/listings';
 
@@ -113,15 +110,7 @@ export default function ListingEditor() {
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [saveSuccess, setSaveSuccess] = useState(false);
-    const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
     const [categoryName, setCategoryName] = useState('');
-
-    /* ── Templates (TanStack Query) ─────────────────────── */
-    const { data: templates = [] } = useQuery<ListingTemplate[]>({
-        queryKey: ['templates', 'ebay'],
-        queryFn: () => getTemplates({ channel: 'ebay', active: 'true' }),
-        staleTime: 120_000,
-    });
 
     /* ── AI Generation Mutation ─────────────────────────── */
     const aiGenMutation = useMutation({
@@ -129,7 +118,6 @@ export default function ListingEditor() {
             if (!routeId) throw new Error('Save the listing first before generating AI content.');
             return generateListing({
                 masterProductId: routeId,
-                templateId: selectedTemplateId || undefined,
                 categoryName: categoryName || undefined,
             });
         },
@@ -152,7 +140,6 @@ export default function ListingEditor() {
         }
     }, [isEditMode, existingListing]);
 
-    const confidence = ingestionSeed?.recognition.confidence ?? 94;
     const galleryImages = ingestionSeed?.images ?? [];
 
     const currentVersion = (existingListing as { version?: number } | null)?.version ?? 1;
@@ -266,16 +253,6 @@ export default function ListingEditor() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
                 <div className="lg:col-span-7 flex flex-col gap-4 sm:gap-6 overflow-y-auto lg:pr-4 scrollbar-thin">
 
-                    <div className="bg-blue-900/10 border border-blue-500/20 rounded-lg p-4 flex gap-3">
-                        <Info className="text-blue-400 shrink-0" size={20} />
-                        <div>
-                            <h4 className="text-sm font-medium text-blue-400">AI Generated Content</h4>
-                            <p className="text-xs text-blue-400/80 mt-1">
-                                We&apos;ve populated listing fields from image analysis. Confidence Score: <span className="font-mono">{confidence}%</span>.
-                            </p>
-                        </div>
-                    </div>
-
                     {/* ─── AI Generation Panel ─────────────────────── */}
                     <Card>
                         <CardContent className="p-4 space-y-3">
@@ -283,24 +260,7 @@ export default function ListingEditor() {
                                 <Wand2 size={16} className="text-purple-400" />
                                 <h4 className="text-sm font-medium text-slate-900 dark:text-slate-100">AI Listing Generation</h4>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="text-[10px] text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                                        <FileText size={10} className="inline mr-1" />Template
-                                    </label>
-                                    <select
-                                        value={selectedTemplateId}
-                                        onChange={(e) => setSelectedTemplateId(e.target.value)}
-                                        className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-purple-500/50"
-                                    >
-                                        <option value="">Default template</option>
-                                        {templates.map((t) => (
-                                            <option key={t.id} value={t.id}>
-                                                {t.name} ({t.templateType})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                            <div className="grid grid-cols-1 gap-3">
                                 <div>
                                     <label className="text-[10px] text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
                                         eBay Category

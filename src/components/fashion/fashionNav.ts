@@ -22,8 +22,9 @@ import type { VerticalNavItem } from '../layout/VerticalWorkspaceShell';
 /**
  * Fashion workspace navigation, in menu order. `/fashion` opens the first item
  * the user may see (FashionHomeRedirect). Overview and Store performance were
- * taken out of the Fashion menu on 2026-12-06 at the owner's request; their
- * pages still exist (FashionDashboardPage, StoreOverviewPage) for other verticals.
+ * taken out of the Fashion menu on 2026-12-06 at the owner's request.
+ * StoreOverviewPage is still used by the other verticals; the unused
+ * FashionDashboardPage was deleted on 2026-12-19.
  */
 export const FASHION_NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: TrendingUp, label: 'Sales insights', path: '/fashion/insights', permission: 'fashion.dashboard.view' },

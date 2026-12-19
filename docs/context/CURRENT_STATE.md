@@ -1,5 +1,7 @@
 # Current State
 
+**2026-12-19 (branch `refactor/phase0-cleanup`, not yet released):** Phase 0 cleanup. Removed features that had 0 rows on production and no traffic: Motors Intelligence + its Review Queue, the legacy Ingestion jobs (`/api/ingestion`, the client-side mock `/auto-parts/ingestion`), Automation rules, Listing templates and CSV Import "Delete everything" (`POST /api/catalog-import/clear-all`). Their permissions are gone from the registry and migration `1794000000000-RemoveUnusedFeatures` drops their 13 tables only if all are empty. Dead code removed (`EbayTradingPublishService`, `OpenAiQueueService`, `CrossReferencePipeline`, `ExportRuleController`, unused queues `ingestion`, `openai`, `motors-pipeline`, `ebay-listing-validation`, `ebay-listing-revision`, no-op crons `listing-refresh-48h` and `channel-inventory-sync`). Feature flags now answer at `/api/feature-flags`; JWTs come from the `Authorization` header only. The Auto Parts header bell shows the live unread count. See [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md).
+
 **2026-12-14, 02:38 PKT:** Auto Parts PIM Operations from main `11defc1d` is live on both production services. The additive migration, live frontend bundle, public health, and authentication on both PIM APIs were verified. The existing product master retained 111,060 products. See [the production release](../operations/PIM_OPERATIONS_RELEASE_2026-12-14.md).
 
 **2026-12-14, 21:19 UTC (released: main `a5ec958b`; production backend `pim7-a5ec958b-20261214`, frontend `pim4-02cfa446-20261213`)**: FEBEST added to PIM (21,803 products), KTYPE fitment for 13,710 products, 204,795 WebP images in S3 and 20,769 product image lists updated. Earlier, 2026-12-13 19:10 UTC (superseded; main `d2741a5d`, backend `pim6-d2741a5d-20261213`): PIM fitment from the US MVL title match: 44,894 products, 46,543 `mvl` rows; ready 21,483. Earlier, 17:44 UTC (superseded; main `8947ce32`, backend `pim5-8947ce32-20261213`): Category names only from eBay Motors trees (the 85 foreign ones were reverted earlier the same day). Backend healthy, 0 errors since start, the three production settings kept. The weekly listing sync continues; in-flight account syncs were restarted by BullMQ.
@@ -1068,7 +1070,6 @@ The Auto Parts sidebar Catalog link also resolves to the canonical
 - eBay multi-account OAuth and multi-store integration
 - Catalog CSV import with BullMQ processing
 - AI enrichment pipeline (OpenAI vision + text)
-- Motors Intelligence attribute extraction and review
 - Inventory ledger with allocation tracking
 - Order import and management
 - Notifications via WebSocket (Socket.IO)
@@ -1086,7 +1087,7 @@ The Auto Parts sidebar Catalog link also resolves to the canonical
 - **Notifications** (in-app + WebSocket)
 - **Audit trail**
 - **White-label** branding (super_admin only)
-- **Templates, settings, pricing rules**
+- **Settings, pricing rules** (listing templates removed 2026-12-19)
 
 ## What Is Planned But Not Built
 
@@ -1099,18 +1100,16 @@ The Auto Parts sidebar Catalog link also resolves to the canonical
 ## What Is Partially Working
 
 - **AI listing generation** — quality unverified
-- **Motors Intelligence pipeline** — active but needs verification
-- **Ingestion pipeline** — core works, edge cases unverified
+- **Enrichment pipeline** (`/api/pipeline`) — core works, edge cases unverified (Motors Intelligence and the legacy ingestion jobs were removed 2026-12-19)
 - **Forgot password flow** — UI exists, backend reset unverified
-- **Feature flags** — backend exists, double-prefix route issue
-- **Export rules** — backend exists, double-prefix route issue
+- **Feature flags** — backend exists at `/api/feature-flags` (double prefix fixed 2026-12-19)
+- **Export rules** — `ExportRuleService` only; its unused controller was removed 2026-12-19
 - **Channels beyond eBay** — scaffolding only
 - **Tenant/org isolation** — inconsistent row-level enforcement
 - **eBay token refresh** — works but fragile against live API
 
 ## What Is Broken
 
-- **Double `/api` prefix** on two controllers (feature-flags, export-rules) — routes resolve at `/api/api/...`
 - **Sparse automated tests** — 24 backend specs (unit only), 0 e2e, 0 frontend tests
 - **DB typing issues** — TEXT-typed price/quantity columns partially fixed by migration
 - **Missing foreign keys** on some entity relationships

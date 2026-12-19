@@ -72,7 +72,7 @@ accepted, 30+ days, buyer-paid shipping → seller-paid via Account API
 are only needed if the token lacks `sell.account` scope or eBay rejects the
 update/create call.
 
-**SellerPundit policy gap (`SellerPundit_API_Reference.docx`):** Documents only
+**SellerPundit policy gap (`docs/reference/SellerPundit_API_Reference.docx`):** Documents only
 five endpoints (login, `get-all-policies`, `get-all-catalogue`, `get-all-tokens`,
 `bulk-create-using-api`) with **no response schemas**, no `policy_details` shape,
 no `tokenId` / `marketPlaceId` on bulk-create (required in production), no

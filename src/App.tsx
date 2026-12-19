@@ -33,7 +33,6 @@ const CatalogImportDashboard = lazy(() => import('./components/catalog-import/Ca
 const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/CatalogMotorsFiltersPage'));
 const EbayPublishWizardPage = lazy(() => import('./components/catalog/EbayPublishWizardPage'));
 const CatalogProductDetail = lazy(() => import('./components/catalog/CatalogProductDetail'));
-const IngestionManager = lazy(() => import('./components/ingestion/IngestionManager'));
 const OrdersPage = lazy(() => import('./components/orders/OrdersPage'));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage'));
 const EbayStoresSettingsPage = lazy(() => import('./components/settings/EbayStoresSettingsPage'));
@@ -41,13 +40,7 @@ const EbayPolicyMappingPage = lazy(() => import('./components/settings/EbayPolic
 const EbayStoreDetailPage = lazy(() => import('./components/settings/EbayStoreDetailPage'));
 const NotificationsPage = lazy(() => import('./components/notifications/NotificationsPage'));
 const SkuDetailPage = lazy(() => import('./components/sku/SkuDetailPage'));
-const AutomationRulesPage = lazy(() => import('./components/automation/AutomationRulesPage'));
-const TemplateManagerPage = lazy(() => import('./components/templates/TemplateManagerPage'));
 const AuditTrailPage = lazy(() => import('./components/audit/AuditTrailPage'));
-const MotorsDashboard = lazy(() => import('./components/motors/MotorsDashboard'));
-const MotorsProductDetail = lazy(() => import('./components/motors/MotorsProductDetail'));
-const ReviewQueue = lazy(() => import('./components/motors/ReviewQueue'));
-const AIUploadWizard = lazy(() => import('./components/motors/AIUploadWizard'));
 const PipelinePage = lazy(() => import('./components/pipeline/PipelinePage'));
 const EbayPreviewPage = lazy(() => import('./components/preview/EbayPreviewPage'));
 const InventoryManager = lazy(() => import('./components/inventory/InventoryManager'));
@@ -142,7 +135,11 @@ function AutoPartsRoutes() {
         <Route path="listings/new" element={protect('listings.create', <SingleListingPipeline />)} />
         <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
         <Route path="listings/:id/history" element={protect('listings.view', <RevisionHistory />)} />
-        <Route path="ingestion" element={protect('ingestion.view', <IngestionManager />)} />
+        {/* Ingestion, Motors Intel (+ review queue), Automation and Templates were removed on
+            2026-12-19 (never used on prod); old links land on the workspace home. */}
+        {['ingestion', 'motors/*', 'automation', 'templates'].map((path) => (
+            <Route key={path} path={path} element={<Navigate to="/auto-parts" replace />} />
+        ))}
         <Route path="fitment" element={protect('fitment.view', <FitmentManager />)} />
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
         <Route path="catalog" element={protect('catalog.view', <CatalogManager />)} />
@@ -174,15 +171,9 @@ function AutoPartsRoutes() {
         <Route path="settings/integrations/ebay" element={protect('ebay.view', <EbayStoresSettingsPage />)} />
         <Route path="settings/integrations/ebay/:accountId" element={protect('ebay.view', <EbayStoreDetailPage />)} />
         <Route path="settings/integrations/ebay/:accountId/policies" element={protect('ebay.manage', <EbayPolicyMappingPage />)} />
-        <Route path="automation" element={protect('automation.view', <AutomationRulesPage />)} />
-        <Route path="templates" element={protect('templates.view', <TemplateManagerPage />)} />
         <Route path="audit" element={protect('audit.view', <AuditTrailPage />)} />
         <Route path="notifications" element={protect('notifications.view', <NotificationsPage />)} />
         <Route path="sku/:id" element={protect('catalog.view', <SkuDetailPage />)} />
-        <Route path="motors" element={protect('motors.view', <MotorsDashboard />)} />
-        <Route path="motors/upload" element={protect('motors.manage', <AIUploadWizard />)} />
-        <Route path="motors/review" element={protect('motors.review', <ReviewQueue />)} />
-        <Route path="motors/:id" element={protect('motors.view', <MotorsProductDetail />)} />
         <Route path="pipeline" element={protect('pipeline.view', <PipelinePage />)} />
         <Route path="image-drive" element={protect('image_drive.view', <ImageDrivePage />)} />
         <Route path="preview" element={protect('listings.view', <EbayPreviewPage />)} />

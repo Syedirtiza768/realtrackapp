@@ -10,12 +10,6 @@ import {
     Loader2,
     Store,
     Layers,
-    Radio,
-    FileSpreadsheet,
-    Cpu,
-    CheckCircle2,
-    XCircle,
-    Zap,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -68,14 +62,6 @@ interface MultiStoreMetrics {
     demoSimulations: { operationType: string; channel: string; count: string; successCount: string }[];
 }
 
-interface PipelineStats {
-    totalJobs: number;
-    completedJobs: number;
-    failedJobs: number;
-    processingJobs: number;
-    avgProcessingTime: number;
-}
-
 interface AiEnhancementStats {
     totalCount: number;
     byType: { type: string; count: string }[];
@@ -104,7 +90,6 @@ export default function Dashboard() {
     const [lowStock, setLowStock] = useState<InventoryAlert[]>([]);
     const [outOfStock, setOutOfStock] = useState<InventoryAlert[]>([]);
     const [multiStore, setMultiStore] = useState<MultiStoreMetrics | null>(null);
-    const [pipelineStats, setPipelineStats] = useState<PipelineStats | null>(null);
     const [aiStats, setAiStats] = useState<AiEnhancementStats | null>(null);
     const [loading, setLoading] = useState(true);
     const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
@@ -128,13 +113,12 @@ export default function Dashboard() {
 
             const summaryQs = selectedStoreId ? `?storeId=${encodeURIComponent(selectedStoreId)}` : '';
 
-            const [sumRes, actRes, chRes, invRes, msRes, pipeRes, aiStatsRes] = await Promise.all([
+            const [sumRes, actRes, chRes, invRes, msRes, aiStatsRes] = await Promise.all([
                 safeFetch<DashboardSummary>(`${API}/dashboard/summary${summaryQs}`, defaultSummary),
                 safeFetch<{ items?: AuditLogItem[] }>(`${API}/dashboard/activity?limit=8`, { items: [] }),
                 safeFetch<{ channels?: ChannelHealthRow[] }>(`${API}/dashboard/channel-health`, { channels: [] }),
                 safeFetch<{ lowStock?: InventoryAlert[]; outOfStock?: InventoryAlert[] }>(`${API}/dashboard/inventory-alerts`, { lowStock: [], outOfStock: [] }),
                 safeFetch<MultiStoreMetrics>(`${API}/dashboard/multi-store`, { stores: [], instances: [], aiEnhancements: [], demoSimulations: [] }),
-                safeFetch<{ stats: PipelineStats }>(`${API}/ingestion/stats`, { stats: { totalJobs: 0, completedJobs: 0, failedJobs: 0, processingJobs: 0, avgProcessingTime: 0 } }),
                 safeFetch<AiEnhancementStats>(`${API}/ai-enhancements/stats`, { totalCount: 0, byType: [], byStatus: [], avgConfidence: 0 }),
             ]);
             setSummary(sumRes);
@@ -143,7 +127,6 @@ export default function Dashboard() {
             setLowStock(invRes.lowStock ?? []);
             setOutOfStock(invRes.outOfStock ?? []);
             setMultiStore(msRes);
-            setPipelineStats(pipeRes.stats ?? pipeRes as unknown as PipelineStats);
             setAiStats(aiStatsRes);
             setLastRefresh(new Date());
         } catch (e) {
@@ -338,8 +321,8 @@ export default function Dashboard() {
             </div>
 
             {/* Multi-Store & AI Metrics */}
-            {multiStore && (multiStore.stores.length > 0 || multiStore.aiEnhancements.length > 0 || multiStore.demoSimulations.length > 0) && (
-                <div className="grid gap-3 sm:gap-4 grid-cols-1 lg:grid-cols-3">
+            {multiStore && (multiStore.stores.length > 0 || multiStore.aiEnhancements.length > 0) && (
+                <div className="grid gap-3 sm:gap-4 grid-cols-1 lg:grid-cols-2">
                     {/* Store Overview */}
                     <Card>
                         <CardHeader>
@@ -409,93 +392,11 @@ export default function Dashboard() {
                         </CardContent>
                     </Card>
 
-                    {/* Demo Simulations */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Radio className="h-4 w-4 text-amber-500" />
-                                Demo Mode Activity
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            {multiStore.demoSimulations.length === 0 ? (
-                                <p className="text-sm text-slate-500 dark:text-slate-400 py-2">No simulations logged</p>
-                            ) : (
-                                <div className="space-y-2">
-                                    {multiStore.demoSimulations.map((d) => (
-                                        <div key={`${d.operationType}-${d.channel}`} className="flex items-center justify-between text-xs">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-slate-500 dark:text-slate-300 capitalize">{d.channel}</span>
-                                                <span className="text-slate-500 dark:text-slate-400">{(d.operationType ?? '').replace(/_/g, ' ')}</span>
-                                            </div>
-                                            <div className="flex items-center gap-1">
-                                                <span className="text-slate-500 dark:text-slate-400 font-mono">{d.count}</span>
-                                                <span className="text-emerald-500 text-[10px]">({d.successCount} ok)</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
                 </div>
             )}
 
-            {/* Pipeline & AI Processing Stats */}
-            <div className="grid gap-3 sm:gap-4 grid-cols-1 lg:grid-cols-2">
-                {/* Ingestion Pipeline Stats */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <FileSpreadsheet className="h-4 w-4 text-cyan-500" />
-                            Ingestion Pipeline
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {(!pipelineStats || pipelineStats.totalJobs === 0) ? (
-                            <p className="text-sm text-slate-500 dark:text-slate-400 py-2">No pipeline jobs recorded yet</p>
-                        ) : (
-                            <div className="space-y-3">
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="bg-slate-100/50 dark:bg-slate-800/50 rounded-lg p-3">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <Cpu className="h-3 w-3 text-slate-500 dark:text-slate-400" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Total Jobs</span>
-                                        </div>
-                                        <span className="text-lg font-bold text-slate-600 dark:text-slate-200">{pipelineStats.totalJobs}</span>
-                                    </div>
-                                    <div className="bg-slate-100/50 dark:bg-slate-800/50 rounded-lg p-3">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Completed</span>
-                                        </div>
-                                        <span className="text-lg font-bold text-emerald-500">{pipelineStats.completedJobs}</span>
-                                    </div>
-                                    <div className="bg-slate-100/50 dark:bg-slate-800/50 rounded-lg p-3">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <XCircle className="h-3 w-3 text-red-500" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Failed</span>
-                                        </div>
-                                        <span className="text-lg font-bold text-red-500">{pipelineStats.failedJobs}</span>
-                                    </div>
-                                    <div className="bg-slate-100/50 dark:bg-slate-800/50 rounded-lg p-3">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <Zap className="h-3 w-3 text-amber-500" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Processing</span>
-                                        </div>
-                                        <span className="text-lg font-bold text-amber-500">{pipelineStats.processingJobs}</span>
-                                    </div>
-                                </div>
-                                {pipelineStats.avgProcessingTime > 0 && (
-                                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                                        Avg processing time: {(pipelineStats.avgProcessingTime / 1000).toFixed(1)}s
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
+            {/* AI Processing Stats */}
+            <div className="grid gap-3 sm:gap-4 grid-cols-1">
                 {/* AI Enhancement Stats */}
                 <Card>
                     <CardHeader>

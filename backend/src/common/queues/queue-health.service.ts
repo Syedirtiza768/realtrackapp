@@ -3,10 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 
 export const MONITORED_QUEUE_NAMES = [
-  'ingestion',
   'pipeline',
   'catalog-import',
-  'openai',
   'channels',
   'inventory',
   'orders',
@@ -14,7 +12,6 @@ export const MONITORED_QUEUE_NAMES = [
   'storage-cleanup',
   'storage-thumbnails',
   'fitment',
-  'motors-pipeline',
   'listing-optimization',
   'ebay-listing-publish',
   'ebay-order-sync',

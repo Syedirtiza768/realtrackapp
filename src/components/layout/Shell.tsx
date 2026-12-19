@@ -1,23 +1,18 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   LayoutDashboard,
-  Camera,
   PlusCircle,
   ScanLine,
   Database,
   Settings,
   Package,
-  Search,
   Bell,
   Menu,
   X,
-  Zap,
-  FileText,
   ScrollText,
   Layers,
   Upload,
   Cpu,
-  ClipboardList,
   Workflow,
   Eye,
   Car,
@@ -34,6 +29,8 @@ import {
   Bot,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { fetchWithAuth } from "../../lib/authApi";
 import { useAuth } from "../auth/AuthContext";
 import { useBranding } from "../../contexts/BrandingContext";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -99,27 +96,6 @@ const NAV_ITEMS: NavItem[] = [
     absolute: true,
   },
 
-  {
-    icon: Camera,
-    label: "Ingestion",
-    path: "/ingestion",
-    permission: "ingestion.view",
-    moduleKey: "ingestion",
-  },
-  {
-    icon: Cpu,
-    label: "Motors Intel",
-    path: "/motors",
-    permission: "motors.view",
-    moduleKey: "motors",
-  },
-  {
-    icon: ClipboardList,
-    label: "Review Queue",
-    path: "/motors/review",
-    permission: "motors.review",
-    moduleKey: "motors/review",
-  },
   {
     icon: PlusCircle,
     label: "Add Part",
@@ -247,32 +223,11 @@ const NAV_ITEMS: NavItem[] = [
     moduleKey: "orders",
   },
   {
-    icon: Zap,
-    label: "Automation",
-    path: "/automation",
-    permission: "automation.view",
-    moduleKey: "automation",
-  },
-  {
-    icon: FileText,
-    label: "Templates",
-    path: "/templates",
-    permission: "templates.view",
-    moduleKey: "templates",
-  },
-  {
     icon: ScrollText,
     label: "Audit Trail",
     path: "/audit",
     permission: "audit.view",
     moduleKey: "audit",
-  },
-  {
-    icon: Bell,
-    label: "Notifications",
-    path: "/notifications",
-    permission: "notifications.view",
-    moduleKey: "notifications",
   },
   {
     icon: Settings,
@@ -450,6 +405,36 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
   );
 }
 
+/** Header bell: links to Notifications and shows the real unread count. */
+function NotificationsBell() {
+  const { has } = usePermissions();
+  const canView = has("notifications.view");
+  const { data } = useQuery({
+    queryKey: ["notifications", "unread-count"],
+    queryFn: () => fetchWithAuth<{ count: number }>("/api/notifications/unread-count"),
+    enabled: canView,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  if (!canView) return null;
+  const count = data?.count ?? 0;
+  return (
+    <Link
+      to="/auto-parts/notifications"
+      className="relative p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 transition-colors"
+      aria-label={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
+      title="Notifications"
+    >
+      <Bell size={20} />
+      {count > 0 && (
+        <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold leading-[18px] text-center">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export default function Shell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -519,9 +504,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
         <header className="h-14 sm:h-16 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm flex items-center justify-between px-3 sm:px-4 lg:px-6 sticky top-0 z-30 gap-2 shrink-0">
-          {/* Left: hamburger + search */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-xl">
-            {/* Hamburger — mobile/tablet only */}
+          {/* Left: hamburger (mobile/tablet) */}
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <button
               onClick={() => setMobileNavOpen(true)}
               className="lg:hidden p-2 -ml-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
@@ -529,43 +513,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             >
               <Menu size={22} />
             </button>
-
-            <div className="relative flex-1 min-w-0">
-              <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400"
-                size={16}
-              />
-              <input
-                type="text"
-                placeholder="Search inventory, listings, parts..."
-                className="w-full bg-slate-100 dark:bg-slate-800 border-none rounded-lg pl-9 pr-4 py-2 text-sm text-slate-700 dark:text-slate-200 focus:ring-1 focus:outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                style={{
-                  ["--tw-ring-color" as string]: "var(--brand-primary)",
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.boxShadow =
-                    "0 0 0 1px var(--brand-primary)";
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.boxShadow = "";
-                }}
-              />
-            </div>
           </div>
 
-          {/* Right: status indicators */}
+          {/* Right: notifications (the old search box, always-on red dot and
+              hardcoded "Systems Operational" badge did nothing; removed 2026-12-19) */}
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-            <button className="relative p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 transition-colors">
-              <Bell size={20} />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border border-white dark:border-slate-900" />
-            </button>
-            <div className="hidden sm:block h-6 w-px bg-slate-200 dark:bg-slate-800" />
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                Systems Operational
-              </span>
-            </div>
+            <NotificationsBell />
           </div>
         </header>
 

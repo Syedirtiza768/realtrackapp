@@ -57,15 +57,11 @@ src/components/
 ├── listings/           # Listing editor, revision history
 ├── catalog/            # Catalog manager, bulk actions, eBay publish
 ├── catalog-import/     # CSV import, motors filters
-├── ingestion/          # Ingestion manager UI
 ├── pipeline/           # Pipeline wizard
-├── motors/             # Motors dashboard, review queue, AI upload
 ├── fitment/            # Fitment manager, VIN listings
 ├── inventory/          # Inventory manager
 ├── orders/             # Orders page
 ├── settings/           # Settings pages (general, eBay, users, permissions)
-├── templates/          # Template manager
-├── automation/         # Automation rules
 ├── notifications/      # Notifications page
 ├── audit/              # Audit trail
 ├── sku/                # SKU detail page
@@ -83,7 +79,6 @@ src/components/
 | `listingsApi.ts` | Listings API client |
 | `catalogImportApi.ts` | Catalog import API |
 | `catalogProductsApi.ts` | Catalog products API |
-| `motorsApi.ts` | Motors intelligence API |
 | `ebayIntegrationsApi.ts` | eBay integration API |
 | `multiStoreApi.ts` | Multi-store API |
 | `fitmentApi.ts` | Fitment API |
@@ -92,8 +87,6 @@ src/components/
 | `inventoryApi.ts` | Inventory API |
 | `channelsApi.ts` | Channels API |
 | `publishApi.ts` | Publish operations API |
-| `pricingApi.ts` | Pricing intelligence API |
-| `templateApi.ts` | Templates API |
 | `pipelineApi.ts` | Pipeline API |
 | `listingGenerationApi.ts` | AI listing generation API |
 | `rbacApi.ts` | RBAC admin API |
@@ -101,12 +94,9 @@ src/components/
 | `partsSearchApi.ts` | Parts Search portal API (`/api/parts-search`) |
 
 | `searchApi.ts` | Search API |
-| `ingestionAdapters.ts` | Ingestion adapters |
-| `ingestionPipeline.ts` | Ingestion pipeline helpers |
 | `persistence.ts` | Local storage helpers |
 | `sanitize.ts` | Sanitization utilities |
 | `ebayFileExchangeParser.ts` | eBay file parsing |
-| `catalogDestructiveUi.ts` | Deprecated; use RBAC for delete UI |
 | `listingsQueryHooks.ts` | React Query hooks for listings |
 
 ### Contexts (`src/contexts/`)
@@ -166,12 +156,11 @@ module-name/
 |--------|------|-----------|---------|
 | **auth** | `auth/` | `auth.controller.ts`, `auth.service.ts`, `jwt.strategy.ts`, `user-organization.service.ts` | JWT auth, login, register, user management |
 | **rbac** | `rbac/` | `permission-registry.ts`, `rbac.service.ts`, `rbac-admin.controller.ts`, `guards/permissions.guard.ts` | Roles, permissions, access control |
-| **listings** | `listings/` | `listings.controller.ts`, `listings-v2.controller.ts`, `listing-generation.controller.ts`, `export-rule.controller.ts`, `listing-record.entity.ts` | Listing CRUD, revisions, AI generation |
+| **listings** | `listings/` | `listings.controller.ts`, `listings-v2.controller.ts`, `listing-generation.controller.ts`, `listing-record.entity.ts` | Listing CRUD, revisions, AI generation |
 | **listing-optimization** | `listing-optimization/` | `listing-optimization.processor.ts` | Listing optimization queue |
-| **ingestion** | `ingestion/` | `ingestion.controller.ts`, `pipeline.controller.ts`, `processors/ingestion.processor.ts`, `processors/pipeline.processor.ts` | Image/AI ingestion pipeline |
+| **ingestion** | `ingestion/` | `pipeline.controller.ts`, `pipeline.service.ts`, `processors/pipeline.processor.ts`, `image-enrichment/` | Enrichment pipeline and image enrichment (legacy `/api/ingestion` jobs removed 2026-12-19) |
 | **catalog-import** | `catalog-import/` | `catalog-import.controller.ts`, `catalog-product.controller.ts`, `compliance.controller.ts`, `processors/csv-import.processor.ts` | CSV import, compliance |
 | **fitment** | `fitment/` | `fitment.controller.ts`, `processors/fitment-import.processor.ts` | Vehicle fitment (YMMT) |
-| **motors-intelligence** | `motors-intelligence/` | `motors-intelligence.controller.ts`, `review-queue.controller.ts`, `processors/motors-pipeline.processor.ts` | AI attribute extraction |
 | **channels** | `channels/` | `channels.controller.ts`, `stores.controller.ts`, `ai-enhancement.controller.ts`, `ebay-publish.controller.ts`, `processors/channel-publish.processor.ts` | Marketplace channel abstraction |
 | **integrations/ebay** | `integrations/ebay/` | `controllers/integrations-ebay.controller.ts`, `controllers/ebay-multi-store.controller.ts`, `services/ebay-integrations-oauth.service.ts`, `services/ebay-sync.service.ts`, `processors/` | eBay OAuth, multi-store, sync |
 | **inventory** | `inventory/` | `inventory.controller.ts`, `processors/inventory-sync.processor.ts` | Inventory ledger, allocations |
@@ -180,15 +169,15 @@ module-name/
 | **fashion-insights** | `fashion-insights/` | `fashion-insights.controller.ts`, `fashion-insights-sync.service.ts` | Fashion sales dashboard: 3Dsellers baseline + live eBay sync (2026-12-06) |
 | **settings** | `settings/` | `settings.controller.ts` | Tenant settings, pricing rules |
 | **client-settings** | `client-settings/` | `client-settings.controller.ts` | White-label branding |
-| **automation** | `automation/` | `automation.controller.ts` | Automation rules |
-| **templates** | `templates/` | `template.controller.ts` | Listing templates |
 | **notifications** | `notifications/` | `notifications.controller.ts`, `notifications.gateway.ts` | WebSocket notifications |
 | **storage** | `storage/` | `storage.controller.ts`, `processors/thumbnail.processor.ts`, `processors/cleanup.processor.ts` | S3 assets, thumbnails |
 | **health** | `health/` | `health.controller.ts` | Health checks (@Public) |
 | **pricing-intelligence** | `pricing-intelligence/` | `pricing-intelligence.controller.ts` | Pricing rules |
-| **common/openai** | `common/openai/` | `openai-queue.service.ts` | OpenAI client, queued calls |
+| **common/openai** | `common/openai/` | `openai.service.ts`, `pipelines/` | OpenAI client and AI pipelines |
 | **common/scheduler** | `common/scheduler/` | `scheduler.service.ts` | Cron jobs feeding queues |
-| **common/feature-flags** | `common/feature-flags/` | `feature-flag.controller.ts`, `feature-flag.entity.ts` | Feature flags |
+| **common/feature-flags** | `common/feature-flags/` | `feature-flag.controller.ts`, `feature-flag.entity.ts` | Feature flags (`/api/feature-flags`) |
+
+> Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)): backend modules `motors-intelligence/`, `automation/`, `templates/`, the legacy ingestion controller/service/processor and `ingestion/ai/`, `ExportRuleController`, `EbayTradingPublishService`, `OpenAiQueueService`; frontend folders `ingestion/`, `motors/`, `templates/`, `automation/`, `pricing/` and `motorsApi.ts`, `templateApi.ts`, `pricingApi.ts`. `EbayCategoryMapping` moved to `channels/ebay/entities/`.
 
 ### Migrations (`migrations/`)
 
@@ -333,8 +322,7 @@ docker/
 - `backend/src/inventory/entities/inventory-ledger.entity.ts`
 
 ### Motors
-- `backend/src/motors-intelligence/entities/motors-product.entity.ts`
-- `backend/src/motors-intelligence/entities/product-candidate.entity.ts`
+- Motors Intelligence entities were removed 2026-12-19. `backend/src/channels/ebay/entities/ebay-category-mapping.entity.ts` (`ebay_category_mappings`) is the surviving table from that schema.
 
 ---
 

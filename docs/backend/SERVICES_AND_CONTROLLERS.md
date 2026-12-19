@@ -15,16 +15,11 @@
 | `ListingsController` | `listings/listings.controller.ts` | `/api/listings` | CRUD, revisions |
 | `ListingsV2Controller` | `listings/listings-v2.controller.ts` | `/api/v2/listings` | Cached listing list |
 | `ListingGenerationController` | `listings/listing-generation.controller.ts` | `/api/listings` | AI generation |
-| `ExportRuleController` ⚠️ | `listings/export-rule.controller.ts` | `/api/api/export-rules` | Export rules CRUD |
 | `CatalogImportController` | `catalog-import/catalog-import.controller.ts` | `/api/catalog-import` | Upload, jobs |
 | `CatalogProductController` | `catalog-import/catalog-product.controller.ts` | `/api/catalog-products` | Products CRUD |
 | `ComplianceController` | `catalog-import/controllers/compliance.controller.ts` | `/api/catalog-import/compliance` | Check, status |
-| `IngestionController` | `ingestion/ingestion.controller.ts` | `/api/ingestion` | Upload, jobs |
 | `PipelineController` | `ingestion/pipeline.controller.ts` | `/api/pipeline` | Run, jobs |
 | `ImageEnrichmentController` | `ingestion/image-enrichment/` | `/api/pipeline/images` | Enrich |
-| `ReviewController` | `ingestion/review/` | `/api/ingestion/review` | Approve, reject |
-| `MotorsIntelligenceController` | `motors-intelligence/controllers/` | `/api/motors-intelligence` | List, upload, extract |
-| `ReviewQueueController` | `motors-intelligence/controllers/` | `/api/motors-intelligence/review` | Approve, correct |
 | `FitmentController` | `fitment/fitment.controller.ts` | `/api/fitment` | Makes, models, years, VIN |
 | `ChannelsController` | `channels/channels.controller.ts` | `/api/channels` | Connections CRUD |
 | `StoresController` | `channels/stores.controller.ts` | `/api/stores` | Stores CRUD |
@@ -37,16 +32,14 @@
 | `DashboardController` | `dashboard/dashboard.controller.ts` | `/api/dashboard` | KPIs, sales, audit-logs |
 | `SettingsController` | `settings/settings.controller.ts` | `/api/settings` | Settings, pricing rules |
 | `ClientSettingsController` | `client-settings/client-settings.controller.ts` | `/api/client-settings` | White-label (super_admin) |
-| `AutomationController` | `automation/automation.controller.ts` | `/api/automation-rules` | CRUD |
-| `TemplateController` | `templates/template.controller.ts` | `/api/templates` | CRUD |
-| `NotificationsController` | `notifications/notifications.controller.ts` | `/api/notifications` | List, read |
+| `NotificationsController` | `notifications/notifications.controller.ts` | `/api/notifications` | List, unread-count, read |
 | `StorageController` | `storage/storage.controller.ts` | `/api/storage` | Upload, download, delete |
 | `HealthController` | `health/health.controller.ts` | `/api/health` | @Public liveness check |
-| `FeatureFlagController` ⚠️ | `common/feature-flags/feature-flag.controller.ts` | `/api/api/feature-flags` | CRUD |
+| `FeatureFlagController` | `common/feature-flags/feature-flag.controller.ts` | `/api/feature-flags` | CRUD |
 | `PricingIntelligenceController` | `pricing-intelligence/pricing-intelligence.controller.ts` | `/api/pricing` | Pricing rules |
 | `SellerPunditEbayController` | `integrations/sellerpundit/` | `/api/integrations/ebay/sellerpundit` | Login, sync, config |
 
-> ⚠️ = Double `/api` prefix issue — see [/docs/architecture/API_CONTRACTS.md](../architecture/API_CONTRACTS.md).
+> The double `/api` prefix issue was resolved 2026-12-19 (`FeatureFlagController` fixed, `ExportRuleController` deleted). Also removed that day (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): `IngestionController`, `ReviewController`, `MotorsIntelligenceController`, `ReviewQueueController`, `AutomationController`, `TemplateController`.
 
 ---
 
@@ -82,7 +75,7 @@ dto/                          # class-validator DTOs
 | eBay | `ebay-inventory.service.ts` | Inventory API operations |
 | eBay | `ebay-order.service.ts` | Order import from eBay |
 | Orders | `order-import-ebay.service.ts` | eBay order import logic |
-| OpenAI | `openai-queue.service.ts` | Queued AI API calls with rate limiting |
+| OpenAI | `openai.service.ts` | OpenAI client (`OpenAiQueueService` removed 2026-12-19) |
 | Scheduler | `scheduler.service.ts` | Cron jobs feeding BullMQ queues |
 
 ---

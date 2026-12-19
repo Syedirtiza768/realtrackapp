@@ -166,14 +166,9 @@ the hold before sending a marketplace request.
 |--------|------|-------------|
 | GET | `/api/v2/listings` | Cached listing list |
 
-### Export Rules ⚠️
+### Export Rules
 
-**Double-prefix**: `/api/api/export-rules`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/api/export-rules` | List export rules | listings.export |
-| POST | `/api/api/export-rules` | Create export rule | listings.export |
+`ExportRuleController` (was served at `/api/api/export-rules`, no callers) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)). `ExportRuleService` is kept.
 
 ---
 
@@ -217,13 +212,7 @@ the hold before sending a marketplace request.
 
 ### Ingestion
 
-**Base**: `/api/ingestion` | `ingestion.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| POST | `/api/ingestion/upload` | Upload images/files | ingestion.create |
-| GET | `/api/ingestion/jobs` | List ingestion jobs | ingestion.view |
-| GET | `/api/ingestion/jobs/:id` | Get job status | ingestion.view |
+`/api/ingestion/*` (legacy ingestion jobs, `ingestion.*`) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 ### Pipeline
 
@@ -244,36 +233,13 @@ the hold before sending a marketplace request.
 
 ### Review Queue
 
-**Base**: `/api/ingestion/review` | `pipeline.review`
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/ingestion/review` | List items for review |
-| POST | `/api/ingestion/review/:id/approve` | Approve item |
-| POST | `/api/ingestion/review/:id/reject` | Reject item |
+`/api/ingestion/review/*` — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 
 ## Motors Intelligence
 
-**Base**: `/api/motors-intelligence` | `motors.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/motors-intelligence` | List motors products | motors.view |
-| GET | `/api/motors-intelligence/:id` | Get product details | motors.view |
-| POST | `/api/motors-intelligence/upload` | Upload for AI processing | motors.manage |
-| POST | `/api/motors-intelligence/:id/extract` | Extract attributes | motors.manage |
-
-### Review Queue
-
-**Base**: `/api/motors-intelligence/review` | `motors.review`
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/motors-intelligence/review` | List review tasks |
-| POST | `/api/motors-intelligence/review/:id/approve` | Approve extraction |
-| POST | `/api/motors-intelligence/review/:id/correct` | Submit correction |
+`/api/motors-intelligence/*` and its review queue (`motors.*`) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 
@@ -725,21 +691,17 @@ Neither case persists targets or sends requests to eBay.
 
 ### Automation
 
-**Base**: `/api/automation-rules` | `automation.*`
-
-CRUD for automation rules (GET, POST, GET/:id, PUT/:id, DELETE/:id).
+`/api/automation-rules` (`automation.*`) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 ### Templates
 
-**Base**: `/api/templates` | `templates.*`
-
-CRUD for listing templates (GET, POST, GET/:id, PUT/:id, DELETE/:id).
+`/api/templates` (listing templates, `templates.*`) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)). `/api/listings/generate*` no longer accepts `templateId`.
 
 ### Notifications
 
 **Base**: `/api/notifications` | `notifications.*`
 
-GET list, PUT `/:id/read`, PUT `/read-all`, DELETE `/:id`. WebSocket on `notifications` namespace.
+GET list, GET `/unread-count` (drives the Auto Parts header bell badge), PATCH `/:id/read`, POST `/mark-all-read`, DELETE `/:id`. WebSocket on `notifications` namespace.
 
 ### Storage
 
@@ -789,11 +751,11 @@ frontend chunks larger folder trees into requests of 50 files or fewer. The
 response reports `uploaded`, retry-safe `skipped`, `unassigned`, and per-folder
 counts.
 
-### Feature Flags ⚠️
+### Feature Flags
 
-**Double-prefix**: `/api/api/feature-flags` | `feature_flags.*`
+**Base**: `/api/feature-flags` | `feature_flags.*`
 
-CRUD at `/api/api/feature-flags`. Manage restricted to `feature_flags.manage` (super_admin only).
+CRUD at `/api/feature-flags` (was double-prefixed at `/api/api/feature-flags` until 2026-12-19). Manage restricted to `feature_flags.manage` (super_admin only).
 
 ---
 
@@ -801,14 +763,7 @@ CRUD at `/api/api/feature-flags`. Manage restricted to `feature_flags.manage` (s
 
 ### Double `/api` Prefix
 
-Two controllers have paths that combine with the global prefix:
-
-| Controller | Declared Path | Effective Path |
-|------------|---------------|----------------|
-| `feature-flag.controller.ts` | `api/feature-flags` | `/api/api/feature-flags` |
-| `export-rule.controller.ts` | `api/export-rules` | `/api/api/export-rules` |
-
-**Action Required**: Verify frontend client calls before fixing.
+Resolved 2026-12-19: `feature-flag.controller.ts` now declares `feature-flags` (served at `/api/feature-flags`); `export-rule.controller.ts` (was `/api/api/export-rules`, no callers) was deleted.
 
 ---
 
@@ -821,7 +776,6 @@ Located in `src/lib/`:
 | Auth | `authApi.ts` | `/api/auth` |
 | Listings | `listingsApi.ts` | `/api/listings` |
 | Catalog | `catalogImportApi.ts` | `/api/catalog-import` |
-| Motors | `motorsApi.ts` | `/api/motors-intelligence` |
 | eBay | `ebayIntegrationsApi.ts` | `/api/integrations/ebay` |
 | Multi-Store | `multiStoreApi.ts` | `/api/ebay` |
 | Orders | `ordersApi.ts` | `/api/orders` |
@@ -831,7 +785,6 @@ Located in `src/lib/`:
 | Settings | `settingsApi.ts` | `/api/settings` |
 | RBAC | `rbacApi.ts` | `/api/rbac` |
 | Image Drive | `imageDriveApi.ts` | `/api/image-drive` |
-| Templates | `templateApi.ts` | `/api/templates` |
 | Pipeline | `pipelineApi.ts` | `/api/pipeline` |
 
 ---

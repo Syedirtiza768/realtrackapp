@@ -1,7 +1,7 @@
 /* ─── CatalogManager ──────────────────────────────────────
  *  State-of-the-art catalogue search system.
- *  Orchestrates: SearchBar, FilterSidebar, ResultsGrid,
- *  DetailModal, ActiveFilterTags, breadcrumbs, sorting.
+ *  Orchestrates: SearchBar, FilterSidebar, CatalogTable,
+ *  CatalogInventoryDetailModal, ActiveFilterTags, breadcrumbs, sorting.
  * ────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

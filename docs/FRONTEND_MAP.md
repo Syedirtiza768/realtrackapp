@@ -79,20 +79,13 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/catalog/import` | `CatalogImportDashboard` | `catalog.import` | CSV import |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
 | `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
-| `/ingestion` | `IngestionManager` | `ingestion.view` | Ingestion dashboard |
 | `/pipeline` | `PipelineWizard` | `pipeline.view` | Pipeline wizard |
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
 | `/inventory` | `InventoryManager` | `inventory.view` | Inventory management; bulk eBay publish via `publishListingIdsToEbay()` → `POST /channels/ebay/publish-by-listings` |
 | `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk operations |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
-| `/motors` | `MotorsDashboard` | `motors.view` | Motors intelligence |
-| `/motors/upload` | `AIUploadWizard` | `motors.manage` | AI upload |
-| `/motors/review` | `ReviewQueue` | `motors.review` | Review queue |
-| `/motors/:id` | `MotorsProductDetail` | `motors.view` | Product detail |
-| `/automation` | `AutomationRulesPage` | `automation.view` | Automation rules |
-| `/templates` | `TemplateManagerPage` | `templates.view` | Listing templates |
-| `/notifications` | `NotificationsPage` | `notifications.view` | Notifications |
+| `/notifications` | `NotificationsPage` | `notifications.view` | Notifications (opened from the header bell, which shows the live unread count; no sidebar item since 2026-12-19) |
 | `/audit` | `AuditTrailPage` | `audit.view` | Audit trail |
 | `/settings` | `SettingsPage` | `settings.view` | General settings |
 | `/settings/client` | `ClientSettingsPage` | (super_admin) | White-label settings |
@@ -103,6 +96,8 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/settings/integrations/ebay/:accountId/policies` | `EbayPolicyMappingPage` | `ebay.manage` | Policy mapping |
 | `/sku/:id` | `SkuDetailPage` | `catalog.view` | SKU detail |
 | `/preview` | `EbayPreviewPage` | `listings.view` | Listing preview |
+
+> **Removed 2026-12-19** (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)): `/ingestion` (`IngestionManager`, a client-side mock), `/motors`, `/motors/upload`, `/motors/review`, `/motors/:id` (Motors Intel + Review Queue), `/automation` and `/templates`. Old links under `/auto-parts/` redirect to `/auto-parts`. The Auto Parts header no longer has the placeholder search box, the always-on red dot or the hardcoded "Systems Operational" badge; the bell links to `/auto-parts/notifications` and shows `GET /api/notifications/unread-count`. The Auto Parts sidebar has 32 items. The Dashboard no longer shows the "Ingestion Pipeline" and "Demo Mode Activity" cards, and CSV Import no longer has "Delete everything" (`POST /api/catalog-import/clear-all` is gone).
 
 ---
 
@@ -172,15 +167,8 @@ src/components/
 ├── catalog-import/     # Catalog import
 │   ├── CatalogImportDashboard.tsx
 │   └── CatalogMotorsFiltersPage.tsx
-├── ingestion/          # Ingestion
-│   └── IngestionManager.tsx
 ├── pipeline/           # Pipeline
 │   └── PipelineWizard.tsx
-├── motors/             # Motors intelligence
-│   ├── MotorsDashboard.tsx
-│   ├── MotorsProductDetail.tsx
-│   ├── ReviewQueue.tsx
-│   └── AIUploadWizard.tsx
 ├── fitment/            # Fitment
 │   ├── FitmentManager.tsx
 │   └── VinListingsPage.tsx
@@ -196,10 +184,6 @@ src/components/
 │   ├── EbayStoresSettingsPage.tsx
 │   ├── EbayStoreDetailPage.tsx
 │   └── EbayPolicyMappingPage.tsx
-├── templates/          # Templates
-│   └── TemplateManagerPage.tsx
-├── automation/         # Automation
-│   └── AutomationRulesPage.tsx
 ├── notifications/      # Notifications
 │   └── NotificationsPage.tsx
 ├── audit/              # Audit
@@ -225,7 +209,6 @@ src/components/
 | `listingsApi.ts` | Listings API | `/api/listings` |
 | `catalogImportApi.ts` | Catalog import | `/api/catalog-import` |
 | `catalogProductsApi.ts` | Catalog products | `/api/catalog-products` |
-| `motorsApi.ts` | Motors intelligence | `/api/motors-intelligence` |
 | `ebayIntegrationsApi.ts` | eBay integrations | `/api/integrations/ebay` |
 | `multiStoreApi.ts` | Multi-store | `/api/ebay` |
 | `ordersApi.ts` | Orders | `/api/orders` |
@@ -234,8 +217,6 @@ src/components/
 | `fitmentVinListingsApi.ts` | VIN listings | `/api/fitment/vin` |
 | `channelsApi.ts` | Channels | `/api/channels` |
 | `publishApi.ts` | Publishing | `/api/channels/ebay` |
-| `pricingApi.ts` | Pricing | `/api/pricing` |
-| `templateApi.ts` | Templates | `/api/templates` |
 | `pipelineApi.ts` | Pipeline | `/api/pipeline` |
 | `listingGenerationApi.ts` | AI generation | `/api/listings` |
 | `rbacApi.ts` | RBAC admin | `/api/rbac` |
@@ -253,11 +234,10 @@ src/components/
 | `permissions.ts` | Permission checking utilities |
 | `persistence.ts` | LocalStorage helpers |
 | `sanitize.ts` | Input sanitization |
-| `ingestionAdapters.ts` | Ingestion data adapters |
-| `ingestionPipeline.ts` | Pipeline helpers |
 | `listingsQueryHooks.ts` | React Query hooks for listings |
-| `catalogDestructiveUi.ts` | Deprecated; destructive UI uses RBAC (`listings.delete` / `catalog.clear`) |
 | `ebayFileExchangeParser.ts` | eBay file parsing |
+
+`motorsApi.ts`, `templateApi.ts`, `pricingApi.ts`, `ingestionAdapters.ts`, `ingestionPipeline.ts`, `catalogDestructiveUi.ts` and `types/catalog.ts` were deleted 2026-12-19 (unused or tied to removed pages).
 
 ---
 
@@ -398,9 +378,9 @@ export default defineConfig({
 
 | Variable | Purpose |
 |----------|---------|
-| `VITE_INGESTION_PROVIDER` | `mock` or `api` |
-| `VITE_INGESTION_API_BASE_URL` | API base when provider is `api` |
-| `VITE_INGESTION_HEALTH_PATH` | Health check path |
+| `VITE_INGESTION_PROVIDER` | Unused since 2026-12-19 (the ingestion mock that read it was removed; still declared in `src/vite-env.d.ts`) |
+| `VITE_INGESTION_API_BASE_URL` | Unused since 2026-12-19 |
+| `VITE_INGESTION_HEALTH_PATH` | Unused since 2026-12-19 |
 
 ---
 
@@ -475,7 +455,7 @@ At the owner's request the Fashion menu no longer shows **Overview** (`/fashion`
 (`FASHION_NAV`, used by `FashionShell`). `/fashion` renders `FashionHomeRedirect`, which opens the first menu item
 the user's permissions allow (Sales insights for anyone with `fashion.dashboard.view`), so login, the workspace
 switcher and the landing page still work. `/fashion/store-overview` redirects to `/fashion`. `FashionDashboardPage.tsx`
-is kept but not routed; Auto Parts and B&I keep their Overview and Store performance pages.
+was kept but not routed until 2026-12-19, when it was deleted as dead code; Auto Parts and B&I keep their Overview and Store performance pages.
 
 ## Fashion sales insights (2026-12-06)
 

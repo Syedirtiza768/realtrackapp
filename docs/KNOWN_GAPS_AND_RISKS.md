@@ -12,7 +12,7 @@
 
 ### R1: Double `/api` Prefix Routing
 
-**Status**: Needs verification  
+**Status**: Resolved 2026-12-19 — `FeatureFlagController` now serves `/api/feature-flags`; `ExportRuleController` (no callers) was deleted. The notes below are historical. See [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md).  
 **Likelihood**: Medium  
 **Impact**: Medium
 

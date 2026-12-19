@@ -12,8 +12,6 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
-  X,
-  AlertTriangle,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -27,13 +25,11 @@ import {
   startImport,
   cancelImport,
   retryImport,
-  clearAllCatalog,
   useImportList,
   useImportDetail,
   useImportStats,
   getCatalogFields,
 } from '../../lib/catalogImportApi';
-import Can from '../auth/Can';
 import type {
   CatalogField,
   CatalogImport,
@@ -70,10 +66,6 @@ export default function CatalogImportDashboard() {
 
   const [startImportError, setStartImportError] = useState<string | null>(null);
 
-  const [clearCatalogOpen, setClearCatalogOpen] = useState(false);
-  const [clearCatalogPhrase, setClearCatalogPhrase] = useState('');
-  const [clearCatalogBusy, setClearCatalogBusy] = useState(false);
-  const [clearCatalogError, setClearCatalogError] = useState<string | null>(null);
 
   /* ── When import finishes, leave processing step (must not run in render) ─ */
   useEffect(() => {
@@ -186,47 +178,6 @@ export default function CatalogImportDashboard() {
     [refreshList],
   );
 
-  const openClearCatalogModal = useCallback(() => {
-    setClearCatalogPhrase('');
-    setClearCatalogError(null);
-    setClearCatalogOpen(true);
-  }, []);
-
-  const closeClearCatalogModal = useCallback(() => {
-    if (clearCatalogBusy) return;
-    setClearCatalogOpen(false);
-    setClearCatalogPhrase('');
-    setClearCatalogError(null);
-  }, [clearCatalogBusy]);
-
-  const submitClearCatalog = useCallback(async () => {
-    const phrase = clearCatalogPhrase.trim();
-    if (phrase !== 'DELETE_ALL_CATALOG') {
-      setClearCatalogError(
-        phrase.length === 0
-          ? 'Enter the phrase DELETE_ALL_CATALOG to enable the delete button.'
-          : 'Must match exactly: DELETE_ALL_CATALOG (no extra characters).',
-      );
-      return;
-    }
-    setClearCatalogBusy(true);
-    setClearCatalogError(null);
-    try {
-      await clearAllCatalog();
-      await Promise.all([refreshStats(), refreshList()]);
-      handleNewImport();
-      setClearCatalogOpen(false);
-      setClearCatalogPhrase('');
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Clear catalog failed. Check the Network tab or server logs.';
-      console.error('Clear catalog failed:', err);
-      setClearCatalogError(msg);
-    } finally {
-      setClearCatalogBusy(false);
-    }
-  }, [clearCatalogPhrase, refreshStats, refreshList, handleNewImport]);
-
   return (
     <div className="space-y-6">
       {/* Page header */}
@@ -244,15 +195,6 @@ export default function CatalogImportDashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Can permission="catalog.clear">
-            <button
-              type="button"
-              onClick={openClearCatalogModal}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-red-800 text-red-300 text-sm hover:bg-red-950/50 transition-colors"
-            >
-              Clear catalog
-            </button>
-          </Can>
           {step !== 'upload' && (
             <button
               onClick={handleNewImport}
@@ -497,97 +439,6 @@ export default function CatalogImportDashboard() {
         )}
       </Card>
 
-      {clearCatalogOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-100/85 dark:bg-slate-950/85 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="clear-catalog-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-slate-700 bg-white dark:bg-slate-900 shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-700 px-4 py-3">
-              <div className="flex items-center gap-2 text-amber-400">
-                <AlertTriangle className="h-5 w-5 shrink-0" />
-                <h2 id="clear-catalog-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Clear entire catalog
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeClearCatalogModal}
-                disabled={clearCatalogBusy}
-                className="rounded p-1 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:text-slate-200 disabled:opacity-40"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="space-y-4 px-4 py-4 text-sm text-slate-500 dark:text-slate-300">
-              <p>
-                This permanently deletes all rows shown on the <strong className="text-slate-600 dark:text-slate-200">Catalog</strong> page
-                (<span className="font-mono text-slate-500 dark:text-slate-300">listing_records</span> — Excel uploads, pipeline jobs,
-                CSV imports, etc.), plus catalog import history, <span className="font-mono">catalog_products</span>,
-                and compliance audit logs for this flow. Motors products are unlinked from catalog SKUs and from any
-                generated listing id.
-              </p>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Type <span className="font-mono text-slate-600 dark:text-slate-200">DELETE_ALL_CATALOG</span> to confirm
-                </span>
-                <input
-                  type="text"
-                  value={clearCatalogPhrase}
-                  onChange={(e) => {
-                    setClearCatalogPhrase(e.target.value);
-                    setClearCatalogError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !clearCatalogBusy && clearCatalogPhrase.trim() === 'DELETE_ALL_CATALOG') {
-                      e.preventDefault();
-                      void submitClearCatalog();
-                    }
-                  }}
-                  disabled={clearCatalogBusy}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-950 px-3 py-2 font-mono text-slate-900 dark:text-slate-100 outline-none ring-blue-500/40 focus:border-blue-500 focus:ring-2 disabled:opacity-50"
-                  placeholder="DELETE_ALL_CATALOG"
-                />
-              </label>
-              {clearCatalogError && (
-                <p className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-                  {clearCatalogError}
-                </p>
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={closeClearCatalogModal}
-                  disabled={clearCatalogBusy}
-                  className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void submitClearCatalog()}
-                  disabled={clearCatalogBusy || clearCatalogPhrase.trim() !== 'DELETE_ALL_CATALOG'}
-                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 font-medium text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {clearCatalogBusy ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Deleting…
-                    </>
-                  ) : (
-                    'Delete everything'
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

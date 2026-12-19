@@ -14,14 +14,12 @@ import { CatalogProduct } from '../catalog-import/entities/catalog-product.entit
 import { ListingActionLog } from '../integrations/ebay/entities/listing-action-log.entity.js';
 import { ListingsController } from './listings.controller';
 import { ListingsV2Controller } from './listings-v2.controller';
-import { ExportRuleController } from './export-rule.controller';
 import { ListingGenerationController } from './listing-generation.controller';
 import { ListingsService } from './listings.service';
 import { SearchService } from './search.service';
 import { ExportRuleService } from './export-rule.service';
 import { ListingGenerationService } from './listing-generation.service';
 import { ChannelsModule } from '../channels/channels.module';
-import { TemplateModule } from '../templates/template.module';
 import { TeamsModule } from '../teams/teams.module.js';
 import { RbacModule } from '../rbac/rbac.module.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -43,7 +41,6 @@ import { AuthModule } from '../auth/auth.module.js';
       ListingActionLog,
     ]),
     ChannelsModule,
-    TemplateModule,
     TeamsModule,
     RbacModule,
     AuthModule,
@@ -51,7 +48,6 @@ import { AuthModule } from '../auth/auth.module.js';
   controllers: [
     ListingsController,
     ListingsV2Controller,
-    ExportRuleController,
     ListingGenerationController,
   ],
   providers: [

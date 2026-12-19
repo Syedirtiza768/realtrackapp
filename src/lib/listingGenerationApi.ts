@@ -28,7 +28,6 @@ export interface ListingGenerationResult {
 
 export interface GenerateListingInput {
   masterProductId: string;
-  templateId?: string;
   storeId?: string;
   categoryName?: string;
 }

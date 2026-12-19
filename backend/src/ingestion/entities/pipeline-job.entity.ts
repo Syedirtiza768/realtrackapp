@@ -24,7 +24,7 @@ export type PipelineJobStatus =
  * Tracks enrichment pipeline jobs that process an input Excel/CSV file
  * through VIN decode → eBay category mapping → OpenAI enrichment → multi-template output.
  *
- * This is ADDITIVE — does not modify the existing IngestionJob entity.
+ * (The older ingestion_jobs table and its IngestionJob entity were removed on 2026-12-19.)
  */
 @Entity('pipeline_jobs')
 @Index('idx_pipeline_job_status', ['status'])

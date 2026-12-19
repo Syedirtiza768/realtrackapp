@@ -34,9 +34,8 @@ migration is deployed yet.
 | listings | 10+ | ListingRecord, ListingRevision, ListingCompliance, EbayOffer, EbayCategory, MasterProduct, CompetitorPrice, CrossReference, MarketSnapshot, ExportRule |
 | catalog-import | 4 | CatalogImport, CatalogImportRow, CatalogProduct, ComplianceAuditLog |
 | fitment | 8 | FitmentEngine, FitmentMake, FitmentModel, FitmentSubmodel, FitmentYear, PartFitment, VinCache |
-| ingestion | 3 | IngestionJob, PipelineJob, AiResult |
-| motors-intelligence | 10 | MotorsProduct, ProductCandidate, ExtractedAttribute, ValidationResult, ReviewTask, ListingGeneration, CorrectionRule, EbayAspectRequirement, EbayCategoryMapping, MotorsFeedbackLog |
-| channels | 7 | ChannelConnection, ChannelListing, ChannelWebhookLog, ListingChannelInstance, Store, AiEnhancement, DemoSimulationLog |
+| ingestion | 1 | PipelineJob |
+| channels | 8 | ChannelConnection, ChannelListing, ChannelWebhookLog, ListingChannelInstance, Store, AiEnhancement, DemoSimulationLog, EbayCategoryMapping (channels/ebay/entities) |
 | integrations/ebay | 15 | ConnectedEbayAccount, EbayAccountMarketplace, EbayOauthToken, EbayBusinessPolicy, EbayHostedImage, EbayListingJob, EbayListingJobTarget, EbayListingChannel, EbayListingSyncLog, EbayApiAuditLog, EbayApiError, InternalStore, InventoryMovement, ListingActionLog, ListingStoreOverride |
 | inventory | 3 | InventoryEvent, InventoryLedger, StoreInventoryAllocation |
 | orders | 2 | Order, OrderItem |
@@ -44,10 +43,11 @@ migration is deployed yet.
 | settings | 3 | TenantSetting, PricingRule, ShippingProfile |
 | client-settings | 1 | ClientSettings |
 | storage | 1 | ImageAsset |
-| templates | 1 | ListingTemplate |
 | notifications | 1 | Notification |
 | feature-flags | 1 | FeatureFlag |
 | verticals | 3 | BusinessIndustrialReview, BusinessIndustrialUnit, BusinessIndustrialIncident |
+
+> **Removed 2026-12-19** (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): IngestionJob, AiResult, the nine Motors Intelligence entities, AutomationRule and ListingTemplate. Migration `1794000000000-RemoveUnusedFeatures` drops their 13 tables only if all are empty. EbayCategoryMapping (`ebay_category_mappings`) is kept and moved to `backend/src/channels/ebay/entities/`.
 
 ---
 

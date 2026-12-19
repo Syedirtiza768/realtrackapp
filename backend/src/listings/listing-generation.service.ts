@@ -5,7 +5,6 @@ import { MasterProduct } from './entities/master-product.entity.js';
 import { EbayOffer } from './entities/ebay-offer.entity.js';
 import { ExportRuleService } from './export-rule.service.js';
 import { ListingGenerationPipeline } from '../common/openai/pipelines/listing-generation.pipeline.js';
-import { TemplateService } from '../templates/template.service.js';
 import { EbayPublishService } from '../channels/ebay/ebay-publish.service.js';
 import type {
   PublishRequest,
@@ -22,8 +21,6 @@ import { mapToEbayConditionEnum } from '../channels/ebay/ebay-listing-condition.
 export interface GenerateListingInput {
   /** Master product ID */
   masterProductId: string;
-  /** Optional template ID for context-aware generation */
-  templateId?: string;
   /** Target store ID (used for export rule overrides) */
   storeId?: string;
   /** Override eBay category name for the prompt */
@@ -69,7 +66,6 @@ export class ListingGenerationService {
     @InjectRepository(EbayOffer)
     private readonly offerRepo: Repository<EbayOffer>,
     private readonly listingPipeline: ListingGenerationPipeline,
-    private readonly templateService: TemplateService,
     private readonly exportRuleService: ExportRuleService,
     private readonly publishService: EbayPublishService,
   ) {}
@@ -78,7 +74,6 @@ export class ListingGenerationService {
 
   /**
    * Generate optimized listing content for a master product.
-   * Optionally uses a template for context-aware generation.
    */
   async generate(
     input: GenerateListingInput,
@@ -107,23 +102,6 @@ export class ListingGenerationService {
       item_specifics: product.itemSpecifics,
       image_count: product.imageUrls.length,
     };
-
-    // If a template is provided, render it as additional context
-    if (input.templateId) {
-      try {
-        const { html } = await this.templateService.renderPreview(
-          input.templateId,
-          {
-            variables: productData,
-          },
-        );
-        productData.template_context = html;
-      } catch (err) {
-        this.logger.warn(
-          `Template ${input.templateId} render failed, proceeding without: ${err}`,
-        );
-      }
-    }
 
     const categoryName =
       input.categoryName ??

@@ -5,7 +5,7 @@
 | Integration | Purpose | Key code | Env vars |
 |-------------|---------|----------|----------|
 | **eBay Developer API** | OAuth, multi-account/multi-store listing publish, inventory & order sync, business-policy sync | `backend/src/integrations/ebay/`, `channels/ebay/` | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_DEV_ID`, `EBAY_ENVIRONMENT` (SANDBOX/PRODUCTION), `EBAY_REDIRECT_URI` |
-| **OpenAI** | Image classification (vision), listing text generation, embeddings; calls queued | `common/openai/`, `ingestion/ai/`, `motors-intelligence/` | `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL` |
+| **OpenAI** | Image classification (vision), listing text generation, embeddings | `common/openai/`, `ingestion/` (pipeline, image enrichment) | `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL` |
 | **AWS S3** | Product image storage + presigned upload/download URLs; Fashion vision uses short-lived signed GET URLs for private images; thumbnails via Sharp | `storage/`, `@aws-sdk/client-s3` | `AWS_S3_BUCKET`, `AWS_S3_PREFIX`, `AWS_S3_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (legacy `S3_*` aliases) |
 | **PartsBazar360 search** (read) | Parts Search portal (`/parts-search`): proxies PartsBazar360 universal search. With the key, uses the internal endpoint (every offer, seller, source, stock); without it, the public buyer search | `backend/src/parts-search/` | `PARTSBAZAR360_API_URL` (shared with publishing), `PARTSBAZAR360_SEARCH_API_KEY` (must equal `REALTRACK_SEARCH_API_KEY` on PartsBazar360; separate from the publish key), `PARTS_SEARCH_TIMEOUT_MS` (8000), `PARTS_SEARCH_CACHE_TTL_SECONDS` (30) |
 
@@ -360,7 +360,6 @@ Queue registrations and processors (`@Processor`) discovered in code:
 
 | Queue | Processor | Concurrency | Purpose |
 |-------|-----------|-------------|---------|
-| `ingestion` | `ingestion/processors/ingestion.processor.ts` | 3 | Image/data ingestion |
 | `pipeline` | `ingestion/processors/pipeline.processor.ts` | 1 | Enrichment pipeline; enqueues `listing-optimization` |
 | `listing-optimization` | `listing-optimization/processors/…` | 1 | Listing optimization |
 | `catalog-import` | `catalog-import/processors/csv-import.processor.ts` | 1 | CSV/catalog import with persisted row checkpoints, idempotent resume, transient retries, and incomplete Fashion image repair with a 25 MB/25 MP source cap and 2048-pixel WebP quality-85 output (memory-heavy; needs large heap) |
@@ -370,19 +369,20 @@ Queue registrations and processors (`@Processor`) discovered in code:
 | `orders` | `orders/processors/order-import.processor.ts` | 1 | Order import |
 | `dashboard` | `dashboard/processors/aggregation.processor.ts` | 1 | KPI aggregation |
 | `channels` | `channels/processors/channel-publish.processor.ts` | 2 | Channel publish |
-| `openai` | `common/openai/openai-queue.service.ts` | 3 | Queued OpenAI calls |
-| `motors-pipeline` | `motors-intelligence/processors/motors-pipeline.processor.ts` | default | Motors AI pipeline |
 | `storage-thumbnails` | `storage/processors/thumbnail.processor.ts` | 5 | Thumbnail generation |
 | `storage-cleanup` | `storage/processors/cleanup.processor.ts` | 1 | Orphan cleanup |
 | `ebay-inventory-sync` | `integrations/ebay/processors/ebay-inventory-sync.processor.ts` | default | eBay inventory sync |
 | `ebay-order-sync` | `integrations/ebay/processors/ebay-order-sync.processor.ts` | default | eBay order pull |
 | `ebay-listing-publish` | `integrations/ebay/processors/ebay-listing-publish.processor.ts` | default | eBay listing publish |
 
+Queues `ingestion`, `openai`, `motors-pipeline`, `ebay-listing-validation` and `ebay-listing-revision` were removed 2026-12-19 (unused; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
+
 ## Scheduled jobs
 
 `common/scheduler/` uses `@nestjs/schedule` cron to enqueue work into the
-`storage-cleanup`, `inventory`, `orders`, `dashboard`, and `channels` queues
-(`scheduler.service.ts`).
+`storage-cleanup`, `inventory`, `orders` and `dashboard` queues
+(`scheduler.service.ts`). The `listing-refresh-48h` and `channel-inventory-sync`
+crons, which enqueued `channels` jobs that did nothing, were removed 2026-12-19.
 
 ## Realtime / events
 

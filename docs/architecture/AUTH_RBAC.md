@@ -129,7 +129,6 @@ Tables (rbac module): `Role`, `Permission`, `RolePermission`, `UserRoleAssignmen
 | dashboard | `dashboard.view` |
 | listings | `listings.view`, `listings.create`, `listings.update`, `listings.delete`, `listings.publish`, `listings.import`, `listings.export`, `listings.generate` |
 | ai | `ai.routing.view`, `ai.routing.manage` |
-| ingestion | `ingestion.view`, `ingestion.create`, `ingestion.manage` |
 | pipeline | `pipeline.view`, `pipeline.run`, `pipeline.manage`, `pipeline.review`, `pipeline.export` |
 | catalog | `catalog.view`, `catalog.update`, `catalog.import`, `catalog.clear`, `catalog.export`, `catalog.compliance` |
 | inventory | `inventory.view`, `inventory.enrich`, `inventory.delete`, `inventory.adjust`, `inventory.allocate`, `inventory.reconcile` |
@@ -138,11 +137,8 @@ Tables (rbac module): `Role`, `Permission`, `RolePermission`, `UserRoleAssignmen
 | stores | `stores.view`, `stores.manage` |
 | ebay | `ebay.view`, `ebay.connect`, `ebay.sync`, `ebay.publish`, `ebay.manage`, `ebay.audit` |
 | settings | `settings.view`, `settings.manage` |
-| automation | `automation.view`, `automation.manage` |
-| templates | `templates.view`, `templates.manage` |
 | notifications | `notifications.view`, `notifications.manage` |
 | audit | `audit.view` |
-| motors | `motors.view`, `motors.manage`, `motors.review` |
 | fitment | `fitment.view`, `fitment.manage` |
 | storage | `storage.view`, `storage.upload`, `storage.manage` |
 | pricing | `pricing.view`, `pricing.manage` |
@@ -150,6 +146,8 @@ Tables (rbac module): `Role`, `Permission`, `RolePermission`, `UserRoleAssignmen
 | feature_flags | `feature_flags.view`, `feature_flags.manage` |
 
 > Full list: read `permission-registry.ts` (do not duplicate it here — it drifts).
+
+> **Removed 2026-12-19:** `ingestion.view/create/manage`, `motors.view/manage/review`, `automation.view/manage` and `templates.view/manage` were deleted from `permission-registry.ts` together with their features (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)). Migration `1794000000000-RemoveUnusedFeatures` deletes those `permissions` rows (role grants cascade). `catalog.clear` still exists, but `POST /api/catalog-import/clear-all` is gone; it now gates the catalog-product maintenance endpoints only.
 
 ### Vertical pilot authorization
 
@@ -167,7 +165,7 @@ permission.
 | `super_admin` only | `client_settings.*`, `roles.assign_permissions`, `feature_flags.manage` |
 | `admin` and up | `users.*`, `catalog.clear`, `settings.manage`, `inventory.reconcile` |
 | `super_admin` + `admin` (default) | `listings.delete`, `inventory.delete` — soft-delete; reassignable via Roles UI |
-| `manager` and up | `users.view`, `roles.view`, `ingestion.manage`, `pipeline.manage`, `catalog.import`, `inventory.adjust`, `orders.refund` |
+| `manager` and up | `users.view`, `roles.view`, `pipeline.manage`, `catalog.import`, `inventory.adjust`, `orders.refund` |
 | `read_write` | `listings.create`, `listings.update`, `catalog.update`, `orders.update`, `orders.ship` |
 | `read_only` | All view permissions |
 | `read_only` (all human roles) | **All publish permissions** — see [Publish policy](#publish-policy) below |
@@ -275,8 +273,9 @@ Permissions returned from `GET /api/auth/me`.
 - New access tokens include a `jti`. Logout stores that session ID in Redis until
   token expiry, and `JwtStrategy` rejects revoked sessions. Tokens issued before
   this rollout have no `jti` and expire normally.
-- Query-string JWTs are rejected globally except for the authenticated Motors
-  product-progress SSE route required by native `EventSource`.
+- Query-string JWTs are rejected globally. JWTs are read from the
+  `Authorization` header only (since 2026-12-19; the one `?token=` exception was
+  the Motors product-progress SSE route, removed with Motors Intelligence).
 - Dedicated login requests validate `automotive` (`dashboard.view`), `fashion`
   (`fashion.access`), or `business_industrial`
   (`business_industrial.access`) before issuing a token.

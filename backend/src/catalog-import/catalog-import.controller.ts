@@ -29,7 +29,6 @@ import { IsIn, IsOptional } from 'class-validator';
 import type { ProductVertical } from '../verticals/vertical.types.js';
 import {
   BackfillListingsDto,
-  ClearCatalogDto,
   ImportQueryDto,
   ImportRowQueryDto,
   StartImportDto,
@@ -332,18 +331,6 @@ export class CatalogImportController {
   })
   async backfillListings(@Body() dto: BackfillListingsDto) {
     const result = await this.importService.backfillListings(dto.importId);
-    return { result };
-  }
-
-  @Post('clear-all')
-  @RequirePermissions('catalog.clear')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary:
-      'Delete all catalog_products, CSV import jobs/rows, compliance audit logs, and every listing_record (browse /catalog)',
-  })
-  async clearAllCatalog(@Body() dto: ClearCatalogDto) {
-    const result = await this.importService.clearAllCatalog(dto.confirm);
     return { result };
   }
 

@@ -28,9 +28,8 @@ core listing tables. Grouped by module:
 | listings | `ListingRecord`, `ListingRevision`, `ListingCompliance`, `EbayOffer`, `EbayCategory`, `MasterProduct`, `CompetitorPrice`, `CrossReference`, `MarketSnapshot`, `ExportRule` |
 | catalog-import | `CatalogImport`, `CatalogImportRow`, `CatalogProduct`, `ComplianceAuditLog` |
 | fitment | `FitmentEngine`, `FitmentMake`, `FitmentModel`, `FitmentSubmodel`, `FitmentYear`, `PartFitment`, `VinCache`, `EbayMvlRelease`, `EbayMvlEntry` |
-| ingestion | `IngestionJob`, `PipelineJob`, `AiResult` |
-| motors-intelligence | `MotorsProduct`, `ProductCandidate`, `ExtractedAttribute`, `ValidationResult`, `ReviewTask`, `ListingGeneration`, `CorrectionRule`, `EbayAspectRequirement`, `EbayCategoryMapping`, `MotorsFeedbackLog` |
-| channels | `ChannelConnection`, `ChannelListing`, `ChannelWebhookLog`, `ListingChannelInstance`, `Store`, `AiEnhancement`, `DemoSimulationLog` |
+| ingestion | `PipelineJob` |
+| channels | `ChannelConnection`, `ChannelListing`, `ChannelWebhookLog`, `ListingChannelInstance`, `Store`, `AiEnhancement`, `DemoSimulationLog`, `EbayCategoryMapping` (`channels/ebay/entities`) |
 | integrations/ebay | `ConnectedEbayAccount`, `EbayAccountMarketplace`, `EbayOauthToken`, `EbayBusinessPolicy`, `EbayHostedImage`, `EbayListingJob`, `EbayListingJobTarget`, `EbayListingChannel`, `EbayListingSyncLog`, `EbayApiAuditLog`, `EbayApiError`, `InternalStore`, `InventoryMovement`, `ListingActionLog`, `ListingStoreOverride` |
 | inventory | `InventoryEvent`, `InventoryLedger`, `StoreInventoryAllocation` |
 | orders | `Order`, `OrderItem` |
@@ -38,9 +37,10 @@ core listing tables. Grouped by module:
 | settings | `TenantSetting`, `PricingRule`, `ShippingProfile` |
 | client-settings | `ClientSettings` |
 | storage | `ImageAsset` |
-| templates | `ListingTemplate` |
 | notifications | `Notification` |
 | common/feature-flags | `FeatureFlag` |
+
+> **Removed 2026-12-19** (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): `IngestionJob` (`ingestion_jobs`), `AiResult` (`ai_results`), the Motors Intelligence entities (`motors_products`, `product_candidates`, `extracted_attributes`, `validation_results`, `review_tasks`, `listing_generations`, `correction_rules`, `ebay_aspect_requirements`, `motors_feedback_logs`), `AutomationRule` (`automation_rules`) and `ListingTemplate` (`listing_templates`). Migration `1794000000000-RemoveUnusedFeatures` deletes their permissions and drops those 13 tables only if all are empty (otherwise it drops nothing and raises a NOTICE). `EbayCategoryMapping` (`ebay_category_mappings`) is kept and now lives in `backend/src/channels/ebay/entities/`.
 
 ## Migrations
 

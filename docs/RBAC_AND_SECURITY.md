@@ -102,7 +102,6 @@ Examples:
 | client_settings | `client_settings.view`, `client_settings.manage`, `client_settings.branding`, `client_settings.theme`, `client_settings.whitelabel` |
 | dashboard | `dashboard.view` |
 | listings | `listings.view`, `listings.create`, `listings.update`, `listings.delete`, `listings.publish`, `listings.import`, `listings.export`, `listings.generate` |
-| ingestion | `ingestion.view`, `ingestion.create`, `ingestion.manage` |
 | pipeline | `pipeline.view`, `pipeline.run`, `pipeline.manage`, `pipeline.review`, `pipeline.export` |
 | catalog | `catalog.view`, `catalog.update`, `catalog.import`, `catalog.clear`, `catalog.export`, `catalog.compliance` |
 | inventory | `inventory.view`, `inventory.enrich`, `inventory.delete`, `inventory.adjust`, `inventory.allocate`, `inventory.reconcile` |
@@ -111,15 +110,14 @@ Examples:
 | stores | `stores.view`, `stores.manage` |
 | ebay | `ebay.view`, `ebay.connect`, `ebay.sync`, `ebay.publish`, `ebay.manage`, `ebay.audit`, `ebay.notifications.manage` |
 | settings | `settings.view`, `settings.manage` |
-| automation | `automation.view`, `automation.manage` |
-| templates | `templates.view`, `templates.manage` |
 | notifications | `notifications.view`, `notifications.manage` |
 | audit | `audit.view` |
-| motors | `motors.view`, `motors.manage`, `motors.review` |
 | fitment | `fitment.view`, `fitment.manage` |
 | storage | `storage.view`, `storage.upload`, `storage.manage` |
 | pricing | `pricing.view`, `pricing.manage` |
 | feature_flags | `feature_flags.view`, `feature_flags.manage` |
+
+> **Removed 2026-12-19:** `ingestion.view/create/manage`, `motors.view/manage/review`, `automation.view/manage` and `templates.view/manage` were deleted from `permission-registry.ts` together with their features (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). Migration `1794000000000-RemoveUnusedFeatures` deletes those `permissions` rows (role grants cascade). `catalog.clear` still exists, but `POST /api/catalog-import/clear-all` is gone; it now gates the catalog-product maintenance endpoints only.
 
 ### Default Role Assignments
 
@@ -129,7 +127,7 @@ Examples:
 | `admin` and up | `users.*`, `catalog.clear`, `settings.manage`, `inventory.reconcile` |
 | `super_admin` + `admin` (default) | `listings.delete`, `inventory.delete` (soft-delete; reassignable in Roles UI) |
 | `super_admin` + `admin` | `ebay.notifications.manage` (2026-11-18) — subscribing an account to eBay sale notifications changes the seller's settings on eBay, and the delivery URL is shared by every seller on the eBay app. The endpoints also require an org role that can connect eBay (owner/admin/editor). On production both roles are customized (`roles.isCustomized`) and the registry sync skips customized roles, so it was granted to both by hand on 2026-11-18; any future permission key needs the same manual grant there. |
-| `manager` and up | `users.view`, `roles.view`, `ingestion.manage`, `pipeline.manage`, `catalog.import`, `inventory.adjust`, `orders.refund` |
+| `manager` and up | `users.view`, `roles.view`, `pipeline.manage`, `catalog.import`, `inventory.adjust`, `orders.refund` |
 | `read_write` | `listings.create`, `listings.update`, `catalog.update`, `orders.update`, `orders.ship` |
 | `read_only` | All view permissions |
 
@@ -167,7 +165,7 @@ ThrottlerModule.forRoot([
 
 ### 2. JwtAuthGuard
 
-- Validates JWT token from `Authorization` header
+- Validates JWT token from the `Authorization` header only (query-string tokens are rejected; the Motors SSE `?token=` exception was removed 2026-12-19)
 - Skipped with `@Public()` decorator
 - Attaches user to request
 

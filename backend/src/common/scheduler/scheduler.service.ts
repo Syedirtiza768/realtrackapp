@@ -37,8 +37,6 @@ export class SchedulerService {
     private readonly ordersQueue: Queue,
     @InjectQueue('dashboard')
     private readonly dashboardQueue: Queue,
-    @InjectQueue('channels')
-    private readonly channelsQueue: Queue,
     @InjectRepository(ConnectedEbayAccount)
     private readonly accountRepo: Repository<ConnectedEbayAccount>,
     private readonly leader: SchedulerLeaderService,
@@ -264,44 +262,6 @@ export class SchedulerService {
         },
       );
       this.logger.log(`Enqueued daily sales rollup: ${jobId}`);
-    });
-  }
-
-  /* ─── Channels: Listing Refresh every 48 hours ─── */
-
-  @Cron('0 0 */2 * *', { name: 'listing-refresh-48h' })
-  async scheduleListingRefresh(): Promise<void> {
-    await this.leader.runIfLeader('listing-refresh-48h', 3600, async () => {
-      const jobId = `listing-refresh-${new Date().toISOString().slice(0, 10)}`;
-      await this.channelsQueue.add(
-        'refresh-stale-offers',
-        {},
-        {
-          jobId,
-          removeOnComplete: 10,
-          removeOnFail: 10,
-        },
-      );
-      this.logger.log(`Enqueued listing refresh for stale offers: ${jobId}`);
-    });
-  }
-
-  /* ─── Channels: Inventory Sync every 2 hours ─── */
-
-  @Cron('0 */2 * * *', { name: 'channel-inventory-sync' })
-  async scheduleChannelInventorySync(): Promise<void> {
-    await this.leader.runIfLeader('channel-inventory-sync', 7000, async () => {
-      const jobId = `channel-inventory-sync-${Date.now()}`;
-      await this.channelsQueue.add(
-        'sync-inventory',
-        {},
-        {
-          jobId,
-          removeOnComplete: 50,
-          removeOnFail: 20,
-        },
-      );
-      this.logger.log(`Enqueued channel inventory sync: ${jobId}`);
     });
   }
 

@@ -74,11 +74,10 @@ F:\apps\realtrackapp/
 
 ```
 Upload/CSV/Image
-    → catalog-import or ingestion (BullMQ job)
+    → catalog-import or pipeline (BullMQ job)
     → AI enrichment (OpenAI: vision/text) + fitment extraction
-    → motors-intelligence (attribute extraction, validation)
     → listing-record / catalog-product persisted (Postgres)
-    → review/approve (review queues)
+    → review/approve (pipeline review, catalog manual-review holds)
     → channels / integrations.ebay publish (BullMQ)
     → eBay marketplace
     → order import + inventory sync (BullMQ, scheduled)
@@ -159,12 +158,8 @@ Upload/CSV/Image
 | `/api/inventory/*` | Inventory ledger |
 | `/api/rbac/*` | User/role management |
 
-### ⚠️ Double-prefix Issue
-Two controllers declare paths with `api/` prefix that combines with global prefix:
-- `/api/api/feature-flags` (feature-flag.controller.ts)
-- `/api/api/export-rules` (export-rule.controller.ts)
-
-Verify client calls before fixing.
+### Double-prefix Issue (resolved 2026-12-19)
+Feature flags now answer at `/api/feature-flags`; the unused export-rule controller (was `/api/api/export-rules`) was deleted.
 
 ---
 
@@ -202,13 +197,12 @@ Verify client calls before fixing.
 | `auth` | JWT auth, user management |
 | `rbac` | Roles, permissions, guards |
 | `listings` | Listing CRUD, revisions, generation |
-| `ingestion` | Image/AI ingestion pipeline |
+| `ingestion` | Enrichment pipeline (`/api/pipeline`) + image enrichment |
 | `catalog-import` | CSV import, compliance |
 | `integrations/ebay` | eBay OAuth, multi-store, sync |
 | `channels` | Marketplace channel abstraction |
 | `inventory` | Inventory ledger, allocations |
 | `orders` | Order CRUD, eBay import |
-| `motors-intelligence` | AI attribute extraction |
 
 ---
 
@@ -266,8 +260,8 @@ npm run dev                        # :3911 (proxies /api → :4191)
 6. **SellerPundit integration** is fully implemented (19 files) — underdocumented
 7. **AI routing system** is sophisticated (39 files in common/openai/) — underdocumented
 8. **Listing-optimization module** is transitively imported via IngestionModule (not directly in app.module.ts)
-9. **PricingDashboard component** exists with API client but has no route (orphaned)
-10. **Double /api prefix** confirmed on feature-flag.controller.ts and export-rule.controller.ts
+9. **PricingDashboard component** exists with API client but has no route (orphaned) — deleted 2026-12-19
+10. **Double /api prefix** confirmed on feature-flag.controller.ts and export-rule.controller.ts — resolved 2026-12-19
 
 ### From Codebase Analysis (2026-05-29)
 
@@ -310,8 +304,7 @@ npm run dev                        # :3911 (proxies /api → :4191)
 
 ### Partial (Working but incomplete)
 - AI listing generation (quality unverified)
-- Motors intelligence pipeline
-- Ingestion pipeline
+- Enrichment pipeline (Motors Intelligence and legacy ingestion removed 2026-12-19)
 - Channels beyond eBay (scaffolding)
 - Forgot password flow
 - Feature flags

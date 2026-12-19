@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EbayTaxonomyApiService } from './ebay-taxonomy-api.service.js';
 import { CATEGORY_KEYWORD_ROWS } from './ebay-german-listing.util.js';
-import { EbayCategoryMapping } from '../../motors-intelligence/entities/ebay-category-mapping.entity.js';
+import { EbayCategoryMapping } from './entities/ebay-category-mapping.entity.js';
 
 export interface CategoryKeywordAuditFinding {
   categoryId: string;

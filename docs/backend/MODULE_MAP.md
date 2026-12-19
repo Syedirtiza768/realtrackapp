@@ -52,10 +52,9 @@ backend/src/
 ├── rbac/                      # Authorization
 ├── listings/                  # Listings
 ├── listing-optimization/      # Listing optimization
-├── ingestion/                 # Ingestion pipeline
+├── ingestion/                 # Enrichment pipeline (/api/pipeline) + image enrichment
 ├── catalog-import/            # Catalog import
 ├── fitment/                   # Vehicle fitment
-├── motors-intelligence/       # AI attribute extraction
 ├── channels/                  # Marketplace channels
 ├── integrations/ebay/         # eBay integration
 ├── inventory/                 # Inventory management
@@ -63,8 +62,6 @@ backend/src/
 ├── dashboard/                 # Dashboard + audit
 ├── settings/                  # Tenant settings
 ├── client-settings/           # White-label settings
-├── automation/                # Automation rules
-├── templates/                 # Listing templates
 ├── notifications/             # Notifications + WebSocket
 ├── storage/                   # S3 asset management
 ├── health/                    # Health checks
@@ -186,7 +183,9 @@ TypeORM CLI configuration for migrations. `autoLoadEntities: true`, `migrations:
 
 ### Ingestion (`ingestion/`)
 
-`ingestion.module.ts`, `ingestion.controller.ts` (upload), `pipeline.controller.ts` (pipeline control), `ingestion.service.ts`, `pipeline.service.ts`, `enterprise-listing-intelligence.service.ts`, `processors/ingestion.processor.ts`, `processors/pipeline.processor.ts`, `image-enrichment/`, `review/`, `ai/`, `entities/ingestion-job.entity.ts`, `entities/pipeline-job.entity.ts`, `entities/ai-result.entity.ts`
+`ingestion.module.ts`, `pipeline.controller.ts` (pipeline control), `pipeline.service.ts`, `enterprise-listing-intelligence.service.ts`, `processors/pipeline.processor.ts`, `image-enrichment/`, `entities/pipeline-job.entity.ts`
+
+The legacy ingestion half (`ingestion.controller.ts`, `ingestion.service.ts`, `processors/ingestion.processor.ts` + queue `ingestion`, `review/`, `ai/`, `IngestionJob`, `AiResult`) was removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 ### Catalog Import (`catalog-import/`)
 
@@ -198,7 +197,7 @@ TypeORM CLI configuration for migrations. `autoLoadEntities: true`, `migrations:
 
 ### Motors Intelligence (`motors-intelligence/`)
 
-`controllers/motors-intelligence.controller.ts`, `controllers/review-queue.controller.ts`, `motors-intelligence.service.ts`, `review-queue.service.ts`, `processors/motors-pipeline.processor.ts`, ~10 entities
+Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)). Its `EbayCategoryMapping` entity (`ebay_category_mappings`, still used by publishing) moved to `channels/ebay/entities/`.
 
 ### Channels (`channels/`)
 
@@ -245,15 +244,14 @@ stock remains pending. Marketplace stock push remains disabled.
 ### Other Modules
 
 - **listing-optimization**: Processor for optimization queue; `LiveFitmentReviseController` (`/api/ebay-fitment/products/:id/targets`, `/revise`, 2026-12-19) revises live eBay listings' compatibility in place
-- **automation**: `automation.controller.ts`, automation rules
-- **templates**: `template.controller.ts`, listing templates
+- **automation**, **templates**: removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md))
 - **notifications**: `notifications.controller.ts`, `notifications.gateway.ts` (Socket.IO)
 - **storage**: `storage.controller.ts`, `image-drive.controller.ts`, `image-drive.service.ts`, `utils/image-drive-folder-upload.util.ts`, thumbnail + cleanup processors | S3 assets, thumbnails, flat Image Drive folders, recursive folder-tree uploads, and part-number lookup; same-origin proxy for official NAPA catalog images
 - **health**: `health.controller.ts` (@Public, @nestjs/terminus)
 - **pricing-intelligence**: `pricing-intelligence.controller.ts`
-- **common/openai**: `openai.service.ts`, `openai-queue.service.ts`
+- **common/openai**: `openai.service.ts`, `pipelines/` (`OpenAiQueueService` and `CrossReferencePipeline` removed 2026-12-19)
 - **common/scheduler**: `scheduler.service.ts` (cron)
-- **common/feature-flags**: `feature-flag.controller.ts`, `feature-flag.entity.ts`
+- **common/feature-flags**: `feature-flag.controller.ts` (`/api/feature-flags`), `feature-flag.entity.ts`
 
 ---
 

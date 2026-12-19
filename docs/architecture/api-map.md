@@ -15,21 +15,23 @@ sets the default; method-level decorators can override. See
 > folder and entities — consult those for exact fields. Mark anything uncertain
 > "Needs verification".
 
-## ⚠️ Double-prefix caveat (Needs verification)
+## Double-prefix caveat (resolved 2026-12-19)
 
-Three controllers declare a path that already includes `api/`, which combines with
-the global prefix to produce `/api/api/...`:
+Two controllers used to declare a path that already included `api/`, which combined
+with the global prefix to produce `/api/api/...`. Both are resolved:
 
-| Controller | Declared | Effective path |
-|-----------|----------|----------------|
-| `common/feature-flags/feature-flag.controller.ts` | `@Controller('api/feature-flags')` | `/api/api/feature-flags` |
-| `listings/export-rule.controller.ts` | `@Controller('api/export-rules')` | `/api/api/export-rules` |
+| Controller | Was | Now |
+|-----------|-----|-----|
+| `common/feature-flags/feature-flag.controller.ts` | `@Controller('api/feature-flags')` → `/api/api/feature-flags` | `@Controller('feature-flags')` → `/api/feature-flags` |
+| `listings/export-rule.controller.ts` | `@Controller('api/export-rules')` → `/api/api/export-rules` | Deleted (no callers); `ExportRuleService` kept |
 
-Confirm whether frontend clients call `/api/api/...` or whether these should be
-fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
-`src/lib/*Api.ts` client first.
+See [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md).
 
 ## Controller → route prefix → auth
+
+Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)):
+`/ingestion` and `/ingestion/review`, `/motors-intelligence` (+ `/review`), `/automation-rules`,
+`/templates`, `/api/export-rules`, and `POST /catalog-import/clear-all`.
 
 | Module | Controller | Base path (`/api/…`) | Default permission |
 |--------|-----------|----------------------|--------------------|
@@ -41,17 +43,12 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 | listings | `listings.controller.ts` | `/listings` | `listings.*` |
 | listings (v2) | `listings-v2.controller.ts` | `/v2/listings` | cached (RedisCacheInterceptor) |
 | listings (gen) | `listing-generation.controller.ts` | `/listings` | `listings.generate` |
-| listings (export) | `export-rule.controller.ts` | `/api/export-rules` ⚠️ | `listings.export` |
-| ingestion | `ingestion.controller.ts` | `/ingestion` | `ingestion.*` |
 | ingestion (pipeline) | `pipeline.controller.ts` | `/pipeline` | `pipeline.*` |
 | ingestion (images) | `image-enrichment.controller.ts` | `/pipeline/images` | `pipeline.run` |
-| ingestion (review) | `review.controller.ts` | `/ingestion/review` | `pipeline.review` |
 | catalog-import | `catalog-import.controller.ts` | `/catalog-import` | `catalog.view` |
 | catalog-import | `catalog-product.controller.ts` | `/catalog-products` | `catalog.view` |
 | catalog-import | `compliance.controller.ts` | `/catalog-import/compliance` | `catalog.compliance` |
 | fitment | `fitment.controller.ts` | `/fitment` | `fitment.view` |
-| motors | `motors-intelligence.controller.ts` | `/motors-intelligence` | `motors.view` |
-| motors | `review-queue.controller.ts` | `/motors-intelligence/review` | `motors.review` |
 | channels | `channels.controller.ts` | `/channels` | `channels.view` |
 | channels | `stores.controller.ts` | `/stores` | `stores.view` |
 | channels | `ai-enhancement.controller.ts` | `/ai-enhancements` | `listings.view` |
@@ -70,11 +67,9 @@ fixed to drop the `api/` segment. Do **not** "fix" without checking the matching
 | dashboard (audit) | `dashboard.controller.ts` | `/audit-logs` | `audit.view` |
 | pricing | `pricing-intelligence.controller.ts` | `/pricing` | `pricing.view` |
 | settings | `settings.controller.ts` | `/settings` | `settings.*` |
-| automation | `automation.controller.ts` | `/automation-rules` | `automation.view` |
-| templates | `template.controller.ts` | `/templates` | `templates.view` |
 | notifications | `notifications.controller.ts` | `/notifications` | `notifications.view` |
 | storage | `storage.controller.ts` | `/storage` | `storage.view` |
-| feature-flags | `feature-flag.controller.ts` | `/api/feature-flags` ⚠️ | `feature_flags.view` |
+| feature-flags | `feature-flag.controller.ts` | `/feature-flags` | `feature_flags.view` |
 
 ## Parts Search portal (2026-10-26)
 

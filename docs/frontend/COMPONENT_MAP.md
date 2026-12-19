@@ -91,8 +91,7 @@ src/components/
 ├── layout/             # Layout components
 │   ├── Shell.tsx       # Auto Parts app shell
 │   ├── VerticalWorkspaceShell.tsx  # Presentation-only vertical sidebar/drawer
-│   ├── WorkspacePageHeader.tsx
-│   └── ResponsiveContainer.tsx
+│   └── WorkspacePageHeader.tsx
 ├── ui/                 # Reusable UI components
 │   ├── Button.tsx
 │   ├── Input.tsx
@@ -120,17 +119,10 @@ src/components/
 ├── catalog-import/     # Catalog import
 │   ├── CatalogImportDashboard.tsx
 │   └── CatalogMotorsFiltersPage.tsx
-├── ingestion/          # Ingestion
-│   └── IngestionManager.tsx
 ├── pipeline/           # Pipeline
 │   ├── PipelinePage.tsx      # Bulk upload + team assignment + queue table
 │   ├── PipelineQueue.tsx     # Upload history table (status filter, pagination)
 │   └── PipelineWizard.tsx    # Job detail / processing step
-├── motors/             # Motors intelligence
-│   ├── MotorsDashboard.tsx
-│   ├── MotorsProductDetail.tsx
-│   ├── ReviewQueue.tsx
-│   └── AIUploadWizard.tsx
 ├── fitment/            # Fitment
 │   ├── FitmentManager.tsx
 │   └── VinListingsPage.tsx
@@ -149,11 +141,7 @@ src/components/
 │   ├── StoreDefaultPoliciesTab.tsx
 │   ├── EbayAccountPolicyEditor.tsx
 │   └── ebayPolicyEditor.types.ts
-├── templates/          # Templates
-│   └── TemplateManagerPage.tsx
-├── automation/         # Automation
-│   └── AutomationRulesPage.tsx
-├── notifications/      # Notifications
+├── notifications/      # Notifications (reached from the Shell header bell)
 │   └── NotificationsPage.tsx
 ├── audit/              # Audit
 │   └── AuditTrailPage.tsx
@@ -182,7 +170,6 @@ src/components/
 | `listingsApi.ts` | Listings API | `/api/listings` |
 | `catalogImportApi.ts` | Catalog import | `/api/catalog-import` |
 | `catalogProductsApi.ts` | Catalog products | `/api/catalog-products` |
-| `motorsApi.ts` | Motors intelligence | `/api/motors-intelligence` |
 | `ebayIntegrationsApi.ts` | eBay integrations | `/api/integrations/ebay` |
 | `multiStoreApi.ts` | Multi-store | `/api/ebay` |
 | `ordersApi.ts` | Orders | `/api/orders` |
@@ -191,8 +178,6 @@ src/components/
 | `fitmentVinListingsApi.ts` | VIN listings | `/api/fitment/vin` |
 | `channelsApi.ts` | Channels | `/api/channels` |
 | `publishApi.ts` | Publishing | `/api/channels/ebay` |
-| `pricingApi.ts` | Pricing | `/api/pricing` |
-| `templateApi.ts` | Templates | `/api/templates` |
 | `pipelineApi.ts` | Pipeline | `/api/pipeline` |
 | `imageDriveApi.ts` | Image Drive folder/file CRUD, flat uploads, and chunked folder-tree uploads | `/api/image-drive` |
 | `listingGenerationApi.ts` | AI generation | `/api/listings` |
@@ -211,11 +196,10 @@ src/components/
 | `permissions.ts` | Permission checking utilities |
 | `persistence.ts` | LocalStorage helpers |
 | `sanitize.ts` | Input sanitization |
-| `ingestionAdapters.ts` | Ingestion data adapters |
-| `ingestionPipeline.ts` | Pipeline helpers |
 | `listingsQueryHooks.ts` | React Query hooks for listings |
-| `catalogDestructiveUi.ts` | Deprecated; use RBAC for delete UI |
 | `ebayFileExchangeParser.ts` | eBay file parsing |
+
+> **Removed 2026-12-19** (unused or tied to removed pages; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): folders `ingestion/`, `motors/`, `templates/`, `automation/`, `pricing/`; components `ResultsGrid`, `DetailModal`, `CatalogPreviewModal`, `ListingCard`, `OrderShipmentPanel`, `ChannelListingPanel`, `ResponsiveContainer`, `auth/UnauthorizedPage`, `BusinessIndustrialImageIntakePage`, `BusinessIndustrialCatalogPage`, `FashionDashboardPage`, `FashionListingsPage`, `FashionListingPublishPanel`, `FashionPhotoAppend`; libs `motorsApi.ts`, `templateApi.ts`, `pricingApi.ts`, `ingestionAdapters.ts`, `ingestionPipeline.ts`, `catalogDestructiveUi.ts`, `types/catalog.ts`.
 
 ---
 
@@ -252,9 +236,9 @@ export default defineConfig({
 
 | Variable | Purpose |
 |----------|---------|
-| `VITE_INGESTION_PROVIDER` | `mock` or `api` |
-| `VITE_INGESTION_API_BASE_URL` | API base when provider is `api` |
-| `VITE_INGESTION_HEALTH_PATH` | Health check path |
+| `VITE_INGESTION_PROVIDER` | Unused since 2026-12-19 (the ingestion mock that read it was removed; declaration removed from `src/vite-env.d.ts`) |
+| `VITE_INGESTION_API_BASE_URL` | Unused since 2026-12-19 |
+| `VITE_INGESTION_HEALTH_PATH` | Unused since 2026-12-19 |
 
 ---
 
@@ -288,9 +272,9 @@ export default defineConfig({
 
 ## Fashion workspace components (2026-09-09)
 
-src/components/fashion contains FashionLoginPage, FashionShell (VerticalWorkspaceShell with Add Item), FashionDashboardPage, FashionCatalogPage, FashionListingEditorPage, FashionPhotoSet, FashionListingPublishPanel, FashionImportPage, FashionReviewPage, FashionStoresPage, FashionUsersPage, FashionIncidentsPage, and FashionSettingsPage. These components use the existing authenticated fetch wrapper but never render inside the automotive Shell.
+src/components/fashion contains FashionLoginPage, FashionShell (VerticalWorkspaceShell with Add Item), FashionHomeRedirect, FashionCatalogPage, FashionListingEditorPage, FashionPhotoSet, FashionImportPage, FashionReviewPage, FashionStoresPage, FashionUsersPage, FashionIncidentsPage, and FashionSettingsPage. These components use the existing authenticated fetch wrapper but never render inside the automotive Shell. (`FashionDashboardPage` and `FashionListingPublishPanel` were deleted 2026-12-19 as unused.)
 
-**Quick capture and catalog handoff (2026-10-09):** `FashionCapturePage` (phone-first WebP intake), `FashionIntakePage` (processing history and Add to Catalog), `FashionActivityReportPage` (filters and CSV), and `FashionPublishModal` (catalog-time store and per-store policy selection) extend the existing flow. `FashionMeasurementChart` (+ `useFashionMeasurementTemplates`, `isFashionMeasurementValue`), `FashionWarehousesPanel` (settings), and `FashionPhotoSet` (Front/Back/Tag/Additional/Size chart, camera + upload, reorder, per-photo banner) remain the capture primitives driven by `src/lib/fashionPhotoSlots.ts`; the previous list uploader remains `FashionPhotoAppend`, used by the shared `CatalogProductQuickView`. See docs/architecture/FASHION_QUICK_CAPTURE.md.
+**Quick capture and catalog handoff (2026-10-09):** `FashionCapturePage` (phone-first WebP intake), `FashionIntakePage` (processing history and Add to Catalog), `FashionActivityReportPage` (filters and CSV), and `FashionPublishModal` (catalog-time store and per-store policy selection) extend the existing flow. `FashionMeasurementChart` (+ `useFashionMeasurementTemplates`, `isFashionMeasurementValue`), `FashionWarehousesPanel` (settings), and `FashionPhotoSet` (Front/Back/Tag/Additional/Size chart, camera + upload, reorder, per-photo banner) remain the capture primitives driven by `src/lib/fashionPhotoSlots.ts`; the previous list uploader `FashionPhotoAppend` was deleted 2026-12-19 (no remaining importer). See docs/architecture/FASHION_QUICK_CAPTURE.md.
 
 ## Business & Industrial workspace components (2026-09-09)
 
@@ -306,7 +290,7 @@ surfaces. They use the existing authenticated API wrapper and render only in
 the B&I route tree in `src/App.tsx`. The shell matches Auto Parts sidebar/drawer
 behavior without importing Auto Parts search, notification, or status controls.
 
-The B&I component set also includes `BusinessIndustrialImageIntakePage`, which
+The B&I component set also includes `BusinessIndustrialImageIntakeWorkspacePage` (route `/business-industrial/image-intake`; the older `BusinessIndustrialImageIntakePage` was deleted 2026-12-19 as unrouted), which
 handles directory/drop selection, upload progress, AI group review, Excel
 export, failed-group retry, condition confirmation, and handoff to the B&I
 listing editor. API calls live in

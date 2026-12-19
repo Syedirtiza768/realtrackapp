@@ -38,7 +38,7 @@ Full details: [/docs/planning/USER_ROLES.md](../planning/USER_ROLES.md) and [/do
 - CSV/bulk catalog import with AI enrichment
 - AI image classification and attribute extraction (OpenAI Vision)
 - Vehicle fitment data management (Year/Make/Model/Trim)
-- Motors Intelligence pipeline (attribute extraction, validation, review)
+- ~~Motors Intelligence pipeline (attribute extraction, validation, review)~~ — removed 2026-12-19, never used in production
 - Catalog product search with automotive facets
 
 ### Listing Management

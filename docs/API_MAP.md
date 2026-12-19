@@ -88,12 +88,7 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ### Export Rules
 
-**⚠️ Double-prefix**: `/api/api/export-rules`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/api/export-rules` | List export rules | listings.export |
-| POST | `/api/api/export-rules` | Create export rule | listings.export |
+`ExportRuleController` (was served at `/api/api/export-rules`) was removed 2026-12-19: no client called it. `ExportRuleService` is kept for internal use. See [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md).
 
 ---
 
@@ -137,14 +132,7 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ### Ingestion
 
-**Base**: `/api/ingestion`  
-**Permission**: `ingestion.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| POST | `/api/ingestion/upload` | Upload images/files | ingestion.create |
-| GET | `/api/ingestion/jobs` | List ingestion jobs | ingestion.view |
-| GET | `/api/ingestion/jobs/:id` | Get job status | ingestion.view |
+`/api/ingestion/*` (legacy ingestion jobs, `ingestion.*` permissions) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
 
 ### Pipeline
 
@@ -168,39 +156,13 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ### Review Queue
 
-**Base**: `/api/ingestion/review`  
-**Permission**: `pipeline.review`
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/ingestion/review` | List items for review |
-| POST | `/api/ingestion/review/:id/approve` | Approve item |
-| POST | `/api/ingestion/review/:id/reject` | Reject item |
+`/api/ingestion/review/*` — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 
 ## Motors Intelligence
 
-**Base**: `/api/motors-intelligence`  
-**Permission**: `motors.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/motors-intelligence` | List motors products | motors.view |
-| GET | `/api/motors-intelligence/:id` | Get product details | motors.view |
-| POST | `/api/motors-intelligence/upload` | Upload for AI processing | motors.manage |
-| POST | `/api/motors-intelligence/:id/extract` | Extract attributes | motors.manage |
-
-### Review Queue
-
-**Base**: `/api/motors-intelligence/review`  
-**Permission**: `motors.review`
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/motors-intelligence/review` | List review tasks |
-| POST | `/api/motors-intelligence/review/:id/approve` | Approve extraction |
-| POST | `/api/motors-intelligence/review/:id/correct` | Submit correction |
+`/api/motors-intelligence/*` and its review queue (`motors.*` permissions) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 
@@ -427,31 +389,13 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ## Automation
 
-**Base**: `/api/automation-rules`  
-**Permission**: `automation.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/automation-rules` | List automation rules | automation.view |
-| POST | `/api/automation-rules` | Create rule | automation.manage |
-| GET | `/api/automation-rules/:id` | Get rule details | automation.view |
-| PUT | `/api/automation-rules/:id` | Update rule | automation.manage |
-| DELETE | `/api/automation-rules/:id` | Delete rule | automation.manage |
+`/api/automation-rules` (`automation.*` permissions) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 
 ## Templates
 
-**Base**: `/api/templates`  
-**Permission**: `templates.*`
-
-| Method | Path | Description | Permission |
-|--------|------|-------------|------------|
-| GET | `/api/templates` | List templates | templates.view |
-| POST | `/api/templates` | Create template | templates.manage |
-| GET | `/api/templates/:id` | Get template | templates.view |
-| PUT | `/api/templates/:id` | Update template | templates.manage |
-| DELETE | `/api/templates/:id` | Delete template | templates.manage |
+`/api/templates` (listing templates, `templates.*` permissions) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). Listing generation (`/api/listings/generate*`) no longer accepts `templateId`.
 
 ---
 
@@ -492,18 +436,16 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ## Feature Flags
 
-**⚠️ Double-prefix**: `/api/api/feature-flags`
-
-**Base**: `/api/api/feature-flags`  
+**Base**: `/api/feature-flags` (fixed 2026-12-19; was double-prefixed at `/api/api/feature-flags`)  
 **Permission**: `feature_flags.*`
 
 | Method | Path | Description | Permission |
 |--------|------|-------------|------------|
-| GET | `/api/api/feature-flags` | List feature flags | feature_flags.view |
-| POST | `/api/api/feature-flags` | Create flag | feature_flags.manage |
-| GET | `/api/api/feature-flags/:id` | Get flag | feature_flags.view |
-| PUT | `/api/api/feature-flags/:id` | Update flag | feature_flags.manage |
-| DELETE | `/api/api/feature-flags/:id` | Delete flag | feature_flags.manage |
+| GET | `/api/feature-flags` | List feature flags | feature_flags.view |
+| POST | `/api/feature-flags` | Create flag | feature_flags.manage |
+| GET | `/api/feature-flags/:id` | Get flag | feature_flags.view |
+| PUT | `/api/feature-flags/:id` | Update flag | feature_flags.manage |
+| DELETE | `/api/feature-flags/:id` | Delete flag | feature_flags.manage |
 
 ---
 
@@ -511,14 +453,7 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ### Double `/api` Prefix
 
-Two controllers have paths that combine with the global prefix:
-
-| Controller | Declared Path | Effective Path |
-|------------|---------------|----------------|
-| `feature-flag.controller.ts` | `api/feature-flags` | `/api/api/feature-flags` |
-| `export-rule.controller.ts` | `api/export-rules` | `/api/api/export-rules` |
-
-**Action Required**: Verify frontend client calls before fixing.
+Resolved 2026-12-19: `feature-flag.controller.ts` now declares `feature-flags` (served at `/api/feature-flags`), and `export-rule.controller.ts` (was `/api/api/export-rules`, no callers) was deleted.
 
 ---
 
@@ -531,7 +466,6 @@ API clients are organized by domain in `src/lib/`:
 | Auth | `authApi.ts` | `/api/auth` |
 | Listings | `listingsApi.ts` | `/api/listings` |
 | Catalog | `catalogImportApi.ts` | `/api/catalog-import` |
-| Motors | `motorsApi.ts` | `/api/motors-intelligence` |
 | eBay | `ebayIntegrationsApi.ts` | `/api/integrations/ebay` |
 | Multi-Store | `multiStoreApi.ts` | `/api/ebay` |
 | Orders | `ordersApi.ts` | `/api/orders` |
@@ -540,7 +474,6 @@ API clients are organized by domain in `src/lib/`:
 | Channels | `channelsApi.ts` | `/api/channels` |
 | Settings | `settingsApi.ts` | `/api/settings` |
 | RBAC | `rbacApi.ts` | `/api/rbac` |
-| Templates | `templateApi.ts` | `/api/templates` |
 | Pipeline | `pipelineApi.ts` | `/api/pipeline` |
 
 ---

@@ -4,7 +4,9 @@ import { FeatureFlagService } from './feature-flag.service.js';
 import { RequirePermissions } from '../../rbac/decorators/require-permissions.decorator.js';
 
 @ApiTags('feature-flags')
-@Controller('api/feature-flags')
+// Served at /api/feature-flags (the global `api` prefix applies). It used to
+// declare 'api/feature-flags' and so answered only at /api/api/feature-flags.
+@Controller('feature-flags')
 @RequirePermissions('feature_flags.view')
 export class FeatureFlagController {
   constructor(private readonly flagService: FeatureFlagService) {}

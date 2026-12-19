@@ -1,4 +1,6 @@
 > ⚠️ LEGACY REFERENCE — Superseded by /docs/context/FEATURE_REGISTRY.md and /docs/context/PRODUCT_REQUIREMENTS.md. Preserved for business narrative context.
+>
+> **Outdated (2026-12-19):** Motors Intelligence + Review Queue, Ingestion, Automation, Templates and the pricing dashboard described below were removed (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). Feature flags answer at `/api/feature-flags`; the export-rule HTTP controller was deleted.
 
 # RealTrackApp — Product Feature Catalog
 

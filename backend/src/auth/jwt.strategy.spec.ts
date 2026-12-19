@@ -20,16 +20,7 @@ describe('JWT request extraction', () => {
     ).toBe('header-token');
   });
 
-  it('accepts a query token only for the motors progress SSE route', () => {
-    expect(
-      fromAuthHeaderOrQueryParam(
-        request({
-          originalUrl:
-            '/api/motors-intelligence/products/product-1/progress?token=sse-token',
-          query: { token: 'sse-token' },
-        }),
-      ),
-    ).toBe('sse-token');
+  it('never accepts a query token', () => {
     expect(
       fromAuthHeaderOrQueryParam(
         request({
