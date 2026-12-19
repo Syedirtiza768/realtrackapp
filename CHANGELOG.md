@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 1: Bulk Actions folded into Catalog (not released)
+## 2026-12-19 — Phase 3 slice 1: Bulk Actions folded into Catalog (released 14:34 UTC: main `a0f00491`, backend and frontend `p3s1-a0f00491-20261219`)
 
 Plan: `docs/audits/2026-12-19-phase3-plan.md`.
 

@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 2 bug fixes (2026-12-19 13:56 UTC, PR #66, main `83caf6e0`) — current backend and frontend
+## Phase 3 slice 1: Bulk Actions folded into Catalog (2026-12-19 14:34 UTC, PR #67, main `a0f00491`) — current backend and frontend
+
+**Backend `p3s1-a0f00491-20261219`** (14:34:20 UTC) = `phase2-83caf6e0` + 10 compiled files:
+- `listings.service`, `dto/bulk-update.dto`, the new `utils/bulk-price`, and `rbac/permission-registry` (the `bulk-actions` sidebar key was removed).
+- The 7 replaced live files were md5-equal to a build of `c9616c70`.
+- No migration. The Studio queue was paused 46 s.
+
+**Frontend `p3s1-a0f00491-20261219`** (14:34:30 UTC) = `phase2-83caf6e0` + a whole dist. Source: `2b21d74a` + the `src` diffs of PR #64, #65, #66 and #67.
+- A rebuild without #67 matched all 200 live bundle hashes. 199 assets.
+- After normalisation, only `CatalogManager`, `PermissionsPage`, `listingsApi` and the entry bundle change in substance. Other chunks differ only because icons moved between them.
+
+**Smoke checks:**
+- Backend healthy, 0 errors. `/api/health` returns 200, and `POST /api/listings/bulk` returns 401 without a login.
+- The live Catalog chunk has "Bulk edit", "Export selected" and `priceAdjust`. The entry bundle no longer references `BulkActionsPage`.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s1-a0f00491-20261219/` (scripts derived from the phase2 dir). `rollback.sh backend|frontend|both` goes back to phase2-83caf6e0.
+
+## Phase 2 bug fixes (2026-12-19 13:56 UTC, PR #66, main `83caf6e0`) — superseded by p3s1-a0f00491
 
 **Backend `phase2-83caf6e0-20261219`** (13:56:29 UTC) = `phase0-caa1e521-20261219` + 7 compiled `fitment/` files (`ebay-vin-search.service`, `fitment.service`, with maps and declarations).
 - The 7 live copies were md5-equal to a build of `7b94fb49`, the commit before the PR.
