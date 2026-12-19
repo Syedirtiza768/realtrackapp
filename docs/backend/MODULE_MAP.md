@@ -244,7 +244,7 @@ stock remains pending. Marketplace stock push remains disabled.
 
 ### Other Modules
 
-- **listing-optimization**: Processor for optimization queue
+- **listing-optimization**: Processor for optimization queue; `LiveFitmentReviseController` (`/api/ebay-fitment/products/:id/targets`, `/revise`, 2026-12-19) revises live eBay listings' compatibility in place
 - **automation**: `automation.controller.ts`, automation rules
 - **templates**: `template.controller.ts`, listing templates
 - **notifications**: `notifications.controller.ts`, `notifications.gateway.ts` (Socket.IO)

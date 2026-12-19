@@ -19,6 +19,7 @@ import {
   MAX_COMPAT_ROWS,
   mergeFitment,
   type FitmentProposal,
+  type ReviseProposal,
   MAX_PHOTOS,
   MAX_SELECTION,
   PRICE_FIELD,
@@ -61,6 +62,8 @@ const IDS = 'mcp:act:ids:';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class RunStopped extends Error {}
+/** Stops the whole run (allowance low, access lost), not just one item. */
+class RunHalt extends RunStopped {}
 
 /**
  * Runs approved MCP actions in the background, one at a time, as the user
@@ -201,6 +204,8 @@ export class McpActionRunner {
           await this.runPublish(record, ids, call);
         } else if (record.kind === 'fitment') {
           await this.runFitment(record, ids, call);
+        } else if (record.kind === 'revise_fitment') {
+          await this.runReviseFitment(record, ids, call);
         } else if (record.kind === 'images') {
           await this.runImages(record, ids, call);
         } else if (record.kind === 'enrich') {
@@ -268,7 +273,8 @@ export class McpActionRunner {
     if (
       record.kind === 'enrich' ||
       record.kind === 'images' ||
-      record.kind === 'fitment'
+      record.kind === 'fitment' ||
+      record.kind === 'revise_fitment'
     ) {
       return (record.params.items as unknown as { id: string }[]).map(
         (i) => i.id,
@@ -550,22 +556,43 @@ export class McpActionRunner {
       if (await this.store.cancelRequested(record.id)) return;
       const proposal = byId.get(ids[i]);
       if (!proposal) continue;
+      let saved = false;
       try {
         const path = `/catalog-products/${proposal.catalogProductId}`;
         const product = (await call('GET', path)) as {
           fitmentData?: Record<string, unknown>[] | null;
+          fitmentRows?: Record<string, unknown>[] | null;
         };
+        // Publishing prefers MVL-valid fitmentRows over fitmentData, so both
+        // columns get the same list; otherwise products that already had
+        // valid fitmentRows would ignore the new vehicles.
         const next =
           proposal.mode === 'replace'
             ? proposal.rows
-            : mergeFitment(product.fitmentData ?? [], proposal.rows);
-        if (next.length > MAX_COMPAT_ROWS) {
+            : mergeFitment(
+                mergeFitment(
+                  product.fitmentData ?? [],
+                  product.fitmentRows ?? [],
+                ),
+                proposal.rows,
+              );
+        const publishable = next.filter(
+          (r) =>
+            (typeof (r.MvlStatus ?? r.mvlStatus) === 'string'
+              ? String(r.MvlStatus ?? r.mvlStatus)
+              : ''
+            ).toLowerCase() !== 'rejected',
+        ).length;
+        if (publishable > MAX_COMPAT_ROWS) {
           throw new RunStopped(
-            `would have ${next.length} vehicle rows; eBay allows ${MAX_COMPAT_ROWS}`,
+            `would have ${publishable} vehicle rows; eBay allows ${MAX_COMPAT_ROWS}`,
           );
         }
-        await call('PATCH', path, { body: { fitmentData: next } });
+        await call('PATCH', path, {
+          body: { fitmentData: next, fitmentRows: next },
+        });
         record.done++;
+        saved = true;
       } catch (err) {
         if (!(err instanceof InternalApiError || err instanceof RunStopped)) {
           throw err;
@@ -579,7 +606,108 @@ export class McpActionRunner {
           throw new RunStopped(err.message);
         }
       }
+      // The fitment is saved; now its live listings (a RunHalt ends the run).
+      if (saved && record.params.reviseLive === true) {
+        await this.reviseProduct(
+          record,
+          proposal.id,
+          proposal.catalogProductId,
+          call,
+        );
+      }
       if ((i + 1) % SAVE_EVERY === 0) await this.store.saveAction(record);
+    }
+  }
+
+  // ── Live listing revisions ──────────────────────────────────────────
+
+  /** Revises each live listing of a product, one per call (resumable). */
+  private async reviseProduct(
+    record: ActionRecord,
+    itemId: string,
+    catalogProductId: string,
+    call: Caller,
+  ): Promise<void> {
+    const marketplace =
+      typeof record.params.marketplace === 'string'
+        ? record.params.marketplace
+        : 'US';
+    const base = `/ebay-fitment/products/${catalogProductId}`;
+    const res = (await call('GET', `${base}/targets`, {
+      query: { marketplace },
+    })) as { targets?: { itemId: string; access?: boolean }[] };
+    const counts = (record.params.liveCounts ?? {
+      revised: 0,
+      failed: 0,
+      ended: 0,
+    }) as Record<string, number>;
+    for (const target of (res.targets ?? []).filter((t) => t.access)) {
+      if (await this.store.cancelRequested(record.id)) return;
+      try {
+        const out = (await call('POST', `${base}/revise`, {
+          body: { marketplace, itemIds: [target.itemId] },
+        })) as { results?: { status: string; message?: string }[] };
+        const r = out.results?.[0];
+        if (r?.status === 'revised') counts.revised++;
+        else {
+          if (r?.status === 'ended') counts.ended++;
+          else counts.failed++;
+          record.errors.push({
+            item: `${itemId} / eBay ${target.itemId}`,
+            message: r?.message ?? r?.status ?? 'not revised',
+          });
+        }
+      } catch (err) {
+        if (!(err instanceof InternalApiError)) throw err;
+        // Allowance low (503) or no access (401/403): stop the whole run.
+        if ([401, 403, 503].includes(err.status)) {
+          record.params.liveCounts = counts;
+          throw new RunHalt(err.message);
+        }
+        counts.failed++;
+        record.errors.push({
+          item: `${itemId} / eBay ${target.itemId}`,
+          message: err.message,
+        });
+      }
+    }
+    record.params.liveCounts = counts;
+    record.notes = record.notes.filter(
+      (n) => !n.startsWith('Live eBay listings:'),
+    );
+    record.notes.push(
+      `Live eBay listings: ${counts.revised} revised, ${counts.failed} failed, ${counts.ended} ended.`,
+    );
+  }
+
+  private async runReviseFitment(
+    record: ActionRecord,
+    ids: string[],
+    call: Caller,
+  ): Promise<void> {
+    const byId = new Map(
+      (record.params.items as unknown as ReviseProposal[]).map((i) => [
+        i.id,
+        i,
+      ]),
+    );
+    const start = record.done + record.failed;
+    for (let i = start; i < ids.length; i++) {
+      if (await this.store.cancelRequested(record.id)) return;
+      const item = byId.get(ids[i]);
+      if (!item) continue;
+      try {
+        await this.reviseProduct(record, item.id, item.catalogProductId, call);
+        record.done++;
+      } catch (err) {
+        if (!(err instanceof InternalApiError || err instanceof RunStopped)) {
+          throw err;
+        }
+        if (err instanceof RunHalt) throw err;
+        record.failed++;
+        record.errors.push({ item: item.id, message: err.message });
+      }
+      await this.store.saveAction(record);
     }
   }
 

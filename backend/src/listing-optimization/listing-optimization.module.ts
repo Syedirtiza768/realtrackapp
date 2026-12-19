@@ -15,6 +15,10 @@ import { ListingOptimizationProcessor } from './processors/listing-optimization.
 import { TitleVerificationService } from './title-verification/title-verification.service.js';
 import { EbayFitmentPublishService } from './ebay-fitment-publish.service.js';
 import { OemFitmentLookupService } from './oem-fitment-lookup.service.js';
+import { LiveFitmentReviseService } from './live-fitment-revise.service.js';
+import { LiveFitmentReviseController } from './live-fitment-revise.controller.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { EbayTradingQuotaService } from '../integrations/ebay/services/ebay-trading-quota.service.js';
 
 @Module({
   imports: [
@@ -34,7 +38,9 @@ import { OemFitmentLookupService } from './oem-fitment-lookup.service.js';
     FitmentModule,
     ChannelsModule,
     OpenAiModule,
+    AuthModule,
   ],
+  controllers: [LiveFitmentReviseController],
   providers: [
     FitmentDiscoveryService,
     OemFitmentLookupService,
@@ -43,6 +49,9 @@ import { OemFitmentLookupService } from './oem-fitment-lookup.service.js';
     EnterpriseListingIntelligenceService,
     TitleVerificationService,
     EbayFitmentPublishService,
+    LiveFitmentReviseService,
+    // Reads the shared Trading allowance (only needs EbayAuthService).
+    EbayTradingQuotaService,
   ],
   exports: [
     ListingOptimizationService,

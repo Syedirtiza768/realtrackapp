@@ -1,8 +1,13 @@
 # Known Issues
 
 **MCP actions: open points (2026-12-19).**
-- Fitment proposals (`propose_fitment`) update the catalogue product only; listings already
-  live on eBay keep their old compatibility until revised or republished.
+- Fitment proposals revise live listings only with `reviseLive: true` or `revise_live_fitment`.
+  If a run restarts while revising one product's listings, that product's remaining listings
+  are not retried; run `revise_live_fitment` for it again. Synced listings come from the weekly
+  mirror, so a listing ended mid-week is reported as ended at revise time.
+- The fitment release of 2026-12-19 05:20 UTC (`mcp3-140357da`) wrote proposed fitment to
+  `fitmentData` only; products with MVL-valid `fitmentRows` kept publishing their old rows.
+  Fixed in the next release (both columns are written).
 - Photos staged for a proposal that is rejected or expires stay in storage under
   `catalog-images/mcp/` (they may be shared with another proposal of the same image, so
   they are not deleted automatically).

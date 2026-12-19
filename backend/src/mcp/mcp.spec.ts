@@ -32,7 +32,7 @@ import { McpImageFetcher } from './mcp-image-tools.js';
 import { StorageService } from '../storage/storage.service.js';
 import sharp from 'sharp';
 import { validateArgs } from './mcp-args.js';
-import { McpInternalApi } from './mcp-internal-api.js';
+import { InternalApiError, McpInternalApi } from './mcp-internal-api.js';
 import {
   MCP_WELL_KNOWN_PATHS,
   McpOAuthController,
@@ -253,6 +253,8 @@ describe('MCP server', () => {
         'fashion.listings.update',
         'catalog.update',
         'fitment.view',
+        'catalog.view',
+        'listings.revise',
       ]),
     );
     permissions.set(
@@ -1590,6 +1592,15 @@ describe('MCP server', () => {
                 MvlStatus: 'needs_review',
               },
             ],
+            // Publishing prefers valid fitmentRows; they must not be lost.
+            fitmentRows: [
+              {
+                Make: 'Ford',
+                Model: 'F-150',
+                Year: '2018',
+                MvlStatus: 'valid',
+              },
+            ],
           };
         }
         if (method === 'PATCH' && path === `/catalog-products/${catA}`) {
@@ -1605,13 +1616,204 @@ describe('MCP server', () => {
       ).toEqual([
         '2010 Honda Civic valid',
         '2015 Toyota Camry valid', // same vehicle: the new, valid row wins
+        '2018 Ford F-150 valid',
         '2016 Toyota Camry valid',
         '2017 Toyota Camry valid',
       ]);
+      // Both columns get the same list (publish reads fitmentRows first).
+      expect(patches[0].fitmentRows).toEqual(patches[0].fitmentData);
     } finally {
       getSpy.mockRestore();
     }
   }, 30_000);
+
+  it('revises live eBay listings after approved fitment, and halts when the allowance is low', async () => {
+    env.MCP_ACTIONS_ENABLED = 'true';
+    const { tokens: t } = await connect(writer.email, true);
+    const [a, b, catA, catB] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    const getSpy = jest
+      .spyOn(moduleRef.get(McpInternalApi), 'get')
+      .mockImplementation(async (_u, path) => {
+        if (path === `/listings/${a}`)
+          return {
+            listing: { title: 'Caliper A', customLabelSku: 'A-1' },
+            catalogProduct: { id: catA },
+          };
+        if (path === `/listings/${b}`)
+          return {
+            listing: { title: 'Caliper B', customLabelSku: 'B-1' },
+            catalogProduct: { id: catB },
+          };
+        if (path === `/ebay-fitment/products/${catA}/targets`) {
+          return {
+            compatibilityRows: 3,
+            targets: [
+              { itemId: '111', access: true, storeName: 'Store One' },
+              { itemId: '112', access: true, storeName: 'Store Two' },
+              { itemId: '113', access: false, storeName: 'Other' },
+            ],
+          };
+        }
+        if (path === `/ebay-fitment/products/${catB}/targets`) {
+          return {
+            compatibilityRows: 2,
+            targets: [{ itemId: '221', access: true, storeName: 'Store One' }],
+          };
+        }
+        return {};
+      });
+    onRequest = (method, path, opts) => {
+      if (path === '/fitment/ebay-mvl/validate-batch') {
+        const rows = (opts.body as { rows: Record<string, string>[] }).rows;
+        return {
+          accepted: rows.map((r) => ({ ...r, MvlStatus: 'valid' })),
+          validCount: rows.length,
+          needsReviewCount: 0,
+          rejectedCount: 0,
+        };
+      }
+      throw new Error(`unexpected ${method} ${path}`);
+    };
+    try {
+      const res = await callTool(t.access_token, 'propose_fitment', {
+        reviseLive: true,
+        items: [
+          { id: a, vehicles: [{ make: 'Toyota', model: 'Camry', year: 2015 }] },
+          { id: b, vehicles: [{ make: 'Toyota', model: 'Camry', year: 2016 }] },
+        ],
+      });
+      const prepared = res.json() as {
+        approvalId: string;
+        preview: {
+          reviseLiveListings: string;
+          itemFitment: { liveListingsToRevise: number }[];
+        };
+      };
+      expect(prepared.preview.reviseLiveListings).toBe(
+        '3 live eBay listing(s), about 9 Trading calls',
+      );
+      expect(
+        prepared.preview.itemFitment.map((i) => i.liveListingsToRevise),
+      ).toEqual([2, 1]);
+
+      const approved = await moduleRef
+        .get(McpApprovalsController)
+        .approve(
+          webReq(writer.id),
+          { id: writer.id } as User,
+          prepared.approvalId,
+        );
+      const revises: string[] = [];
+      onRequest = (method, path, opts) => {
+        if (method === 'GET' && path.startsWith('/catalog-products/'))
+          return { fitmentData: [], fitmentRows: null };
+        if (method === 'PATCH') return {};
+        if (method === 'GET' && path.endsWith('/targets')) {
+          return path.includes(catA)
+            ? {
+                targets: [
+                  { itemId: '111', access: true },
+                  { itemId: '112', access: true },
+                  { itemId: '113', access: false },
+                ],
+              }
+            : { targets: [{ itemId: '221', access: true }] };
+        }
+        if (method === 'POST' && path.endsWith('/revise')) {
+          const id = (opts.body as { itemIds: string[] }).itemIds[0];
+          revises.push(id);
+          if (id === '112')
+            return {
+              results: [
+                { itemId: id, status: 'failed', message: 'eBay error 21916' },
+              ],
+            };
+          if (id === '221')
+            throw new InternalApiError(
+              503,
+              'eBay Trading API allowance is low',
+            );
+          return { results: [{ itemId: id, status: 'revised' }] };
+        }
+        throw new Error(`unexpected ${method} ${path}`);
+      };
+      await moduleRef.get(McpActionRunner).run(approved.actionId!);
+      expect(revises).toEqual(['111', '112', '221']); // 113: no access, never sent
+      const status = (
+        await callTool(t.access_token, 'get_action_status', {
+          actionId: approved.actionId,
+        })
+      ).json() as {
+        status: string;
+        progress: { done: number };
+        notes: string[];
+        errors: { item?: string; message: string }[];
+      };
+      // Both fitments saved; the run stopped at the low allowance.
+      expect(status.status).toBe('failed');
+      expect(status.progress.done).toBe(2);
+      expect(status.errors[0].message).toContain('allowance is low');
+      expect(status.notes.join(' ')).toContain(
+        'Live eBay listings: 1 revised, 1 failed, 0 ended.',
+      );
+    } finally {
+      getSpy.mockRestore();
+    }
+  }, 30_000);
+
+  it('prepares revise_live_fitment only for items with fitment and revisable listings', async () => {
+    env.MCP_ACTIONS_ENABLED = 'true';
+    const { tokens: t } = await connect(writer.email, true);
+    const [a, b, catA, catB] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    const getSpy = jest
+      .spyOn(moduleRef.get(McpInternalApi), 'get')
+      .mockImplementation(async (_u, path) => {
+        if (path === `/listings/${a}`)
+          return { listing: { title: 'A' }, catalogProduct: { id: catA } };
+        if (path === `/listings/${b}`)
+          return { listing: { title: 'B' }, catalogProduct: { id: catB } };
+        if (path === `/ebay-fitment/products/${catA}/targets`)
+          return {
+            compatibilityRows: 4,
+            targets: [{ itemId: '1', access: true, storeName: 'S1' }],
+          };
+        if (path === `/ebay-fitment/products/${catB}/targets`)
+          return {
+            compatibilityRows: 0,
+            targets: [{ itemId: '2', access: true, storeName: 'S1' }],
+          };
+        return {};
+      });
+    try {
+      const res = await callTool(t.access_token, 'revise_live_fitment', {
+        ids: [a, b],
+      });
+      const body = res.json() as {
+        approvalId: string;
+        preview: { liveListings: number };
+        problems: { item: string; reason: string }[];
+      };
+      expect(body.preview.liveListings).toBe(1);
+      expect(body.problems).toEqual([
+        {
+          item: b,
+          reason: expect.stringContaining('would remove compatibility'),
+        },
+      ]);
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
 
   it('rotates refresh tokens and revokes the whole grant', async () => {
     const { client, tokens: t } = await connect();

@@ -206,13 +206,32 @@ function ApprovalDetail({ id }: { id: string }) {
         mode: string;
         note?: string;
         counts: { proposed: number; valid: number; needsReview: number; rejected: number };
+        liveListingsToRevise?: number;
         vehicles: string[];
         moreVehicles: number;
       }[])
     : [];
+  const itemRevisions = Array.isArray(summary.itemRevisions)
+    ? (summary.itemRevisions as {
+        id: string;
+        sku?: string;
+        title?: string;
+        liveListings: number;
+        stores: string[];
+      }[])
+    : [];
   const details = Object.entries(summary).filter(
     ([k]) =>
-      !['warnings', 'sample', 'action', 'itemChanges', 'moreItems', 'itemImages', 'itemFitment'].includes(k),
+      ![
+        'warnings',
+        'sample',
+        'action',
+        'itemChanges',
+        'moreItems',
+        'itemImages',
+        'itemFitment',
+        'itemRevisions',
+      ].includes(k),
   );
 
   return (
@@ -297,6 +316,9 @@ function ApprovalDetail({ id }: { id: string }) {
                 </div>
                 <div className="mb-1 text-slate-500">
                   {item.counts.valid} valid · {item.counts.needsReview} need review · {item.counts.rejected} rejected by eBay (dropped)
+                  {item.liveListingsToRevise !== undefined
+                    ? ` · ${item.liveListingsToRevise} live eBay listing(s) revised after saving`
+                    : ''}
                 </div>
                 {item.note && <div className="mb-1 italic text-slate-500">{item.note}</div>}
                 <ul className="columns-1 text-slate-700 sm:columns-2 dark:text-slate-300">
@@ -307,6 +329,23 @@ function ApprovalDetail({ id }: { id: string }) {
                 {item.moreVehicles > 0 && <div className="text-slate-400">+ {item.moreVehicles} more</div>}
               </div>
             ))}
+          </div>
+        )}
+
+        {itemRevisions.length > 0 && (
+          <div className="mt-4">
+            <h3 className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Live eBay listings to revise</h3>
+            <ul className="space-y-1 text-xs">
+              {itemRevisions.map((item) => (
+                <li key={item.id} className="rounded border border-slate-200 px-3 py-2 dark:border-slate-800">
+                  <span className="text-slate-900 dark:text-slate-100">{item.title ?? item.id}</span>
+                  {item.sku ? <span className="text-slate-400"> · SKU {item.sku}</span> : null}
+                  <span className="text-slate-500">
+                    {' '}· {item.liveListings} listing(s) in {item.stores.join(', ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

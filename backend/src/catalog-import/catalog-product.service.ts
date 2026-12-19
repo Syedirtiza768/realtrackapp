@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { CatalogProduct } from './entities/catalog-product.entity.js';
@@ -41,6 +46,8 @@ export interface UpdateProductDto {
   returnProfile?: string;
   paymentProfile?: string;
   fitmentData?: Record<string, unknown>[];
+  /** Structured rows publishing prefers over fitmentData when any are MVL-valid. */
+  fitmentRows?: Record<string, unknown>[] | null;
 }
 
 @Injectable()
@@ -261,6 +268,19 @@ export class CatalogProductService {
     if (dto.paymentProfile !== undefined)
       product.paymentProfile = dto.paymentProfile;
     if (dto.fitmentData !== undefined) product.fitmentData = dto.fitmentData;
+    if (dto.fitmentRows !== undefined) {
+      // The PATCH body is not class-validated: accept only a list of objects.
+      if (
+        dto.fitmentRows !== null &&
+        (!Array.isArray(dto.fitmentRows) ||
+          dto.fitmentRows.some(
+            (r) => !r || typeof r !== 'object' || Array.isArray(r),
+          ))
+      ) {
+        throw new BadRequestException('fitmentRows must be a list of objects');
+      }
+      product.fitmentRows = dto.fitmentRows;
+    }
 
     const saved = await this.productRepo.save(product);
 

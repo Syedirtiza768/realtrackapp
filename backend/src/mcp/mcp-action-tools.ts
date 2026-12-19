@@ -844,6 +844,8 @@ export interface FitmentProposal {
   mode: 'merge' | 'replace';
   /** Rows the eBay MVL check accepted, tagged with their MvlStatus. */
   rows: Record<string, unknown>[];
+  /** Live eBay listings (in stores the user operates) to revise afterwards. */
+  liveListings?: number;
   counts: {
     proposed: number;
     valid: number;
@@ -958,10 +960,97 @@ export function mergeFitment(
 const vehicleLabel = (r: Record<string, unknown>) =>
   [r.Year, r.Make, r.Model, r.Trim, r.Engine].filter(Boolean).join(' ');
 
+/** Live listings of a catalogue product the user may revise. */
+export async function liveTargets(
+  host: ActionHost,
+  ctx: ToolCallContext,
+  catalogProductId: string,
+  marketplace: string,
+): Promise<{
+  total: number;
+  revisable: number;
+  stores: string[];
+  compatibilityRows: number;
+}> {
+  const res = (await host.get(
+    ctx,
+    `/ebay-fitment/products/${catalogProductId}/targets`,
+    { marketplace },
+  )) as {
+    compatibilityRows?: number;
+    targets?: { access?: boolean; storeName?: string | null }[];
+  };
+  const targets = res.targets ?? [];
+  const revisable = targets.filter((t) => t.access);
+  return {
+    total: targets.length,
+    revisable: revisable.length,
+    stores: [...new Set(revisable.map((t) => t.storeName ?? 'store'))],
+    compatibilityRows: res.compatibilityRows ?? 0,
+  };
+}
+
+/** Listings per revise approval (about 3 Trading calls each). */
+export const MAX_REVISE_LISTINGS = 300;
+const REVISE_PERMS = ['listings.view', 'catalog.view', 'listings.revise'];
+
+export interface ReviseProposal {
+  id: string;
+  catalogProductId: string;
+  sku?: string;
+  title?: string;
+  liveListings: number;
+  stores: string[];
+}
+
+export function revisePlan(
+  items: ReviseProposal[],
+  marketplace: string,
+  description?: string,
+): ActionPlan {
+  const listings = items.reduce((n, i) => n + i.liveListings, 0);
+  if (listings > MAX_REVISE_LISTINGS) {
+    throw new ToolArgumentError(
+      `${listings} live listings; one approval revises at most ${MAX_REVISE_LISTINGS} (about 3 eBay Trading calls each). Split the items.`,
+    );
+  }
+  return {
+    kind: 'revise_fitment',
+    title: `Revise vehicle compatibility on ${listings} live eBay listing(s) of ${items.length} item(s)`,
+    vertical: 'automotive',
+    previewTotal: items.length,
+    params: {
+      marketplace,
+      items: items as unknown as Record<string, unknown>[],
+    },
+    summary: {
+      action: 'Revise live eBay listings to the current fitment',
+      vertical: 'automotive',
+      selection: description,
+      items: items.length,
+      liveListings: listings,
+      tradingCalls: `about ${listings * 3} of the shared daily eBay Trading allowance`,
+      itemRevisions: items.slice(0, 40).map((i) => ({
+        id: i.id,
+        sku: i.sku,
+        title: i.title,
+        liveListings: i.liveListings,
+        stores: i.stores,
+      })),
+      moreItems: Math.max(0, items.length - 40),
+      warnings: [
+        'Each live listing is revised in place (same item id, watchers and sales history) and checked afterwards with GetItem; nothing is re-created. A listing eBay does not update is reported, not retried another way.',
+        'The run stops if the shared eBay Trading allowance would drop below the reserve kept for order sync.',
+      ],
+    },
+  };
+}
+
 export function fitmentPlan(
   items: FitmentProposal[],
   marketplace: string,
   description?: string,
+  reviseLive = false,
 ): ActionPlan {
   if (items.length > MAX_PROPOSAL_ITEMS) {
     throw new ToolArgumentError(
@@ -986,6 +1075,7 @@ export function fitmentPlan(
     previewTotal: items.length,
     params: {
       marketplace,
+      reviseLive,
       items: items as unknown as Record<string, unknown>[],
     },
     summary: {
@@ -995,6 +1085,9 @@ export function fitmentPlan(
       items: items.length,
       marketplaceMvl: marketplace,
       vehicleRows: totals,
+      reviseLiveListings: reviseLive
+        ? `${items.reduce((n, i) => n + (i.liveListings ?? 0), 0)} live eBay listing(s), about ${items.reduce((n, i) => n + (i.liveListings ?? 0), 0) * 3} Trading calls`
+        : 'no (catalogue only)',
       itemFitment: items.slice(0, 30).map((i) => ({
         id: i.id,
         sku: i.sku,
@@ -1002,6 +1095,7 @@ export function fitmentPlan(
         mode: i.mode,
         note: i.note,
         counts: i.counts,
+        liveListingsToRevise: reviseLive ? (i.liveListings ?? 0) : undefined,
         vehicles: i.rows
           .slice(0, 12)
           .map(
@@ -1014,7 +1108,9 @@ export function fitmentPlan(
       warnings: [
         `Only vehicle rows the eBay ${marketplace} Master Vehicle List accepts are kept; rejected rows are dropped and rows needing review are stored but not sent to eBay.`,
         '"replace" removes the item’s current fitment; "merge" adds to it (same vehicle: the new row wins).',
-        'Listings already live on eBay keep their old compatibility until they are revised or republished.',
+        reviseLive
+          ? 'After the fitment is saved, each live listing is revised in place and checked with GetItem; nothing is re-created. The run stops if the shared eBay Trading allowance gets low.'
+          : 'Listings already live on eBay keep their old compatibility until they are revised (revise_live_fitment) or republished.',
       ],
     },
   };
@@ -1591,6 +1687,11 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
               description:
                 'approvalId of a pending fitment proposal of yours to add these items to.',
             },
+            reviseLive: {
+              type: 'boolean',
+              description:
+                'Also revise the items’ live eBay listings to the new fitment after it is saved (needs listings.revise; about 3 eBay Trading calls per listing).',
+            },
             description: { type: 'string', maxLength: 200 },
           },
           ['items'],
@@ -1599,6 +1700,12 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
       run: async (args, ctx) => {
         host.assertActionsEnabled();
         const marketplace = (args.marketplace as string | undefined) ?? 'US';
+        const reviseLive = args.reviseLive === true;
+        if (reviseLive && !hasAllPerms(ctx.permissions, REVISE_PERMS)) {
+          throw new ToolArgumentError(
+            `reviseLive needs ${REVISE_PERMS.join(' + ')}`,
+          );
+        }
         const raw = args.items as Record<string, unknown>[];
         const proposals: FitmentProposal[] = [];
         const problems: { item: string; reason: string }[] = [];
@@ -1669,7 +1776,11 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
             });
             continue;
           }
+          const live = reviseLive
+            ? await liveTargets(host, ctx, catalogProductId, marketplace)
+            : undefined;
           proposals.push({
+            ...(live ? { liveListings: live.revisable } : {}),
             id,
             catalogProductId,
             title: res.listing?.title,
@@ -1719,6 +1830,7 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
                 [...byId.values()],
                 marketplace,
                 plan.summary.selection as string | undefined,
+                plan.params.reviseLive === true || reviseLive,
               );
             },
           );
@@ -1735,6 +1847,93 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
           ctx,
           fitmentPlan(
             proposals,
+            marketplace,
+            args.description as string | undefined,
+            reviseLive,
+          ),
+        )) as Record<string, unknown>;
+        return problems.length ? { ...prepared, problems } : prepared;
+      },
+    },
+    {
+      name: 'revise_live_fitment',
+      title: 'Revise live eBay listings to the current fitment',
+      description:
+        'Prepare revising the vehicle compatibility of auto parts already live on eBay to the fitment now stored in Omni Core (for example after an approved propose_fitment without reviseLive). Up to 100 items per call and 300 live listings per approval; each listing is revised in place and checked with GetItem, never re-created. Items with no validated fitment are skipped (revising would remove compatibility). Returns a preview and an approval link.',
+      write: 'action',
+      schema: () =>
+        object(
+          {
+            marketplace: {
+              type: 'string',
+              enum: MVL_MARKETPLACES,
+              default: 'US',
+            },
+            ids: {
+              type: 'array',
+              items: { type: 'string', format: 'uuid' },
+              minItems: 1,
+              maxItems: 100,
+              description: 'Automotive item ids (from search_catalog).',
+            },
+            description: { type: 'string', maxLength: 200 },
+          },
+          ['ids'],
+        ),
+      available: (p) => hasAllPerms(p, REVISE_PERMS),
+      run: async (args, ctx) => {
+        host.assertActionsEnabled();
+        const marketplace = (args.marketplace as string | undefined) ?? 'US';
+        const items: ReviseProposal[] = [];
+        const problems: { item: string; reason: string }[] = [];
+        for (const id of args.ids as string[]) {
+          const res = (await host.get(ctx, `/listings/${id}`)) as {
+            listing?: { title?: string; customLabelSku?: string };
+            catalogProduct?: { id?: string } | null;
+          };
+          const catalogProductId = res.catalogProduct?.id;
+          if (!catalogProductId) {
+            problems.push({ item: id, reason: 'no linked catalogue product' });
+            continue;
+          }
+          const live = await liveTargets(
+            host,
+            ctx,
+            catalogProductId,
+            marketplace,
+          );
+          if (!live.compatibilityRows) {
+            problems.push({
+              item: id,
+              reason:
+                'no validated fitment rows; revising would remove compatibility',
+            });
+            continue;
+          }
+          if (!live.revisable) {
+            problems.push({
+              item: id,
+              reason: live.total
+                ? `${live.total} live listing(s), none in a store you can operate`
+                : `no live listing on this eBay site`,
+            });
+            continue;
+          }
+          items.push({
+            id,
+            catalogProductId,
+            sku: res.listing?.customLabelSku,
+            title: res.listing?.title,
+            liveListings: live.revisable,
+            stores: live.stores,
+          });
+        }
+        if (!items.length) return { nothingStaged: true, problems };
+        const prepared = (await prepareAction(
+          host,
+          ctx,
+          revisePlan(
+            items,
             marketplace,
             args.description as string | undefined,
           ),

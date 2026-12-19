@@ -225,7 +225,8 @@ never queue variants themselves, which is why the run queues them explicitly.
 | `update_catalog_items` | action | auto parts `GET` + `PUT /listings/:id` (version, checks `listings.revise` / `price_override`); fashion/B&I `PATCH /{vertical}/catalog/products/:id` | `listings.update` / `*.listings.update` |
 | `propose_item_details` | action | same routes, each item its own values; fashion/B&I `verticalAttributes` are merged into the current ones (keys starting `_` cannot be set) | as above |
 | `propose_item_images` | action | variant job + image routes above | as above |
-| `propose_fitment` (2026-12-19, live 05:20 UTC) | action | `GET /catalog-products/:id` + `PATCH /catalog-products/:id {fitmentData}` on the listing's linked catalogue product (merge: same make/model/year/trim/engine replaced; replace: whole list; at most 3,000 rows) | `listings.view` + `catalog.update` + `fitment.view` |
+| `propose_fitment` (2026-12-19, live 05:20 UTC) | action | `GET /catalog-products/:id` + `PATCH /catalog-products/:id {fitmentData, fitmentRows}` on the listing's linked catalogue product (merge: current `fitmentData` + `fitmentRows` + new rows, same make/model/year/trim/engine replaced; replace: whole list; at most 3,000 publishable rows). With `reviseLive: true`, then revises the product's live eBay listings as below | `listings.view` + `catalog.update` + `fitment.view` (+ `catalog.view` + `listings.revise` for `reviseLive`) |
+| `revise_live_fitment` (2026-12-19) | action | per live listing, `POST /ebay-fitment/products/:id/revise {itemIds: [one]}` | `listings.view` + `catalog.view` + `listings.revise` |
 | `apply_pim_suggestions` | action | `POST /pim/suggestions/apply` or `/reject` | `pim.view` + `pim.manage` |
 | `cancel_action` | action | — | — |
 
@@ -247,8 +248,29 @@ Vehicle List of the chosen marketplace: US, GB, DE or AU). Only accepted rows, t
 so the assistant can fix the spelling. Listings with no linked catalogue product are
 reported and skipped. The approval page shows per item the counts and the first vehicles.
 Publish later turns `valid` rows into eBay compatibility (`fitmentDataToCompatibilityPayload`);
-`needs_review` rows are stored but not sent. Live eBay listings keep their old compatibility
-until they are revised or republished.
+`needs_review` rows are stored but not sent. Both `fitmentData` and `fitmentRows` get the same
+list: publishing prefers MVL-valid `fitmentRows` over `fitmentData` (`selectPublishFitmentSource`),
+and 19,415 of 50,762 prod auto-parts products had valid `fitmentRows` on 2026-12-19, so writing
+`fitmentData` alone (as the first fitment release did) left their compatibility unchanged.
+
+**Revising live listings (2026-12-19).** `LiveFitmentReviseService`
+(`backend/src/listing-optimization/live-fitment-revise.service.ts`) behind
+`GET /api/ebay-fitment/products/:id/targets?marketplace=` and
+`POST /api/ebay-fitment/products/:id/revise {marketplace, itemIds?}`:
+- Targets are the product's published Omni channels (`ebay_listing_channels`) plus active
+  synced listings with the same SKU on that eBay site (`ebay_published_listings`, listings Omni
+  did not create), each flagged with whether the user has `operate` access to its store.
+- Revise only: Inventory listings (with an offer) get `syncInventory` + `refreshPublishedOffer`
+  + a GetItem check; Trading listings get `syncLiveListing` (GetItem, ReviseItem with the new
+  ItemCompatibilityList, GetItem). It never re-creates an offer or a SKU, unlike the
+  listing-optimization worker; a listing eBay does not update is reported as failed, an ended
+  one as ended.
+- Refuses when the product has no validated fitment (an empty list would remove compatibility)
+  and when the shared Trading pool would drop below 1,500 calls (`LIVE_REVISE_TRADING_RESERVE`;
+  about 3 calls per listing).
+- The MCP run revises one listing per call; a 503 (allowance low) or 401/403 stops the whole
+  run; per-listing results go to the run's notes and errors. One approval covers at most 300
+  live listings.
 
 **Prompts for actions:** `enrich_items` (Claude-led enrichment; stages proposals when the
 connection may change things, otherwise returns a table) and `publish_items`.

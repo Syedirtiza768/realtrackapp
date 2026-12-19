@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 — MCP: revise live eBay listings after fitment changes; fitmentRows fix
+
+- **Live revise:** new routes `GET /api/ebay-fitment/products/:id/targets` and `POST /api/ebay-fitment/products/:id/revise` (`LiveFitmentReviseService`). They find a product's live listings (Omni channels and synced listings with the same SKU) and revise their vehicle compatibility in place (Inventory offer update or Trading ReviseItem, then a GetItem check). Never re-creates a listing; refuses with no validated fitment, or when the shared Trading pool would fall below 1,500 calls; needs `listings.revise` and `operate` store access.
+- **MCP:** `propose_fitment` takes `reviseLive: true` (live listings revised after the fitment is saved, one listing per call); new action tool `revise_live_fitment` for items changed earlier (≤ 300 listings per approval). The approval page lists the live listings to revise.
+- **Bug fix:** approved fitment now goes to both `fitmentData` and `fitmentRows`. Publishing prefers MVL-valid `fitmentRows`, which 19,415 prod auto-parts products have, so before this the new rows were ignored for those products. `PATCH /api/catalog-products/:id` accepts `fitmentRows`.
+- Tests: `live-fitment-revise.service.spec.ts` (6) and `mcp.spec.ts` (28) pass.
+
 ## 2026-12-19 — MCP: auto-parts fitment proposals by the assistant (released 05:20 UTC: main `140357da`, backend and frontend `mcp3-140357da-20261219`; `fitment.view` granted to `admin`)
 
 - New action tool `propose_fitment`: the assistant stages the vehicles an auto part fits (from photos, OEM numbers and its own knowledge), up to 50 items per call. Each row is checked at once against the local eBay Master Vehicle List (US/GB/DE/AU); only accepted rows are staged and rejected ones are reported back. After approval at `/ai-approvals`, the rows are merged into (or replace) the linked catalogue product's `fitmentData`, which publish turns into eBay compatibility. Needs `listings.view` + `catalog.update` + `fitment.view` and the usual write grant.

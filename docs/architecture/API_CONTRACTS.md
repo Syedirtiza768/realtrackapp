@@ -1101,6 +1101,12 @@ OAuth endpoints:
 - `POST /api/wati/conversations/:id/return-to-bot`, `POST /api/wati/conversations/:id/take-over`, `POST /api/wati/simulate {messages}` — `whatsapp.manage`.
 Details: [WATI_ASSISTANT.md](WATI_ASSISTANT.md#api).
 
+**Live eBay fitment revise (2026-12-19):**
+- `GET /api/ebay-fitment/products/:id/targets?marketplace=US|GB|DE|AU` — `listings.view` + `catalog.view`; the catalogue product must be in the user's automotive scope. Returns `{product, compatibilityRows, targets: [{source: omni|mirror, itemId, storeId, storeName, marketplaceId, sku, offerId, channelId, publishedListingId, access}]}`.
+- `POST /api/ebay-fitment/products/:id/revise {marketplace?, itemIds?: string[] (≤ 50)}` — `listings.view` + `catalog.view` + `listings.revise`; revises in place (Inventory offer update or Trading ReviseItem, then GetItem check), never re-creates. 400 when the product has no validated fitment or an item id is not one of its live listings; 503 when the shared Trading pool would drop below 1,500. Returns `{productId, sku, compatibilityRows, results: [{itemId, storeName, source, status: revised|ended|failed|no_access, message?}]}`.
+
+`PATCH /api/catalog-products/:id` also accepts `fitmentRows` (a list of objects or null) since 2026-12-19.
+
 **AI approvals (2026-12-19), permission `mcp.write`, normal web JWT:**
 - `GET /api/mcp/approvals` — `{enabled, approvals[], actions[]}` of the signed-in user.
 - `GET /api/mcp/approvals/:id` — `{enabled, approval, action}`; 404 for another user's.
