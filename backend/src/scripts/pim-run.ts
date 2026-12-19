@@ -1,6 +1,9 @@
 import dataSource from '../data-source.js';
 import { runPimAnalysis, type PimQuery } from '../pim/pim-analysis.js';
 import { applyPimSuggestions } from '../pim/pim-apply.js';
+import { syncCatalogToPim } from '../pim/pim-catalog-sync.js';
+import { sessionTransaction } from '../pim/pim-import.js';
+import { refreshPimSourcesInChunks } from '../pim/pim-sources.js';
 import { PIM_SUGGESTION_RULES_BY_KEY } from '../pim/pim-rules.js';
 
 /**
@@ -9,8 +12,9 @@ import { PIM_SUGGESTION_RULES_BY_KEY } from '../pim/pim-rules.js';
  *   npm run pim:run -- --analyze [--refresh]
  *   npm run pim:run -- --apply=rule1,rule2 [--min-confidence=0.8] [--analyze]
  *
- * --refresh   re-read the catalogue, eBay listings and listing records
- *             (fitment, condition, photos, specifics) before the analysis
+ * --refresh   sync new and changed catalogue products into PIM, then re-read
+ *             the catalogue, eBay listings and listing records (fitment,
+ *             condition, photos, specifics) in slices, before the analysis
  * --analyze   run the analysis (findings, scores, suggestions, digest)
  * --apply     apply every pending suggestion of these rules, one rule per
  *             transaction, in the order given
@@ -65,9 +69,17 @@ async function main() {
       );
       const runId = String(run.id);
       try {
+        let refreshed: Record<string, unknown> = {};
+        if (args.includes('--refresh')) {
+          // Outside the analysis transaction, in small transactions.
+          const inTx = sessionTransaction(query);
+          const catalogSync = await syncCatalogToPim(query, inTx, { log });
+          const sources = await refreshPimSourcesInChunks(inTx, { log });
+          refreshed = { catalogSync, sources };
+        }
         await runner.startTransaction();
         const result = await runPimAnalysis(query, {
-          refreshSources: args.includes('--refresh'),
+          refreshSources: false,
           log,
         });
         await runner.commitTransaction();
@@ -80,7 +92,7 @@ async function main() {
             result.productCount,
             result.issueCount,
             result.suggestionCount,
-            JSON.stringify(result.summary),
+            JSON.stringify({ ...result.summary, ...refreshed }),
           ],
         );
         log(

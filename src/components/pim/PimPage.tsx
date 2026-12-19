@@ -91,6 +91,12 @@ export default function PimPage() {
             <>
               {fmtInt(overview.products)} products
               {overview.lastImport ? <> from {overview.lastImport.fileName}</> : null}
+              {overview.catalogSync ? (
+                <>
+                  {' '}· catalogue synced {fmtDateTime(overview.catalogSync.finishedAt)}
+                  {overview.catalogSync.added > 0 ? <> (+{fmtInt(overview.catalogSync.added)} new)</> : null}
+                </>
+              ) : null}
               {overview.analysis.finishedAt ? <> · analysed {fmtDateTime(overview.analysis.finishedAt)}</> : null}
             </>
           ) : (

@@ -51,6 +51,9 @@ const FOREIGN_NAME = `'(platzierung|fahrzeug|fabricant|emplacement|couleur|modè
  * enrichment apply. Any source table that does not exist is skipped.
  */
 
+/** Fitment a product has from its own sources (not copied or guessed). */
+const OWN_FITMENT = `('listing', 'catalog', 'record')`;
+
 const ENGLISH_SITES = `('EBAY_MOTORS_US', 'EBAY_US', 'EBAY_MOTORS', 'EBAY_GB', 'EBAY_AU', 'EBAY_CA', 'EBAY_IE')`;
 
 /** eBay condition text (any language) or condition id → new / used / remanufactured. */
@@ -105,12 +108,33 @@ const count = async (query: PimQuery, sql: string, params?: unknown[]) => {
   return Number(row?.n ?? 0);
 };
 
+/** A slice of pim_products ids, both ends included. */
+export interface PimIdRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * Refresh the sources and fitment of every product, or of the products whose
+ * id is in `range`. With a range the caller runs one transaction per range
+ * (refreshPimSourcesInChunks), so the rebuild never holds the whole table's
+ * old and new rows, or one huge sort, at once. Same-part fitment is taken
+ * only from products' own sources (listing, catalogue, record), so a donor in
+ * a range done earlier or later gives the same rows.
+ */
 export async function refreshPimSources(
   query: PimQuery,
   log: (message: string) => void = () => undefined,
-): Promise<PimSourceStats> {
-  await query(`DELETE FROM pim_product_sources`);
-  await query(`DELETE FROM pim_product_fitments`);
+  range?: PimIdRange,
+): Promise<PimSourceStats | null> {
+  const inRange = (column: string) =>
+    range
+      ? `${column} BETWEEN ${Math.trunc(range.from)} AND ${Math.trunc(range.to)}`
+      : 'true';
+  await query(`DELETE FROM pim_product_sources WHERE ${inRange('product_id')}`);
+  await query(
+    `DELETE FROM pim_product_fitments WHERE ${inRange('product_id')}`,
+  );
 
   const has = {
     supplierKtypes: await tableExists(query, 'pim_supplier_ktypes'),
@@ -150,6 +174,7 @@ export async function refreshPimSources(
                      ('Placement on Vehicle', c.placement), ('Material', c.material), ('Features', c.features),
                      ('Country of Origin', c.country_of_origin), ('OE/OEM Part Number', c.oem_part_number)) t(k, v)
         WHERE coalesce(btrim(v), '') <> '') sp
+      WHERE ${inRange('p.id')}
       ORDER BY p.id, (jsonb_typeof(c.fitment_rows) = 'array') DESC, c."updatedAt" DESC`);
   }
 
@@ -168,7 +193,7 @@ export async function refreshPimSources(
           e.marketplace_id IN ${ENGLISH_SITES} AS english
         FROM pim_products p
         JOIN ebay_published_listings e ON e.sku = p.sku
-        WHERE coalesce(e.is_test_listing, false) = false),
+        WHERE coalesce(e.is_test_listing, false) = false AND ${inRange('p.id')}),
       agg AS (
         SELECT product_id, count(*)::int AS listings,
           count(*) FILTER (WHERE listing_status = 'active')::int AS live,
@@ -229,6 +254,7 @@ export async function refreshPimSources(
                      ('Features', l."cFeatures"), ('OE/OEM Part Number', l."cOeOemPartNumber"),
                      ('Fuel Type', l."cFuelType"), ('Drive Type', l."cDriveType")) t(k, v)
         WHERE coalesce(btrim(v), '') <> '') sp
+      WHERE ${inRange('p.id')}
       ORDER BY p.id, l."updatedAt" DESC NULLS LAST`);
   }
 
@@ -237,7 +263,8 @@ export async function refreshPimSources(
     UPDATE pim_product_sources s
     SET images = (SELECT coalesce(jsonb_agg(regexp_replace(u, '${UNREACHABLE_IMAGE_URL}', ${sqlLiteral(pimImageBase())}) ORDER BY i), '[]'::jsonb)
                   FROM jsonb_array_elements_text(s.images) WITH ORDINALITY t(u, i))
-    WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.images) u WHERE u ~* '${UNREACHABLE_IMAGE_URL}')`);
+    WHERE ${inRange('s.product_id')}
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.images) u WHERE u ~* '${UNREACHABLE_IMAGE_URL}')`);
 
   // ── Fitment: year rows from every source, collapsed into ranges ──
   const parts: string[] = [];
@@ -250,7 +277,8 @@ export async function refreshPimSources(
       FROM pim_product_sources s
       JOIN catalog_products c ON c.id::text = s.ref
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.fitment_rows) = 'array' THEN c.fitment_rows ELSE '[]'::jsonb END) r
-      WHERE s.source = 'catalog' AND s.fitment_count > 0 AND jsonb_typeof(r) = 'object'`);
+      WHERE s.source = 'catalog' AND s.fitment_count > 0 AND jsonb_typeof(r) = 'object'
+        AND ${inRange('s.product_id')}`);
   }
   if (has.listing) {
     parts.push(`
@@ -268,7 +296,7 @@ export async function refreshPimSources(
                           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(cp -> 'compatibilityProperties') = 'array'
                                                          THEN cp -> 'compatibilityProperties' ELSE '[]'::jsonb END) x
                           WHERE jsonb_typeof(x) = 'object') END AS f) ff
-      WHERE jsonb_typeof(cp) = 'object' AND f IS NOT NULL`);
+      WHERE jsonb_typeof(cp) = 'object' AND f IS NOT NULL AND ${inRange('p.id')}`);
   }
   if (has.record && has.partFitments) {
     parts.push(`
@@ -280,7 +308,8 @@ export async function refreshPimSources(
       JOIN fitment_models md ON md.id = pf.model_id
       LEFT JOIN fitment_submodels sm ON sm.id = pf.submodel_id
       LEFT JOIN fitment_engines en ON en.id = pf.engine_id
-      CROSS JOIN LATERAL generate_series(pf.year_start, least(pf.year_end, pf.year_start + 40)) y`);
+      CROSS JOIN LATERAL generate_series(pf.year_start, least(pf.year_end, pf.year_start + 40)) y
+      WHERE ${inRange('p.id')}`);
   }
   if (parts.length) {
     await query(`
@@ -320,11 +349,12 @@ export async function refreshPimSources(
         SELECT d.id FROM pim_products d
         WHERE d.primary_part_number = t.primary_part_number AND d.id <> t.id
           AND lower(btrim(d.brand)) = lower(btrim(t.brand))
-          AND EXISTS (SELECT 1 FROM pim_product_fitments x WHERE x.product_id = d.id)
-        ORDER BY (SELECT count(*) FROM pim_product_fitments x WHERE x.product_id = d.id) DESC, d.id
+          AND EXISTS (SELECT 1 FROM pim_product_fitments x WHERE x.product_id = d.id AND x.source IN ${OWN_FITMENT})
+        ORDER BY (SELECT count(*) FROM pim_product_fitments x WHERE x.product_id = d.id AND x.source IN ${OWN_FITMENT}) DESC, d.id
         LIMIT 1) donor ON true
-      JOIN pim_product_fitments f ON f.product_id = donor.id AND f.source <> 'same_part'
+      JOIN pim_product_fitments f ON f.product_id = donor.id AND f.source IN ${OWN_FITMENT}
       WHERE t.primary_part_number IS NOT NULL AND length(t.primary_part_number) >= 5
+        AND ${inRange('t.id')}
         AND coalesce(btrim(t.brand), '') <> ''
         AND (t.year_from IS NULL OR (f.year_to >= t.year_from AND f.year_from <= t.year_to))
         AND NOT EXISTS (SELECT 1 FROM pim_product_fitments x WHERE x.product_id = t.id)`);
@@ -342,7 +372,7 @@ export async function refreshPimSources(
         FROM pim_products p
         JOIN pim_supplier_ktypes s ON s.sku = upper(btrim(p.sku))
         JOIN ebay_mvl_entries e ON e.ktype = s.ktype
-        WHERE p.brand ILIKE '%febest%'
+        WHERE p.brand ILIKE '%febest%' AND ${inRange('p.id')}
           AND e.make IS NOT NULL AND e.model IS NOT NULL AND e.year IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM pim_product_fitments f WHERE f.product_id = p.id)),
       grp AS (
@@ -369,6 +399,7 @@ export async function refreshPimSources(
                string_to_array(btrim(regexp_replace(lower(p.title), '[^a-z0-9]+', ' ', 'g')), ' ') AS w
         FROM pim_products p
         WHERE p.year_from IS NOT NULL AND p.year_to IS NOT NULL AND p.make IS NOT NULL
+          AND ${inRange('p.id')}
           AND p.title ~* '[a-z0-9]'
           AND NOT EXISTS (SELECT 1 FROM pim_product_fitments f WHERE f.product_id = p.id)),
       ng AS (
@@ -431,10 +462,20 @@ export async function refreshPimSources(
                       array_agg(DISTINCT make ORDER BY make) AS makes
                FROM pim_product_fitments GROUP BY product_id) f ON f.product_id = b.id
     LEFT JOIN (SELECT product_id, live_listings AS live FROM pim_product_sources WHERE source = 'listing') s ON s.product_id = b.id
-    WHERE p.id = b.id
+    WHERE p.id = b.id AND ${inRange('b.id')}
       AND (p.fitment_count, p.fitment_year_from, p.fitment_year_to, p.fitment_makes, p.live_listings)
           IS DISTINCT FROM (coalesce(f.n, 0), f.y0, f.y1, coalesce(f.makes, '{}'), coalesce(s.live, 0))`);
 
+  // A chunked refresh analyzes and counts once, after the last chunk.
+  if (range) return null;
+  return sourceStats(query, log);
+}
+
+/** Totals after a refresh (and fresh planner statistics). */
+export async function sourceStats(
+  query: PimQuery,
+  log: (message: string) => void = () => undefined,
+): Promise<PimSourceStats> {
   await query(`ANALYZE pim_product_sources`);
   await query(`ANALYZE pim_product_fitments`);
 
@@ -468,4 +509,49 @@ export async function refreshPimSources(
     `sources: catalog ${stats.catalog}, listing ${stats.listing}, record ${stats.record}; fitment ${stats.fitmentRows} ranges on ${stats.productsWithFitment} products (${stats.samePartProducts} via same part number)`,
   );
   return stats;
+}
+
+export interface ChunkedRefreshOptions {
+  /** Products per transaction. Default 10,000. */
+  chunkSize?: number;
+  log?: (message: string) => void;
+  /** Called before each chunk; throw to stop (e.g. too little free disk). */
+  beforeChunk?: () => Promise<void> | void;
+}
+
+/**
+ * The source refresh one slice of products at a time, each slice in its own
+ * transaction (`inTransaction`). A failed or stopped run leaves every product
+ * either refreshed or as it was, never half done, and readers keep working
+ * throughout. Products added while it runs are covered by the last slice.
+ */
+export async function refreshPimSourcesInChunks(
+  inTransaction: <T>(fn: (query: PimQuery) => Promise<T>) => Promise<T>,
+  options: ChunkedRefreshOptions = {},
+): Promise<PimSourceStats> {
+  const log = options.log ?? (() => undefined);
+  const size = Math.max(1, options.chunkSize ?? 10_000);
+  const rows = await inTransaction((q) =>
+    q(`SELECT id FROM pim_products ORDER BY id`),
+  );
+  const ids = rows.map((r) => Number(r.id));
+  const ranges: PimIdRange[] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    const last = i + size >= ids.length;
+    ranges.push({
+      from: i === 0 ? 0 : ids[i],
+      to: last ? Number.MAX_SAFE_INTEGER : ids[i + size] - 1,
+    });
+  }
+  if (ranges.length === 0)
+    ranges.push({ from: 0, to: Number.MAX_SAFE_INTEGER });
+  const started = Date.now();
+  for (const [n, range] of ranges.entries()) {
+    await options.beforeChunk?.();
+    await inTransaction((q) => refreshPimSources(q, () => undefined, range));
+    log(
+      `sources: slice ${n + 1}/${ranges.length} done (${Math.round((Date.now() - started) / 1000)} s)`,
+    );
+  }
+  return inTransaction((q) => sourceStats(q, log));
 }

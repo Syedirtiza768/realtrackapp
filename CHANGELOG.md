@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19 — PIM: daily catalogue sync and a disk-safe source refresh (not released)
+
+- New `backend/src/pim/pim-catalog-sync.ts`: automotive `catalog_products` whose SKU is not in PIM are added (source `catalog-sync`, through the importer's normalizer, catalogue condition, stock bucket by the 2026-12-14 rule), and catalogue-origin PIM products (`catalog-sync`, `catalog-db-…`) are rewritten when their catalogue row changed. Enriched values and existing stock buckets are kept; export-file products are not touched.
+- Daily at 01:30 UTC (`pim-daily-sync`, `PIM_DAILY_SYNC_CRON`): sync, source refresh, analysis, as one run with trigger `daily`. Manual "Re-run analysis" and `pim:run --refresh` do the same.
+- Fix: the source refresh runs in 10,000-product slices, one transaction each, outside the analysis transaction, with a free-disk check (`PIM_MIN_FREE_DISK_GB`, 8) and `temp_file_limit` (`PIM_TEMP_FILE_LIMIT`, 5GB). The one-transaction rebuild failed on production on 15 and 16 Dec with "No space left on device", so PIM's catalogue data was stuck at 13 Dec. Same-part fitment is copied only from a donor's own sources, so slices give the same rows as one rebuild. The import script uses the slices too.
+- Fix: `pim:import --prune` no longer deletes products that came from the catalogue (the risk noted on 2026-12-14).
+- Runs are taken as dead after 3 hours instead of 30 minutes. The PIM page header shows when the catalogue was last synced; "from <file>" names the last export file only.
+- Measured on production before the change (read-only, 2026-12-19): 343 automotive catalogue SKUs created since 14 Dec are not in PIM; 2,239 catalogue rows of PIM SKUs changed since the last refresh; 409 catalogue rows have no SKU and are never synced.
+
 ## 2026-12-19 — `mcp.write` for fashion_admin (released 07:44 UTC: main `46802502`, backend `mcp7-46802502-20261219`)
 
 - User request: fashion admins may let AI assistants make changes. Granted on prod by SQL (2 active users) and added to the registry defaults of `mcp.write`, because `fashion_admin` is not a customized role and the startup sync removes any permission that is not a default.

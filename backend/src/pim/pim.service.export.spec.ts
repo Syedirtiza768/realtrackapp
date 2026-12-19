@@ -65,7 +65,7 @@ describe('PimService.exportRows', () => {
         issues: ['few_images'],
       },
     ]);
-    const text = await collect(new PimService(fakeDb(query)).exportRows({}));
+    const text = await collect(new PimService(fakeDb(query), {} as never).exportRows({}));
     const [heading, line] = text.split('\r\n');
     expect(heading).toBe(
       'SKU,Title,Brand,Part number,Condition,Price,Currency,Quantity,Feed,Stock source,eBay category id,Category,Part type,eBay status,Quality,Photos,Live listings,Imported,Source updated,Findings',
@@ -87,7 +87,7 @@ describe('PimService.exportRows', () => {
       .fn()
       .mockResolvedValueOnce(batch(1, 1000))
       .mockResolvedValueOnce(batch(1001, 1));
-    const text = await collect(new PimService(fakeDb(query)).exportRows({}));
+    const text = await collect(new PimService(fakeDb(query), {} as never).exportRows({}));
     expect(text.split('\r\n').filter(Boolean)).toHaveLength(1 + 1001);
     expect(query.mock.calls[0][1]).toEqual([0, 1000]);
     expect(query.mock.calls[1][1]).toEqual([1000, 1000]);
@@ -96,7 +96,7 @@ describe('PimService.exportRows', () => {
 
   it('checks the filters before anything is written', async () => {
     const query = jest.fn();
-    const gen = new PimService(fakeDb(query)).exportRows({
+    const gen = new PimService(fakeDb(query), {} as never).exportRows({
       createdFrom: '2026-02-30',
     });
     await expect(gen.next()).rejects.toBeInstanceOf(BadRequestException);
@@ -127,7 +127,7 @@ describe('PimService.sellerHubStores', () => {
       row({ id: 'store-3', store_name: 'Superior', connection_status: 'reconnect_required' }),
       row({ id: 'store-4', store_name: 'Orphan', account_id: null }),
     ]);
-    const stores = await new PimService(fakeDb(query)).sellerHubStores();
+    const stores = await new PimService(fakeDb(query), {} as never).sellerHubStores();
     expect(stores.map((s) => [s.name, s.usable])).toEqual([
       ['BLACKLINEAUTOPARTS', true],
       ['Heritage uk', false],

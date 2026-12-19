@@ -79,7 +79,7 @@ export interface NormalizedPimProduct {
   placementBasis: 'specific' | 'title' | null;
   countryOfOrigin: string | null;
   itemCondition: 'new' | 'used' | 'remanufactured' | null;
-  conditionBasis: 'title' | 'source' | null;
+  conditionBasis: 'title' | 'source' | 'catalog' | null;
   make: string | null;
   yearFrom: number | null;
   yearTo: number | null;

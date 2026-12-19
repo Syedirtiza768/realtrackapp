@@ -252,4 +252,4 @@ Access needs `mcp.connect` (every built-in role by default). Code: `backend/src/
 
 ## Product Information Management (2026-12-13)
 
-Product master for Auto Parts at `/auto-parts/pim`: search by words, SKU or part number in any notation; a quality score and eBay status (ready / optimize / blocked) per product; 46 gap, anomaly and eBay checks; 12 enrichment rules applied on request. Loaded from a PIM export with `npm run pim:import`. Status: built and verified locally on the December 2026 export (103,469 products); not deployed. See docs/product/pim.md.
+Product master for Auto Parts at `/auto-parts/pim`: search by words, SKU or part number in any notation; a quality score and eBay status (ready / optimize / blocked) per product; 46 gap, anomaly and eBay checks; 12 enrichment rules applied on request. Loaded from a PIM export with `npm run pim:import`; since 2026-12-19 automotive catalogue products are synced in daily (new SKUs added, catalogue-origin products kept current) and the source refresh runs in disk-safe slices. Status: built and verified locally on the December 2026 export (103,469 products); not deployed. See docs/product/pim.md.

@@ -36,6 +36,17 @@ const NORM = (expr: string) =>
 
 /** Hosts the business controls or eBay serves; anything else can disappear. */
 /**
+ * `source` of PIM products that came from the Omni Core catalogue
+ * (`catalog_products`) rather than from the PIM export file: the one-off copy
+ * of 2026-12-14 (`catalog-db-20261214`) and the catalogue sync
+ * (`catalog-sync`). The catalogue is their master: the sync keeps them up to
+ * date and a full file import does not delete them.
+ */
+export const CATALOG_SYNC_SOURCE = 'catalog-sync';
+export const CATALOG_ORIGIN = (alias: string) =>
+  `(${alias}.source = '${CATALOG_SYNC_SOURCE}' OR ${alias}.source LIKE 'catalog-db-%')`;
+
+/**
  * Photo hosts whose URLs do not load for the public: the bucket without the
  * account suffix no longer exists (NoSuchBucket, 51,849 export URLs) and the
  * bucket with it is private (403). The files are served by the app at

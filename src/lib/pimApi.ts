@@ -139,6 +139,8 @@ export interface PimOverview {
     startedAt: string;
     finishedAt: string | null;
   } | null;
+  /** The latest catalogue → PIM sync (daily, and part of every manual analysis run). */
+  catalogSync: { finishedAt: string; added: number; updated: number } | null;
   rules: PimRule[];
   suggestionRules: PimSuggestionRule[];
   notInSource: string[];

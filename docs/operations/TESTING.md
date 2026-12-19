@@ -8,6 +8,15 @@
 - Chromium with authenticated API fixtures exercised product classification, daily production, uploaded SKU comparison with leading zeros, draft review and sales evidence, manual lookup, inbox lookup, and the stock-only sign-in route.
 - Live WATI and eBay verification still needs approved staging connections.
 
+## PIM catalogue sync and sliced refresh (2026-12-19)
+
+- Disposable PostgreSQL 16 (Docker, port 5548) with every migration applied from an empty schema.
+- `PIM_IT_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5548/listingpro npx jest --runInBand src/pim src/catalog-import/pim`: 10 suites, 95 tests pass. New: `pim-catalog-sync.spec.ts` (15: mapping, condition, stock bucket, range filters, slice boundaries, stop on low disk) and `pim-catalog-sync.int.spec.ts` (3: adds and updates only the right products, keeps an enriched title and an existing stock bucket, case-different SKUs, fashion rows ignored, a second sync has nothing to do; slices of 1 and 3 products give exactly the rows of one rebuild, including same-part fitment; `--prune` keeps catalogue products).
+- The integration test found a bug before release: the catalogue's `updatedAt` has microseconds and PIM's copy milliseconds, so every catalogue product looked changed on every run; the comparison is now to the millisecond.
+- Compiled code against the same database: `PimService.scheduledSync()` ran sync → slice → analysis as one `daily` run (summary with `catalogSync` and `sources`; overview shows `catalogSync`), and with `PIM_MIN_FREE_DISK_GB` set impossibly high the run failed with the disk message before writing. `node dist/src/scripts/pim-run.js --refresh` did the same from a shell.
+- Production timing (read-only): per 12,000-product slice the catalogue and listing-record joins take about 1 s and the eBay-listing join about 20 s, so the daily run should take roughly 15–25 minutes.
+- Not run: the daily run on production (not released).
+
 ## PIM Seller Hub export (2026-12-15)
 
 - `npx jest src/pim/pim-ebay-export.spec.ts` (11) and, with `PIM_IT_DATABASE_URL` on the disposable PostgreSQL 16, `src/pim/pim-ebay-export.int.spec.ts` (3): filters, ids, item-specific columns, year expansion with deduplication, report order, and policy and location options. The existing `pim.service.export.spec.ts` and `pim.service.filters.spec.ts` still pass.

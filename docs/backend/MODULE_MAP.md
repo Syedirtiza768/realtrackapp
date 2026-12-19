@@ -390,9 +390,10 @@ See [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
 | `pim-import.ts` | Two-pass streaming import and batched upsert by SKU; `importPimFile(query, file, options)` |
 | `pim-rules.ts` | `PIM_RULES` (findings) and `PIM_SUGGESTION_RULES` (enrichment), each one SQL SELECT |
 | `pim-analysis.ts` | `runPimAnalysis(query)`: findings, scores, eBay status, suggestions, digest |
-| `pim-sources.ts` | `refreshPimSources(query)`: copies catalogue, eBay-listing and listing-record data matched by SKU into `pim_product_sources` and `pim_product_fitments` |
+| `pim-sources.ts` | `refreshPimSources(query, log, range?)`: copies catalogue, eBay-listing and listing-record data matched by SKU into `pim_product_sources` and `pim_product_fitments`, for all products or one id range; `refreshPimSourcesInChunks(inTransaction)` runs it slice by slice, one transaction each |
+| `pim-catalog-sync.ts` | `syncCatalogToPim(query, inTransaction)`: adds automotive catalogue SKUs missing from PIM and rewrites catalogue-origin products whose catalogue row changed (2026-12-19) |
 | `pim-apply.ts` | `applyPimSuggestions(query, where, params, userId)`: writes suggestions, marks competing ones superseded; shared by the service and `pim:run` |
-| `pim.service.ts` | Search, facets, aggregate, detail, overview, apply / reject, background analysis run (a second run follows when an apply arrives mid-run) |
+| `pim.service.ts` | Search, facets, aggregate, detail, overview, apply / reject, background analysis run (a second run follows when an apply arrives mid-run); daily cron `pim-daily-sync` (catalogue sync + sliced refresh + analysis, behind `SchedulerLeaderService`), disk guard `assertFreeDisk` |
 | `pim.controller.ts`, `pim.dto.ts` | `/api/pim` routes and validation |
 
 Script `src/scripts/pim-run.ts` (`npm run pim:run`) runs the source sync, applies and the analysis from a shell. The analysis and the import take a `query` function, so the service (one transaction on a query runner) and the script (`src/scripts/pim-import.ts`, a plain connection) share them. Tests: `pim-normalize.spec.ts`.

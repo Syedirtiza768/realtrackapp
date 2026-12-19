@@ -1130,7 +1130,7 @@ Controller `backend/src/pim/pim.controller.ts`. All routes need `pim.view`; the 
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/pim/overview` | `{products, summary, analysis, lastImport, rules, suggestionRules, notInSource}`. `summary` is the stored digest of the last analysis |
+| GET | `/pim/overview` | `{products, summary, analysis, lastImport, catalogSync, rules, suggestionRules, notInSource}`. `summary` is the stored digest of the last analysis (with `catalogSync` and `sources` after a manual or daily run). `lastImport` is the last export-file import; `catalogSync` is `{finishedAt, added, updated}` of the last catalogue → PIM sync, or null (2026-12-19) |
 | GET | `/pim/products` | `{total, page, pageSize, items, fuzzy?}`. Filters: `q, brand, categoryId, source, stockSource, make, partType, condition, ebayStatus, issue, locale, minScore, maxScore, priceMin, priceMax, year, inStock, hasImages`. `stockSource` is one of the business buckets (New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory) or `(none)` for not assigned; `sort`, `page`, `pageSize` (max 200). With `compact=true` and `fields=a,b` returns `{columns, rows}` |
 | GET | `/pim/products/facets` | Buckets for brand, source, make, partType, condition, ebayStatus, locale, categoryId and issue under the same filters. Cached 30 s |
 | GET | `/pim/products/:id` | One product with findings, suggestions, part numbers, other SKUs of the same part number, `fitments` (up to 300 year ranges) and `sources` (catalogue / eBay listings / listing record, matched by SKU) |
@@ -1138,6 +1138,6 @@ Controller `backend/src/pim/pim.controller.ts`. All routes need `pim.view`; the 
 | GET | `/pim/suggestions` | Suggestions by `rule` and `status`, plus counts per rule |
 | POST | `/pim/suggestions/apply` | Body `{ids}` or `{rule}`, optional `minConfidence`. Writes the product master and starts an analysis. `{applied, analysisStarted, analysisQueued}`; queued means one is running and another follows it |
 | POST | `/pim/suggestions/reject` | Body `{ids}` or `{rule}`. `{rejected}` |
-| POST | `/pim/analysis/run` | Starts an analysis in the background unless one is running. `{started, runId}` |
+| POST | `/pim/analysis/run` | Starts an analysis in the background unless one is running. `{started, runId}`. Since 2026-12-19 it first syncs new and changed catalogue products into PIM and refreshes sources in slices (as the daily 01:30 UTC run does); with too little free disk the run fails with that message |
 
 There is no HTTP import. Data is loaded with `npm run pim:import`.

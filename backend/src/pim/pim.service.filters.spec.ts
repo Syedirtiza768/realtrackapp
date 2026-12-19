@@ -4,7 +4,7 @@ import { PimService } from './pim.service.js';
 type Built = { sql: string; params: unknown[] };
 
 // The filter builder reads only its arguments, so the service needs no database here.
-const service = new PimService({} as never);
+const service = new PimService({} as never, {} as never);
 const build = (filters: Record<string, unknown>): Built => {
   const { sql, params } = (
     service as unknown as {

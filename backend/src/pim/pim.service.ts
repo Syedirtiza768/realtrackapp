@@ -5,8 +5,19 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { statfsSync } from 'node:fs';
 import { DataSource } from 'typeorm';
+import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
+import {
+  syncCatalogToPim,
+  type CatalogSyncResult,
+} from './pim-catalog-sync.js';
+import {
+  refreshPimSourcesInChunks,
+  type PimSourceStats,
+} from './pim-sources.js';
 import {
   runPimAnalysis,
   type PimQuery,
@@ -16,6 +27,7 @@ import {
 import { applyPimSuggestions } from './pim-apply.js';
 import { normalizePartNumber } from './pim-normalize.js';
 import {
+  CATALOG_SYNC_SOURCE,
   PIM_RULES,
   PIM_RULES_BY_CODE,
   PIM_SUGGESTION_RULES,
@@ -367,6 +379,48 @@ const NOT_IN_SOURCE = [
   'Which eBay store a SKU is live on (Omni Core knows how many live listings it has: see "Live on eBay").',
 ];
 
+/** Triggers whose run syncs the catalogue and refreshes sources first. */
+const REFRESHING_TRIGGERS = new Set(['manual', 'daily']);
+
+/**
+ * A run still 'running' after this is taken as dead (a sync, a sliced
+ * refresh and the analysis take about half an hour on production).
+ */
+const RUN_STALE_AFTER = '3 hours';
+
+/** PIM_TEMP_FILE_LIMIT (Postgres size, e.g. 5GB): temporary files per transaction. */
+function pimTempFileLimit(): string {
+  const v = process.env.PIM_TEMP_FILE_LIMIT?.trim();
+  return v && /^\d+\s*(kB|MB|GB|TB)$/.test(v) ? v : '5GB';
+}
+
+/** PIM_SOURCE_CHUNK: products per source-refresh transaction. */
+function pimSourceChunk(): number {
+  const n = Number(process.env.PIM_SOURCE_CHUNK);
+  return Number.isFinite(n) && n >= 500 ? Math.trunc(n) : 10_000;
+}
+
+/**
+ * Stop when the disk holding the server's data has less free space than
+ * PIM_MIN_FREE_DISK_GB (default 8). PIM_DISK_PATH names the path to check
+ * (default /, the host disk the database shares on production).
+ */
+export function assertFreeDisk(): void {
+  const min = Number(process.env.PIM_MIN_FREE_DISK_GB ?? 8);
+  if (!Number.isFinite(min) || min <= 0) return;
+  let freeGb: number;
+  try {
+    const st = statfsSync(process.env.PIM_DISK_PATH || '/');
+    freeGb = (Number(st.bavail) * Number(st.bsize)) / 1e9;
+  } catch {
+    return;
+  }
+  if (freeGb < min)
+    throw new Error(
+      `only ${freeGb.toFixed(1)} GB free on the server disk, at least ${min} GB needed (PIM_MIN_FREE_DISK_GB)`,
+    );
+}
+
 @Injectable()
 export class PimService implements OnModuleInit {
   private readonly logger = new Logger(PimService.name);
@@ -381,7 +435,29 @@ export class PimService implements OnModuleInit {
     refresh: false,
   };
 
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly leader: SchedulerLeaderService,
+  ) {}
+
+  /**
+   * Daily: catalogue → PIM sync, source refresh, analysis (one run, trigger
+   * 'daily'). PIM_DAILY_SYNC_CRON changes the time (UTC);
+   * PIM_DAILY_SYNC_DISABLED=true turns it off.
+   */
+  @Cron(process.env.PIM_DAILY_SYNC_CRON ?? '30 1 * * *', {
+    name: 'pim-daily-sync',
+  })
+  async scheduledSync(): Promise<void> {
+    const off = process.env.PIM_DAILY_SYNC_DISABLED;
+    if (off === 'true' || off === '1') return;
+    await this.leader.runIfLeader('pim-daily-sync', 60 * 60, async () => {
+      const started = await this.startAnalysis(null, 'daily');
+      this.logger.log(
+        `PIM daily sync: ${started.started ? `run ${started.runId} started` : `queued after run ${started.runId}`}`,
+      );
+    });
+  }
 
   /**
    * A run started by this process cannot survive a restart: its transaction
@@ -1185,7 +1261,7 @@ export class PimService implements OnModuleInit {
   // ── Overview ──────────────────────────────────────────────────────────
 
   async overview() {
-    const [[run], [running], [lastImport], [{ n: products }]] =
+    const [[run], [running], [lastImport], [{ n: products }], [catalogSync]] =
       await Promise.all([
         this.rows(
           `SELECT id, summary, finished_at AS "finishedAt", trigger FROM pim_analysis_runs
@@ -1193,7 +1269,7 @@ export class PimService implements OnModuleInit {
         ),
         this.rows(
           `SELECT id, started_at AS "startedAt" FROM pim_analysis_runs
-         WHERE status = 'running' AND started_at > now() - interval '30 minutes'
+         WHERE status = 'running' AND started_at > now() - interval '${RUN_STALE_AFTER}'
          ORDER BY started_at DESC LIMIT 1`,
         ),
         this.rows(
@@ -1201,9 +1277,18 @@ export class PimService implements OnModuleInit {
                 rows_read AS "rowsRead", rows_upserted AS "rowsUpserted",
                 rows_skipped AS "rowsSkipped", started_at AS "startedAt",
                 finished_at AS "finishedAt"
-         FROM pim_import_batches ORDER BY started_at DESC LIMIT 1`,
+         FROM pim_import_batches WHERE file_name NOT LIKE 'catalog-%'
+         ORDER BY started_at DESC LIMIT 1`,
         ),
         this.rows(`SELECT count(*)::int AS n FROM pim_products`),
+        // The latest finished catalogue → PIM sync (pim-catalog-sync.ts).
+        this.rows(
+          `SELECT finished_at AS "finishedAt", coalesce((stats ->> 'added')::int, 0) AS added,
+                  coalesce((stats ->> 'updated')::int, 0) AS updated
+             FROM pim_import_batches
+            WHERE file_name LIKE '${CATALOG_SYNC_SOURCE}-%' AND status = 'completed'
+            ORDER BY started_at DESC LIMIT 1`,
+        ),
       ]);
     return {
       products,
@@ -1214,6 +1299,7 @@ export class PimService implements OnModuleInit {
         runningSince: running?.startedAt ?? null,
       },
       lastImport: lastImport ?? null,
+      catalogSync: catalogSync ?? null,
       rules: PIM_RULES.map((r) => publicRule(r.code)),
       suggestionRules: PIM_SUGGESTION_RULES.map(
         ({ rule, label, field, basis }) => ({
@@ -1233,7 +1319,7 @@ export class PimService implements OnModuleInit {
     await this.rows(
       `UPDATE pim_analysis_runs SET status = 'failed', finished_at = now(),
               error = 'Did not finish (server restarted or timed out)'
-       WHERE status = 'running' AND started_at <= now() - interval '30 minutes'`,
+       WHERE status = 'running' AND started_at <= now() - interval '${RUN_STALE_AFTER}'`,
     );
     const [active] = await this.rows(
       `SELECT id FROM pim_analysis_runs WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`,
@@ -1242,7 +1328,7 @@ export class PimService implements OnModuleInit {
       // Values written while a run is going may be read only partly by it,
       // so a second run follows once it ends.
       this.rerun.requested = true;
-      this.rerun.refresh ||= trigger === 'manual';
+      this.rerun.refresh ||= REFRESHING_TRIGGERS.has(trigger);
       return { started: false, queued: true, runId: active.id as string };
     }
 
@@ -1250,13 +1336,89 @@ export class PimService implements OnModuleInit {
       `INSERT INTO pim_analysis_runs (status, trigger, started_by) VALUES ('running', $1, $2) RETURNING id`,
       [trigger, userId],
     );
-    // A manual run also re-reads the catalogue, eBay listings and listing
-    // records; a run after an enrichment apply does not need to.
-    void this.executeAnalysis(id as string, trigger === 'manual');
+    // A manual or daily run first syncs the catalogue into PIM and re-reads
+    // the catalogue, eBay listings and listing records; a run after an
+    // enrichment apply does not need to.
+    void this.executeAnalysis(id as string, REFRESHING_TRIGGERS.has(trigger));
     return { started: true, queued: false, runId: id as string };
   }
 
+  /**
+   * Run fn in its own transaction with the long-run settings: no statement
+   * timeout, and a cap on temporary files so one query cannot fill the disk.
+   * Only SET LOCAL: the app reaches Postgres through pgbouncer, where a
+   * session setting would leak to other clients.
+   */
+  private async inTransaction<T>(
+    fn: (query: PimQuery) => Promise<T>,
+  ): Promise<T> {
+    const runner = this.db.createQueryRunner();
+    await runner.connect();
+    try {
+      await runner.startTransaction();
+      await runner.query(`SET LOCAL statement_timeout = 0`);
+      await runner.query(`SET LOCAL work_mem = '32MB'`);
+      await runner.query(`SET LOCAL temp_file_limit = '${pimTempFileLimit()}'`);
+      const result = await fn((sql, params) => runner.query(sql, params));
+      await runner.commitTransaction();
+      return result;
+    } catch (error) {
+      if (runner.isTransactionActive)
+        await runner.rollbackTransaction().catch(() => undefined);
+      throw error;
+    } finally {
+      await runner.release().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Catalogue → PIM sync and the source refresh, outside the analysis
+   * transaction and in small transactions, so they need little disk. Stops
+   * before a slice when the server disk has less free space than
+   * PIM_MIN_FREE_DISK_GB.
+   */
+  private async syncAndRefresh(runId: string): Promise<{
+    catalogSync: CatalogSyncResult;
+    sources: PimSourceStats;
+  }> {
+    const log = (m: string) => this.logger.log(`PIM analysis ${runId}: ${m}`);
+    assertFreeDisk();
+    const catalogSync = await syncCatalogToPim(
+      (sql, params) => this.rows(sql, params),
+      (fn) => this.inTransaction(fn),
+      { log },
+    );
+    const sources = await refreshPimSourcesInChunks(
+      (fn) => this.inTransaction(fn),
+      {
+        chunkSize: pimSourceChunk(),
+        log,
+        beforeChunk: () => assertFreeDisk(),
+      },
+    );
+    return { catalogSync, sources };
+  }
+
   private async executeAnalysis(runId: string, refreshSources = false) {
+    let refreshed: Awaited<ReturnType<PimService['syncAndRefresh']>> | null =
+      null;
+    if (refreshSources) {
+      try {
+        refreshed = await this.syncAndRefresh(runId);
+      } catch (error) {
+        const message = String((error as Error).message ?? error).slice(
+          0,
+          2000,
+        );
+        this.logger.error(`PIM analysis ${runId} sync failed: ${message}`);
+        await this.rows(
+          `UPDATE pim_analysis_runs SET status = 'failed', finished_at = now(), error = $2 WHERE id = $1`,
+          [runId, `Catalogue sync or source refresh: ${message}`],
+        ).catch(() => undefined);
+        this.afterRun();
+        return;
+      }
+    }
     const runner = this.db.createQueryRunner();
     try {
       await runner.connect();
@@ -1271,8 +1433,9 @@ export class PimService implements OnModuleInit {
       if (lock[0]?.locked !== true)
         throw new Error('Another analysis run holds the lock');
       const query: PimQuery = (sql, params) => runner.query(sql, params);
+      // Sources were refreshed above, in slices.
       const result = await runPimAnalysis(query, {
-        refreshSources,
+        refreshSources: false,
         log: (m) => this.logger.log(`PIM analysis ${runId}: ${m}`),
       });
       await runner.commitTransaction();
@@ -1285,7 +1448,9 @@ export class PimService implements OnModuleInit {
           result.productCount,
           result.issueCount,
           result.suggestionCount,
-          JSON.stringify(result.summary),
+          JSON.stringify(
+            refreshed ? { ...result.summary, ...refreshed } : result.summary,
+          ),
         ],
       );
       this.facetCache.clear();
@@ -1303,17 +1468,21 @@ export class PimService implements OnModuleInit {
       ).catch(() => undefined);
     } finally {
       await runner.release().catch(() => undefined);
-      if (this.rerun.requested) {
-        const refresh = this.rerun.refresh;
-        this.rerun = { requested: false, refresh: false };
-        void this.startAnalysis(null, refresh ? 'manual' : 'rerun').catch(
-          (error: Error) =>
-            this.logger.error(
-              `PIM follow-up analysis failed to start: ${error.message}`,
-            ),
-        );
-      }
+      this.afterRun();
     }
+  }
+
+  /** Start the run that was asked for while this one was going, if any. */
+  private afterRun() {
+    if (!this.rerun.requested) return;
+    const refresh = this.rerun.refresh;
+    this.rerun = { requested: false, refresh: false };
+    void this.startAnalysis(null, refresh ? 'manual' : 'rerun').catch(
+      (error: Error) =>
+        this.logger.error(
+          `PIM follow-up analysis failed to start: ${error.message}`,
+        ),
+    );
   }
 
   // ── Enrichment ────────────────────────────────────────────────────────

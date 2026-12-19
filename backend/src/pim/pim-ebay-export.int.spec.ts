@@ -46,7 +46,7 @@ suite('PIM → Seller Hub export with PostgreSQL', () => {
   beforeAll(async () => {
     db = new DataSource({ type: 'postgres', url });
     await db.initialize();
-    pim = new PimService(db);
+    pim = new PimService(db, {} as never);
     const insert = async (key: string, cols: Record<string, unknown>) => {
       const names = Object.keys(cols);
       const [row] = await db.query<Array<{ id: string }>>(

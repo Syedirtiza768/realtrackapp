@@ -3,6 +3,8 @@ import * as path from 'path';
 import * as readline from 'readline';
 import * as zlib from 'zlib';
 import { runPimAnalysis, type PimQuery } from './pim-analysis.js';
+import { CATALOG_ORIGIN } from './pim-rules.js';
+import { refreshPimSourcesInChunks } from './pim-sources.js';
 import {
   canonicalSpecificName,
   htmlToSegments,
@@ -31,7 +33,10 @@ import {
  */
 
 export interface PimImportOptions {
-  /** Delete products that are not in this file. Default: keep them. */
+  /**
+   * Delete products that are not in this file. Default: keep them. Products
+   * that came from the Omni Core catalogue (see CATALOG_ORIGIN) are always kept.
+   */
   prune?: boolean;
   skipAnalysis?: boolean;
   batchSize?: number;
@@ -97,7 +102,7 @@ const TYPE_STOPWORDS = new Set([
   'universal',
 ]);
 
-const typeKey = (value: string) =>
+export const typeKey = (value: string) =>
   value
     .toLowerCase()
     .replace(/[^a-z0-9/&' -]+/g, ' ')
@@ -201,7 +206,7 @@ export async function learnContext(
   return { boilerplate, partTypes, products };
 }
 
-const RECORD_COLUMNS = `
+export const RECORD_COLUMNS = `
   sku text, title text, brand text, mpn text, car_make text,
   category_id text, category_name text, category_leaf text, category_root text,
   category_depth int, price numeric, currency text, quantity int,
@@ -323,7 +328,7 @@ const UPSERT_SQL = `
     batch_id = EXCLUDED.batch_id, updated_at = now()
   RETURNING id`;
 
-function toRecord(p: NormalizedPimProduct) {
+export function toRecord(p: NormalizedPimProduct) {
   return {
     sku: p.sku,
     title: p.title,
@@ -373,7 +378,7 @@ const asText = (v: unknown) =>
   typeof v === 'string' || typeof v === 'number' ? String(v) : '';
 
 /** PostgreSQL jsonb cannot hold U+0000; a few scraped values contain it. */
-const toJson = (value: unknown) =>
+export const toJson = (value: unknown) =>
   JSON.stringify(value).replace(/\\u0000/g, '');
 
 async function writeBatch(
@@ -386,7 +391,20 @@ async function writeBatch(
     batchId,
   ]);
   const ids = rows.map((r) => asText(r.id));
+  await writeChildRows(query, ids, products);
+  return ids.length;
+}
 
+/**
+ * Part-number and item-specific rows of products just written (`ids` are
+ * their pim_products ids). Shared by the file import and the catalogue sync.
+ */
+export async function writeChildRows(
+  query: PimQuery,
+  ids: string[],
+  products: NormalizedPimProduct[],
+): Promise<void> {
+  if (ids.length === 0) return;
   const numbers = products.flatMap((p) =>
     p.partNumbers.map((n) => ({
       sku: p.sku,
@@ -437,7 +455,26 @@ async function writeBatch(
      WHERE id = ANY($1::bigint[]) AND enriched <> '{}'::jsonb`,
     [ids],
   );
-  return ids.length;
+}
+
+/**
+ * Transactions on one database session (the import script's query runner,
+ * which talks to Postgres directly): BEGIN … COMMIT around fn, with the
+ * temporary-file cap of the app's runs.
+ */
+export function sessionTransaction(query: PimQuery) {
+  return async <T>(fn: (q: PimQuery) => Promise<T>): Promise<T> => {
+    await query('BEGIN');
+    try {
+      await query(`SET LOCAL temp_file_limit = '5GB'`);
+      const result = await fn(query);
+      await query('COMMIT');
+      return result;
+    } catch (error) {
+      await query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  };
 }
 
 export async function importPimFile(
@@ -498,14 +535,17 @@ export async function importPimFile(
     await flush();
 
     const [missingRow] = await query(
-      `SELECT count(*)::int AS n FROM pim_products WHERE batch_id IS DISTINCT FROM $1::uuid`,
+      `SELECT count(*)::int AS n FROM pim_products
+        WHERE batch_id IS DISTINCT FROM $1::uuid AND NOT ${CATALOG_ORIGIN('pim_products')}`,
       [batchId],
     );
     const rowsNotInFile = Number(missingRow?.n ?? 0);
     let rowsRemoved = 0;
     if (options.prune && !options.limit && rowsNotInFile > 0) {
       await query(
-        `DELETE FROM pim_products WHERE batch_id IS DISTINCT FROM $1::uuid`,
+        // Products the catalogue sync added are not in the file and are kept.
+        `DELETE FROM pim_products
+          WHERE batch_id IS DISTINCT FROM $1::uuid AND NOT ${CATALOG_ORIGIN('pim_products')}`,
         [batchId],
       );
       rowsRemoved = rowsNotInFile;
@@ -522,10 +562,17 @@ export async function importPimFile(
       );
       const runId = asText(runRow?.id);
       try {
+        // Sources in slices, one transaction each, so the rebuild needs
+        // little disk (the whole-table rebuild ran out of space in Dec 2026).
+        const sources = await refreshPimSourcesInChunks(
+          sessionTransaction(query),
+          { log },
+        );
         const result = await runPimAnalysis(query, {
-          refreshSources: true,
+          refreshSources: false,
           log,
         });
+        result.sources = sources;
         await query(
           `UPDATE pim_analysis_runs SET status = 'completed', finished_at = now(),
              product_count = $2, issue_count = $3, suggestion_count = $4, summary = $5::jsonb

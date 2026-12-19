@@ -222,7 +222,14 @@ SKUs. Measured on production: 102,447 of the 103,469 PIM SKUs are in `ebay_publi
 `backend/src/pim/pim-sources.ts` (`refreshPimSources`) copies what matches by SKU into
 `pim_product_sources` (one row per product and source: `listing`, `catalog`, `record`) and
 `pim_product_fitments` (year ranges per make, model, trim and engine). It runs with every
-import and every manual "Re-run analysis", not after an enrichment apply.
+import, every manual "Re-run analysis" and the daily run (see "Catalogue sync" below), not
+after an enrichment apply. Since 2026-12-19 it runs in slices of 10,000 products
+(`refreshPimSourcesInChunks`), each slice in its own transaction, before and outside the
+analysis transaction: the one-transaction rebuild of 5 million fitment ranges ran out of disk
+on production three times (15–16 Dec, "No space left on device"). A product is never seen half
+refreshed. Same-part fitment is copied only from a donor's own sources (listing, catalogue,
+record), so the result does not depend on slice order; a test checks that slices give exactly
+the rows of one rebuild.
 
 - **Listing:** of all eBay listings of a SKU (often a dozen across eBay sites), photos come
   from the one with most photos; specifics and category only from an English-language site,
@@ -276,16 +283,50 @@ only, never eBay. `pim_products.enriched` records which rule filled which field.
 import does not replace an enriched value with an empty one. A rejected suggestion is not
 proposed again. After an apply the analysis re-runs on its own.
 
+## Catalogue sync (2026-12-19)
+
+The PIM was loaded from an export file, so products created later in Omni Core were missing
+(343 automotive SKUs between 14 and 19 Dec) and the copy of catalogue data went stale when the
+refresh failed. `backend/src/pim/pim-catalog-sync.ts` (`syncCatalogToPim`) closes that:
+
+- **New SKUs:** every automotive `catalog_products` row (vertical null or `automotive`) with a
+  SKU and a title whose SKU (trimmed, upper-cased) is not in PIM is added. The row is put in
+  the shape of an export line and goes through the importer's normalizer: photos on the
+  unreachable bucket point to the app's image route, the category gets the eBay Motors path
+  other PIM products use for its id, the catalogue's typed columns become item specifics, the
+  catalogue condition wins over the title (`condition_basis = 'catalog'`), and the stock bucket
+  follows the 2026-12-14 rule (FEBEST or superior_600 → New vendor; NAPA and new → AKAA Own
+  Stock; used → Blackline Owned Used; other new → New vendor). Source `catalog-sync`.
+- **Changed products:** products that came from the catalogue (source `catalog-sync`, or
+  `catalog-db-…` from the 2026-12-14 copy) are rewritten when their catalogue row changed after
+  PIM last took it (`source_updated_at`, else `imported_at`; compared to the millisecond). A
+  value marked in `enriched` (an applied suggestion or a by-hand fix) is kept, and an existing
+  stock bucket is never replaced.
+- **Not touched:** products of the export file. They get the catalogue's photos, condition,
+  specifics, description and fitment through the source refresh, as before; their title and
+  price stay those of the file.
+- **When:** daily at 01:30 UTC (cron `pim-daily-sync`, one instance via the scheduler lock), as
+  one analysis run with trigger `daily`: sync, sliced source refresh, analysis. Every manual
+  "Re-run analysis" and `pim:run --refresh` do the same. Each sync writes a
+  `pim_import_batches` row named `catalog-sync-<date>` (`stats` = added / updated), and the run's
+  `summary` keeps `catalogSync` and `sources`. The page header shows "catalogue synced <time>
+  (+N new)"; "from <file>" still names the last export file.
+- **Disk guard:** before the sync and before each slice the run checks the server disk; with
+  less than `PIM_MIN_FREE_DISK_GB` (8) free it stops with that message and nothing half done.
+  Each transaction also caps its temporary files (`PIM_TEMP_FILE_LIMIT`, 5GB), so one query
+  cannot fill the disk.
+- **File imports keep them:** `pim:import --prune` no longer deletes catalogue products.
+
 ## Loading data
 
 ```bash
 cd backend
 npm run pim:import -- /path/to/pim_products.json            # upsert by SKU, then analyse
 npm run pim:import -- /path/to/pim_products.json.gz         # same, reading gzip directly
-npm run pim:import -- /path/to/pim_products.json --prune    # also delete products missing from the file
+npm run pim:import -- /path/to/pim_products.json --prune    # also delete products missing from the file (catalogue products are kept)
 npm run pim:import -- /path/to/pim_products.json --limit=3000 --no-analysis
 
-npm run pim:run -- --refresh                       # source sync + analysis
+npm run pim:run -- --refresh                       # catalogue sync + sliced source refresh + analysis
 npm run pim:run -- --apply=rule1,rule2 --analyze   # apply whole rules, then analyse
 ```
 

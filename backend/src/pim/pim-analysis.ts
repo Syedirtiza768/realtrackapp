@@ -102,8 +102,9 @@ export async function runPimAnalysis(
   options: PimAnalysisOptions = {},
 ): Promise<PimAnalysisResult> {
   // 0. Omni Core data matched by SKU: fitment, condition, photos, specifics.
+  // (Without a range the refresh always returns its totals.)
   const sources = options.refreshSources
-    ? await refreshPimSources(query, options.log)
+    ? ((await refreshPimSources(query, options.log)) ?? undefined)
     : undefined;
 
   // Fresh statistics: the sync and enrichment rewrite many product rows, and

@@ -55,6 +55,17 @@ adds `listings.publish`, `channels.publish`, and `ebay.publish` to every role,
 and active users receive all-store access. Deactivated users remain blocked by
 authentication. This is not a secret or an environment override.
 
+## PIM daily catalogue sync (2026-12-19)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PIM_DAILY_SYNC_CRON` | `30 1 * * *` | When (UTC) the daily catalogue → PIM sync, source refresh and analysis runs |
+| `PIM_DAILY_SYNC_DISABLED` | off | `true` or `1` turns the daily run off (manual runs still sync) |
+| `PIM_MIN_FREE_DISK_GB` | `8` | The sync and each refresh slice stop when the server disk has less free space; `0` turns the check off |
+| `PIM_DISK_PATH` | `/` | Path whose disk is checked (in the backend container `/` is the host disk the database shares) |
+| `PIM_TEMP_FILE_LIMIT` | `5GB` | Postgres `temp_file_limit` per PIM transaction (sync batch or refresh slice) |
+| `PIM_SOURCE_CHUNK` | `10000` | Products per source-refresh transaction (at least 500) |
+
 ## MCP connector actions (2026-12-19)
 
 | Variable | Default | Meaning |
