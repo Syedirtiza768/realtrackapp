@@ -9,6 +9,8 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 import LandingPage from './components/landing/LandingPage';
 // Shared tab bar for the three Auto Parts intake pages (Phase 3 slice 5).
 import AddProductsLayout from './components/add-products/AddProductsLayout';
+// Catalog + Inventory workbench tabs (Phase 3 slice 2).
+import ProductsLayout from './components/catalog/ProductsLayout';
 
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
 // The shell, providers, auth guard and landing page stay in the entry bundle.
@@ -145,7 +147,7 @@ function AutoPartsRoutes() {
         ))}
         <Route path="fitment" element={protect('fitment.view', <FitmentPage />)} />
         <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
-        <Route path="catalog" element={protect('catalog.view', <CatalogManager />)} />
+        <Route path="catalog" element={protect('catalog.view', <ProductsLayout><CatalogManager /></ProductsLayout>)} />
         {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
         <Route path="catalog/pim" element={protect('catalog.view', <PimCatalogPage />)} />
         <Route path="pim-stock" element={protect('pim.stock.lookup', <PimStockPage />)} />
@@ -157,7 +159,7 @@ function AutoPartsRoutes() {
         <Route path="catalog/motors-filters" element={protect('catalog.view', <CatalogMotorsFiltersPage />)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
-        <Route path="inventory" element={protect('inventory.view', <InventoryManager />)} />
+        <Route path="inventory" element={protect('inventory.view', <ProductsLayout><InventoryManager /></ProductsLayout>)} />
         <Route path="inventory/:id/edit" element={<ProtectedRoute permissions={['inventory.view', 'listings.update']} mode="all" loginPath="/auto-parts/login"><InventoryListingEditor /></ProtectedRoute>} />
         {/* Warehouse stock (/api/stock) — shared StockWorkspace, also mounted under /fashion and /business-industrial */}
         <Route path="stock" element={protect('stock.view', <StockWorkspace vertical="automotive" />)} />

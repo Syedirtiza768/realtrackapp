@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 2: Catalog and the Inventory workbench under one entry (not released)
+
+- **One menu entry with tabs:** Catalog and Inventory now share one **Catalog** menu entry and a tab bar: **Catalog** (search, bulk edit, policies, publish) and **Workbench** (photos, storage location, part lookup, enrichment, send to catalog). Each tab has a one-line hint.
+- **Rename:** the Inventory page is renamed **Workbench**, so it is no longer confused with warehouse **Stock**.
+- **Shared tab bar:** new `components/layout/PageTabsLayout.tsx` is used by this and by Add products (which was refactored onto it, with no visible change).
+- **Unchanged:** URLs (`/catalog`, `/inventory`, `/inventory/:id/edit`) and role sidebar module keys. Frontend only.
+- **Deferred:** making the two pages one list is moved into slice 3. They use different backend queries, columns and detail modals, and the shared detail panel has to come first.
+- **Checked:** in a browser against a mock API: tabs and hints on both pages, the menu highlight (Catalog on both; Add products and PIM Operations still win on their own pages), Add products after the refactor, and the production build.
+
 ## 2026-12-19 — Phase 3 slice 5: one "Add products" entry for the three intake pages (released 14:44 UTC: main `49934c6f`, frontend `p3s5-49934c6f-20261219`)
 
 - **Tab bar:** Add Part, Pipeline and CSV Import now share one tab bar: One part, Spreadsheet pipeline and Catalogue file import, each with a one-line hint on when to use it, plus a link to Image Drive. It is `components/add-products/AddProductsLayout.tsx`.

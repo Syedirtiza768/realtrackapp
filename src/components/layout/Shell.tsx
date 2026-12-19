@@ -4,7 +4,6 @@ import {
   PlusCircle,
   Database,
   Settings,
-  Package,
   Bell,
   Menu,
   X,
@@ -85,7 +84,16 @@ const NAV_GROUPS: NavGroup[] = [
     id: "products",
     label: "Products",
     items: [
-      { icon: Database, label: "Catalog", path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
+      // Catalog and the Inventory workbench share one entry and a tab bar (Phase 3 slice 2).
+      {
+        icon: Database,
+        label: "Catalog",
+        path: "/catalog",
+        alternatives: [
+          { path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
+          { path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
+        ],
+      },
       // Add Part, Pipeline and CSV Import share one entry and one tab bar (Phase 3 slice 5).
       {
         icon: PlusCircle,
@@ -97,7 +105,6 @@ const NAV_GROUPS: NavGroup[] = [
           { path: "/catalog/import", permission: "catalog.import", moduleKey: "catalog/import" },
         ],
       },
-      { icon: Package, label: "Inventory", path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
       { icon: PackageSearch, label: "Product Info (PIM)", path: "/pim", permission: "pim.view", moduleKey: "pim" },
       { icon: ListChecks, label: "PIM Operations", path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
     ],
