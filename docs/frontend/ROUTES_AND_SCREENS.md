@@ -58,7 +58,7 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/pipeline` (FEBEST mode) | `PipelinePage` | `pipeline.run` | Select `pre_enriched_febest_v1`; client checks exact Manifest/Products/Fitments sheet names and the server dry-run validator rechecks the workbook before enqueue |
 | `/fitment` | `FitmentPage` → `FitmentManager` | `fitment.view` | Fitment rows of one listing, via `?listing=<id>`. Without it, the page explains where fitment is set (donor vehicle, PIM, AI approvals). Not in the menu |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup. If none of our listings match, other sellers' eBay items are shown with an amber "not in your catalogue" notice and a link to eBay; they are not saved (2026-12-19) |
-| `/inventory` | `InventoryManager` | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
+| `/inventory` | `InventoryManager` in `ProductsLayout` (tab **Workbench**; page heading renamed from Inventory 2026-12-19) | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
 | `/bulk-actions` | redirect → `/catalog` | — | Retired 2026-12-19 (Phase 3 slice 1). Select rows in Catalog › **Bulk edit** for price (set / markup % / markdown %), category and status. The bulk bar's old "Edit" button, which opened the export-template dialog, is now **Export selected** |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications; opened from the header bell, which shows the live unread count (`GET /api/notifications/unread-count`). No sidebar item since 2026-12-19 |
@@ -221,7 +221,7 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 | Group | Items |
 |---|---|
 | (no heading) | Dashboard, Store performance |
-| Products | Catalog, **Add products**, Inventory, Product Info (PIM), PIM Operations |
+| Products | **Catalog** (tabs Catalog / Workbench), **Add products**, Product Info (PIM), PIM Operations |
 | Selling | Published Listings, My Store, Orders |
 | Stock | Stock, Stock Lookup |
 | Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview |
@@ -235,6 +235,20 @@ How the menu behaves:
 - **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
 - **Fitment page:** `/auto-parts/fitment` is no longer in the menu. Since Phase 2 it takes `?listing=<id>`; without one it explains where fitment is set.
 - **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
+
+## Products: Catalog / Workbench (2026-12-19, Phase 3 slice 2)
+
+`/catalog` and `/inventory` each render inside `ProductsLayout` (`components/catalog/`):
+
+| Tab | Route | Permission | Use it for |
+|---|---|---|---|
+| Catalog | `/catalog` | `catalog.view` | Search every product, edit in bulk, set shipping policies, publish to eBay |
+| Workbench | `/inventory` | `inventory.view` | Prepare parts before they are listed (photos, storage location, part lookup, enrichment, send to catalog) |
+
+- **One menu entry:** the menu shows one **Catalog** entry for both, through `NavItem.alternatives`.
+- **Why "Workbench":** the page was renamed from Inventory so it is not confused with warehouse **Stock**.
+- **Same records, two screens for now:** both pages list `listing_records`. They stay separate until slice 3's shared detail panel makes one list possible.
+- **Shared tab bar:** `components/layout/PageTabsLayout.tsx` is the tab bar behind both this and Add products.
 
 ## Add products (2026-12-19, Phase 3 slice 5)
 

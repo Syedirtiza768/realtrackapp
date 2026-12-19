@@ -342,7 +342,7 @@ export default function InventoryManager() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Package className="h-6 w-6 text-blue-400" />
-            Inventory
+            Workbench
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Upload 2 photos per part to auto-enrich listings for US/AU/DE. Then send to catalog.
