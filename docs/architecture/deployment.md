@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Live fitment revise: part-number check (2026-12-19 05:58 UTC, main `833a46c6`) — current backend and frontend
+## "AI approvals" menu links (2026-12-19 06:12 UTC, main `51ba9a8e`) — current backend and frontend
+
+Backend `mcp6-51ba9a8e-20261219` (06:12:49 UTC) = live `mcp5-833a46c6-20261219` + `rbac/permission-registry.js` (+map) with sidebar module key `ai-approvals` → `mcp.write`; live copy md5-equal to the 833a46c6 build. Frontend `mcp6-51ba9a8e-20261219` (06:13:19 UTC) = mcp5 image + whole dist: the menus and approvals page changed; the `bot` icon chunk folded into the main bundle, so other chunks differ only by minifier import renames (spot-checked). Override keeps `MCP_ACTIONS_ENABLED` and the 20,000 limit; Studio queue paused 35 s; healthy, 0 errors, smoke checks pass. Switched on the user's explicit approval of the switch command. Dir `/home/ubuntu/realtrackapp-mcp6-51ba9a8e-20261219/` (`rollback.sh backend|frontend|both` → mcp5).
+
+## Live fitment revise: part-number check (2026-12-19 05:58 UTC, main `833a46c6`) — superseded by mcp6-51ba9a8e
 
 Backend `mcp5-833a46c6-20261219` (05:58:27 UTC) = live `mcp4-3dca173b-20261219` + 9 changed files (`live-fitment-revise.{service,controller}`, `mcp-action-{runner,tools}`); live copies md5-equal to the 3dca173b build; built alone with a stable file count (2,563). Override keeps `MCP_ACTIONS_ENABLED` and the 20,000 limit; config diff = image line only; Studio queue paused 41 s. Frontend `mcp5-833a46c6-20261219` (05:58:56 UTC) = mcp4 image + whole dist (only `AiApprovalsPage` differs after hash normalisation). After: healthy, 0 errors, smoke checks pass; read-only targets for SKU BLA-03550 found its part numbers in all 20 synced listing titles (20 revisable, 0 skipped). Dir `/home/ubuntu/realtrackapp-mcp5-833a46c6-20261219/` (`rollback.sh backend|frontend|both` → mcp4).
 

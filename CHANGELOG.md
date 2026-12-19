@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — "AI approvals" in the menus
+## 2026-12-19 — "AI approvals" in the menus (released 06:12 UTC: main `51ba9a8e`, backend and frontend `mcp6-51ba9a8e-20261219`)
 
 - The auto-parts, fashion and Business & Industrial menus link to `/ai-approvals` for users with `mcp.write`. The auto-parts item uses sidebar module key `ai-approvals` (added to `SIDEBAR_MODULE_PERMISSIONS` and the Permissions page's per-role sidebar list). The approvals page has a "Back to Omni Core" link.
 
