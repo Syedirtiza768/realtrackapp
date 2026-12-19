@@ -214,6 +214,29 @@ separately, and same-SKU re-intake overwrites enrichment in place. Each Drive
 job processes every direct folder (unless explicitly skipped) and requires the server-side
 `GOOGLE_DRIVE_API_KEY`; it never auto-publishes.
 
+## Auto Parts sidebar groups (2026-12-19)
+
+`Shell.tsx` builds the Auto Parts menu from `NAV_GROUPS`. The groups follow the user's job:
+
+| Group | Items |
+|---|---|
+| (no heading) | Dashboard, Store performance |
+| Products | Catalog, Inventory, Product Info (PIM), PIM Operations |
+| Add products | Add Part, Pipeline, CSV Import |
+| Selling | Published Listings, My Store, Orders |
+| Stock | Stock, Stock Lookup |
+| Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview, Bulk Actions |
+| Assistants | WhatsApp assistant, AI approvals |
+| Other workspaces | B&I workspace, Parts Search |
+| Admin (collapsible) | Settings, Users, Teams, Permissions, Client settings, eBay stores, AI routing, Audit Trail |
+
+How the menu behaves:
+- **Unchanged links and settings:** paths and sidebar module keys are the same as before, so role sidebar configs (`SIDEBAR_MODULE_PERMISSIONS`) still apply. A group with no visible item is hidden.
+- **Collapsible groups:** Tools and Admin start closed. They open on their own when the current page is in them. The user's open/closed choice is saved in `localStorage` under `omni.autoparts.nav.collapsed`.
+- **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
+- **Fitment page:** `/auto-parts/fitment` is no longer in the menu. It opens without a listing and cannot load anything (audit, section 6). The route still exists.
+- **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
+
 ## Unified vertical routing and account switching (2026-09-11)
 
 - `/` is always the public Omni Core landing page.

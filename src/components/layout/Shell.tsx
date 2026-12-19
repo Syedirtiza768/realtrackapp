@@ -2,7 +2,6 @@ import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   LayoutDashboard,
   PlusCircle,
-  ScanLine,
   Database,
   Settings,
   Package,
@@ -18,6 +17,7 @@ import {
   Car,
   Filter,
   ShoppingBag,
+  ShoppingCart,
   ListChecks,
   HardDrive,
   Warehouse,
@@ -27,6 +27,12 @@ import {
   BarChart3,
   MessageCircle,
   Bot,
+  Tag,
+  Users,
+  UsersRound,
+  ShieldCheck,
+  Palette,
+  ChevronDown,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -42,243 +48,132 @@ type NavItem = {
   label: string;
   path: string;
   permission?: string;
+  /** Key in the role sidebar config (SIDEBAR_MODULE_PERMISSIONS); unchanged when items move between groups. */
   moduleKey?: string;
   /** Path is outside /auto-parts (another workspace or portal); link to it as-is. */
   absolute?: boolean;
 };
 
-const NAV_ITEMS: NavItem[] = [
-  {
-    icon: LayoutDashboard,
-    label: "Dashboard",
-    path: "/",
-    permission: "dashboard.view",
-    moduleKey: "",
-  },
-  {
-    icon: BarChart3,
-    label: "Store performance",
-    path: "/store-overview",
-    permission: "dashboard.view",
-    moduleKey: "store-overview",
-  },
-  {
-    icon: ShoppingBag,
-    label: "B&I workspace",
-    path: "/business-industrial",
-    permission: "business_industrial.access",
-    moduleKey: "business-industrial",
-    absolute: true,
-  },
-  {
-    icon: MessageCircle,
-    label: "WhatsApp assistant",
-    path: "/whatsapp",
-    permission: "whatsapp.view",
-    moduleKey: "whatsapp",
-  },
-  {
-    // Changes an AI assistant prepared through the MCP connector wait here
-    // for the user's approval (page outside the vertical trees).
-    icon: Bot,
-    label: "AI approvals",
-    path: "/ai-approvals",
-    permission: "mcp.write",
-    moduleKey: "ai-approvals",
-    absolute: true,
-  },
-  {
-    icon: SearchCode,
-    label: "Parts Search",
-    path: "/parts-search",
-    permission: "dashboard.view",
-    moduleKey: "parts-search",
-    absolute: true,
-  },
+type NavGroup = {
+  id: string;
+  /** Omitted for the first group (Dashboard), which has no heading. */
+  label?: string;
+  /** Collapsible groups start closed unless the current page is in them. */
+  collapsible?: boolean;
+  items: NavItem[];
+};
 
+/*
+ * Auto Parts navigation, grouped by job (2026-12-19, Phase 1 of
+ * docs/audits/2026-12-19-app-coherence-audit.md). Paths and module keys are
+ * unchanged, so role sidebar configs keep working. The Fitment page
+ * (/auto-parts/fitment) is left out of the menu because it opens without a
+ * listing and cannot load anything; its route still works.
+ */
+const NAV_GROUPS: NavGroup[] = [
   {
-    icon: PlusCircle,
-    label: "Add Part",
-    path: "/listings/new",
-    permission: "listings.create",
-    moduleKey: "listings/new",
+    id: "home",
+    items: [
+      { icon: LayoutDashboard, label: "Dashboard", path: "/", permission: "dashboard.view", moduleKey: "" },
+      { icon: BarChart3, label: "Store performance", path: "/store-overview", permission: "dashboard.view", moduleKey: "store-overview" },
+    ],
   },
   {
-    icon: ScanLine,
-    label: "Fitment",
-    path: "/fitment",
-    permission: "fitment.view",
-    moduleKey: "fitment",
+    id: "products",
+    label: "Products",
+    items: [
+      { icon: Database, label: "Catalog", path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
+      { icon: Package, label: "Inventory", path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
+      { icon: PackageSearch, label: "Product Info (PIM)", path: "/pim", permission: "pim.view", moduleKey: "pim" },
+      { icon: ListChecks, label: "PIM Operations", path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
+    ],
   },
   {
-    icon: Car,
-    label: "VIN Lookup",
-    path: "/fitment/vin",
-    permission: "fitment.view",
-    moduleKey: "fitment/vin",
+    id: "add",
+    label: "Add products",
+    items: [
+      { icon: PlusCircle, label: "Add Part", path: "/listings/new", permission: "listings.create", moduleKey: "listings/new" },
+      { icon: Workflow, label: "Pipeline", path: "/pipeline", permission: "pipeline.view", moduleKey: "pipeline" },
+      { icon: Upload, label: "CSV Import", path: "/catalog/import", permission: "catalog.import", moduleKey: "catalog/import" },
+    ],
   },
   {
-    icon: Database,
-   label: "Catalog",
-    path: "/catalog",
-    permission: "catalog.view",
-    moduleKey: "catalog",
+    id: "selling",
+    label: "Selling",
+    items: [
+      { icon: Tag, label: "Published Listings", path: "/published-listings", permission: "published_listings.view", moduleKey: "published-listings" },
+      { icon: Store, label: "My Store", path: "/my-store", permission: "pim.claim", moduleKey: "my-store" },
+      { icon: ShoppingCart, label: "Orders", path: "/orders", permission: "orders.view", moduleKey: "orders" },
+    ],
   },
   {
-    icon: PackageSearch,
-    label: "Product Info (PIM)",
-    path: "/pim",
-    permission: "pim.view",
-    moduleKey: "pim",
-  },
-  {
-    icon: ListChecks,
-    label: "PIM Operations",
-    path: "/catalog/pim",
-    permission: "catalog.view",
-    moduleKey: "catalog/pim",
-  },
-  {
-    icon: Store,
-    label: "My Store",
-    path: "/my-store",
-    permission: "pim.claim",
-    moduleKey: "my-store",
-  },
-  {
-    icon: SearchCode,
-    label: "Stock Lookup",
-    path: "/pim-stock",
-    permission: "pim.stock.lookup",
-    moduleKey: "pim-stock",
-  },
-  {
-    icon: Upload,
-    label: "CSV Import",
-    path: "/catalog/import",
-    permission: "catalog.import",
-    moduleKey: "catalog/import",
-  },
-  {
-    icon: Filter,
-    label: "Motors CSV filters",
-    path: "/catalog/motors-filters",
-    permission: "catalog.view",
-    moduleKey: "catalog/motors-filters",
-  },
-  {
-    icon: Package,
-    label: "Inventory",
-    path: "/inventory",
-    permission: "inventory.view",
-    moduleKey: "inventory",
-  },
-  {
-    icon: Warehouse,
+    id: "stock",
     label: "Stock",
-    path: "/stock",
-    permission: "stock.view",
-    moduleKey: "stock",
+    items: [
+      { icon: Warehouse, label: "Stock", path: "/stock", permission: "stock.view", moduleKey: "stock" },
+      { icon: SearchCode, label: "Stock Lookup", path: "/pim-stock", permission: "pim.stock.lookup", moduleKey: "pim-stock" },
+    ],
   },
   {
-    icon: ListChecks,
-    label: "Published Listings",
-    path: "/published-listings",
-    permission: "published_listings.view",
-    moduleKey: "published-listings",
+    id: "tools",
+    label: "Tools",
+    collapsible: true,
+    items: [
+      { icon: HardDrive, label: "Image Drive", path: "/image-drive", permission: "image_drive.view", moduleKey: "image-drive" },
+      { icon: Car, label: "VIN Lookup", path: "/fitment/vin", permission: "fitment.view", moduleKey: "fitment/vin" },
+      { icon: Filter, label: "Motors CSV filters", path: "/catalog/motors-filters", permission: "catalog.view", moduleKey: "catalog/motors-filters" },
+      { icon: Eye, label: "eBay Preview", path: "/preview", permission: "listings.view", moduleKey: "preview" },
+      { icon: Layers, label: "Bulk Actions", path: "/bulk-actions", permission: "listings.update", moduleKey: "bulk-actions" },
+    ],
   },
   {
-    icon: Workflow,
-    label: "Pipeline",
-    path: "/pipeline",
-    permission: "pipeline.view",
-    moduleKey: "pipeline",
+    id: "assistants",
+    label: "Assistants",
+    items: [
+      { icon: MessageCircle, label: "WhatsApp assistant", path: "/whatsapp", permission: "whatsapp.view", moduleKey: "whatsapp" },
+      // Changes an AI assistant prepared through the MCP connector wait here
+      // for the user's approval (page outside the vertical trees).
+      { icon: Bot, label: "AI approvals", path: "/ai-approvals", permission: "mcp.write", moduleKey: "ai-approvals", absolute: true },
+    ],
   },
   {
-    icon: HardDrive,
-    label: "Image Drive",
-    path: "/image-drive",
-    permission: "image_drive.view",
-    moduleKey: "image-drive",
+    id: "workspaces",
+    label: "Other workspaces",
+    items: [
+      { icon: ShoppingBag, label: "B&I workspace", path: "/business-industrial", permission: "business_industrial.access", moduleKey: "business-industrial", absolute: true },
+      { icon: SearchCode, label: "Parts Search", path: "/parts-search", permission: "dashboard.view", moduleKey: "parts-search", absolute: true },
+    ],
   },
   {
-    icon: Eye,
-    label: "eBay Preview",
-    path: "/preview",
-    permission: "listings.view",
-    moduleKey: "preview",
-  },
-  {
-    icon: Layers,
-    label: "Bulk Actions",
-    path: "/bulk-actions",
-    permission: "listings.update",
-    moduleKey: "bulk-actions",
-  },
-  {
-    icon: Package,
-    label: "Orders",
-    path: "/orders",
-    permission: "orders.view",
-    moduleKey: "orders",
-  },
-  {
-    icon: ScrollText,
-    label: "Audit Trail",
-    path: "/audit",
-    permission: "audit.view",
-    moduleKey: "audit",
-  },
-  {
-    icon: Settings,
-    label: "Settings",
-    path: "/settings",
-    permission: "settings.view",
-    moduleKey: "settings",
-  },
-  {
-    icon: Settings,
-    label: "Users",
-    path: "/settings/users",
-    permission: "users.view",
-    moduleKey: "settings/users",
-  },
-  {
-    icon: Settings,
-    label: "Teams",
-    path: "/settings/teams",
-    permission: "teams.manage",
-    moduleKey: "settings/teams",
-  },
-  {
-    icon: Settings,
-    label: "Permissions",
-    path: "/settings/permissions",
-    permission: "roles.view",
-    moduleKey: "settings/permissions",
-  },
-  {
-    icon: Settings,
-    label: "Client settings",
-    path: "/settings/client",
-    permission: "client_settings.view",
-    moduleKey: "settings/client",
-  },
-  {
-    icon: ShoppingBag,
-    label: "eBay stores",
-    path: "/settings/integrations/ebay",
-    permission: "ebay.view",
-    moduleKey: "settings/integrations/ebay",
-  },
-  {
-    icon: Cpu,
-    label: "AI routing",
-    path: "/settings/ai-routing",
-    permission: "ai.routing.view",
-    moduleKey: "settings/ai-routing",
+    id: "admin",
+    label: "Admin",
+    collapsible: true,
+    items: [
+      { icon: Settings, label: "Settings", path: "/settings", permission: "settings.view", moduleKey: "settings" },
+      { icon: Users, label: "Users", path: "/settings/users", permission: "users.view", moduleKey: "settings/users" },
+      { icon: UsersRound, label: "Teams", path: "/settings/teams", permission: "teams.manage", moduleKey: "settings/teams" },
+      { icon: ShieldCheck, label: "Permissions", path: "/settings/permissions", permission: "roles.view", moduleKey: "settings/permissions" },
+      { icon: Palette, label: "Client settings", path: "/settings/client", permission: "client_settings.view", moduleKey: "settings/client" },
+      { icon: ShoppingBag, label: "eBay stores", path: "/settings/integrations/ebay", permission: "ebay.view", moduleKey: "settings/integrations/ebay" },
+      { icon: Cpu, label: "AI routing", path: "/settings/ai-routing", permission: "ai.routing.view", moduleKey: "settings/ai-routing" },
+      { icon: ScrollText, label: "Audit Trail", path: "/audit", permission: "audit.view", moduleKey: "audit" },
+    ],
   },
 ];
+
+const navTarget = (item: NavItem) =>
+  item.absolute ? item.path : item.moduleKey === "" ? "/auto-parts" : `/auto-parts${item.path}`;
+
+const COLLAPSED_KEY = "omni.autoparts.nav.collapsed";
+
+function loadCollapsed(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 
 /* ── Sidebar content (shared between desktop & mobile drawer) ── */
 function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
@@ -298,16 +193,46 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
     [sidebarModules],
   );
 
-  const visibleNav = NAV_ITEMS.filter((item) => {
+  const isVisible = (item: NavItem) => {
     if (item.permission && !has(item.permission)) return false;
     // If sidebarModules is empty (no config), show all items (permissive default)
-    if (
-      sidebarModuleSet.size > 0 &&
-      !sidebarModuleSet.has(item.moduleKey ?? "")
-    )
-      return false;
+    if (sidebarModuleSet.size > 0 && !sidebarModuleSet.has(item.moduleKey ?? "")) return false;
     return true;
-  });
+  };
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(isVisible),
+  })).filter((group) => group.items.length > 0);
+
+  // The most specific matching item is active (so /catalog/import lights up
+  // "CSV Import", not "Catalog" as well).
+  const activeTarget = (() => {
+    let best = "";
+    for (const group of visibleGroups) {
+      for (const item of group.items) {
+        const target = navTarget(item);
+        const match =
+          location.pathname === target ||
+          (target !== "/auto-parts" && location.pathname.startsWith(`${target}/`));
+        if (match && target.length > best.length) best = target;
+      }
+    }
+    return best;
+  })();
+
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
+  // Stores whether each collapsible group is collapsed; clicking an open group collapses it.
+  const toggleGroup = (id: string, open: boolean) => {
+    setCollapsed((prev) => {
+      const next = { ...prev, [id]: open };
+      try {
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+      } catch {
+        /* storage full or blocked */
+      }
+      return next;
+    });
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -339,41 +264,65 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
         </h1>
       </div>
 
-      <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
-        {visibleNav.map((item) => {
-          const targetPath = item.absolute
-            ? item.path
-            : item.moduleKey === ""
-              ? "/auto-parts"
-              : `/auto-parts${item.path}`;
-          const isActive = location.pathname === targetPath ||
-            (targetPath !== "/auto-parts" && location.pathname.startsWith(`${targetPath}/`));
+      <nav aria-label="Auto Parts" className="flex-1 px-3 pb-2 overflow-y-auto">
+        {visibleGroups.map((group) => {
+          const containsActive = group.items.some((item) => navTarget(item) === activeTarget);
+          // Collapsible groups start closed; the group of the current page is always open.
+          const open = !group.collapsible || containsActive || collapsed[group.id] === false;
+          const listId = `nav-group-${group.id}`;
           return (
-            <Link
-              key={item.path}
-              to={targetPath}
-              onClick={onNavClick}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors
-                                min-h-[44px]
-                                ${
-                                  isActive
-                                    ? "text-slate-900 dark:text-slate-100"
-                                    : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-                                }`}
-              style={
-                isActive
-                  ? {
-                      backgroundColor:
-                        "color-mix(in srgb, var(--brand-primary) 15%, transparent)",
-                      color: "var(--brand-primary)",
-                      fontWeight: 600,
-                    }
-                  : undefined
-              }
-            >
-              <item.icon size={18} className="shrink-0" />
-              {item.label}
-            </Link>
+            <div key={group.id} className={group.label ? "mt-4 first:mt-0" : ""}>
+              {group.label &&
+                (group.collapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id, open)}
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200"
+                  >
+                    {group.label}
+                    <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </div>
+                ))}
+              {open && (
+                <div id={listId} className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const targetPath = navTarget(item);
+                    const isActive = targetPath === activeTarget;
+                    return (
+                      <Link
+                        key={item.path}
+                        to={targetPath}
+                        onClick={onNavClick}
+                        aria-current={isActive ? "page" : undefined}
+                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[40px] ${
+                          isActive
+                            ? "text-slate-900 dark:text-slate-100"
+                            : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
+                        }`}
+                        style={
+                          isActive
+                            ? {
+                                backgroundColor: "color-mix(in srgb, var(--brand-primary) 15%, transparent)",
+                                color: "var(--brand-primary)",
+                                fontWeight: 600,
+                              }
+                            : undefined
+                        }
+                      >
+                        <item.icon size={18} className="shrink-0" aria-hidden="true" />
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
       </nav>
