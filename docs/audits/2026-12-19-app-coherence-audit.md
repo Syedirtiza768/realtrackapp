@@ -422,7 +422,7 @@ Each phase is shippable alone and needs your OK. Phases 0–1 change no data.
 
 **Phase 2: fix the bugs in section 6 (medium, ~2 days)**
 
-> **Status 2026-12-19:** on branch `fix/phase2-bugs`:
+> **Status 2026-12-19:** released 13:56 UTC as PR #66 (`phase2-83caf6e0`). The 50 `EBAY-*` rows were deleted, with a backup in `vin_ebay_rows_backup_20261219`. Earlier status, from branch `fix/phase2-bugs`:
 > - Done: VIN results not saved, the eBay Preview write removed, Bulk Actions Image Ops removed, one shared password page with the Parts Search fix, and the Fitment page needing `?listing=`.
 > - Already done in Phase 0: "Delete everything" removed.
 > - Still open: deleting the 50 `EBAY-*` rows (at release, after a backup), and the `multi_vertical_catalog` flag (owner's decision).

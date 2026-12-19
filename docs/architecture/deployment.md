@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Auto Parts menu grouped (2026-12-19 13:36 UTC, PR #65, main `aa6f8a86`) — current frontend
+## Phase 2 bug fixes (2026-12-19 13:56 UTC, PR #66, main `83caf6e0`) — current backend and frontend
+
+**Backend `phase2-83caf6e0-20261219`** (13:56:29 UTC) = `phase0-caa1e521-20261219` + 7 compiled `fitment/` files (`ebay-vin-search.service`, `fitment.service`, with maps and declarations).
+- The 7 live copies were md5-equal to a build of `7b94fb49`, the commit before the PR.
+- No migration. The Studio queue was paused 41 s.
+
+**Frontend `phase2-83caf6e0-20261219`** (13:56:38 UTC) = `nav-aa6f8a86` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64, #65 and #66. A rebuild without #66 matched all 200 live bundle hashes.
+- After normalisation, only the changed pages and the entry bundle differ. Two chunks named `search` swapped contents.
+- 201 assets, `nginx -t` OK. Overrides unchanged, so the config diff is the image line only.
+
+**Data:** the 50 `listing_records` rows the old VIN lookup had saved from eBay Browse (`sourceFileName` `ebay_browse_api`, all from 2026-06-29, no organization, nothing referencing them) were copied to `vin_ebay_rows_backup_20261219` and deleted in one transaction; 0 are left.
+
+**Smoke checks:** backend healthy with 0 errors. `/api/health` returns 200, and `/api/fitment/vin/:vin/listings` returns 401 without a login. The live bundle contains `ChangePasswordPage`, `FitmentPage` and the VIN "not in your catalogue" notice, and `/auto-parts/fitment` shows the new explanation page.
+
+**Release dir:** `/home/ubuntu/realtrackapp-phase2-83caf6e0-20261219/`. `rollback.sh backend|frontend|both` goes back to phase0-caa1e521 / nav-aa6f8a86; the deleted rows can be restored from the backup table.
+
+## Auto Parts menu grouped (2026-12-19 13:36 UTC, PR #65, main `aa6f8a86`) — frontend superseded by phase2-83caf6e0
 
 **Frontend `nav-aa6f8a86-20261219`:** built FROM `phase0-caa1e521-20261219` with a whole new dist. The source is the live frontend's source plus PR #65's two files (`Shell.tsx`, `WorkspaceSwitcher.tsx`). The live source is `2b21d74a` + PR #64's `src` diff; a rebuild matched all 203 live bundle hashes. Item-locations UI is still not included.
 
@@ -18,7 +35,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-nav-aa6f8a86-20261219/` (`stage.sh`, `switch-frontend.sh`, `rollback.sh` → frontend phase0-caa1e521).
 
-## Phase 0 cleanup (2026-12-19 13:21 UTC, PR #64, main `caa1e521`) — current backend; frontend superseded by nav-aa6f8a86
+## Phase 0 cleanup (2026-12-19 13:21 UTC, PR #64, main `caa1e521`) — superseded by phase2-83caf6e0 (backend) and nav-aa6f8a86 (frontend)
 
 **Cleanup only.** The owner chose to ship PR #64 alone. Item locations (`08fef6dc`) and the daily Trading liveness pass (PR #58) are still not live, so a whole-dist build of `main` would switch both on.
 

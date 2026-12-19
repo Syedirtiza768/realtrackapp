@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 2 bug fixes (not released)
+## 2026-12-19 — Phase 2 bug fixes (released 13:56 UTC: main `83caf6e0`, backend and frontend `phase2-83caf6e0-20261219`; 50 `EBAY-*` rows deleted, backup `vin_ebay_rows_backup_20261219`)
 
 From the audit's bug list (`docs/audits/2026-12-19-app-coherence-audit.md` §6):
 
