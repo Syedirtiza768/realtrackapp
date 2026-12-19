@@ -44,7 +44,9 @@ export default function ProtectedRoute({
       ? '/business-industrial/change-password'
       : location.pathname.startsWith('/fashion')
         ? '/fashion/change-password'
-        : '/auto-parts/change-password';
+        : location.pathname.startsWith('/parts-search')
+          ? '/parts-search/change-password'
+          : '/auto-parts/change-password';
     return <Navigate to={passwordRoute} replace />;
   }
 

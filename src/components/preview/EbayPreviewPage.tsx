@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import RichTextDescriptionEditor from '../ui/RichTextDescriptionEditor';
 import { parseEbayFileExchangeCsv, generateEbayFileExchangeCsv, type EbayListing, type ParseResult } from '../../lib/ebayFileExchangeParser';
 import EditListingPanel from './EditListingPanel';
-import { fetchWithAuth } from '../../lib/authApi';
 import OptimizedImage from '../ui/OptimizedImage';
 
 function formatBytes(bytes: number): string {
@@ -894,30 +893,10 @@ export default function EbayPreviewPage() {
     // Keep the panel open so the user can see the change confirmed in-panel
     setHasEdits(true);
 
-    // Sync to catalog backend (fire-and-forget, non-blocking)
-    if (stableId) {
-      void fetchWithAuth(`/api/catalog-products/by-sku/${encodeURIComponent(stableId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          title: updated.title,
-          description: updated.description,
-          brand: updated.brand,
-          mpn: updated.mpn,
-          oemPartNumber: updated.oemPartNumber,
-          partType: updated.type,
-          placement: updated.placement,
-          material: updated.material,
-          features: updated.features,
-          price: updated.price ? parseFloat(updated.price) : undefined,
-          quantity: updated.quantity ? parseInt(updated.quantity, 10) : undefined,
-          conditionId: updated.conditionId,
-          imageUrls: updated.imageUrls,
-          fitmentData: updated.compatibility?.map((f: { make: string; model: string; year: string }) => ({
-            make: f.make, model: f.model, year: f.year,
-          })),
-        }),
-      }).catch(() => { /* catalog sync is best-effort */ });
-    }
+    // Edits stay in this file only (download the edited CSV to keep them).
+    // Until 2026-12-19 every save here also PATCHed catalog_products by SKU in the
+    // background, silently overwriting catalogue title, price, images and fitment
+    // with values from an uploaded file. Removed; see docs/audits/2026-12-19-app-coherence-audit.md §6.
   }, [parseResult, editingIndex, filteredListings]);
 
   const handleDownloadCsv = useCallback(() => {

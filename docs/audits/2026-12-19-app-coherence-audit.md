@@ -421,6 +421,12 @@ Each phase is shippable alone and needs your OK. Phases 0–1 change no data.
 - Use one login page and one password page, parameterised by vertical.
 
 **Phase 2: fix the bugs in section 6 (medium, ~2 days)**
+
+> **Status 2026-12-19:** on branch `fix/phase2-bugs`:
+> - Done: VIN results not saved, the eBay Preview write removed, Bulk Actions Image Ops removed, one shared password page with the Parts Search fix, and the Fitment page needing `?listing=`.
+> - Already done in Phase 0: "Delete everything" removed.
+> - Still open: deleting the 50 `EBAY-*` rows (at release, after a backup), and the `multi_vertical_catalog` flag (owner's decision).
+> - Correction to section 4d: `InventoryListingEditor` only shows a fitment count. Fitment is set through the donor vehicle, PIM suggestions and AI fitment proposals.
 - VIN: stop persisting eBay results, and delete the 50 `EBAY-*` rows (back them up first).
 - Gate "Delete everything" behind super-admin, or limit it to imports only.
 - Remove the eBay Preview silent write.

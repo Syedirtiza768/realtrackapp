@@ -1,38 +1,42 @@
 import { type FormEvent, useState } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { authPatch } from '../../lib/authApi';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from './AuthContext';
 
 const fieldClass =
   'mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 outline-none focus:ring-2 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 const fieldStyle = { ['--tw-ring-color' as string]: 'var(--brand-primary)' };
 
-/** Mounted outside FashionShell so setup never starts protected workspace requests. */
-export default function FashionPasswordPage() {
+/** Workspaces that mount this page at `<path>/change-password` (see App.tsx). */
+const WORKSPACES = [
+  { path: '/business-industrial', label: 'Omni Core B&I', eyebrow: 'text-cyan-700', accent: 'bg-cyan-600 hover:bg-cyan-700' },
+  { path: '/auto-parts', label: 'Omni Core Auto Parts', eyebrow: 'text-blue-700', accent: 'bg-blue-600 hover:bg-blue-700' },
+  { path: '/parts-search', label: 'Omni Core Parts Search', eyebrow: 'text-sky-700', accent: 'bg-sky-600 hover:bg-sky-700' },
+  { path: '/fashion', label: 'Omni Core Fashion', eyebrow: 'text-pink-600', accent: 'bg-pink-500 hover:bg-pink-600' },
+] as const;
+
+/**
+ * Change-password page shared by every workspace (was FashionPasswordPage until
+ * 2026-12-19, which sent Parts Search users to /fashion and coloured Auto Parts
+ * pink). Mounted outside the workspace shells so setup never starts protected
+ * workspace requests. The workspace comes from the URL; unknown paths fall back to Auto Parts.
+ */
+export default function ChangePasswordPage() {
   const { user, refreshSession, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const businessIndustrial = location.pathname.startsWith('/business-industrial');
-  const automotive = location.pathname.startsWith('/auto-parts');
-  const workspacePath = businessIndustrial
-    ? '/business-industrial'
-    : automotive
-      ? '/auto-parts'
-      : '/fashion';
+  const workspace =
+    WORKSPACES.find((w) => location.pathname === w.path || location.pathname.startsWith(`${w.path}/`)) ?? WORKSPACES[1];
+  const workspacePath = workspace.path;
   const loginPath = `${workspacePath}/login`;
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const accentClass = businessIndustrial ? 'bg-cyan-600 hover:bg-cyan-700' : 'bg-pink-500 hover:bg-pink-600';
-  const eyebrowClass = businessIndustrial
-    ? 'text-cyan-700'
-    : automotive
-      ? 'text-blue-700'
-      : 'text-pink-600';
+  const accentClass = workspace.accent;
+  const eyebrowClass = workspace.eyebrow;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,7 +78,7 @@ export default function FashionPasswordPage() {
     <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 py-6 font-sans pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:bg-slate-950">
       <form onSubmit={submit} className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-8">
         <p className={`text-xs font-semibold uppercase tracking-[0.2em] ${eyebrowClass}`}>
-          {businessIndustrial ? 'Omni Core B&I' : automotive ? 'Omni Core Auto Parts' : 'Omni Core Fashion'}
+          {workspace.label}
         </p>
         <h1 className="mt-3 text-2xl font-semibold text-slate-800 dark:text-slate-100 sm:text-3xl">Set your own password</h1>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Change your temporary password before entering the workspace. Use at least 12 characters.</p>

@@ -48,7 +48,7 @@ RealTrackApp is a **multi-channel automotive parts listing and operations platfo
 | Authentication | Login/register + JWT issuance exist; **no global JWT guards** on API controllers (comments reference future wiring). |
 | Authorization | Roles (`admin`, `manager`, `user`, `viewer`) exist on `User` but **are not enforced** in frontend navigation or backend routes. |
 | Password reset | UI calls `/api/auth/password-reset`; **no matching backend route** found → **Partial / broken**. |
-| Bulk image ops | UI calls `POST /api/listings/bulk-image-ops`; **no backend endpoint** found → **Missing / broken**. |
+| Bulk image ops | Removed from the UI 2026-12-19 (the `POST /api/listings/bulk-image-ops` route never existed). |
 | Export rules | Full REST API under `/api/export-rules`; **no UI** references → **Backend implemented, UI missing**. |
 | Feature flags | API `/api/feature-flags` exists; **no UI** found → **Backend implemented, UI missing**. |
 
