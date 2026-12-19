@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, ExternalLink, Package, Search, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Package, Pencil, Search, Trash2, X } from 'lucide-react';
 import { sanitizeHighlight } from '../../lib/sanitize';
 import { getFirstImageUrl } from '../../lib/searchApi';
-import type { SearchItem, SortMode } from '../../types/search';
+import type { EnrichmentStatus, SearchItem, SortMode } from '../../types/search';
 import { conditionLabel } from '../../types/search';
 import TeamBadge from './TeamBadge';
 import ListingStatusCell from './ListingStatusCell';
@@ -25,6 +26,96 @@ interface Props {
   selectedIds?: Set<string>;
   onToggleSelect?: (id: string) => void;
   onSelectAll?: (ids: string[]) => void;
+  /**
+   * Intake view (Phase 3 slice 3f): adds storage location, validation,
+   * enrichment and fitment columns (from `item.intake`) and hides Condition
+   * and Stock. Replaces the Inventory workbench table.
+   */
+  intake?: boolean;
+  /** Saves a row's storage location; omit to show it read-only. */
+  onSaveLocation?: (item: SearchItem, location: string) => Promise<void>;
+}
+
+const ENRICHMENT_BADGE: Record<EnrichmentStatus, { label: string; className: string }> = {
+  idle: { label: 'Needs photos', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+  ready: { label: 'Ready to enrich', className: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' },
+  enriching: { label: 'Enriching…', className: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' },
+  completed: { label: 'Enriched', className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },
+  needs_review: { label: 'Needs review', className: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' },
+  failed: { label: 'Failed', className: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' },
+};
+
+/** Storage location cell with an inline editor (Intake view). */
+function LocationCell({
+  item,
+  onSave,
+}: {
+  item: SearchItem;
+  onSave?: (item: SearchItem, location: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(item.location ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!editing) {
+    return (
+      <div className="group flex items-center gap-1">
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{item.location || '—'}</span>
+        {onSave && (
+          <button
+            type="button"
+            onClick={() => {
+              setValue(item.location ?? '');
+              setError(null);
+              setEditing(true);
+            }}
+            className="rounded p-0.5 text-slate-400 opacity-0 hover:text-blue-600 group-hover:opacity-100 focus:opacity-100"
+            aria-label={`Edit storage location of ${item.customLabelSku ?? 'this part'}`}
+          >
+            <Pencil size={12} />
+          </button>
+        )}
+      </div>
+    );
+  }
+  const save = async () => {
+    if (!onSave) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(item, value.trim());
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="min-w-[9rem]">
+      <div className="flex items-center gap-1">
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save();
+            if (e.key === 'Escape') setEditing(false);
+          }}
+          placeholder="e.g. A-12-3"
+          className="w-28 rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-xs dark:border-slate-600 dark:bg-slate-800"
+          aria-label="Storage location"
+        />
+        <button type="button" onClick={() => void save()} disabled={saving} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50" aria-label="Save location">
+          {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+        </button>
+        <button type="button" onClick={() => setEditing(false)} disabled={saving} className="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Cancel">
+          <X size={12} />
+        </button>
+      </div>
+      {error && <p role="alert" className="mt-1 text-[11px] text-red-600 dark:text-red-400">{error}</p>}
+    </div>
+  );
 }
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 500];
@@ -64,6 +155,8 @@ export default function CatalogTable({
   selectedIds,
   onToggleSelect,
   onSelectAll,
+  intake = false,
+  onSaveLocation,
 }: Props) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : page * pageSize + 1;
@@ -71,7 +164,7 @@ export default function CatalogTable({
   const allSelected = items.length > 0 && items.every((i) => selectedIds?.has(i.id));
   const someSelected = !allSelected && items.some((i) => selectedIds?.has(i.id));
   const colCount =
-    11 + (onToggleSelect ? 1 : 0) + (onDelete ? 1 : 0); // includes serial #
+    11 + (intake ? 2 : 0) + (onToggleSelect ? 1 : 0) + (onDelete ? 1 : 0); // includes serial #
 
   const headerFor = (column: SortColumn) => ({
     caps: true,
@@ -103,9 +196,21 @@ export default function CatalogTable({
               <th className="px-3 py-3"><SortHeader label="SKU / Identifier" {...headerFor('sku')} /></th>
               <th className="w-16 px-3 py-3"><SortHeader label="Image" {...headerFor('image')} /></th>
               <th className="px-3 py-3"><SortHeader label="Title" {...headerFor('title')} /></th>
+              {intake && (
+                <>
+                  <th className="px-3 py-3"><SortHeader label="Storage location" {...headerFor('location')} /></th>
+                  <th className="px-3 py-3"><SortHeader label="Validation" {...headerFor('validation')} /></th>
+                  <th className="px-3 py-3"><SortHeader label="Enrichment" {...headerFor('enrichment')} /></th>
+                  <th className="px-3 py-3"><SortHeader label="Fitments" align="center" {...headerFor('fitments')} /></th>
+                </>
+              )}
               <th className="px-3 py-3"><SortHeader label="Team" {...headerFor('team')} /></th>
-              <th className="px-3 py-3"><SortHeader label="Condition" {...headerFor('condition')} /></th>
-              <th className="px-3 py-3"><SortHeader label="Stock" align="center" {...headerFor('stock')} /></th>
+              {!intake && (
+                <>
+                  <th className="px-3 py-3"><SortHeader label="Condition" {...headerFor('condition')} /></th>
+                  <th className="px-3 py-3"><SortHeader label="Stock" align="center" {...headerFor('stock')} /></th>
+                </>
+              )}
               <th className="px-3 py-3"><SortHeader label="Price" align="right" {...headerFor('price')} /></th>
               <th className="px-3 py-3"><SortHeader label="Date Added" {...headerFor('date')} /></th>
               <th className="px-3 py-3"><SortHeader label="Status" {...headerFor('status')} /></th>
@@ -186,15 +291,57 @@ export default function CatalogTable({
                       )}
                     </button>
                   </td>
+                  {intake && (
+                    <>
+                      <td className="px-3 py-3">
+                        <LocationCell item={item} onSave={onSaveLocation} />
+                      </td>
+                      <td className="px-3 py-3">
+                        {item.intake ? (
+                          item.intake.missingFields.length === 0 ? (
+                            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Complete</span>
+                          ) : (
+                            <span
+                              className="text-xs font-medium text-amber-700 dark:text-amber-300"
+                              title={`Missing: ${item.intake.missingFields.join(', ')}`}
+                            >
+                              {item.intake.missingFields.length} missing
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-700">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3">
+                        {item.intake ? (
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${ENRICHMENT_BADGE[item.intake.enrichmentStatus].className}`}
+                            title={item.intake.failureReason ?? undefined}
+                          >
+                            {ENRICHMENT_BADGE[item.intake.enrichmentStatus].label}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-700">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                        {item.intake ? item.intake.fitmentCount : '—'}
+                      </td>
+                    </>
+                  )}
                   <td className="px-3 py-3">
                     <TeamBadge name={item.teamName} color={item.teamColor} />
                   </td>
-                  <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
-                    {conditionLabel(item.conditionId)}
-                  </td>
-                  <td className="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
-                    {formatStock(item.quantity)}
-                  </td>
+                  {!intake && (
+                    <>
+                      <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
+                        {conditionLabel(item.conditionId)}
+                      </td>
+                      <td className="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
+                        {formatStock(item.quantity)}
+                      </td>
+                    </>
+                  )}
                   <td className="px-3 py-3 text-right font-semibold text-slate-800 dark:text-slate-100">
                     {formatPrice(item.startPrice)}
                   </td>

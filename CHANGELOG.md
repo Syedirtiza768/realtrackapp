@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 3f-2: Catalog's Intake view replaces the Workbench tab (not released)
+
+- **One list:** Catalog has two views, **All products** and **Intake** (`/auto-parts/catalog?view=intake`). Intake lists parts entered with Add part, with the Workbench's columns:
+  - storage location, editable inline (one save through `PATCH /api/listings/:id/product`);
+  - validation (missing fields);
+  - enrichment status;
+  - fitments.
+
+  It also has the Workbench's filters: fewer than 2 photos, enrichment status, weight range. **Send to catalog** is in the More menu (`inventory.enrich`). Photos uploaded from Intake still start enrichment.
+- **Workbench retired:** `/auto-parts/inventory` redirects to the Intake view. The Workbench tab, its menu alternative and `InventoryManager` / `InventoryFilterBar` / `InventoryFilterSidebar` are removed, with the list hooks only they used. Add part and Fitment links point to Intake.
+- **Access:** nobody loses access. On prod every role with `inventory.view` also has `catalog.view`, and no role's sidebar hides Catalog while showing Inventory.
+- **Bug fix (URL filters):** `useUrlFilters` merges URL updates into the address bar's real query. Catalog's filter sync also writes the URL with `history.replaceState`, which the router does not see, so a second filter change could drop the first from a shareable link.
+- **Frontend only.** It uses the search parameters released in 3f-1.
+- **Checked:**
+  - Typecheck and production build.
+  - **Browser against a mock API:**
+    - the old URL redirects to Intake;
+    - the request carries `origin=add_part&include=intake` and each filter;
+    - the location edit sends one save with the row version;
+    - Send to catalog reports a partial failure;
+    - switching back to All products resets an Intake-only sort and restores the normal columns;
+    - no console errors.
+
 ## 2026-12-19 — Phase 3 slice 3f-1: the Catalog search takes over the workbench list's data (released 20:08 UTC: main `c641a785`, backend `p3s3f1-c641a785-20261219`)
 
 - **New search parameters** (backend only; nothing on screen changes yet). `GET /api/listings/search` and its facets accept:

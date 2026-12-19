@@ -33,7 +33,7 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | Motors review queue | `/motors/review` | `motors-intelligence` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
 | Fitment manager (YMMT) | `/fitment` | `fitment` | Implemented | Make/model/year/submodel/engine |
 | VIN listings / lookup | `/fitment/vin` | `fitment` | Partial | `VinCache` |
-| Inventory manager | `/inventory` | `inventory` | Implemented | Ledger, allocations, events, sync |
+| Inventory manager | `/catalog?view=intake` (`/inventory` redirects) | `inventory` | Implemented | Catalog's Intake view since 2026-12-19 (Phase 3 slice 3f); ledger, allocations, events, sync |
 | Orders | `/orders` | `orders` | Implemented | eBay order import |
 | eBay store integration | `/settings/integrations/ebay` | `integrations/ebay` | Implemented | Multi-account/multi-store OAuth. Per-seller **Reconnect**; signing in again with an already-connected (or disconnected) seller re-authorizes its existing store instead of creating one (2026-11-18) |
 | eBay store detail / policies | `/settings/integrations/ebay/:id[/policies]` | `integrations/ebay` | Partial | Business-policy mapping/sync |

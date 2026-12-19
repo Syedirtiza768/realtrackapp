@@ -58,7 +58,7 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/pipeline` (FEBEST mode) | `PipelinePage` | `pipeline.run` | Select `pre_enriched_febest_v1`; client checks exact Manifest/Products/Fitments sheet names and the server dry-run validator rechecks the workbook before enqueue |
 | `/fitment` | `FitmentPage` → `FitmentManager` | `fitment.view` | Fitment rows of one listing, via `?listing=<id>`. Without it, the page explains where fitment is set (donor vehicle, PIM, AI approvals). Not in the menu |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup. If none of our listings match, other sellers' eBay items are shown with an amber "not in your catalogue" notice and a link to eBay; they are not saved (2026-12-19) |
-| `/inventory` | `InventoryManager` in `ProductsLayout` (tab **Workbench**; page heading renamed from Inventory 2026-12-19) | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
+| `/inventory` | redirect → `/catalog?view=intake` | — | Retired 2026-12-19 (Phase 3 slice 3f): the Workbench screen became Catalog's Intake view |
 | `/bulk-actions` | redirect → `/catalog` | — | Retired 2026-12-19 (Phase 3 slice 1). Select rows in Catalog › **Bulk edit** for price (set / markup % / markdown %), category and status. The bulk bar's old "Edit" button, which opened the export-template dialog, is now **Export selected** |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications; opened from the header bell, which shows the live unread count (`GET /api/notifications/unread-count`). No sidebar item since 2026-12-19 |
@@ -110,7 +110,7 @@ controls or empty legacy import/location/condition facets.
 
 **One detail panel (2026-12-19, Phase 3 slice 3d):** `CatalogInventoryDetailModal` is the part detail panel for both Catalog and Workbench (`InventoryManager`); the old Workbench panel `inventory/InventoryDetailModal` is removed.
 - Its `ListingInsightsSection` adds what only the Workbench panel had: part numbers and description, readiness (missing fields, AI enrichment status with **Run / Run again**, gated `inventory.enrich`), the US/AU/DE versions, the live eBay store listings (price in each site's currency), the pipeline job, and part fitments when the catalogue has none. It reads `GET /api/inventory/listings/:id/detail` and is hidden without `inventory.view`.
-- Photos uploaded from Workbench still start AI enrichment (`autoEnrichUploads`); from Catalog, enrichment runs only on request (D3).
+- Photos uploaded from Workbench still start AI enrichment (`autoEnrichUploads`); from Catalog, enrichment runs only on request (D3). Since slice 3f the Workbench is Catalog's Intake view, which keeps `autoEnrichUploads`.
 - The Workbench panel's "Open full editor" link to `/auto-parts/inventory/:id/edit` is gone; the panel links to the product editor. Since slice 3e (D4) that URL redirects to the product editor.
 
 The Auto Parts `CatalogInventoryDetailModal` receives a `listing_records` ID. Reorder/remove uses `PATCH /api/inventory/listings/:listingId/images/reorder`, while newly uploaded images use `PATCH /api/inventory/listings/:listingId/images` with uploaded asset IDs. At least two photos are required for part identification. The image-save endpoint queues one photo-first enrichment job; new images can restart a completed job. If photos do not confirm the entered part number, lookup fails closed and surfaces a review-needed error instead of falling back to seller listings. Later enrichment cannot overwrite photo-derived title, type, description, or MPN, and failed validation cannot write generated identity fields.
@@ -276,14 +276,19 @@ Both are built on `PageTabsLayout`. The URLs are unchanged, and each pair has on
 - **Where the tabs show:** only the Auto Parts stock routes get the Stock tab bar. Fashion and B&I mount `StockWorkspace` without it.
 - **Menu group:** the menu group holding Stock is titled **Warehouse**.
 
-## Products: Catalog / Workbench (2026-12-19, Phase 3 slice 2)
+## Products: Catalog with an Intake view (2026-12-19, Phase 3 slices 2 and 3f)
 
-`/catalog` and `/inventory` each render inside `ProductsLayout` (`components/catalog/`):
+> **Updated 2026-12-19 (slice 3f):** the Workbench tab is gone. Catalog has two views and `/inventory` redirects to `/catalog?view=intake`. The notes below the table describe slice 2, when Workbench was still a separate tab.
 
-| Tab | Route | Permission | Use it for |
+| View | URL | Permission | Use it for |
 |---|---|---|---|
-| Catalog | `/catalog` | `catalog.view` | Search every product, edit in bulk, set shipping policies, publish to eBay |
-| Workbench | `/inventory` | `inventory.view` | Prepare parts before they are listed (photos, storage location, part lookup, enrichment, send to catalog) |
+| All products | `/catalog` | `catalog.view` | Search every product, edit in bulk, set shipping policies, publish to eBay |
+| Intake | `/catalog?view=intake` | `catalog.view` + `inventory.view` (switch shown only with `inventory.view`) | Parts entered with Add part (`origin=add_part`): photos, storage location (inline edit, saved through `PATCH /api/listings/:id/product`), validation, enrichment status, fitments; **Send to catalog** in the More menu (`inventory.enrich`); uploads in the detail panel start enrichment |
+
+- **Filters:** Intake adds "Fewer than 2 photos", the enrichment status and a weight range. They are sent to `GET /api/listings/search` as `missingPhotos`, `enrichment`, `minWeight` / `maxWeight`, with `include=intake`.
+- **URL:** the view and these filters live in the URL.
+- **Sorts:** Intake-only sorts reset to Newest when switching back to All products.
+- **Access:** on prod (2026-12-19) every role with `inventory.view` also had `catalog.view`, so nobody lost access.
 
 - **One menu entry:** the menu shows one **Catalog** entry for both, through `NavItem.alternatives`.
 - **Why "Workbench":** the page was renamed from Inventory so it is not confused with warehouse **Stock**.

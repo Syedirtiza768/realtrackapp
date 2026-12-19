@@ -105,11 +105,11 @@ src/components/
 ├── listings/           # Listings
 │   └── RevisionHistory.tsx
 ├── catalog/            # Catalog
-│   ├── CatalogManager.tsx      # Table-first search + bulk ops
+│   ├── CatalogManager.tsx      # Table-first search + bulk ops; views All products / Intake (`?view=intake`, the former Inventory workbench, slice 3f)
 │   ├── CatalogInventoryDetailModal.tsx  # The one part detail panel (Catalog AND Workbench since 2026-12-19, slice 3d); photo zoom uses image proxy; links to product editor
 │   ├── ListingInsightsSection.tsx  # Panel section: part numbers, readiness + AI enrichment run/retry, marketplace versions, live store listings, pipeline job (replaces inventory/InventoryDetailModal)
 │   ├── CatalogProductDetail.tsx  # The one full product editor (/catalog/products/:id, slice 3e): per-marketplace tabs, condition, History, 409 reload, publish
-│   ├── CatalogTable.tsx
+│   ├── CatalogTable.tsx        # `intake` prop: storage location (inline edit), validation, enrichment, fitment columns
 │   ├── CatalogFilterBar.tsx
 │   ├── CatalogBulkBar.tsx
 │   ├── TeamBadge.tsx
@@ -127,8 +127,6 @@ src/components/
 ├── fitment/            # Fitment
 │   ├── FitmentManager.tsx
 │   └── VinListingsPage.tsx
-├── inventory/          # Inventory
-│   └── InventoryManager.tsx
 ├── orders/             # Orders
 │   └── OrdersPage.tsx
 ├── settings/           # Settings

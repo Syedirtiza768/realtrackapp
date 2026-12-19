@@ -39,6 +39,36 @@ export interface SearchQuery {
   /** '1' = server collapses marketplace/SKU siblings into one row per SKU. */
   groupBySku?: string;
   sort?: SortMode;
+  /* Intake view (Phase 3 slice 3f): the Inventory workbench's filters. */
+  origin?: 'add_part' | 'pipeline_import';
+  missingPhotos?: '1';
+  minWeight?: number;
+  maxWeight?: number;
+  /** Comma-separated EnrichmentStatus values. */
+  enrichment?: string;
+  /** 'intake' = each item carries `intake` (photo count, missing fields, enrichment, fitments). */
+  include?: 'intake';
+}
+
+export type EnrichmentStatus =
+  | 'idle'
+  | 'ready'
+  | 'enriching'
+  | 'completed'
+  | 'needs_review'
+  | 'failed';
+
+/** Per-row Intake columns, returned with `include=intake`. */
+export interface IntakeFields {
+  origin: string | null;
+  weight: number | null;
+  version: number | null;
+  photoCount: number;
+  missingFields: string[];
+  enrichmentStatus: EnrichmentStatus;
+  failureReason: string | null;
+  fitmentCount: number;
+  pipelineJobStatus: string | null;
 }
 
 export type CatalogListingStatus =
@@ -72,7 +102,15 @@ export type SortMode =
   | 'ebay_asc'
   | 'ebay_desc'
   | 'image_asc'
-  | 'image_desc';
+  | 'image_desc'
+  | 'location_asc'
+  | 'location_desc'
+  | 'validation_asc'
+  | 'validation_desc'
+  | 'enrichment_asc'
+  | 'enrichment_desc'
+  | 'fitments_asc'
+  | 'fitments_desc';
 
 /* -- Search Response ------------------------------------------------- */
 
@@ -126,6 +164,8 @@ export interface SearchItem {
   ebayListingId?: string | null;
   /** Part weight in kg (nullable, optional) */
   weight?: number | null;
+  /** Intake columns, only with `include=intake`. */
+  intake?: IntakeFields | null;
 }
 
 /* -- Suggestions ----------------------------------------------------- */

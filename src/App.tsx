@@ -55,7 +55,6 @@ const SkuDetailPage = lazy(() => import('./components/sku/SkuDetailPage'));
 const AuditTrailPage = lazy(() => import('./components/audit/AuditTrailPage'));
 const PipelinePage = lazy(() => import('./components/pipeline/PipelinePage'));
 const EbayPreviewPage = lazy(() => import('./components/preview/EbayPreviewPage'));
-const InventoryManager = lazy(() => import('./components/inventory/InventoryManager'));
 const StockWorkspace = lazy(() => import('./components/stock/StockWorkspace'));
 const LoginPage = lazy(() => import('./components/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./components/auth/RegisterPage'));
@@ -169,7 +168,8 @@ function AutoPartsRoutes() {
         <Route path="catalog/motors-filters" element={protect('catalog.view', <ProductDataLayout><CatalogMotorsFiltersPage /></ProductDataLayout>)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
-        <Route path="inventory" element={protect('inventory.view', <ProductsLayout><InventoryManager /></ProductsLayout>)} />
+        {/* The Inventory workbench became Catalog's Intake view (Phase 3 slice 3f). */}
+        <Route path="inventory" element={<Navigate to="/auto-parts/catalog?view=intake" replace />} />
         <Route path="inventory/:id/edit" element={<RedirectToProductEditor />} />
         {/* Warehouse stock (/api/stock) — shared StockWorkspace, also mounted under /fashion and /business-industrial */}
         <Route path="stock" element={protect('stock.view', <AutoPartsStockLayout><StockWorkspace vertical="automotive" /></AutoPartsStockLayout>)} />

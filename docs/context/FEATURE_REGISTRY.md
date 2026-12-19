@@ -68,7 +68,7 @@ cited application uniquely matches the MVL-validated target model/trim. This
 | Motors review queue | `/auto-parts/motors/review` | `motors-intelligence` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
 | Fitment manager (YMMT) | `/auto-parts/fitment` | `fitment` | Implemented | Make/model/year/submodel/engine; per-marketplace tree (US→`0`, AU→`15`, DE→`77`) |
 | VIN listings / lookup | `/auto-parts/fitment/vin` | `fitment` | Partial | `VinCache` |
-| Inventory manager (Products › Workbench since 2026-12-19) | `/auto-parts/inventory` | `inventory` | Implemented | Soft-delete via `inventory.delete` (admin/super_admin default); ledger, allocations, events, sync; detail modal SKU inline-editable |
+| Inventory manager (Products › Workbench 2026-12-19; Catalog › **Intake** view since slice 3f) | `/auto-parts/catalog?view=intake` (`/auto-parts/inventory` redirects) | `inventory` | Implemented | Soft-delete via `inventory.delete` (admin/super_admin default); ledger, allocations, events, sync; detail modal SKU inline-editable |
 | Catalog browse | `/auto-parts/catalog` | `listings` | Implemented | Soft-delete via `listings.delete` (admin/super_admin default); search, publish, bulk ops |
 | Orders | `/auto-parts/orders` | `orders` | Implemented | eBay order import |
 | eBay store integration | `/auto-parts/settings/integrations/ebay` | `integrations/ebay` | Implemented | Multi-account/multi-store OAuth; per-store vertical configuration is additive and automotive remains the default |
