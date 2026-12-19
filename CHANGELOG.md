@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 — PartsBazar360 gets its own Omni service account (ops, no code change)
+
+- Since 2026-12-16 16:35 UTC, the PartsBazar360 worker failed about 22k logins a day against
+  `POST /api/auth/login`. It still had the shared reader account's password from before that day's
+  reset. A new service account **API - PartsBazar360 Bridge (service)** now has the same reader role.
+  Its credential was placed in PartsBazar360's `.env`, and the failed logins stopped at
+  2026-12-19 12:44 UTC. Details: `docs/operations/api-users.md`.
+
 ## 2026-12-19 — Item locations: where each part sits, imported from SellerPundit / SalvageOS (not released)
 
 - New **Item locations** tab in Warehouse stock (`/auto-parts/stock?tab=locations`, also Fashion and B&I): search by SKU, part number, title, bin or batch; filter by warehouse, "no bin yet", "changed here"; open a row to move it (warehouse, bin, batch, note) with full history; add a location by hand. Works without stock setup.
