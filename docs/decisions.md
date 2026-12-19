@@ -13,6 +13,17 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — Auto Parts menu grouped by job; module keys kept
+
+The flat 32-item sidebar is grouped into Products / Add products / Selling / Stock / Tools / Assistants / Other workspaces / Admin.
+
+- **Keys kept:** each item keeps its path and sidebar module key, so existing role sidebar configs and bookmarks keep working. Renaming or merging pages (for example Catalog with Inventory) waits for Phase 3, which merges the screens themselves; the menu does not hide that they are separate.
+- **Fitment page out of the menu:** it is broken without a listing id. Its route stays.
+- **eBay Preview and Bulk Actions** stay under Tools until Phase 3.
+- **B&I link** stays in the sidebar at the owner's request.
+
+See `docs/audits/2026-12-19-app-coherence-audit.md`.
+
 ## 2026-12-19 — Removed features that were never used in production (Phase 0 cleanup)
 **Decision (owner-approved):** removed Motors Intelligence with its Review Queue (`/api/motors-intelligence/*`, queue `motors-pipeline`, `/auto-parts/motors*`), the legacy Ingestion jobs (`/api/ingestion/*`, `/api/ingestion/review/*`, queue `ingestion`, `ingestion/ai/`; the `/auto-parts/ingestion` page was a client-side mock), Automation rules (`/api/automation-rules`), Listing templates (`/api/templates`; `/api/listings/generate*` no longer takes `templateId`) and CSV Import "Delete everything" (`POST /api/catalog-import/clear-all`; `catalog.clear` still guards the other catalog-product maintenance endpoints). Their permissions (`ingestion.*`, `motors.*`, `automation.*`, `templates.*`) left the registry; migration `1794000000000-RemoveUnusedFeatures` deletes those permission rows and drops the 13 tables only if every one is empty. `ebay_category_mappings` is kept (publishing reads it); its entity moved to `channels/ebay/entities/`. Dead code went too: `EbayTradingPublishService` (never registered), `OpenAiQueueService` + queue `openai`, `CrossReferencePipeline`, unused queues `ebay-listing-validation` / `ebay-listing-revision`, `ExportRuleController` (`ExportRuleService` kept), and the no-op crons `listing-refresh-48h` / `channel-inventory-sync`. `FeatureFlagController` now serves `/api/feature-flags` (was `/api/api/...`), and JWTs are read from the `Authorization` header only (the `?token=` exception existed only for the Motors SSE route).
 **Why:** every one of these had 0 rows on production and no traffic, yet each added routes, permissions, queues and sidebar items that confused users and agents and widened the attack surface. The table drop is guarded so a table that unexpectedly gained rows is kept rather than lost. Full evidence: [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md).

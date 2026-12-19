@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 — Auto Parts menu grouped by job (Phase 1, not released)
+
+- **Groups:** the Auto Parts sidebar was one flat list of 32 items. It is now grouped: Products, Add products, Selling, Stock, Tools, Assistants, Other workspaces and Admin.
+- **Collapsible groups:** Tools and Admin start closed and open on their own when the current page is in them. The open/closed choice is saved per browser.
+- **Admin icons:** the 7 admin items that all used the same gear icon now have their own.
+- **Active item:** only the most specific match is highlighted. CSV Import no longer lights up Catalog too.
+- **Fitment page:** `/auto-parts/fitment` is out of the menu because it cannot load without a listing. The route still works.
+- **Workspace switcher:** it lists Parts Search (needs `dashboard.view`).
+- **Unchanged:** paths, module keys and role sidebar settings stay as they were. Frontend only: no backend, API or permission change.
+- **Checked:** in the browser against a mock API, on desktop and mobile: groups, the active item, collapse state across a reload, the switcher, and Admin opening on admin pages.
+
 ## 2026-12-19 — Phase 0 cleanup: unused features removed, dead code and repo clutter out (released 13:21 UTC: main `caa1e521`, backend and frontend `phase0-caa1e521-20261219`, cleanup only — item locations and the Trading liveness pass still not live)
 
 From the whole-app audit `docs/audits/2026-12-19-app-coherence-audit.md`. The owner chose the removals; each feature had 0 rows on production and no API traffic in 14 days.

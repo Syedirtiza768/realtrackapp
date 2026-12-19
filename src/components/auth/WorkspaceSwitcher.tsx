@@ -1,4 +1,4 @@
-import { Building2, Car, ChevronDown, Factory, LogOut, Shirt } from 'lucide-react';
+import { Building2, Car, ChevronDown, Factory, LogOut, SearchCode, Shirt } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 
@@ -6,6 +6,8 @@ const WORKSPACES = [
   { path: '/auto-parts', label: 'Auto Parts', permission: 'dashboard.view', icon: Car },
   { path: '/business-industrial', label: 'Business & Industrial', permission: 'business_industrial.access', icon: Factory },
   { path: '/fashion', label: 'Fashion', permission: 'fashion.access', icon: Shirt },
+  // Parts Search portal: gated on the Auto Parts check (dashboard.view), like its route in App.tsx.
+  { path: '/parts-search', label: 'Parts Search', permission: 'dashboard.view', icon: SearchCode },
 ] as const;
 
 export default function WorkspaceSwitcher() {

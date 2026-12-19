@@ -412,6 +412,8 @@ Each phase is shippable alone and needs your OK. Phases 0–1 change no data.
 - Stop the two no-op crons and the orphan queues.
 
 **Phase 1: navigation, not data (low risk, ~2 days)**
+
+> **Status 2026-12-19:** the sidebar grouping and the switcher change are done on branch `feat/phase1-nav-groups`. The removed screens went in Phase 0. Kept from the original plan: the B&I link stays in the sidebar (decision 1), and eBay Preview and Bulk Actions stay, under Tools, until Phase 3 merges them. Not done yet: moving Auto Parts onto `VerticalWorkspaceShell`, the single login and password page, and grouping the Fashion menu (17 flat items).
 - Regroup the Auto Parts sidebar as in section 3: 6 groups, about 15 items, Admin collapsed.
 - Move B&I and Parts Search links into the workspace switcher, and add Parts Search to the switcher.
 - Hide the unused screens: Ingestion, Motors Intel, Review Queue, Automation, Templates, Pricing, the Fitment page, eBay Preview and Bulk Actions. Keep their routes redirecting for one release.
