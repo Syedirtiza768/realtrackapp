@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 — `mcp.write` for fashion_admin
+
+- User request: fashion admins may let AI assistants make changes. Granted on prod by SQL (2 active users) and added to the registry defaults of `mcp.write`, because `fashion_admin` is not a customized role and the startup sync removes any permission that is not a default.
+
 ## 2026-12-19 — "AI approvals" in the menus (released 06:12 UTC: main `51ba9a8e`, backend and frontend `mcp6-51ba9a8e-20261219`)
 
 - The auto-parts, fashion and Business & Industrial menus link to `/ai-approvals` for users with `mcp.write`. The auto-parts item uses sidebar module key `ai-approvals` (added to `SIDEBAR_MODULE_PERMISSIONS` and the Permissions page's per-role sidebar list). The approvals page has a "Back to Omni Core" link.

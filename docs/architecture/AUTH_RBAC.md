@@ -377,8 +377,8 @@ Customized roles (prod `super_admin` and `admin`, and any role edited in the Rol
 not receive new registry defaults, so grant the permission there by hand (SQL in
 [MCP_SERVER.md](MCP_SERVER.md)).
 
-`mcp.write` ("Let AI assistants make changes", 2026-12-19, default `super_admin` and
-`admin`) lets a user tick "Also allow changes" when connecting (OAuth scope `omni.write`)
+`mcp.write` ("Let AI assistants make changes", 2026-12-19, default `super_admin`,
+`admin` and `fashion_admin`) lets a user tick "Also allow changes" when connecting (OAuth scope `omni.write`)
 and approve the assistant's prepared changes at `/ai-approvals`. The changes themselves
 still need the user's own edit and publish permissions. JWTs minted for assistant tool
 calls carry an `mcp` claim and are refused by the approval routes.
