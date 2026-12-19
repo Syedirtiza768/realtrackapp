@@ -916,4 +916,6 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   'parts-search': 'dashboard.view',
   // WhatsApp sales assistant inbox (/whatsapp).
   whatsapp: 'whatsapp.view',
+  // AI assistant (MCP) changes waiting for approval (/ai-approvals, 2026-12-19).
+  'ai-approvals': 'mcp.write',
 };

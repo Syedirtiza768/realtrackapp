@@ -31,6 +31,7 @@ import {
   Store,
   BarChart3,
   MessageCircle,
+  Bot,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -78,6 +79,16 @@ const NAV_ITEMS: NavItem[] = [
     path: "/whatsapp",
     permission: "whatsapp.view",
     moduleKey: "whatsapp",
+  },
+  {
+    // Changes an AI assistant prepared through the MCP connector wait here
+    // for the user's approval (page outside the vertical trees).
+    icon: Bot,
+    label: "AI approvals",
+    path: "/ai-approvals",
+    permission: "mcp.write",
+    moduleKey: "ai-approvals",
+    absolute: true,
   },
   {
     icon: SearchCode,

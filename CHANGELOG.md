@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 — "AI approvals" in the menus
+
+- The auto-parts, fashion and Business & Industrial menus link to `/ai-approvals` for users with `mcp.write`. The auto-parts item uses sidebar module key `ai-approvals` (added to `SIDEBAR_MODULE_PERMISSIONS` and the Permissions page's per-role sidebar list). The approvals page has a "Back to Omni Core" link.
+
 ## 2026-12-19 — Live fitment revise: part-number check for synced listings (released 05:58 UTC: main `833a46c6`, backend and frontend `mcp5-833a46c6-20261219`)
 
 - Synced eBay listings (not created by Omni) are matched to a product by SKU, and a SKU can be reused for a different part. They are now revised only when their title shows one of the product's part numbers (MPN or OEM list, any notation); others are skipped and reported in the run, and the approval page shows how many will be skipped. Omni channels (linked to the product) are unaffected. On prod 96% of synced listings show the part number.

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  Bot,
 } from 'lucide-react';
 import type { VerticalNavItem } from '../layout/VerticalWorkspaceShell';
 
@@ -47,4 +48,6 @@ export const FASHION_NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: ShieldAlert, label: 'Incidents', path: '/fashion/incidents', permission: 'fashion.incidents.manage' },
   { icon: Users, label: 'Users', path: '/fashion/users', permission: 'fashion.users.manage' },
   { icon: Settings, label: 'Settings', path: '/fashion/settings', permission: 'fashion.settings.manage' },
+  // AI assistant (MCP) changes waiting for approval; shared page outside /fashion.
+  { icon: Bot, label: 'AI approvals', path: '/ai-approvals', permission: 'mcp.write' },
 ];

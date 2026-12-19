@@ -22,6 +22,13 @@ export default function AiApprovalsPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="mx-auto max-w-4xl px-4 py-8">
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign('/auto-parts'))}
+          className="mb-4 text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+        >
+          ← Back to Omni Core
+        </button>
         <header className="mb-6 flex items-center gap-3">
           <Bot className="h-7 w-7 text-blue-600" />
           <div>

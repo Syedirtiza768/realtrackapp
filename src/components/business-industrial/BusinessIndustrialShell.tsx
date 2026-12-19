@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bot,
   Boxes,
   ClipboardCheck,
   Database,
@@ -32,6 +33,8 @@ const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: Store, label: 'Stores', path: '/business-industrial/stores', permission: 'business_industrial.stores.view' },
   { icon: ShieldAlert, label: 'Incidents', path: '/business-industrial/incidents', permission: 'business_industrial.incidents.view' },
   { icon: Users, label: 'Users', path: '/business-industrial/users', permission: 'business_industrial.users.manage' },
+  // AI assistant (MCP) changes waiting for approval; shared page outside this workspace.
+  { icon: Bot, label: 'AI approvals', path: '/ai-approvals', permission: 'mcp.write' },
 ];
 
 export default function BusinessIndustrialShell({ children }: { children: React.ReactNode }) {

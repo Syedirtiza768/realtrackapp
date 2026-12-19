@@ -61,6 +61,7 @@ const SIDEBAR_MODULES: Array<{ key: string; label: string }> = [
   { key: "settings/client", label: "Client Settings" },
   { key: "settings/integrations/ebay", label: "eBay Stores" },
   { key: "settings/ai-routing", label: "AI Routing" },
+  { key: "ai-approvals", label: "AI approvals" },
 ];
 
 export default function PermissionsPage() {

@@ -37,6 +37,7 @@ All protected routes wrapped in `<ProtectedRoute>` and `<Shell>`. Public routes 
 | `/ai-approvals/:id` | `AiApprovalsPage` | `mcp.write` | Preview (counts, per-item values, photo thumbnails), Approve / Reject, live progress, Stop |
 
 Outside the vertical trees so the one link an assistant gives works for every workspace.
+Since 2026-12-19 the auto-parts, fashion and Business & Industrial menus show an "AI approvals" item for users with `mcp.write` (sidebar module key `ai-approvals` in `SIDEBAR_MODULE_PERMISSIONS`), and the page has a "Back to Omni Core" link.
 Client: `src/lib/aiApprovalsApi.ts`.
 
 ### Protected Routes (With Shell)
