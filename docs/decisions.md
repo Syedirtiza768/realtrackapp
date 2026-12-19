@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — Bulk edits behave like single edits; they never touch live eBay listings
+
+- **What changed:** the bulk price/category/status edit moved into Catalog (Phase 3 slice 1). It now uses the same helpers as a single `PUT /api/listings/:id`: `applyDerivedNumericFields` and `syncSharedPriceQuantityToCatalogAndSiblings`.
+- **Why:** catalogue price, listing price and the US/AU/DE siblings must not drift apart depending on which screen was used.
+- **Kept on purpose:** nothing here calls eBay. Live listings change through Published Listings or a new publish, and the UI says so next to the buttons.
+
 ## 2026-12-19 — VIN lookup shows eBay marketplace items but never stores them
 
 - **Why:** when no listing of ours fits a VIN, the lookup falls back to an eBay Browse search. Its results used to be upserted into `listing_records` "for future lookups". That mixed other sellers' items into our catalogue with no organization and status `draft`.

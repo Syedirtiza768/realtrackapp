@@ -82,7 +82,7 @@ cited application uniquely matches the MVL-validated target model/trim. This
 | Channels (multi-marketplace) | — | `channels` | Partial | Shopify/Amazon/Walmart scaffolding |
 | Publish to PartsBazar360 | Settings → Channels (link seller); listing detail → Channels tile; catalog bulk bar → More | `channels/partsbazar360` | Implemented (deployed and verified with one live listing 2026-09-29) | Push channel into partsbazar360.com via its authenticated `/integrations/realtrack/listings` endpoint; async import with status polling; only MVL-validated fitment; needs a title, price > 0 and an image; stock/price changes require re-publish. See `docs/integrations/partsbazar360-publish.md` |
 | AI enhancements (approve/apply) | — | `channels` (`ai-enhancement.controller`) | Partial | |
-| Bulk actions | `/auto-parts/bulk-actions` | `listings` | Partial | `listings.update` |
+| Bulk actions | Catalog bulk bar › **Bulk edit** (the `/auto-parts/bulk-actions` page was retired 2026-12-19 and redirects to Catalog) | `listings` | Live: price set / markup % / markdown %, category, status | `listings.update` |
 | Automation rules | `/auto-parts/automation` | `automation` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
 | Templates | `/auto-parts/templates` | `templates` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md); `/api/listings/generate*` no longer takes `templateId` |
 | Pricing intelligence | — (settings) | `pricing-intelligence` | Partial | Pricing rules/insights |

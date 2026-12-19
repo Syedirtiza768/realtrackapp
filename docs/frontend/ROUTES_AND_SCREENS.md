@@ -59,7 +59,7 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/fitment` | `FitmentPage` → `FitmentManager` | `fitment.view` | Fitment rows of one listing, via `?listing=<id>`. Without it, the page explains where fitment is set (donor vehicle, PIM, AI approvals). Not in the menu |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup. If none of our listings match, other sellers' eBay items are shown with an amber "not in your catalogue" notice and a link to eBay; they are not saved (2026-12-19) |
 | `/inventory` | `InventoryManager` | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
-| `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk price / category / status changes. The "Image Ops" action was removed 2026-12-19 because its API route never existed |
+| `/bulk-actions` | redirect → `/catalog` | — | Retired 2026-12-19 (Phase 3 slice 1). Select rows in Catalog › **Bulk edit** for price (set / markup % / markdown %), category and status. The bulk bar's old "Edit" button, which opened the export-template dialog, is now **Export selected** |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications; opened from the header bell, which shows the live unread count (`GET /api/notifications/unread-count`). No sidebar item since 2026-12-19 |
 | `/audit` | `AuditTrailPage` | `audit.view` | Audit trail |
@@ -225,7 +225,7 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 | Add products | Add Part, Pipeline, CSV Import |
 | Selling | Published Listings, My Store, Orders |
 | Stock | Stock, Stock Lookup |
-| Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview, Bulk Actions |
+| Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview |
 | Assistants | WhatsApp assistant, AI approvals |
 | Other workspaces | B&I workspace, Parts Search |
 | Admin (collapsible) | Settings, Users, Teams, Permissions, Client settings, eBay stores, AI routing, Audit Trail |

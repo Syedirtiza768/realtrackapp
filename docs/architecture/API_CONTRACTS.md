@@ -145,6 +145,7 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 | POST | `/api/listings` | Create new listing | listings.create |
 | PUT | `/api/listings/:id` | Update listing | listings.update |
 | DELETE | `/api/listings/:id` | Delete listing | listings.delete |
+| POST | `/api/listings/bulk` | `{ ids (≤500), changes, versions?, priceAdjust? }` → `{ updated, failed[] }`. `priceAdjust: { mode: 'markup'\|'markdown', percentage }` (2026-12-19) changes each listing's own price. Like a single `PUT`, a price/quantity change also reaches `catalog_products` and the SKU's marketplace siblings. Changes Omni records only, never live eBay listings | listings.update |
 | GET | `/api/listings/:id/history` | Get revision history | listings.view |
 | POST | `/api/listings/:id/generate` | AI-generate listing | listings.generate |
 

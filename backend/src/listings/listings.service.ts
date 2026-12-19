@@ -30,6 +30,7 @@ import { StoreAccessService } from '../channels/store-access.service.js';
 import { User } from '../auth/entities/user.entity.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { listingVerticalFilter } from './utils/listing-vertical-filter.js';
+import { adjustedPrice, currentPrice, priceColumns } from './utils/bulk-price.js';
 import { AutomotiveAccessScopeService } from '../auth/automotive-access-scope.service.js';
 
 /**
@@ -709,9 +710,25 @@ export class ListingsService {
             });
           }
 
-          Object.assign(listing, dto.changes);
+          const changes: Record<string, unknown> = { ...dto.changes };
+          if (dto.priceAdjust) {
+            // % change of this listing's own price, rounded to cents (2026-12-19).
+            const next = adjustedPrice(
+              currentPrice(listing),
+              dto.priceAdjust.mode,
+              dto.priceAdjust.percentage,
+            );
+            changes.startPrice = priceColumns(next).startPrice;
+          }
+          Object.assign(listing, changes);
+          // Same as a single edit (update()): numeric mirrors in memory, and a
+          // price or quantity change reaches catalog_products and the SKU's
+          // marketplace siblings. Before 2026-12-19 bulk edits skipped this, so a
+          // bulk price change left the catalogue price and US/AU/DE siblings behind.
+          this.applyDerivedNumericFields(listing, changes);
           listing.updatedBy = user.id;
-          await em.save(ListingRecord, listing);
+          const saved = await em.save(ListingRecord, listing);
+          await this.syncSharedPriceQuantityToCatalogAndSiblings(em, saved, changes);
         });
         updated.push(id);
       } catch (err) {

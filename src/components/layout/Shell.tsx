@@ -9,7 +9,6 @@ import {
   Menu,
   X,
   ScrollText,
-  Layers,
   Upload,
   Cpu,
   Workflow,
@@ -123,7 +122,6 @@ const NAV_GROUPS: NavGroup[] = [
       { icon: Car, label: "VIN Lookup", path: "/fitment/vin", permission: "fitment.view", moduleKey: "fitment/vin" },
       { icon: Filter, label: "Motors CSV filters", path: "/catalog/motors-filters", permission: "catalog.view", moduleKey: "catalog/motors-filters" },
       { icon: Eye, label: "eBay Preview", path: "/preview", permission: "listings.view", moduleKey: "preview" },
-      { icon: Layers, label: "Bulk Actions", path: "/bulk-actions", permission: "listings.update", moduleKey: "bulk-actions" },
     ],
   },
   {

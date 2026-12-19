@@ -240,4 +240,66 @@ describe('ListingsService concurrency', () => {
       { startPrice: '59', startPriceNum: 59 },
     );
   });
+  describe('bulkUpdate price changes (2026-12-19)', () => {
+    function wireBulk(rows: Record<string, unknown>[]) {
+      const update = jest.fn().mockResolvedValue({ affected: 1 });
+      const getOne = jest.fn();
+      rows.forEach((row) => getOne.mockResolvedValueOnce(row));
+      const em = {
+        save: jest.fn((_e: unknown, data: Record<string, unknown>) => Promise.resolve({ ...data })),
+        update,
+        createQueryBuilder: jest.fn(() => ({
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          withDeleted: jest.fn().mockReturnThis(),
+          getOne,
+        })),
+      };
+      (service as unknown as { dataSource: unknown }).dataSource = {
+        transaction: jest.fn(async (fn: (m: unknown) => Promise<unknown>) => fn(em)),
+      };
+      return { em, update };
+    }
+
+    it('marks up each listing from its own price and propagates it like a single edit', async () => {
+      const { em, update } = wireBulk([
+        { id: 'a', customLabelSku: 'SKU-A', startPrice: '100.00', startPriceNum: 100, organizationId: null, vertical: null, version: 1 },
+        { id: 'b', customLabelSku: 'SKU-B', startPrice: '19.99', startPriceNum: 19.99, organizationId: null, vertical: null, version: 1 },
+      ]);
+      const res = await service.bulkUpdate(
+        { ids: ['a', 'b'], changes: {}, priceAdjust: { mode: 'markup', percentage: 10 } } as never,
+        mockUser as never,
+      );
+      expect(res).toEqual({ updated: 2, failed: [] });
+      const saved = em.save.mock.calls.map((c) => c[1] as Record<string, unknown>);
+      expect(saved.map((r) => [r.startPrice, r.startPriceNum])).toEqual([
+        ['110.00', 110],
+        ['21.99', 21.99],
+      ]);
+      expect(update).toHaveBeenCalledWith(CatalogProduct, expect.objectContaining({ sku: 'SKU-A' }), { price: 110 });
+      expect(update).toHaveBeenCalledWith(
+        ListingRecord,
+        expect.objectContaining({ customLabelSku: 'SKU-B' }),
+        { startPrice: '21.99', startPriceNum: 21.99 },
+      );
+    });
+
+    it('reports a listing without a price as not changed', async () => {
+      const { em } = wireBulk([{ id: 'a', customLabelSku: 'SKU-A', startPrice: null, startPriceNum: null, version: 1 }]);
+      const res = await service.bulkUpdate(
+        { ids: ['a'], changes: {}, priceAdjust: { mode: 'markdown', percentage: 5 } } as never,
+        mockUser as never,
+      );
+      expect(res.updated).toBe(0);
+      expect(res.failed[0].error).toMatch(/no price/);
+      expect(em.save).not.toHaveBeenCalled();
+    });
+
+    it('a status-only change does not touch catalogue prices', async () => {
+      const { update } = wireBulk([{ id: 'a', customLabelSku: 'SKU-A', startPrice: '5', startPriceNum: 5, version: 1 }]);
+      const res = await service.bulkUpdate({ ids: ['a'], changes: { status: 'archived' } } as never, mockUser as never);
+      expect(res.updated).toBe(1);
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
 });
