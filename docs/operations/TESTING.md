@@ -15,7 +15,7 @@
 - The integration test found a bug before release: the catalogue's `updatedAt` has microseconds and PIM's copy milliseconds, so every catalogue product looked changed on every run; the comparison is now to the millisecond.
 - Compiled code against the same database: `PimService.scheduledSync()` ran sync → slice → analysis as one `daily` run (summary with `catalogSync` and `sources`; overview shows `catalogSync`), and with `PIM_MIN_FREE_DISK_GB` set impossibly high the run failed with the disk message before writing. `node dist/src/scripts/pim-run.js --refresh` did the same from a shell.
 - Production timing (read-only): per 12,000-product slice the catalogue and listing-record joins take about 1 s and the eBay-listing join about 20 s, so the daily run should take roughly 15–25 minutes.
-- Not run: the daily run on production (not released).
+- Production (released 2026-12-19): the first run went through the service's code from a one-off process: sync, 13 refresh slices in 38 minutes with no disk error, analysis; 64 minutes in total. It exposed a slow per-row SKU lookup (77 s per batch), fixed in `554087c2` and checked on production (sync step 2 s). The scheduled 01:30 UTC run has not happened yet.
 
 ## PIM Seller Hub export (2026-12-15)
 

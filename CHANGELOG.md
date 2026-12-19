@@ -1,12 +1,13 @@
 # Changelog
 
-## 2026-12-19 — PIM: daily catalogue sync and a disk-safe source refresh (not released)
+## 2026-12-19 — PIM: daily catalogue sync and a disk-safe source refresh (released 11:01 UTC: main `2b21d74a`, backend and frontend `pimsync-2b21d74a-20261219`; fix `554087c2` as backend `pimsync2-554087c2-20261219` at 12:08)
 
 - New `backend/src/pim/pim-catalog-sync.ts`: automotive `catalog_products` whose SKU is not in PIM are added (source `catalog-sync`, through the importer's normalizer, catalogue condition, stock bucket by the 2026-12-14 rule), and catalogue-origin PIM products (`catalog-sync`, `catalog-db-…`) are rewritten when their catalogue row changed. Enriched values and existing stock buckets are kept; export-file products are not touched.
 - Daily at 01:30 UTC (`pim-daily-sync`, `PIM_DAILY_SYNC_CRON`): sync, source refresh, analysis, as one run with trigger `daily`. Manual "Re-run analysis" and `pim:run --refresh` do the same.
 - Fix: the source refresh runs in 10,000-product slices, one transaction each, outside the analysis transaction, with a free-disk check (`PIM_MIN_FREE_DISK_GB`, 8) and `temp_file_limit` (`PIM_TEMP_FILE_LIMIT`, 5GB). The one-transaction rebuild failed on production on 15 and 16 Dec with "No space left on device", so PIM's catalogue data was stuck at 13 Dec. Same-part fitment is copied only from a donor's own sources, so slices give the same rows as one rebuild. The import script uses the slices too.
 - Fix: `pim:import --prune` no longer deletes products that came from the catalogue (the risk noted on 2026-12-14).
-- Fix (found on the first production run): the batch query looked up each row's PIM SKU by `upper(sku)`, which has no index, so every row scanned the PIM table (77 s per 300-product batch); the SKU now comes from the candidate query. Updated products keep their feed (`catalog-db-…` stayed `catalog-db-…`; the first run had already relabelled 2,142 of them `catalog-sync`).
+- Fix (found on the first production run): the batch query looked up each row's PIM SKU by `upper(sku)`, which has no index, so every row scanned the PIM table (77 s per 300-product batch); the SKU now comes from the candidate query. Updated products keep their feed (`catalog-db-…` stayed `catalog-db-…`; the first run had relabelled 2,142 of them `catalog-sync`; they were set back by SQL the same hour).
+- First production run (11:01–12:05 UTC): 343 added, 2,142 updated; sources refreshed in 13 slices with no disk error; catalogue data now covers 50,360 PIM products (was 34,343). eBay ready 30,350 (was 32,626): fresher eBay compatibility lists flag 5,573 more products whose fitment is wider than the title.
 - Runs are taken as dead after 3 hours instead of 30 minutes. The PIM page header shows when the catalogue was last synced; "from <file>" names the last export file only.
 - Measured on production before the change (read-only, 2026-12-19): 343 automotive catalogue SKUs created since 14 Dec are not in PIM; 2,239 catalogue rows of PIM SKUs changed since the last refresh; 409 catalogue rows have no SKU and are never synced.
 
