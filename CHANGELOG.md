@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — MCP: auto-parts fitment proposals by the assistant
+## 2026-12-19 — MCP: auto-parts fitment proposals by the assistant (released 05:20 UTC: main `140357da`, backend and frontend `mcp3-140357da-20261219`; `fitment.view` granted to `admin`)
 
 - New action tool `propose_fitment`: the assistant stages the vehicles an auto part fits (from photos, OEM numbers and its own knowledge), up to 50 items per call. Each row is checked at once against the local eBay Master Vehicle List (US/GB/DE/AU); only accepted rows are staged and rejected ones are reported back. After approval at `/ai-approvals`, the rows are merged into (or replace) the linked catalogue product's `fitmentData`, which publish turns into eBay compatibility. Needs `listings.view` + `catalog.update` + `fitment.view` and the usual write grant.
 - The approval page shows per-item vehicle counts and the first vehicles; the `enrich_items` prompt and the instructions mention fitment.

@@ -225,7 +225,7 @@ never queue variants themselves, which is why the run queues them explicitly.
 | `update_catalog_items` | action | auto parts `GET` + `PUT /listings/:id` (version, checks `listings.revise` / `price_override`); fashion/B&I `PATCH /{vertical}/catalog/products/:id` | `listings.update` / `*.listings.update` |
 | `propose_item_details` | action | same routes, each item its own values; fashion/B&I `verticalAttributes` are merged into the current ones (keys starting `_` cannot be set) | as above |
 | `propose_item_images` | action | variant job + image routes above | as above |
-| `propose_fitment` (2026-12-19) | action | `GET /catalog-products/:id` + `PATCH /catalog-products/:id {fitmentData}` on the listing's linked catalogue product (merge: same make/model/year/trim/engine replaced; replace: whole list; at most 3,000 rows) | `listings.view` + `catalog.update` + `fitment.view` |
+| `propose_fitment` (2026-12-19, live 05:20 UTC) | action | `GET /catalog-products/:id` + `PATCH /catalog-products/:id {fitmentData}` on the listing's linked catalogue product (merge: same make/model/year/trim/engine replaced; replace: whole list; at most 3,000 rows) | `listings.view` + `catalog.update` + `fitment.view` |
 | `apply_pim_suggestions` | action | `POST /pim/suggestions/apply` or `/reject` | `pim.view` + `pim.manage` |
 | `cancel_action` | action | — | — |
 
