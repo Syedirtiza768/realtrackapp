@@ -141,6 +141,7 @@ export class InventoryController {
       listingId,
       dto.imageUrls,
       dto.uploadedAssetIds,
+      dto.autoEnrich !== false,
     );
   }
 

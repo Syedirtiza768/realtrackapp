@@ -9,7 +9,7 @@
 import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { QueryFailedError } from 'typeorm';
 import * as XLSX from 'xlsx';
 import { BulkUpdateDto } from './dto/bulk-update.dto';
@@ -22,6 +22,12 @@ import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingRecord, ListingOrigin } from './listing-record.entity';
 import { ListingRevision } from './listing-revision.entity';
 import { extractMakeModelFromTitle } from './utils/extract-make-model-from-title.js';
+import {
+  fromBasePrice,
+  isPrimaryMarketplace,
+  toBasePrice,
+} from './utils/marketplace-price.js';
+import type { SaveProductDto } from './dto/save-product.dto.js';
 
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
 import { ListingActionLog } from '../integrations/ebay/entities/listing-action-log.entity.js';
@@ -207,6 +213,21 @@ type ImportSummary = {
   uniqueSkus: number;
   filesWithHeader: number;
 };
+
+/** Shared product fields: product master column name → listing_records column. */
+const IDENTITY_TO_LISTING_COLUMN: Record<string, string> = {
+  brand: 'cBrand',
+  mpn: 'cManufacturerPartNumber',
+  oemPartNumber: 'cOeOemPartNumber',
+  partType: 'cType',
+  placement: 'cPlacement',
+  material: 'cMaterial',
+  features: 'cFeatures',
+  countryOfOrigin: 'countryOfOrigin',
+};
+const SHARED_IDENTITY_FIELDS = Object.keys(IDENTITY_TO_LISTING_COLUMN) as Array<
+  keyof typeof IDENTITY_TO_LISTING_COLUMN
+>;
 
 @Injectable()
 export class ListingsService {
@@ -471,7 +492,23 @@ export class ListingsService {
   }
 
   async update(id: string, dto: UpdateListingDto, user?: User) {
-    return this.dataSource.transaction(async (em) => {
+    return this.dataSource.transaction((em) =>
+      this.applyUpdate(em, id, dto, user),
+    );
+  }
+
+  /**
+   * The body of `update()`: scope, version check, revise / price-override
+   * permissions, SKU rename, shared price/qty sync, revision and audit log.
+   * Runs inside the caller's transaction.
+   */
+  private async applyUpdate(
+    em: EntityManager,
+    id: string,
+    dto: UpdateListingDto,
+    user?: User,
+  ) {
+    {
       const listing = await this.findAccessibleListing(id, user, em);
       if (!listing) throw new NotFoundException(`Listing ${id} not found`);
 
@@ -591,6 +628,124 @@ export class ListingsService {
       }
 
       return { listing: saved, revision };
+    }
+  }
+
+  /* ── One save for the detail panel and editor (Phase 3 slice 3c) ── */
+
+  /**
+   * Saves one listing and the product it belongs to, applying the field
+   * ownership rules from the slice 3 design
+   * (docs/audits/2026-12-19-phase3-slice3-design.md, owner decisions
+   * 2026-12-19):
+   * - `listing` fields (title, description, condition, location, SKU,
+   *   policies) belong to this marketplace version only. When this is the
+   *   primary version (US or no marketplace), title, description and policies
+   *   also update the product master (`catalog_products`), which the PIM
+   *   and Seller Hub export read.
+   * - `product` fields (brand, MPN, OEM, part type, placement, material,
+   *   features, country) are shared: product master + every version of the SKU.
+   *   They need `catalog.update` as well as `listings.update`.
+   * - `product.startPrice` / `product.quantity` are typed in this listing's
+   *   currency and shared by every version (converted per marketplace).
+   *
+   * Everything happens in one transaction with update()'s guards (scope,
+   * version 409, revise / price-override permissions, revision, audit log).
+   */
+  async saveProduct(id: string, dto: SaveProductDto, user: User) {
+    const listingFields = dto.listing ?? {};
+    const product = (dto.product ?? {}) as Record<string, string | undefined>;
+    const identity: Record<string, string> = {};
+    for (const key of SHARED_IDENTITY_FIELDS) {
+      const value = product[key];
+      if (value !== undefined) identity[key] = value;
+    }
+
+    if (Object.keys(identity).length > 0) {
+      const perms = await this.rbac.getPermissionKeysForUser(user.id);
+      if (!perms.has('catalog.update')) {
+        throw new ForbiddenException(
+          'Brand, part numbers, part type and other shared product details need catalogue edit rights (catalog.update).',
+        );
+      }
+    }
+
+    const rowChanges: Record<string, unknown> = { ...listingFields };
+    if (product.startPrice !== undefined) rowChanges.startPrice = product.startPrice;
+    if (product.quantity !== undefined) rowChanges.quantity = product.quantity;
+    for (const [key, column] of Object.entries(IDENTITY_TO_LISTING_COLUMN)) {
+      if (identity[key] !== undefined) rowChanges[column] = identity[key];
+    }
+
+    return this.dataSource.transaction(async (em) => {
+      const result = await this.applyUpdate(
+        em,
+        id,
+        { ...(rowChanges as Partial<UpdateListingDto>), version: dto.version },
+        user,
+      );
+      const saved = result.listing;
+      const sku = saved.customLabelSku?.trim();
+      if (!sku) return result;
+      const scope = {
+        organizationId: saved.organizationId ?? IsNull(),
+        vertical: saved.vertical ?? IsNull(),
+      };
+
+      // Shared identity fields: product master + every other version.
+      if (Object.keys(identity).length > 0) {
+        const productPatch: Record<string, unknown> = {};
+        const siblingPatch: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(identity)) {
+          productPatch[key] = value;
+          siblingPatch[IDENTITY_TO_LISTING_COLUMN[key]] = value;
+        }
+        if (identity.brand !== undefined) {
+          productPatch.brandNormalized = identity.brand
+            ? identity.brand.toLowerCase().trim()
+            : null;
+        }
+        if (identity.mpn !== undefined) {
+          productPatch.mpnNormalized = identity.mpn
+            ? identity.mpn.toLowerCase().replace(/[\s-]/g, '')
+            : null;
+        }
+        await em.update(CatalogProduct, { sku, ...scope }, productPatch);
+        await em.update(
+          ListingRecord,
+          { customLabelSku: sku, ...scope, id: Not(saved.id) },
+          siblingPatch,
+        );
+      }
+
+      // The primary version's own text and policies are the product master's.
+      // A SKU with no US / no-marketplace version is mastered by the version
+      // being edited.
+      const isPrimary =
+        isPrimaryMarketplace(saved.marketplace) ||
+        !(await em.exists(ListingRecord, {
+          where: [
+            { customLabelSku: sku, ...scope, marketplace: IsNull() },
+            { customLabelSku: sku, ...scope, marketplace: 'US' },
+          ],
+        }));
+      if (isPrimary) {
+        const masterPatch: Record<string, unknown> = {};
+        if (listingFields.title !== undefined) masterPatch.title = saved.title;
+        if (listingFields.description !== undefined)
+          masterPatch.description = saved.description;
+        if (listingFields.shippingProfileName !== undefined)
+          masterPatch.shippingProfile = saved.shippingProfileName || null;
+        if (listingFields.returnProfileName !== undefined)
+          masterPatch.returnProfile = saved.returnProfileName || null;
+        if (listingFields.paymentProfileName !== undefined)
+          masterPatch.paymentProfile = saved.paymentProfileName || null;
+        if (Object.keys(masterPatch).length > 0) {
+          await em.update(CatalogProduct, { sku, ...scope }, masterPatch);
+        }
+      }
+
+      return result;
     });
   }
 
@@ -1475,14 +1630,19 @@ export class ListingsService {
    * and marketplace siblings (US/AU/DE) often read catalog_products.price or
    * another sibling. Keep shared price/qty aligned across the SKU.
    */
+  /**
+   * Price and quantity are shared by every marketplace version of a SKU
+   * (owner decision D1, 2026-12-19). Quantity is copied as is. The price is
+   * converted: `catalog_products.price` holds the US-dollar base and each
+   * sibling row gets the base in its own currency (AU x1.55, DE x0.92; see
+   * utils/marketplace-price.ts).
+   *
+   * Until 2026-12-19 the edited row's number was copied unchanged, so a US
+   * edit wrote US dollars onto the AU and DE rows. Siblings on a marketplace
+   * with no known rate keep their price.
+   */
   private async syncSharedPriceQuantityToCatalogAndSiblings(
-    em: {
-      update: (
-        entity: typeof ListingRecord | typeof CatalogProduct,
-        criteria: Record<string, unknown>,
-        partial: Record<string, unknown>,
-      ) => Promise<unknown>;
-    },
+    em: EntityManager,
     saved: ListingRecord,
     changes: Record<string, unknown>,
   ): Promise<void> {
@@ -1499,19 +1659,23 @@ export class ListingsService {
     };
 
     if (priceChanged) {
-      await em.update(
-        CatalogProduct,
-        { sku, ...scope },
-        { price: saved.startPriceNum },
-      );
-      await em.update(
-        ListingRecord,
-        { customLabelSku: sku, ...scope },
-        {
-          startPrice: saved.startPrice,
-          startPriceNum: saved.startPriceNum,
-        },
-      );
+      const base = toBasePrice(saved.startPriceNum, saved.marketplace);
+      if (base != null) {
+        await em.update(CatalogProduct, { sku, ...scope }, { price: base });
+        const siblings = await em.find(ListingRecord, {
+          select: { id: true, marketplace: true },
+          where: { customLabelSku: sku, ...scope, id: Not(saved.id) },
+        });
+        for (const sibling of siblings) {
+          const price = fromBasePrice(base, sibling.marketplace);
+          if (price == null) continue;
+          await em.update(
+            ListingRecord,
+            { id: sibling.id },
+            { startPrice: price.toFixed(2), startPriceNum: price },
+          );
+        }
+      }
     }
 
     if (qtyChanged) {

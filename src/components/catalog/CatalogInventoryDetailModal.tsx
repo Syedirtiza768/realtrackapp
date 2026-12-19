@@ -232,9 +232,11 @@ interface EditableFieldProps {
   onChange: (v: string) => void;
   type?: 'text' | 'number';
   mono?: boolean;
+  /** Shown as a tooltip; the field cannot be edited. */
+  readOnlyHint?: string;
 }
 
-function EditableField({ icon: Icon, label, value, onChange, type = 'text', mono }: EditableFieldProps) {
+function EditableField({ icon: Icon, label, value, onChange, type = 'text', mono, readOnlyHint }: EditableFieldProps) {
   return (
     <div className="flex items-start gap-3 py-2.5">
       <Icon size={16} className="mt-0.5 shrink-0 text-slate-400" />
@@ -244,7 +246,9 @@ function EditableField({ icon: Icon, label, value, onChange, type = 'text', mono
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`${inputClass} ${mono ? 'font-mono' : ''}`}
+          readOnly={Boolean(readOnlyHint)}
+          title={readOnlyHint}
+          className={`${inputClass} ${mono ? 'font-mono' : ''} ${readOnlyHint ? 'cursor-not-allowed opacity-60' : ''}`}
         />
       </div>
     </div>
@@ -316,6 +320,11 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
   const canEditListing = hasPermission('listings.update');
   const canEditCatalog = hasPermission('catalog.update');
   const canEdit = canEditListing || canEditCatalog;
+  // Brand, part type and country are shared by every marketplace version of
+  // the SKU (slice 3c) and need catalogue edit rights.
+  const sharedFieldHint = canEditCatalog
+    ? undefined
+    : 'Shared by all marketplace versions; needs catalogue edit rights';
   const canUploadImages = hasPermission('listings.update');
 
   const { data, isLoading } = useCatalogListingDetail(id);
@@ -487,79 +496,70 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
     try {
       const base = buildDraft(listing, catalogProduct, searchItem);
 
-      const catalogPatches: Record<string, string | number> = {};
-      if (canEditCatalog && catalogProduct?.id) {
-        // Keep catalog_products.title in lockstep with listing title so a later
-        // brand/image PATCH cannot resurrect a stale catalog title via sync.
-        if (draft.title !== base.title) catalogPatches.title = draft.title;
-        if (draft.brand !== base.brand) catalogPatches.brand = draft.brand;
-        if (draft.partType !== base.partType) catalogPatches.partType = draft.partType;
-        if (draft.countryOfOrigin !== base.countryOfOrigin) {
-          catalogPatches.countryOfOrigin = draft.countryOfOrigin;
-        }
-        // Price/qty must update catalog too — otherwise US/AU/DE siblings and
-        // workbench views keep showing the stale catalog_products.price.
-        if (draft.startPrice !== base.startPrice) {
-          const parsed = parseFloat(draft.startPrice.replace(',', '.'));
-          if (Number.isFinite(parsed)) catalogPatches.price = parsed;
-        }
-        if (draft.quantity !== base.quantity) {
-          const parsedQty = parseInt(draft.quantity.replace(/[^\d]/g, ''), 10);
-          if (Number.isFinite(parsedQty)) catalogPatches.quantity = parsedQty;
-        }
-        // Keep catalog policy names in lockstep with listing edits (bulk policy
-        // apply already does this; single-item edit previously left catalog empty).
-        if (profiles.shippingProfileName !== initialProfiles.shippingProfileName) {
-          catalogPatches.shippingProfile = profiles.shippingProfileName || '';
-        }
-        if (profiles.returnProfileName !== initialProfiles.returnProfileName) {
-          catalogPatches.returnProfile = profiles.returnProfileName || '';
-        }
-        if (profiles.paymentProfileName !== initialProfiles.paymentProfileName) {
-          catalogPatches.paymentProfile = profiles.paymentProfileName || '';
-        }
+      // One save (PATCH /api/listings/:id/product, Phase 3 slice 3c). The
+      // server decides where each field lives:
+      // - `listing`: this marketplace version only (title, condition,
+      //   location, SKU, policies). The US version also updates the product
+      //   master. Localised AU/DE titles are no longer overwritten.
+      // - `product`: shared by every version of the SKU (brand, part type,
+      //   country; price and quantity, typed in this version's currency and
+      //   converted for the others).
+      const listingPart: Record<string, string> = {};
+      const productPart: Record<string, string> = {};
+      if (draft.customLabelSku !== base.customLabelSku) {
+        const nextSku = draft.customLabelSku.trim();
+        if (!nextSku) throw new Error('SKU cannot be empty');
+        listingPart.customLabelSku = nextSku;
+      }
+      if (draft.title !== base.title) listingPart.title = draft.title;
+      if (draft.location !== base.location) listingPart.location = draft.location;
+      if (draft.conditionId !== base.conditionId) listingPart.conditionId = draft.conditionId;
+      if (profiles.shippingProfileName !== initialProfiles.shippingProfileName) {
+        listingPart.shippingProfileName = profiles.shippingProfileName || '';
+      }
+      if (profiles.returnProfileName !== initialProfiles.returnProfileName) {
+        listingPart.returnProfileName = profiles.returnProfileName || '';
+      }
+      if (profiles.paymentProfileName !== initialProfiles.paymentProfileName) {
+        listingPart.paymentProfileName = profiles.paymentProfileName || '';
+      }
+      if (draft.startPrice !== base.startPrice) {
+        productPart.startPrice = draft.startPrice.trim().replace(',', '.');
+      }
+      if (draft.quantity !== base.quantity) {
+        productPart.quantity = draft.quantity.replace(/[^\d]/g, '') || '0';
+      }
+      const sharedChanged =
+        draft.brand !== base.brand ||
+        draft.partType !== base.partType ||
+        draft.countryOfOrigin !== base.countryOfOrigin;
+      if (sharedChanged && !canEditCatalog) {
+        throw new Error(
+          'Brand, part type and country are shared by all marketplace versions and need catalogue edit rights.',
+        );
+      }
+      if (draft.brand !== base.brand) productPart.brand = draft.brand;
+      if (draft.partType !== base.partType) productPart.partType = draft.partType;
+      if (draft.countryOfOrigin !== base.countryOfOrigin) {
+        productPart.countryOfOrigin = draft.countryOfOrigin;
       }
 
-      const listingUpdates: Record<string, string | number | null> = {};
-      if (canEditListing) {
-        if (draft.customLabelSku !== base.customLabelSku) {
-          const nextSku = draft.customLabelSku.trim();
-          if (!nextSku) {
-            throw new Error('SKU cannot be empty');
-          }
-          listingUpdates.customLabelSku = nextSku;
-        }
-        if (draft.title !== base.title) listingUpdates.title = draft.title;
-        if (draft.startPrice !== base.startPrice) listingUpdates.startPrice = draft.startPrice;
-        if (draft.quantity !== base.quantity) listingUpdates.quantity = draft.quantity;
-        if (draft.location !== base.location) listingUpdates.location = draft.location;
-        if (draft.conditionId !== base.conditionId) listingUpdates.conditionId = draft.conditionId;
-        if (draft.brand !== base.brand) listingUpdates.cBrand = draft.brand;
-        if (draft.partType !== base.partType) listingUpdates.cType = draft.partType;
-
-        if (profiles.shippingProfileName !== initialProfiles.shippingProfileName) {
-          listingUpdates.shippingProfileName = profiles.shippingProfileName;
-        }
-        if (profiles.returnProfileName !== initialProfiles.returnProfileName) {
-          listingUpdates.returnProfileName = profiles.returnProfileName;
-        }
-        if (profiles.paymentProfileName !== initialProfiles.paymentProfileName) {
-          listingUpdates.paymentProfileName = profiles.paymentProfileName;
-        }
-      }
-
-      // Listing PUT first (optimistic lock). Catalog PATCH used to run first and
-      // sync fields onto listing_records — a following PUT with a stale version
-      // then showed a scary red "modified since you loaded it" conflict.
-      if (canEditListing && Object.keys(listingUpdates).length > 0) {
-        const putListing = async (version: number) =>
-          fetchWithAuth(`/api/listings/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ ...listingUpdates, version }),
+      const hasChanges =
+        Object.keys(listingPart).length > 0 || Object.keys(productPart).length > 0;
+      if (hasChanges) {
+        if (!canEditListing) throw new Error('You do not have permission to edit listings.');
+        const saveProduct = async (version: number) =>
+          fetchWithAuth(`/api/listings/${id}/product`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              version,
+              ...(Object.keys(listingPart).length > 0 ? { listing: listingPart } : {}),
+              ...(Object.keys(productPart).length > 0 ? { product: productPart } : {}),
+            }),
           });
 
         try {
-          await putListing(listing.version);
+          await saveProduct(listing.version);
         } catch (err) {
           const status = (err as { status?: number } | null)?.status;
           const msg = err instanceof Error ? err.message : '';
@@ -568,20 +568,13 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
             /modified since you loaded it|changed while you were editing/i.test(msg);
           if (!isVersionConflict) throw err;
 
-          // Quiet refresh + one retry — this is expected if policies/price
-          // synced elsewhere while the modal was open.
+          // Quiet refresh + one retry: expected when a sync elsewhere bumped
+          // the version while the panel was open.
           const fresh = await fetchWithAuth<ListingDetailResponse>(`/api/listings/${id}`);
           const freshVersion = fresh.listing?.version;
           if (typeof freshVersion !== 'number') throw err;
-          await putListing(freshVersion);
+          await saveProduct(freshVersion);
         }
-      }
-
-      if (canEditCatalog && catalogProduct?.id && Object.keys(catalogPatches).length > 0) {
-        await fetchWithAuth(`/api/catalog-products/${catalogProduct.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(catalogPatches),
-        });
       }
 
       await qc.invalidateQueries({ queryKey: ['catalog-listing-detail', id] });
@@ -655,7 +648,9 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
       if (uploadedAssetIds.length > 0 && canEditListing) {
         await fetchWithAuth(`/api/inventory/listings/${id}/images`, {
           method: 'PATCH',
-          body: JSON.stringify({ imageUrls: urls, uploadedAssetIds }),
+          // No automatic AI enrichment from the Catalog panel (owner decision
+          // D3, 2026-12-19); the Workbench intake flow still starts it.
+          body: JSON.stringify({ imageUrls: urls, uploadedAssetIds, autoEnrich: false }),
         });
       } else if (canEditListing) {
         // Automotive catalog rows are backed by listing_records. The shared
@@ -886,6 +881,7 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
                       label="Brand"
                       value={displayDraft.brand}
                       onChange={(v) => updateDraft('brand', v)}
+                      readOnlyHint={sharedFieldHint}
                     />
                     <div className="flex items-start gap-3 py-2.5">
                       <Layers size={16} className="mt-0.5 shrink-0 text-slate-400" />
@@ -909,6 +905,7 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
                       label="Part Type"
                       value={displayDraft.partType}
                       onChange={(v) => updateDraft('partType', v)}
+                      readOnlyHint={sharedFieldHint}
                     />
                     <EditableField
                       icon={CircleDollarSign}
@@ -922,6 +919,7 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
                       label="Country of Origin"
                       value={displayDraft.countryOfOrigin}
                       onChange={(v) => updateDraft('countryOfOrigin', v)}
+                      readOnlyHint={sharedFieldHint}
                     />
                     <EditableField
                       icon={Hash}

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 3c: one save for the detail panel and editor, per field ownership (not released)
+
+- **New `PATCH /api/listings/:id/product`.** The Catalog detail panel and the full product editor each save through it with one request, in one transaction, with the guards of `PUT /api/listings/:id`.
+  - **Before:** the panel sent a listing PUT and then a product PATCH. The editor sent them the other way round.
+- **Field ownership** (owner decisions 2026-12-19):
+  - **Title, description and policies** belong to each marketplace version (D2). The US version (or the only version) also updates the product master.
+  - **Before, there were overwrites:** a title edit, from the panel or the editor's AU/DE tab, overwrote every version's title. On prod, 2,528 of the 2,812 SKUs with several versions have distinct localised titles, and 1,862 have per-marketplace policies.
+  - **Brand, part numbers, part type, placement, material, features and country** are shared by the SKU's versions and need `catalog.update`. Without it, the panel shows them read-only.
+  - **Price and quantity** are shared per SKU (D1). The price is entered in the version's own currency and converted for the others at the Seller Hub template rates (AU ×1.55, DE ×0.92); `catalog_products.price` is the US-dollar base.
+- **Bug fix, price sync (also bulk edit and the PIM):** a price change used to copy the same number to the AU and DE versions, so a US $100 price became AU 100 instead of AU 155. On prod (2026-12-19), AU rows sit at a median 1.55 × US, but 621 of 1,825 AU rows equal the US number, probably from that copy. **Not repaired here.**
+- **Photos are shared:** saving or reordering photos (Catalog panel or Workbench) updates `catalog_products.imageUrls` and every version of the SKU. Before, only one row changed. Only 28 of the 2,812 multi-version SKUs had differing photos.
+- **No automatic enrichment from the Catalog panel (D3):** uploads there send `autoEnrich: false`. The Workbench / Add Part intake still starts enrichment at 2+ photos.
+- **Product editor:** save errors are shown (they were silently dropped), including the 409 "changed while you were editing".
+- **Unchanged:** `PUT /api/listings/:id` and `PATCH /api/catalog-products/:id` remain for other callers (PIM, MCP tools). The latter follows the same ownership rules.
+- **Checked:**
+  - Backend production typecheck; related jest suites (112 tests, 6 new or rewritten for the new rules).
+  - Frontend typecheck.
+  - A local copy of the prod schema with US/AU/DE versions of one SKU:
+    - an AU save of AUD 310 set US 200 and DE 184, changing only the AU title and policy;
+    - a US save moved its title, description and policy to the product master;
+    - a stale version returned 409, and an unknown field returned 400;
+    - a photo reorder on DE reached every version and the master.
+  - Browser against a mock API: the panel sends one request with the right split; brand, part type and country are read-only without `catalog.update`.
+
 ## 2026-12-19 — Phase 3 slice 3a/3b: Workbench access scope; PIM and My Store product links fixed (released 15:52 UTC: main `38164438`, backend and frontend `p3s3a-38164438-20261219`)
 
 - **Security fix (3a):** every `/api/inventory` route now checks organization, vertical and store access, the same rules as the Catalog endpoints.

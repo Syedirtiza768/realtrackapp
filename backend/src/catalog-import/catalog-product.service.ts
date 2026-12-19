@@ -1,4 +1,8 @@
 import {
+  fromBasePrice,
+  isPrimaryMarketplace,
+} from '../listings/utils/marketplace-price.js';
+import {
   BadRequestException,
   Injectable,
   Logger,
@@ -304,8 +308,15 @@ export class CatalogProductService {
   }
 
   /**
-   * Sync catalog product changes to ALL listing_records matching this SKU.
-   * Shared field edits propagate to every marketplace variant (US, AU, DE).
+   * Sync catalog product changes to the listing_records matching this SKU.
+   * Shared field edits propagate to every marketplace variant (US, AU, DE),
+   * with two exceptions from the slice 3 owner decisions (2026-12-19):
+   * - title, description and policy names belong to each marketplace version,
+   *   so they reach only the primary version (US or no marketplace), which
+   *   the product master mirrors. Before, one PIM/editor title edit
+   *   overwrote the localised AU and DE titles.
+   * - the price is the US-dollar base; each version gets it in its own
+   *   currency (utils/marketplace-price.ts). Before, AU/DE got US dollars.
    *
    * Only fields present on `changed` are written. A brand/image/country
    * PATCH must not overwrite a manually corrected listing title with a
@@ -332,13 +343,10 @@ export class CatalogProductService {
     if (!listings.length) return;
 
     const patch: Partial<ListingRecord> = {};
-    if (changed.title !== undefined) patch.title = product.title;
+    const primaryPatch: Partial<ListingRecord> = {};
+    if (changed.title !== undefined) primaryPatch.title = product.title;
     if (changed.description !== undefined)
-      patch.description = product.description;
-    if (changed.price !== undefined) {
-      patch.startPrice = product.price != null ? String(product.price) : null;
-      patch.startPriceNum = product.price;
-    }
+      primaryPatch.description = product.description;
     if (changed.quantity !== undefined) {
       patch.quantity =
         product.quantity != null ? String(product.quantity) : null;
@@ -360,11 +368,11 @@ export class CatalogProductService {
     if (changed.duration !== undefined) patch.duration = product.duration;
     if (changed.location !== undefined) patch.location = product.location;
     if (changed.shippingProfile !== undefined)
-      patch.shippingProfileName = product.shippingProfile;
+      primaryPatch.shippingProfileName = product.shippingProfile;
     if (changed.returnProfile !== undefined)
-      patch.returnProfileName = product.returnProfile;
+      primaryPatch.returnProfileName = product.returnProfile;
     if (changed.paymentProfile !== undefined)
-      patch.paymentProfileName = product.paymentProfile;
+      primaryPatch.paymentProfileName = product.paymentProfile;
     if (changed.brand !== undefined) patch.cBrand = product.brand;
     if (changed.partType !== undefined) patch.cType = product.partType;
     if (changed.features !== undefined) patch.cFeatures = product.features;
@@ -376,12 +384,43 @@ export class CatalogProductService {
     if (changed.countryOfOrigin !== undefined)
       patch.countryOfOrigin = product.countryOfOrigin;
 
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length > 0) {
+      await this.listingRepo.update(
+        { id: In(listings.map((row) => row.id)) },
+        patch,
+      );
+    }
 
-    await this.listingRepo.update(
-      { id: In(listings.map((row) => row.id)) },
-      patch,
-    );
+    if (Object.keys(primaryPatch).length > 0) {
+      // A SKU listed only outside the US has no primary version: its
+      // versions take the master's text, as before.
+      const primary = listings.filter((row) =>
+        isPrimaryMarketplace(row.marketplace),
+      );
+      const primaryIds = (primary.length > 0 ? primary : listings).map(
+        (row) => row.id,
+      );
+      if (primaryIds.length > 0) {
+        await this.listingRepo.update({ id: In(primaryIds) }, primaryPatch);
+      }
+    }
+
+    if (changed.price !== undefined) {
+      for (const row of listings) {
+        const price =
+          product.price == null
+            ? null
+            : fromBasePrice(Number(product.price), row.marketplace);
+        if (product.price != null && price == null) continue; // unknown currency
+        await this.listingRepo.update(
+          { id: row.id },
+          {
+            startPrice: price != null ? price.toFixed(2) : null,
+            startPriceNum: price,
+          },
+        );
+      }
+    }
   }
 
   private async findBySkuList(

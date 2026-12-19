@@ -118,11 +118,47 @@ describe('CatalogProductService.syncToListingRecord', () => {
 
     await svc.update('cp-1', { title: newTitle, brand: 'Ford' });
 
-    const [, patch] = listingRepo.update.mock.calls[0] as [
-      { customLabelSku: string },
-      Partial<ListingRecord>,
-    ];
-    expect(patch.title).toBe(newTitle);
-    expect(patch.cBrand).toBe('Ford');
+    const patches = listingRepo.update.mock.calls.map(
+      (c) => (c as unknown as [unknown, Partial<ListingRecord>])[1],
+    );
+    expect(patches.some((p) => p.cBrand === 'Ford')).toBe(true);
+    expect(patches.some((p) => p.title === newTitle)).toBe(true);
+  });
+
+  it('sends the title only to the US version and shared fields to every version (2026-12-19)', async () => {
+    const { svc, listingRepo } = makeService({
+      listings: [
+        { id: 'us', customLabelSku: sku, marketplace: 'US', version: 1 },
+        { id: 'au', customLabelSku: sku, marketplace: 'AU', version: 1 },
+        { id: 'de', customLabelSku: sku, marketplace: 'DE', title: 'Spiegel links', version: 1 },
+      ] as Partial<ListingRecord>[],
+    });
+
+    await svc.update('cp-1', { title: 'New US title', brand: 'Motorcraft' });
+
+    const calls = listingRepo.update.mock.calls as unknown as Array<
+      [{ id: { _value: string[] } }, Partial<ListingRecord>]
+    >;
+    const shared = calls.find(([, p]) => p.cBrand === 'Motorcraft');
+    const titled = calls.find(([, p]) => p.title === 'New US title');
+    expect(shared?.[0].id._value).toEqual(['us', 'au', 'de']);
+    expect(shared?.[1].title).toBeUndefined();
+    expect(titled?.[0].id._value).toEqual(['us']);
+  });
+
+  it('writes the base price to each version in its own currency', async () => {
+    const { svc, listingRepo } = makeService({
+      listings: [
+        { id: 'us', customLabelSku: sku, marketplace: null, version: 1 },
+        { id: 'au', customLabelSku: sku, marketplace: 'AU', version: 1 },
+        { id: 'de', customLabelSku: sku, marketplace: 'DE', version: 1 },
+      ] as Partial<ListingRecord>[],
+    });
+
+    await svc.update('cp-1', { price: 100 });
+
+    expect(listingRepo.update).toHaveBeenCalledWith({ id: 'us' }, { startPrice: '100.00', startPriceNum: 100 });
+    expect(listingRepo.update).toHaveBeenCalledWith({ id: 'au' }, { startPrice: '155.00', startPriceNum: 155 });
+    expect(listingRepo.update).toHaveBeenCalledWith({ id: 'de' }, { startPrice: '92.00', startPriceNum: 92 });
   });
 });
