@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -247,17 +246,10 @@ export default function CatalogMotorsFiltersPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4 lg:p-8">
-      <div className="max-w-[1600px] mx-auto space-y-6">
+    <div className="text-slate-900 dark:text-slate-100">
+      <div className="max-w-[1600px] space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 mb-1">
-              <Link to="/auto-parts/catalog/import" className="hover:text-blue-400">
-                CSV Import
-              </Link>
-              <span>/</span>
-              <span className="text-slate-600 dark:text-slate-200">Motors ops filters</span>
-            </div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Truck className="w-7 h-7 text-blue-500" />
               eBay Motors — catalog listing filters
@@ -272,7 +264,7 @@ export default function CatalogMotorsFiltersPage() {
               type="button"
               onClick={refresh}
               disabled={!appliedForm || loading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-200 dark:bg-slate-700 text-sm border border-slate-300 dark:border-slate-600 disabled:opacity-40"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 text-sm border border-slate-300 dark:border-slate-600 disabled:opacity-40"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Refresh
@@ -288,7 +280,7 @@ export default function CatalogMotorsFiltersPage() {
             <button
               type="button"
               onClick={reset}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-200 dark:bg-slate-700 text-sm border border-slate-300 dark:border-slate-600"
+              className="px-4 py-2 rounded-lg bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 text-sm border border-slate-300 dark:border-slate-600"
             >
               Reset
             </button>

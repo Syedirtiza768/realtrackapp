@@ -149,7 +149,7 @@ function AutoPartsRoutes() {
             <Route key={path} path={path} element={<Navigate to="/auto-parts" replace />} />
         ))}
         <Route path="fitment" element={protect('fitment.view', <FitmentPage />)} />
-        <Route path="fitment/vin" element={protect('fitment.view', <VinListingsPage />)} />
+        <Route path="fitment/vin" element={protect('fitment.view', <ProductsLayout><VinListingsPage /></ProductsLayout>)} />
         <Route path="catalog" element={protect('catalog.view', <ProductsLayout><CatalogManager /></ProductsLayout>)} />
         {/* PIM catalog intake metadata and offline lookup have separate permissions. */}
         <Route path="catalog/pim" element={protect('catalog.view', <ProductDataLayout><PimCatalogPage /></ProductDataLayout>)} />
@@ -159,7 +159,7 @@ function AutoPartsRoutes() {
         <Route path="catalog/import" element={protect('catalog.import', <AddProductsLayout><CatalogImportDashboard /></AddProductsLayout>)} />
         {/* Product information (PIM): /api/pim, gated on pim.view */}
         <Route path="pim" element={protect('pim.view', <ProductDataLayout><PimPage /></ProductDataLayout>)} />
-        <Route path="catalog/motors-filters" element={protect('catalog.view', <CatalogMotorsFiltersPage />)} />
+        <Route path="catalog/motors-filters" element={protect('catalog.view', <ProductDataLayout><CatalogMotorsFiltersPage /></ProductDataLayout>)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
         <Route path="inventory" element={protect('inventory.view', <ProductsLayout><InventoryManager /></ProductsLayout>)} />

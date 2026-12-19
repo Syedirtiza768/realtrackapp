@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ClipboardCheck, Gauge } from 'lucide-react';
+import { ClipboardCheck, Gauge, Truck } from 'lucide-react';
 import PageTabsLayout, { type PageTab } from '../layout/PageTabsLayout';
 
 /**
@@ -22,6 +22,13 @@ export const PRODUCT_DATA_TABS: readonly PageTab[] = [
     hint: 'Review and approve catalogue stock, follow daily production and store reconciliation, send store drafts or add parts to My Store.',
     permission: 'catalog.view',
     icon: ClipboardCheck,
+  },
+  {
+    to: '/auto-parts/catalog/motors-filters',
+    label: 'Motors readiness',
+    hint: 'Filter imported catalogue products by eBay Motors readiness, routing, price band and localisation.',
+    permission: 'catalog.view',
+    icon: Truck,
   },
 ];
 

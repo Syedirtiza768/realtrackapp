@@ -10,8 +10,6 @@ import {
   ScrollText,
   Cpu,
   Eye,
-  Car,
-  Filter,
   ShoppingBag,
   ShoppingCart,
   HardDrive,
@@ -91,6 +89,7 @@ const NAV_GROUPS: NavGroup[] = [
         alternatives: [
           { path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
           { path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
+          { path: "/fitment/vin", permission: "fitment.view", moduleKey: "fitment/vin" },
         ],
       },
       // Add Part, Pipeline and CSV Import share one entry and one tab bar (Phase 3 slice 5).
@@ -112,6 +111,7 @@ const NAV_GROUPS: NavGroup[] = [
         alternatives: [
           { path: "/pim", permission: "pim.view", moduleKey: "pim" },
           { path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
+          { path: "/catalog/motors-filters", permission: "catalog.view", moduleKey: "catalog/motors-filters" },
         ],
       },
     ],
@@ -147,8 +147,6 @@ const NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { icon: HardDrive, label: "Image Drive", path: "/image-drive", permission: "image_drive.view", moduleKey: "image-drive" },
-      { icon: Car, label: "VIN Lookup", path: "/fitment/vin", permission: "fitment.view", moduleKey: "fitment/vin" },
-      { icon: Filter, label: "Motors CSV filters", path: "/catalog/motors-filters", permission: "catalog.view", moduleKey: "catalog/motors-filters" },
       { icon: Eye, label: "eBay Preview", path: "/preview", permission: "listings.view", moduleKey: "preview" },
     ],
   },

@@ -221,10 +221,10 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 | Group | Items |
 |---|---|
 | (no heading) | Dashboard, Store performance |
-| Products | **Catalog** (tabs Catalog / Workbench), **Add products**, **Product data** (tabs Quality & readiness / Review & stock) |
+| Products | **Catalog** (tabs Catalog / Workbench / VIN lookup), **Add products**, **Product data** (tabs Quality & readiness / Review & stock / Motors readiness) |
 | Selling | Published Listings, My Store, Orders |
 | Warehouse | **Stock** (tabs Warehouse stock / Part lookup) |
-| Tools (collapsible) | Image Drive, VIN Lookup, Motors CSV filters, eBay Preview |
+| Tools (collapsible) | Image Drive, eBay Preview |
 | Assistants | WhatsApp assistant, AI approvals |
 | Other workspaces | B&I workspace, Parts Search |
 | Admin (collapsible) | Settings, Users, Teams, Permissions, Client settings, eBay stores, AI routing, Audit Trail |
@@ -235,6 +235,14 @@ How the menu behaves:
 - **Active item:** the most specific matching item is the active one. `/auto-parts/catalog/import` highlights CSV Import only, no longer Catalog as well.
 - **Fitment page:** `/auto-parts/fitment` is no longer in the menu. Since Phase 2 it takes `?listing=<id>`; without one it explains where fitment is set.
 - **Workspace switcher:** it now also lists Parts Search, which is gated on `dashboard.view` like its route.
+
+## Tools moved into Products (2026-12-19, Phase 3 slice 7)
+
+- **VIN lookup** (`/fitment/vin`, `fitment.view`) is a third tab on the Catalog tab bar (`ProductsLayout`). It finds products that fit a decoded VIN.
+- **Motors readiness** (`/catalog/motors-filters`, `catalog.view`, `CatalogMotorsFiltersPage`) is a third tab on Product data (`ProductDataLayout`). It filters imported `catalog_products` by eBay Motors readiness, routing, price band and localisation.
+  - The page dropped its own full-page wrapper and its "CSV Import / Motors ops filters" breadcrumb.
+  - Its Refresh and Reset buttons were dark-on-dark in light mode and are now readable.
+- **Menu:** both left the Tools group, which now holds Image Drive and eBay Preview. Their module keys moved into the `alternatives` of the Catalog and Product data entries.
 
 ## Product data and Stock tabs (2026-12-19, Phase 3 slice 6)
 
