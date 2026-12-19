@@ -135,10 +135,14 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 
 ## 5. Decisions
 
-**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`).
+**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`). 3c is built on `feat/phase3-3c-save-api`: `PATCH /api/listings/:id/product`.
 
 **Taken by the owner, 2026-12-19:**
-- **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version, as the main save already behaves. They sit at Product level in §3.1.
+- **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version. They sit at Product level in §3.1.
+  - **Finding while building 3c:** the versions differ by currency, not by pricing. On prod, AU rows sit at a median 1.55 × US (AUD) and DE at 0.92 × US (EUR), the Seller Hub template rates.
+  - **So:** the shared price is the US-dollar base on `catalog_products.price`, and each version stores it converted (`listings/utils/marketplace-price.ts`).
+  - **Bug it exposed:** the old sync copied the US number unchanged to AU/DE. 621 of 1,825 AU rows equal their US price, probably from that copy; they need a separate repair.
+- **Policies:** they differ per marketplace on 1,862 SKUs, so they stay per version (the "Listing logistics" row of §3.1).
 - **D2 Title and description: separate per marketplace.** A save must never overwrite another version's title. This fixes today's overwrite.
 - **D3 Photos uploaded in the Catalog panel: no automatic enrichment.** Enrichment runs only when asked for (Intake view or a "Run enrichment" button).
 - **3a and 3b go first,** as one small PR.
