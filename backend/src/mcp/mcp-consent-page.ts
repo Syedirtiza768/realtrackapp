@@ -45,6 +45,8 @@ const STYLE = `
   .approve{background:#2563eb;color:#fff}
   .deny{background:#e2e8f0;color:#0f172a}
   .fine{font-size:12px;color:#64748b;margin-top:16px}
+  label.check{display:flex;gap:8px;align-items:flex-start;font-weight:400;line-height:1.4}
+  label.check input{margin-top:3px}
 `;
 
 const shell = (title: string, body: string): string =>
@@ -62,6 +64,8 @@ export interface ConsentPageInput {
   hidden: Record<string, string | null | undefined>;
   email?: string;
   error?: string;
+  /** Keeps the "allow changes" box ticked when the page is shown again. */
+  allowChanges?: boolean;
 }
 
 export function renderConsentPage(input: ConsentPageInput): string {
@@ -85,7 +89,7 @@ export function renderConsentPage(input: ConsentPageInput): string {
        <ul>
          <li>Read the catalog, eBay listings, orders (including buyer details) and stock you can already see</li>
          <li>Uses your current Omni Core permissions and store access</li>
-         <li>Cannot change, publish or delete anything</li>
+         <li>Cannot change, publish or delete anything unless you tick the box below</li>
        </ul>
      </div>
      ${error}
@@ -95,6 +99,8 @@ export function renderConsentPage(input: ConsentPageInput): string {
        <input id="email" name="email" type="email" required autocomplete="username" value="${escapeHtml(input.email ?? '')}">
        <label for="password">Password</label>
        <input id="password" name="password" type="password" required autocomplete="current-password">
+       <label class="check"><input type="checkbox" name="allow_changes" value="1"${input.allowChanges ? ' checked' : ''}>
+         Also allow changes: edit catalogue products, apply PIM suggestions and publish to eBay, within your own permissions. The assistant must show you a preview and get your confirmation before each change.</label>
        <div class="actions">
          <!-- Approve comes first so Enter in the password field approves; row-reverse keeps Cancel on the left. -->
          <button class="approve" type="submit" name="decision" value="approve">Sign in and allow</button>

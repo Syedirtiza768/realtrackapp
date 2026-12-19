@@ -16,7 +16,7 @@ import {
   McpServerService,
   type JsonRpcResponse,
 } from './mcp-server.service.js';
-import { McpConfig, MCP_SCOPE } from './mcp.config.js';
+import { hasWriteScope, McpConfig, MCP_SCOPE } from './mcp.config.js';
 
 /**
  * The MCP endpoint: POST https://<host>/api/mcp (Streamable HTTP).
@@ -70,6 +70,8 @@ export class McpController {
     const ctx = {
       user: auth.user,
       permissions: auth.permissions,
+      canWrite: hasWriteScope(auth.token.scope),
+      clientId: auth.token.clientId,
       forwardedFor:
         (req.headers['x-forwarded-for'] as string | undefined) ?? req.ip,
     };

@@ -29,6 +29,16 @@ All protected routes wrapped in `<ProtectedRoute>` and `<Shell>`. Public routes 
 | `/forgot-password` | `ForgotPasswordPage` | Password reset request |
 | `/channels/ebay/callback` | `EbayOAuthCallback` | eBay OAuth callback |
 
+### AI approvals (2026-12-19, no Shell)
+
+| Route | Component | Permission | Purpose |
+|---|---|---|---|
+| `/ai-approvals` | `AiApprovalsPage` | `mcp.write` | Changes an AI assistant prepared, and their runs |
+| `/ai-approvals/:id` | `AiApprovalsPage` | `mcp.write` | Preview (counts, per-item values, photo thumbnails), Approve / Reject, live progress, Stop |
+
+Outside the vertical trees so the one link an assistant gives works for every workspace.
+Client: `src/lib/aiApprovalsApi.ts`.
+
 ### Protected Routes (With Shell)
 
 | Route | Component | Permission | Purpose |

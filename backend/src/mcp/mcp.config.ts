@@ -1,11 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-/** The one OAuth scope this server grants: read access as the signed-in user. */
+/** The OAuth scope every connection gets: read access as the signed-in user. */
 export const MCP_SCOPE = 'omni.read';
+
+/**
+ * Granted only when the user ticks "Also allow changes" on the consent page:
+ * the action tools (edit products, apply PIM suggestions, publish to eBay)
+ * appear, still limited by the user's own permissions and confirmed per run.
+ */
+export const MCP_WRITE_SCOPE = 'omni.write';
+
+export const hasWriteScope = (scope: string | null | undefined): boolean =>
+  (scope ?? '').split(/\s+/).includes(MCP_WRITE_SCOPE);
 
 /** Permission a user needs to connect an AI assistant and to keep it connected. */
 export const MCP_CONNECT_PERMISSION = 'mcp.connect';
+
+/** Permission a user needs for the action tools and to approve their runs. */
+export const MCP_WRITE_PERMISSION = 'mcp.write';
+
+/** Claim on the JWTs McpInternalApi mints; such tokens can never approve. */
+export const MCP_INTERNAL_CLAIM = 'mcp';
 
 /** Redirect hosts accepted at client registration unless MCP_OAUTH_REDIRECT_HOSTS says otherwise. */
 const DEFAULT_REDIRECT_HOSTS = [
@@ -64,6 +80,21 @@ export class McpConfig {
     return (
       configured || `http://127.0.0.1:${process.env.PORT ?? 4191}/api`
     ).replace(/\/+$/, '');
+  }
+
+  /** Server-wide switch for the action tools. Off unless MCP_ACTIONS_ENABLED=true. */
+  get actionsEnabled(): boolean {
+    return this.config.get<string>('MCP_ACTIONS_ENABLED')?.trim() === 'true';
+  }
+
+  /** A run refuses price changes larger than this, per item (default 30%). */
+  get maxPriceChangePct(): number {
+    return this.positiveInt('MCP_MAX_PRICE_CHANGE_PCT', 30);
+  }
+
+  /** The web page where the user approves or rejects prepared actions. */
+  approvalUrl(id?: string): string {
+    return `${this.baseUrl}/ai-approvals${id ? `/${id}` : ''}`;
   }
 
   get accessTokenTtlSeconds(): number {

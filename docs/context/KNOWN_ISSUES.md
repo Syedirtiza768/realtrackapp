@@ -1,5 +1,25 @@
 # Known Issues
 
+**MCP actions: open points (2026-12-19).**
+- Auto-parts fitment (vehicle compatibility) cannot be proposed by the assistant yet; it
+  can only note it.
+- Photos staged for a proposal that is rejected or expires stay in storage under
+  `catalog-images/mcp/` (they may be shared with another proposal of the same image, so
+  they are not deleted automatically).
+- `StorageService.mirrorRemoteImages` copies `temp/` uploads to durable keys without
+  queueing WebP variants (only freshly downloaded images get them). MCP photo runs queue
+  them explicitly; other callers of the mirror still have this gap.
+- `POST /api/listings/bulk` does not check `listings.revise` or `listings.price_override`;
+  MCP edits use `PUT /api/listings/:id`, which does.
+- The global throttler runs before JWT and keys on the first `X-Forwarded-For` value, so
+  a client that sets that header chooses its own rate-limit bucket. MCP runs use this on
+  purpose (`mcp-run:<user>`); for outside clients it is a pre-existing weakness worth
+  fixing in nginx (overwrite, do not append, the header).
+- `src/storage/image-processor.service.spec.ts` and `processors/cleanup.processor.spec.ts`
+  fail on main with stale mocks (`sharp.concurrency`, `buildDurableKey`), unrelated to MCP.
+
+**Store scope covers order and dashboard reads only (2026-12-19):** `GET /api/orders*` and the dashboard summary, sales and KPI routes now follow `user_store_assignments` for users without "all stores". Still open: the order write routes (`PATCH /orders/:id/status`, ship, refund, bulk ship/cancel, tracking upload) check the permission but not the store, and the dashboard `activity`, `channel-health`, `inventory-alerts` and `multi-store` routes return whole-business data. On prod (2026-12-19) only the `viewer` and `business_industrial_admin` users are store-limited, and neither has order write permissions. Orders with no `store_id` (240 historical eBay orders) are visible only to users with all stores.
+
 **Fashion insights sync stuck on eBay's 3000-listing window cap (2026-12-17, fixed in the release after 48ca9b7a):** `GetSellerList` refuses a StartTime window with more than 3000 listings ("only 3000 results are supported at a time"). The sync split windows only for the events cap, so `artistichaulusa` (Artistic Haul · eBay US) failed on every run from 2026-12-15 16:20 UTC and its listings watermark stopped moving (the dashboard showed 13,428 stale listings). The sync now halves a window eBay refuses for this reason (`fashion-insights-sync.service.ts`, `applyChanges`) down to 15 seconds, because GetSellerEvents also refuses windows with more than 3000 modified items, and bulk revise runs put 2,000-3,000 changes into one minute. Trading calls that time out (60 s) are halved the same way. Each split costs Trading calls from the shared daily pool. Watch `fashion_market_sellers.last_sync_status` for `artistichaulusa` until it reads `ok`. See CHANGELOG 2026-12-17.
 
 **Fashion catalog crash on a JSON-null attribute (2026-12-17, fixed in the same release):** a product with an attribute stored as JSON null (`AVP-15113-M`, `size: null`) made the catalog facet query return a bucket with no value; the quick-filter sort then threw "Cannot read properties of null (reading 'replace')" and `/fashion/catalog` would not load. Null and blank attribute facet values are now dropped server-side and the frontend tolerates them. The product's `size` is still null in the data and should be fixed at source.

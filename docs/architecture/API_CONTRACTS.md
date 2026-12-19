@@ -605,6 +605,13 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 | POST | `/api/orders/:id/refund` | Process refund | orders.refund |
 | POST | `/api/orders/import` | Import orders | orders.import |
 
+**Store scope (2026-12-19):** `GET /api/orders`, `/api/orders/stats` and `/api/orders/:id`
+return only orders of the caller's stores when the user does not have "all stores"
+(`users.store_access_all = false`): `store_id` must be one of their
+`user_store_assignments`. Orders with no store are hidden from such users, and an order
+outside their stores answers 404. Users with all stores see every order, as before. The
+order write routes are not store-scoped yet (see KNOWN_ISSUES).
+
 ---
 
 ## Dashboard & Audit
@@ -625,6 +632,14 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 |--------|------|-------------|------------|
 | GET | `/api/audit-logs` | List audit logs | audit.view |
 | GET | `/api/audit-logs/:entity/:id` | Get entity audit trail | audit.view |
+
+
+**Store scope (2026-12-19):** for users without "all stores", `GET /api/dashboard/summary`,
+`/api/dashboard/sales` and `/api/dashboard/kpis` count only sales of their assigned stores,
+and listing counts cover listings in those stores plus catalog listings in no store; these
+answers are not cached. Passing a `storeId` outside their stores gives 403. The other
+dashboard routes (`activity`, `channel-health`, `inventory-alerts`, `multi-store`) are not
+store-scoped yet.
 
 ---
 
@@ -1064,7 +1079,9 @@ The Fashion Catalog publisher accepts a storePolicies array alongside listingIds
 ## MCP server for AI assistants (2026-12-07)
 
 The MCP endpoint is public to the JWT guard, because it takes its own OAuth tokens:
-- `POST /api/mcp` — Streamable HTTP, JSON-RPC: `initialize`, `ping`, `tools/list`, `tools/call`.
+- `POST /api/mcp` — Streamable HTTP, JSON-RPC: `initialize` (per-user instructions), `ping`,
+  `tools/list`, `tools/call`, `prompts/list`, `prompts/get`, and empty `resources/list` and
+  `resources/templates/list` (2026-12-19).
   Answers 401 with `WWW-Authenticate: Bearer resource_metadata=…` when no valid MCP token is sent.
 - `GET` and `DELETE /api/mcp` return 405.
 
@@ -1084,7 +1101,21 @@ OAuth endpoints:
 - `POST /api/wati/conversations/:id/return-to-bot`, `POST /api/wati/conversations/:id/take-over`, `POST /api/wati/simulate {messages}` — `whatsapp.manage`.
 Details: [WATI_ASSISTANT.md](WATI_ASSISTANT.md#api).
 
-Tools are read-only and call the GET routes above as the signed-in user. Details:
+**AI approvals (2026-12-19), permission `mcp.write`, normal web JWT:**
+- `GET /api/mcp/approvals` — `{enabled, approvals[], actions[]}` of the signed-in user.
+- `GET /api/mcp/approvals/:id` — `{enabled, approval, action}`; 404 for another user's.
+- `POST /api/mcp/approvals/:id/approve` — 200 with the approval (status `approved`, `actionId`);
+  403 for tokens with the `mcp` claim (assistant-minted) or the `omni-core-mcp` user agent;
+  409 when not pending or another run of the user is active; 503 when
+  `MCP_ACTIONS_ENABLED` is not `true`.
+- `POST /api/mcp/approvals/:id/reject` — 200.
+- `POST /api/mcp/approvals/actions/:id/cancel` — stops a queued or running action.
+
+`POST /api/pim/suggestions/reject` was fixed the same day: its SQL used a literal number
+instead of a `$n` placeholder for `decided_by`, so every reject failed.
+
+Read tools call the GET routes above as the signed-in user; action tools prepare plans for
+the approval routes. Details:
 [MCP_SERVER.md](MCP_SERVER.md).
 
 ## Product Information Management (`/api/pim`) (2026-12-13)

@@ -1,6 +1,6 @@
 # MCP server for AI assistants (Claude, ChatGPT)
 
-**Added:** 2026-12-07 · **Live on prod:** 2026-12-07 15:57 UTC (main `82e42dc3`) · **Code:** `backend/src/mcp/` · **Migration:** `1793000000000-McpOAuth`
+**Added:** 2026-12-07 · **Live on prod:** 2026-12-07 15:57 UTC (main `82e42dc3`) · **Per-user access, prompts, catalogue/PIM read tools, pictures, approval-gated actions:** 2026-12-19 (not yet released) · **Code:** `backend/src/mcp/` · **Migration:** `1793000000000-McpOAuth`
 
 Omni Core exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so
 an AI assistant can read the user's Omni Core data. A user adds the connector in the
@@ -13,8 +13,10 @@ The assistant never sees the password. It gets an OAuth token that acts as that 
 | Transport | Streamable HTTP. Responses are stateless JSON, so there is no SSE stream and no session id. `GET` and `DELETE` return 405. |
 | Protocol versions | `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05` are accepted. The server answers with the version the client asked for, or with the newest. |
 | Auth | OAuth 2.1 authorization code with PKCE `S256`, dynamic client registration (RFC 7591), rotating refresh tokens |
-| Permission | `mcp.connect` ("Connect AI assistants"), default for `super_admin` and `admin` |
-| Tools | Read-only. Each tool calls an existing `GET /api/...` route as the user. |
+| Permission | `mcp.connect` ("Connect AI assistants"), default for every built-in role since 2026-12-19 (customized roles need a grant) |
+| Tools | Read tools call an existing `GET /api/...` route as the user. Action tools (2026-12-19) only prepare a change; the user approves it at `/ai-approvals` in the web app. |
+| Prompts | Seven review templates (`prompts/list`, `prompts/get`), filtered by the user's permissions |
+| Instructions | Written per user on `initialize`: who they are, their workspaces and stores, what they can and cannot read |
 
 ## Connecting
 
@@ -107,13 +109,135 @@ The `/.well-known/oauth-*` paths are served at the site root. Two pieces make th
   it, because each tool call is itself a throttled API request; the original
   `X-Forwarded-For` is passed on so the per-IP limit stays per client.
 
-**What the assistant can see:**
-- Order and dashboard data come from the existing endpoints, which are not workspace-scoped
-  (see `docs/architecture/API_CONTRACTS.md`).
-- A user with `orders.view` therefore exposes all orders, including buyer names, emails and
-  addresses, to the assistant they connect.
-- This is the same data the user sees in the web app. The consent page says that buyer
-  details are included.
+**What the assistant can see (2026-12-19):** exactly what the signed-in user sees in the
+web app, decided by three things:
+- **Permissions** decide which tools and prompts are listed and which API routes answer.
+- **Workspaces** (`organization_members`) scope catalog, eBay listing, stock and PIM routes.
+- **Store access** (`users.store_access_all`, `user_store_assignments`) now also scopes
+  orders and dashboard numbers. A user with "all stores" sees every order. A user limited to
+  assigned stores sees only orders whose `store_id` is one of them; orders with no store
+  (240 historical eBay orders on prod on 2026-12-19) are hidden from them, and an order
+  outside their stores answers 404 like a missing one. `get_dashboard` and
+  `get_sales_report` count only their stores' sales, and listing counts cover listings in
+  their stores plus catalog listings that are in no store. These rules are enforced by the
+  API (`OrdersController`, `DashboardController`), so the web app follows them too.
+
+Orders still include buyer names, emails and addresses for stores the user may see. The
+consent page says so, and the per-user instructions tell the assistant to show them only
+when asked.
+
+## Per-user instructions, whoami and prompts (2026-12-19)
+
+**Instructions.** `initialize` answers with instructions built for the signed-in user by
+`buildInstructions` in `mcp-access.ts` (`McpAccessService.profile`):
+- name, email and role, and that every tool is read-only (changes go through the web app);
+- workspaces with their ids, and which one tools use by default;
+- stores: "all N stores", "none assigned", or the assigned stores with ids (up to 25 listed);
+- catalog verticals, and each data area the user can read with its tools;
+- the areas their role does not include, with the permission that would open them, so the
+  assistant explains the gap instead of guessing;
+- how to work: overview tools first, page totals, currencies, ids and links, 403 handling.
+
+If building the profile fails, a generic text is sent instead (`FALLBACK_INSTRUCTIONS`).
+
+**whoami** returns `{ account, access }`: `account` is `GET /auth/me` (user, permissions,
+workspaces), `access` is the same profile the instructions are built from (`allStores`,
+`storeCount`, `stores`, `verticals`, `areas`, `unavailable`).
+
+**Prompts** (`prompts/list`, `prompts/get`, in `mcp-prompts.ts`). Each prompt is listed only
+when the user holds what it needs, and its steps name only tools that user can call.
+Arguments are strings, checked before use (unknown or out-of-range values give JSON-RPC
+error -32602).
+
+| Prompt | Arguments | Listed when the user has |
+|---|---|---|
+| `business_briefing` | `days` (1-90, default 7) | any of `dashboard.view`, `orders.view`, `published_listings.view`, `stock.view` |
+| `orders_needing_attention` | `olderThanDays` (1-60, default 2) | `orders.view` |
+| `catalog_import_review` | `limit` (1-50, default 10) | `catalog.view`, `fashion.import` or `business_industrial.access` |
+| `find_product` | `query` (required) | a catalog vertical, `published_listings.view`, `stock.view` or `pim.view` |
+| `ebay_listing_health` | `store` (slugs) | `published_listings.view` |
+| `stock_reorder_check` | `workspaceId` | `stock.view` |
+| `pim_quality_review` | `brand` | `pim.view` |
+
+`resources/list` and `resources/templates/list` answer with empty lists, because some
+clients ask for them.
+
+## Actions: enrichment, photos and publishing (2026-12-19)
+
+The assistant can change data, but only like this:
+
+1. **Two switches.** The connection must be approved with **"Also allow changes"** ticked on
+   the sign-in page (OAuth scope `omni.write`; granted only if the user's role has
+   `mcp.write`), and the server must run with `MCP_ACTIONS_ENABLED=true`. Without both,
+   the action tools are not listed and nothing can be prepared.
+2. **The assistant prepares, the user approves in the web app.** An action tool stores a
+   plan and returns a preview plus a link to `https://<host>/ai-approvals/<id>`. The user
+   opens it signed in, checks the counts, values, sample items and photos, and clicks
+   *Approve and run* (or *Reject*). A plan expires after 30 minutes.
+   - The approval routes refuse any JWT carrying the `mcp` claim, which every token
+     `McpInternalApi` mints for assistant tool calls has. So the assistant can never approve,
+     whatever text it reads.
+   - The run executes the stored plan, not new arguments.
+3. **Runs in the background as the user.** Approved plans go to the BullMQ queue
+   `mcp-actions` (one run at a time, one active run per user). The runner:
+   - re-checks that the user is active, still holds `mcp.connect` + `mcp.write`, and that the
+     switch is on;
+   - snapshots the item ids before the first change (a filter that grew more than 10% + 50
+     since approval stops the run);
+   - calls the regular API as the user with its own rate-limit bucket (`X-Forwarded-For:
+     mcp-run:<user>`), one call per 800 ms, and waits on HTTP 429;
+   - saves progress and resumes after a restart; publish chunks carry idempotency keys;
+   - stops on 401/403 and on a publish refusal, and can be cancelled (`cancel_action` or the
+     page's *Stop*).
+4. **Hard limits.** No delete, end-listing, order, refund or message tools. At most 50,000
+   items per selection, 5,000 per same-value edit, 1,000 per item-details approval, 20 items
+   and 24 photos per photo proposal. Per item, a price change above
+   `MCP_MAX_PRICE_CHANGE_PCT` (default 30%) is refused.
+5. **Audit.** `mcp.connect_approved` records the granted scope; `mcp.action_approved`,
+   `mcp.action_rejected` and `mcp.action_finished` go to `audit_logs`.
+
+**Enrichment is done by the assistant, not by server AI keys** (user decision 2026-12-19).
+The assistant looks at photos with `get_item_images`, reads the record, and stages its own
+per-item values with `propose_item_details`. Publish Studio runs started by the assistant
+always send `skipAi: true`; the server's Anthropic/OpenRouter enrichment paths
+(Studio AI fixer, `/inventory/send-to-pipeline`, inline enrich) are not exposed.
+
+**Photos.** `get_item_images` returns up to 6 photos as MCP image content, downscaled to JPEG
+(512/1024/1600 px). It reads only Omni Core storage (via the public `/api/storage/serve`
+route) and eBay image hosts; other URLs are listed but never fetched.
+`propose_item_images` fetches candidate images at once (Omni Core storage, or public https
+URLs through `safeDownload`: https only, every resolved address must be public, checked in
+the socket's own DNS lookup, at most 3 checked redirects, 15 MB, 20 s), checks them with
+sharp (JPEG/PNG/WebP, at least 500 px on the longest side), and stores them under the
+catalogue mirror's naming `catalog-images/mcp/<vertical>/<item>/<sha256>.<ext>`. The approval
+page shows them. **After approval every staged image gets the standard WebP variant job**
+(`StorageService.queueVariantGeneration`: `_thumb/_sm/_medium/_lg`), then it is attached:
+auto parts through `PATCH /inventory/listings/:id/images` (+ `/images/reorder` for
+`position: "start"`), fashion and B&I through the product `PATCH` with the merged
+`imageUrls` (at most 24). The fashion/B&I product routes store image URLs as given and
+never queue variants themselves, which is why the run queues them explicitly.
+
+| Tool | Kind | Calls after approval | Needs |
+|---|---|---|---|
+| `select_catalog_items` | prepare | — (saves a filter or up to 2,000 ids for 24 h) | a catalog vertical |
+| `get_selection`, `get_action_status`, `list_publish_targets` | prepare | reads | as listed in code |
+| `publish_catalog_items` | action | auto parts `POST /ebay/listings/publish-bulk`, B&I `POST /business-industrial/ebay/listings/publish-bulk` (500 per chunk); fashion `POST /fashion/publish-studio/runs` (5,000 per chunk, `skipAi`, live runs `confirmAuthenticity` + `authenticityChecked` from the assistant) | `ebay.publish` / `fashion.publish` / `business_industrial.publish` (+ view) |
+| `update_catalog_items` | action | auto parts `GET` + `PUT /listings/:id` (version, checks `listings.revise` / `price_override`); fashion/B&I `PATCH /{vertical}/catalog/products/:id` | `listings.update` / `*.listings.update` |
+| `propose_item_details` | action | same routes, each item its own values; fashion/B&I `verticalAttributes` are merged into the current ones (keys starting `_` cannot be set) | as above |
+| `propose_item_images` | action | variant job + image routes above | as above |
+| `apply_pim_suggestions` | action | `POST /pim/suggestions/apply` or `/reject` | `pim.view` + `pim.manage` |
+| `cancel_action` | action | — | — |
+
+Every write tool also needs the `omni.write` grant and `mcp.write`.
+
+**Web app:** `/ai-approvals` (list of prepared changes and runs) and `/ai-approvals/:id`
+(preview, per-item values, photo thumbnails, Approve / Reject, live progress, Stop), both
+behind `mcp.write`. API: `GET /api/mcp/approvals`, `GET /api/mcp/approvals/:id`,
+`POST /api/mcp/approvals/:id/approve|reject`, `POST /api/mcp/approvals/actions/:id/cancel`
+(`backend/src/mcp/mcp-approvals.controller.ts`).
+
+**Prompts for actions:** `enrich_items` (Claude-led enrichment; stages proposals when the
+connection may change things, otherwise returns a table) and `publish_items`.
 
 ## Tools
 
@@ -134,6 +258,39 @@ All tools are annotated `readOnlyHint: true`. Where a tool needs more than one p
 | `pim_overview`, `pim_aggregate`, `pim_search`, `pim_get_product` (2026-12-13) | `/pim/overview`, `/pim/aggregate`, `/pim/products?compact=true`, `/pim/products/:id` | `pim.view` |
 | `search`, `fetch` | Searches catalog, eBay listings and orders together, then fetches by id (`catalog:<vertical>:<uuid>`, `ebay:<uuid>`, `order:<uuid>`) | any one of the above |
 
+**PIM and catalogue read tools (2026-12-19, `mcp-catalog-tools.ts`).** Tools with a
+`vertical` argument list only the verticals the user can open. Tools that take
+`workspaceId` default to the user's first workspace.
+
+| Tool | Calls | Needs |
+|---|---|---|
+| `pim_facets` | `/pim/products/facets` (same filters as `pim_search`) | `pim.view` |
+| `pim_suggestions` | `/pim/suggestions` (`rule`, `status`, page size ≤ 50) | `pim.view` |
+| `pim_export_stores` | `/pim/export/stores` | `pim.view` |
+| `pim_ops_workspaces`, `pim_ops_products`, `pim_ops_production` | `/pim-operations/workspaces`, `/products`, `/production` | `catalog.view` |
+| `pim_stock_inquiries`, `pim_inquiry_matches` | `/pim-operations/inquiries`, `/inquiries/:eventId/matches` | `pim.stock.lookup` |
+| `pim_store_drafts` | `/pim-operations/stores/:storeId/drafts` (with `batchId`: `/drafts/:batchId`) | `catalog.view` + `published_listings.view` |
+| `pim_draft_sales` | `/pim-operations/stores/:storeId/drafts/:batchId/:productId/sales` | `catalog.view` + `published_listings.view` + `orders.view` |
+| `search_catalog_products`, `get_catalog_product` | `/catalog-products`, `/catalog-products/:id` (a subset of the list filters) | `catalog.view` |
+| `list_catalog_imports` | `/catalog-import` + `/catalog-import/stats` | `catalog.view` (automotive), `fashion.import`, or `business_industrial.access` |
+| `get_catalog_import` | `/catalog-import/:id` (+ `/preview` with `preview=true`, which also needs `catalog.view`, `fashion.import` or `business_industrial.import`) | as above |
+| `get_catalog_import_rows` | `/catalog-import/:id/rows` | as above |
+| `get_compliance_audit` | opens `/catalog-import/:id` or `/catalog-products/:id` first, then `/catalog-import/compliance/audit/...` | `catalog.compliance` (+ `catalog.view` for a product) |
+| `get_catalog_summary` | `/listings/summary?vertical=automotive` or `/{fashion,business-industrial}/catalog/summary` | the vertical's catalog permissions |
+| `get_catalog_facets` | `/listings/search/facets` or `/{vertical}/catalog/search/facets` (same arguments as `search_catalog`) | as above |
+| `suggest_catalog` | `/listings/search/suggest` or `/{vertical}/catalog/search/suggest` | as above |
+| `get_listing_revisions` | `/listings/:id/revisions` | `listings.view` |
+| `get_business_industrial_categories` | `/business-industrial/catalog/categories` | `business_industrial.access` + `business_industrial.listings.view` |
+| `get_vertical_workspace` | `/{fashion,business-industrial}/workspace` | the vertical's access + `*.dashboard.view` |
+| `list_vertical_listings` | `/{fashion,business-industrial}/listings` | access + `*.listings.view` |
+| `get_listing_review` | `/{fashion,business-industrial}/listings/:id/review` | `fashion.authenticity.review` or `business_industrial.review.private` (+ access) |
+| `list_business_industrial_review_queue` | `/business-industrial/review` | `business_industrial.access` + `business_industrial.review` |
+| `list_incidents` | `/{fashion,business-industrial}/incidents` | `fashion.incidents.manage` or `business_industrial.incidents.view` (+ access) |
+
+The compliance audit routes find rows by id alone, without checking the caller's
+workspace. `get_compliance_audit` therefore opens the import or product first, as the
+user, so the audit is only shown for records the user can open.
+
 **Limits and argument checks:**
 - Page sizes are capped at 50.
 - Arguments are validated against each tool's JSON Schema (`mcp-args.ts`). Unknown keys, bad
@@ -142,7 +299,12 @@ All tools are annotated `readOnlyHint: true`. Where a tool needs more than one p
 
 **Endpoints deliberately left out:**
 - `/published-listings/:id/trading-enrichment` spends the eBay Trading API budget.
-- No write endpoint is exposed.
+- No write endpoint is exposed: edits, suggestion apply/reject, analysis runs, PIM
+  submit/approve, draft staging, imports, compliance validation and publishing.
+- File downloads: `/pim/products/export.csv`, `/pim/products/export-ebay.zip`, catalogue
+  exports. Use `pim_search` / `pim_aggregate` for the same data.
+- User administration (`/fashion/users`, `/business-industrial/users`) and the
+  `catalog-import/fields` mapping list.
 - `get_ebay_listing` (and `fetch` of an `ebay:` id) behaves like opening the listing in the
   web app. Prod sets `PUBLISHED_LISTINGS_ON_DEMAND_ENRICH=1`, so when the mirrored record is
   thin, the backend backfills it from the eBay Browse API and the public listing page and saves
@@ -150,14 +312,42 @@ All tools are annotated `readOnlyHint: true`. Where a tool needs more than one p
 
 ## Operations
 
-**Grant access.** Prod `super_admin` and `admin` are customized roles, so registry sync
-does not add new permissions to them. Grant `mcp.connect` in the Roles UI, or with SQL:
+**Enable actions.** Set `MCP_ACTIONS_ENABLED=true` in the backend environment and grant
+`mcp.write` ("Let AI assistants make changes") to the roles that may use it; prod
+`super_admin` and `admin` are customized, so grant it by hand:
+
+```sql
+INSERT INTO role_permissions ("roleId", "permissionId")
+SELECT r.id, p.id FROM roles r, permissions p
+WHERE r.slug IN ('super_admin', 'admin') AND p.key = 'mcp.write'
+ON CONFLICT DO NOTHING;
+```
+
+Users then reconnect the assistant with "Also allow changes" ticked. Turning the variable
+off stops new approvals and makes running actions fail at their next check.
+
+**Grant access.** Since 2026-12-19 the registry gives `mcp.connect` to every built-in role,
+and registry sync adds it to roles that are not customized when the backend starts.
+Customized roles (prod `super_admin` and `admin`, and any role edited in the Roles UI) do
+not get new permissions from sync. Grant `mcp.connect` in the Roles UI, or with SQL:
 
 ```sql
 INSERT INTO role_permissions ("roleId", "permissionId")
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.slug IN ('super_admin', 'admin') AND p.key = 'mcp.connect'
 ON CONFLICT DO NOTHING;
+```
+
+On 2026-12-19 prod had `mcp.connect` on `super_admin` and `admin` only; the
+`fashion_admin`, `listing_manager`, `business_industrial_admin` and `viewer` users could
+not connect. Those roles and `manager` are not customized there, so the first backend start
+of a release with this change gives them `mcp.connect` automatically. Check which roles hold it with:
+
+```sql
+SELECT r.slug, r."isCustomized" FROM roles r
+JOIN role_permissions rp ON rp."roleId" = r.id
+JOIN permissions p ON p.id = rp."permissionId"
+WHERE p.key = 'mcp.connect';
 ```
 
 **See who is connected:**
@@ -195,7 +385,10 @@ The first must return JSON, not `index.html`. The second must show `resource_met
 Redis and RBAC: discovery, the redirect allowlist, consent page, wrong password, missing
 permission, PKCE, single-use codes, token exchange, initialize, the filtered tools/list,
 tool calls with credential stripping, argument errors, refresh rotation, revocation and
-confidential clients.
+confidential clients. Since 2026-12-19 it also checks the per-user instructions for an
+all-stores admin and a user limited to one store, the `whoami` access profile, the
+permission-filtered prompt list and prompt argument errors.
+`orders.service.spec.ts` and `dashboard.service.spec.ts` cover the store scope.
 
 On 2026-12-07 the official `@modelcontextprotocol/sdk` 1.32.2 client also completed
 discovery, registration, PKCE sign-in, token exchange, protocol `2025-11-25`, tools/list

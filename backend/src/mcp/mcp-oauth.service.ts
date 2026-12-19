@@ -14,7 +14,12 @@ import { APP_REDIS } from '../common/redis/app-redis.constants.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { McpOAuthClient } from './entities/mcp-oauth-client.entity.js';
 import { McpOAuthToken } from './entities/mcp-oauth-token.entity.js';
-import { MCP_CONNECT_PERMISSION, MCP_SCOPE, McpConfig } from './mcp.config.js';
+import {
+  MCP_CONNECT_PERMISSION,
+  MCP_SCOPE,
+  MCP_WRITE_PERMISSION,
+  McpConfig,
+} from './mcp.config.js';
 
 /** An RFC 6749 / 7591 error, rendered by the controller as {error, error_description}. */
 export class OAuthError extends Error {
@@ -332,6 +337,11 @@ export class McpOAuthService {
 
   async userCanConnect(userId: string): Promise<boolean> {
     return this.rbac.userHasPermission(userId, MCP_CONNECT_PERMISSION);
+  }
+
+  /** Whether "Also allow changes" may be granted to this user. */
+  async userCanWrite(userId: string): Promise<boolean> {
+    return this.rbac.userHasPermission(userId, MCP_WRITE_PERMISSION);
   }
 
   async issueCode(request: AuthorizeRequest, userId: string): Promise<string> {

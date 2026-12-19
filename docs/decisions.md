@@ -13,6 +13,16 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — MCP changes need approval in the web app; enrichment is the assistant's own work
+**Decision (user):** the assistant may enrich and publish any set of items, but every change is approved by the user in the Omni Core web app (`/ai-approvals`), never inside the chat; changes are off unless the role has `mcp.write`, the connection was approved with "Also allow changes", and `MCP_ACTIONS_ENABLED=true`. Enrichment uses the connected assistant's intelligence (it looks at photos and writes the values), not the server's AI API keys. Images the assistant adds get the same WebP variants as uploads.
+**Why:** text in listings, imports and orders reaches the model, so a prompt-injected instruction could call a tool; an approval secret the model holds (an in-chat confirmation code) would not stop that, but a web approval the assistant's tokens cannot reach does. Runs are paced in their own rate-limit bucket so a long run cannot lock the user out of the web app.
+**Revisit when:** the user wants small, low-risk edits to run without approval, or auto-parts fitment to be proposed by the assistant.
+
+## 2026-12-19 — MCP access follows the user's login; store scope enforced in the API, not the MCP layer
+**Decision:** "access according to the user login" is enforced where the data is read: the orders and dashboard read routes now apply the user's store assignments, for the web app and the MCP connector alike, instead of filtering only inside the MCP tools. The MCP layer adds a per-user description (instructions, `whoami` access, permission-filtered prompts) but grants nothing itself. `mcp.connect` now defaults to every built-in role, because a connection can only read what that user already can.
+**Why:** the MCP tools call the regular API as the user, so a filter only in MCP would leave the same leak in the web app and could drift from it. A prod `viewer` limited to stores could read every order with buyer details. Orders with no `store_id` cannot be tied to a store, so only all-stores users see them.
+**Revisit when:** order write routes or the remaining dashboard routes get store scope, or the business wants a store-limited user to see unassigned orders.
+
 ## 2026-12-18 — WhatsApp assistant never states prices; agents quote
 **Decision (user):** the human agent quotes the price. The assistant hides prices from Claude entirely, asks at most two questions after a price question, then hands off. The listed prices go into the agent's summary only.
 **Why:** price quoting is the sales team's job (margins, shipping, negotiation). Instructions alone are not reliable, so the code removes prices from Claude's input, caps the number of replies, and blocks any reply that still looks like a price.

@@ -1400,7 +1400,7 @@ export class PimService implements OnModuleInit {
   ) {
     const { sql, params } = this.selection(dto);
     const rows = await this.rows(
-      `UPDATE pim_enrichment_suggestions SET status = 'rejected', decided_by = ${params.length + 1},
+      `UPDATE pim_enrichment_suggestions SET status = 'rejected', decided_by = $${params.length + 1},
               decided_at = now() WHERE status = 'pending' AND ${sql} RETURNING id`,
       [...params, userId],
     );

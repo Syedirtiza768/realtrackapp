@@ -13,7 +13,7 @@ import {
   McpOAuthService,
   OAuthError,
 } from './mcp-oauth.service.js';
-import { MCP_SCOPE, McpConfig } from './mcp.config.js';
+import { MCP_SCOPE, MCP_WRITE_SCOPE, McpConfig } from './mcp.config.js';
 
 const AUTH_METHODS = ['none', 'client_secret_post', 'client_secret_basic'];
 
@@ -123,7 +123,7 @@ export class McpOAuthController {
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: AUTH_METHODS,
       revocation_endpoint_auth_methods_supported: AUTH_METHODS,
-      scopes_supported: [MCP_SCOPE],
+      scopes_supported: [MCP_SCOPE, MCP_WRITE_SCOPE],
       authorization_response_iss_parameter_supported: true,
       service_documentation: `${this.cfg.baseUrl}/`,
     });
@@ -133,7 +133,7 @@ export class McpOAuthController {
     return {
       resource: this.cfg.resource,
       authorization_servers: [this.cfg.issuer],
-      scopes_supported: [MCP_SCOPE],
+      scopes_supported: [MCP_SCOPE, MCP_WRITE_SCOPE],
       bearer_methods_supported: ['header'],
       resource_name: 'Omni Core',
     };
@@ -286,6 +286,14 @@ export class McpOAuthController {
       );
     }
 
+    // The consent checkbox, not the client's scope parameter, decides
+    // whether this connection may make changes.
+    // Granted only to users whose role has mcp.write; others get read-only.
+    const allowChanges =
+      body.allow_changes === '1' && (await this.oauth.userCanWrite(user.id));
+    request.scope = allowChanges
+      ? `${MCP_SCOPE} ${MCP_WRITE_SCOPE}`
+      : MCP_SCOPE;
     const code = await this.oauth.issueCode(request, user.id);
     await this.audit.log('mcp.connect_approved', {
       actorId: user.id,
@@ -295,6 +303,7 @@ export class McpOAuthController {
         clientId: request.client.clientId,
         clientName: request.client.clientName,
         redirectHost: new URL(request.redirectUri).host,
+        scope: request.scope,
       },
       req,
     });
@@ -325,6 +334,7 @@ export class McpOAuthController {
       hidden,
       email,
       error,
+      allowChanges: params.allow_changes === '1',
     });
   }
 

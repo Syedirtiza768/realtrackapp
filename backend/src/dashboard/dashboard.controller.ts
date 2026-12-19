@@ -1,7 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
-import { DashboardService } from './dashboard.service.js';
+import { DashboardService, type DashboardScope } from './dashboard.service.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { User } from '../auth/entities/user.entity.js';
+import { StoreAccessService } from '../channels/store-access.service.js';
 import { AuditLogQueryDto, SalesQueryDto } from './dto/dashboard.dto.js';
 
 @ApiTags('Dashboard')
@@ -9,18 +12,29 @@ import { AuditLogQueryDto, SalesQueryDto } from './dto/dashboard.dto.js';
 @Controller('dashboard')
 @RequirePermissions('dashboard.view')
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly storeAccess: StoreAccessService,
+  ) {}
+
+  /** Users without "all stores" access see numbers for their stores only. */
+  private async scope(user: User | undefined): Promise<DashboardScope> {
+    return { storeIds: await this.storeAccess.resolveStoreFilter(user) };
+  }
 
   @Get('summary')
   @ApiOperation({ summary: 'Get dashboard summary (cached)' })
-  getSummary(@Query('storeId') storeId?: string) {
-    return this.dashboardService.getSummary(storeId);
+  async getSummary(
+    @CurrentUser() user: User,
+    @Query('storeId') storeId?: string,
+  ) {
+    return this.dashboardService.getSummary(storeId, await this.scope(user));
   }
 
   @Get('sales')
   @ApiOperation({ summary: 'Get sales data (by day, by channel, top items)' })
-  getSales(@Query() dto: SalesQueryDto) {
-    return this.dashboardService.getSales(dto);
+  async getSales(@Query() dto: SalesQueryDto, @CurrentUser() user: User) {
+    return this.dashboardService.getSales(dto, await this.scope(user));
   }
 
   @Get('activity')
@@ -37,8 +51,8 @@ export class DashboardController {
 
   @Get('kpis')
   @ApiOperation({ summary: 'Get key performance indicators' })
-  getKpis() {
-    return this.dashboardService.getKpis();
+  async getKpis(@CurrentUser() user: User) {
+    return this.dashboardService.getKpis(await this.scope(user));
   }
 
   @Get('inventory-alerts')

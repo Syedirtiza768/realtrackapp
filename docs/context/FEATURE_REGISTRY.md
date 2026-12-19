@@ -232,7 +232,22 @@ read-only tools for:
 - dashboard and sales
 - ChatGPT-style `search` / `fetch`
 
-Access needs `mcp.connect`. Code: `backend/src/mcp/`. Guide:
+Since 2026-12-19 every connection is described to the assistant per user (role,
+workspaces, stores, readable and missing data areas), orders and dashboard numbers follow
+the user's store assignments, and seven review prompts are offered (business briefing,
+orders needing attention, find a product, eBay listing health, stock reorder, catalogue
+import review, PIM quality). Every PIM and catalogue read screen also has a tool (PIM
+operations, store drafts, stock inquiries, product master, imports, compliance audits,
+summaries, facets, revisions, fashion / B&I workspaces, reviews and incidents).
+
+Since 2026-12-19 the assistant can also look at product photos and, on connections approved
+with "Also allow changes" (`mcp.write`, `MCP_ACTIONS_ENABLED=true`), prepare changes:
+select any number of items, stage its own per-item details and photos (enrichment by the
+assistant, not server AI keys), apply PIM suggestions, and publish to eBay. Every change is
+approved by the user at `/ai-approvals` in the web app and runs in the background as that
+user; added photos get the standard WebP variants.
+
+Access needs `mcp.connect` (every built-in role by default). Code: `backend/src/mcp/`. Guide:
 [../architecture/MCP_SERVER.md](../architecture/MCP_SERVER.md).
 
 ## Product Information Management (2026-12-13)

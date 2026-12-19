@@ -361,16 +361,27 @@ Users are scoped per warehouse through `user_warehouse_assignments`: no rows mea
 
 ## AI assistant connector permission (2026-12-07)
 
-`mcp.connect` ("Connect AI assistants", module `mcp`) is granted by default to `super_admin`
-and `admin`. A user needs it to approve a Claude or ChatGPT connection at
-`/api/mcp/oauth/authorize`, and it is checked again on every `POST /api/mcp`.
+`mcp.connect` ("Connect AI assistants", module `mcp`) is granted by default to every
+built-in role (changed 2026-12-19 from `super_admin` and `admin` only). A user needs it to
+approve a Claude or ChatGPT connection at `/api/mcp/oauth/authorize`, and it is checked
+again on every `POST /api/mcp`.
 
-The connection then sees only what the user's other permissions allow:
-- `tools/list` hides tools the user cannot use.
-- Every tool call goes through the normal `PermissionsGuard`.
+The connection then sees only what the user's own access allows:
+- `tools/list` and `prompts/list` hide what the user cannot use.
+- Every tool call goes through the normal `PermissionsGuard`, workspace scoping and, for
+  orders and dashboard numbers, the user's store assignments (2026-12-19).
+- The `initialize` instructions tell the assistant the user's role, workspaces, stores and
+  the data areas their role does not include.
 
-Prod `super_admin` and `admin` are customized roles, so the permission must be granted by
-hand (SQL in [MCP_SERVER.md](MCP_SERVER.md)).
+Customized roles (prod `super_admin` and `admin`, and any role edited in the Roles UI) do
+not receive new registry defaults, so grant the permission there by hand (SQL in
+[MCP_SERVER.md](MCP_SERVER.md)).
+
+`mcp.write` ("Let AI assistants make changes", 2026-12-19, default `super_admin` and
+`admin`) lets a user tick "Also allow changes" when connecting (OAuth scope `omni.write`)
+and approve the assistant's prepared changes at `/ai-approvals`. The changes themselves
+still need the user's own edit and publish permissions. JWTs minted for assistant tool
+calls carry an `mcp` claim and are refused by the approval routes.
 
 MCP OAuth tokens are separate from the web app's JWTs. They are opaque, stored hashed in
 `mcp_oauth_tokens`, and accepted only at `/api/mcp`.

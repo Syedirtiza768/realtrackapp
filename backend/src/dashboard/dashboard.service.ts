@@ -1,11 +1,28 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import {
+  Repository,
+  IsNull,
+  MoreThanOrEqual,
+  LessThanOrEqual,
+  type SelectQueryBuilder,
+} from 'typeorm';
 import { AuditLog } from './entities/audit-log.entity.js';
 import { DashboardCache } from './entities/dashboard-cache.entity.js';
 import { SalesRecord } from './entities/sales-record.entity.js';
 import { ListingRecord } from '../listings/listing-record.entity.js';
 import type { AuditLogQueryDto, SalesQueryDto } from './dto/dashboard.dto.js';
+import { StoreAccessService } from '../channels/store-access.service.js';
+
+/**
+ * Store scope for dashboard numbers. `storeIds` undefined = the whole
+ * business (users with access to all stores). A list limits sales to those
+ * stores and listing counts to listings in those stores plus catalog
+ * listings that are in no store; such results are never cached.
+ */
+export interface DashboardScope {
+  storeIds?: string[];
+}
 
 @Injectable()
 export class DashboardService {
@@ -48,14 +65,57 @@ export class DashboardService {
     }
   }
 
+  /* ─── Store scope helpers ─── */
+
+  private assertStoreInScope(storeId?: string, scope?: DashboardScope) {
+    if (storeId && scope?.storeIds && !scope.storeIds.includes(storeId)) {
+      throw new ForbiddenException(
+        `You do not have access to store ${storeId}`,
+      );
+    }
+  }
+
+  private scopeSales(
+    qb: SelectQueryBuilder<SalesRecord>,
+    storeId?: string,
+    scope?: DashboardScope,
+  ): void {
+    if (storeId) {
+      qb.andWhere('s.store_id = :storeId', { storeId });
+    } else if (scope?.storeIds !== undefined) {
+      if (scope.storeIds.length === 0) qb.andWhere('1 = 0');
+      else
+        qb.andWhere('s.store_id IN (:...scopeStoreIds)', {
+          scopeStoreIds: scope.storeIds,
+        });
+    }
+  }
+
+  private countScopedListings(storeIds: string[], publishedOnly: boolean) {
+    const qb = this.listingRepo
+      .createQueryBuilder('r')
+      .where('r.deletedAt IS NULL');
+    if (publishedOnly) qb.andWhere('r.status = :st', { st: 'published' });
+    if (storeIds.length) {
+      qb.andWhere(StoreAccessService.SCOPED_LISTINGS_SQL, { storeIds });
+    } else {
+      qb.andWhere(StoreAccessService.UNSCOPED_LISTINGS_SQL);
+    }
+    return qb.getCount();
+  }
+
   /* ─── Dashboard Summary ─── */
 
-  async getSummary(storeId?: string) {
+  async getSummary(storeId?: string, scope?: DashboardScope) {
+    this.assertStoreInScope(storeId, scope);
+    const scopedStoreIds = scope?.storeIds;
     const cacheKey = storeId
       ? `dashboard:summary:${storeId}`
       : 'dashboard:summary';
-    const cached = await this.getCache<Record<string, unknown>>(cacheKey);
-    if (cached) return cached;
+    if (!scopedStoreIds) {
+      const cached = await this.getCache<Record<string, unknown>>(cacheKey);
+      if (cached) return cached;
+    }
 
     const salesQb = this.salesRepo
       .createQueryBuilder('s')
@@ -65,7 +125,7 @@ export class DashboardService {
       .where('s.soldAt >= :since', {
         since: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       });
-    if (storeId) salesQb.andWhere('s.store_id = :storeId', { storeId });
+    this.scopeSales(salesQb, storeId, scope);
 
     const channelQb = this.salesRepo
       .createQueryBuilder('s')
@@ -73,14 +133,18 @@ export class DashboardService {
       .addSelect('COUNT(*)', 'count')
       .addSelect('COALESCE(SUM(s.salePrice), 0)', 'revenue')
       .groupBy('s.channel');
-    if (storeId) channelQb.andWhere('s.store_id = :storeId', { storeId });
+    this.scopeSales(channelQb, storeId, scope);
 
     const [totalListings, activeListings, salesData, channelData] =
       await Promise.all([
-        this.listingRepo.count({ where: { deletedAt: IsNull() } }),
-        this.listingRepo.count({
-          where: { status: 'published', deletedAt: IsNull() },
-        }),
+        scopedStoreIds
+          ? this.countScopedListings(scopedStoreIds, false)
+          : this.listingRepo.count({ where: { deletedAt: IsNull() } }),
+        scopedStoreIds
+          ? this.countScopedListings(scopedStoreIds, true)
+          : this.listingRepo.count({
+              where: { status: 'published', deletedAt: IsNull() },
+            }),
         salesQb.getRawOne(),
         channelQb.getRawMany(),
       ]);
@@ -95,13 +159,14 @@ export class DashboardService {
       computedAt: new Date().toISOString(),
     };
 
-    await this.setCache(cacheKey, result);
+    if (!scopedStoreIds) await this.setCache(cacheKey, result);
     return result;
   }
 
   /* ─── Sales ─── */
 
-  async getSales(dto: SalesQueryDto) {
+  async getSales(dto: SalesQueryDto, scope?: DashboardScope) {
+    this.assertStoreInScope(dto.storeId, scope);
     const since = dto.since
       ? new Date(dto.since)
       : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -116,7 +181,7 @@ export class DashboardService {
       .where('s.soldAt >= :since AND s.soldAt <= :until', { since, until })
       .groupBy("DATE_TRUNC('day', s.soldAt)")
       .orderBy("DATE_TRUNC('day', s.soldAt)", 'ASC');
-    if (storeId) dayQb.andWhere('s.store_id = :storeId', { storeId });
+    this.scopeSales(dayQb, storeId, scope);
 
     const channelQb = this.salesRepo
       .createQueryBuilder('s')
@@ -125,7 +190,7 @@ export class DashboardService {
       .addSelect('COALESCE(SUM(s.salePrice), 0)', 'revenue')
       .where('s.soldAt >= :since AND s.soldAt <= :until', { since, until })
       .groupBy('s.channel');
-    if (storeId) channelQb.andWhere('s.store_id = :storeId', { storeId });
+    this.scopeSales(channelQb, storeId, scope);
 
     const topQb = this.salesRepo
       .createQueryBuilder('s')
@@ -136,7 +201,7 @@ export class DashboardService {
       .groupBy('s.listingId')
       .orderBy('COALESCE(SUM(s.salePrice), 0)', 'DESC')
       .limit(dto.topN ?? 10);
-    if (storeId) topQb.andWhere('s.store_id = :storeId', { storeId });
+    this.scopeSales(topQb, storeId, scope);
 
     const [salesByDay, salesByChannel, topItems] = await Promise.all([
       dayQb.getRawMany(),
@@ -245,20 +310,30 @@ export class DashboardService {
 
   /* ─── KPIs ─── */
 
-  async getKpis() {
-    const cached = await this.getCache<Record<string, unknown>>(
-      'dashboard:kpis',
-      300_000,
-    );
-    if (cached) return cached;
+  async getKpis(scope?: DashboardScope) {
+    const scopedStoreIds = scope?.storeIds;
+    if (!scopedStoreIds) {
+      const cached = await this.getCache<Record<string, unknown>>(
+        'dashboard:kpis',
+        300_000,
+      );
+      if (cached) return cached;
+    }
+
+    const soldQb = this.salesRepo.createQueryBuilder('s');
+    this.scopeSales(soldQb, undefined, scope);
 
     const [catalogSize, publishedCount, soldCount, avgDaysToSell] =
       await Promise.all([
-        this.listingRepo.count({ where: { deletedAt: IsNull() } }),
-        this.listingRepo.count({
-          where: { status: 'published', deletedAt: IsNull() },
-        }),
-        this.salesRepo.count(),
+        scopedStoreIds
+          ? this.countScopedListings(scopedStoreIds, false)
+          : this.listingRepo.count({ where: { deletedAt: IsNull() } }),
+        scopedStoreIds
+          ? this.countScopedListings(scopedStoreIds, true)
+          : this.listingRepo.count({
+              where: { status: 'published', deletedAt: IsNull() },
+            }),
+        scopedStoreIds ? soldQb.getCount() : this.salesRepo.count(),
         this.salesRepo.manager
           .query(
             `
@@ -266,7 +341,9 @@ export class DashboardService {
           FROM sales_records sr
           JOIN listing_records lr ON lr.id = sr."listingId"
           WHERE sr."soldAt" >= NOW() - INTERVAL '90 days'
+          ${scopedStoreIds ? 'AND sr.store_id = ANY($1::uuid[])' : ''}
         `,
+            scopedStoreIds ? [scopedStoreIds] : [],
           )
           .then((r: Array<{ avgDays: string }>) => Number(r[0]?.avgDays ?? 0)),
       ]);
@@ -279,7 +356,7 @@ export class DashboardService {
       computedAt: new Date().toISOString(),
     };
 
-    await this.setCache('dashboard:kpis', result);
+    if (!scopedStoreIds) await this.setCache('dashboard:kpis', result);
     return result;
   }
 

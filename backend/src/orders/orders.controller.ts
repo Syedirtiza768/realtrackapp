@@ -13,6 +13,10 @@ import { OrdersService } from './orders.service.js';
 import { OrderFulfillmentService } from './order-fulfillment.service.js';
 import { EbayOrderImportService } from './order-import-ebay.service.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { User } from '../auth/entities/user.entity.js';
+import { StoreAccessService } from '../channels/store-access.service.js';
+import type { OrderReadScope } from './orders.service.js';
 import {
   OrdersQueryDto,
   UpdateOrderStatusDto,
@@ -31,27 +35,36 @@ export class OrdersController {
     private readonly ordersService: OrdersService,
     private readonly fulfillmentService: OrderFulfillmentService,
     private readonly ebayImportService: EbayOrderImportService,
+    private readonly storeAccess: StoreAccessService,
   ) {}
+
+  /** Users without "all stores" access only read orders of their assigned stores. */
+  private async readScope(user: User | undefined): Promise<OrderReadScope> {
+    return { storeIds: await this.storeAccess.resolveStoreFilter(user) };
+  }
 
   @Get()
   @RequirePermissions('orders.view')
   @ApiOperation({ summary: 'List orders (paginated, filtered)' })
-  findAll(@Query() dto: OrdersQueryDto) {
-    return this.ordersService.findAll(dto);
+  async findAll(@Query() dto: OrdersQueryDto, @CurrentUser() user: User) {
+    return this.ordersService.findAll(dto, await this.readScope(user));
   }
 
   @Get('stats')
   @RequirePermissions('orders.view')
   @ApiOperation({ summary: 'Order count by status' })
-  getStats() {
-    return this.ordersService.getStats();
+  async getStats(@CurrentUser() user: User) {
+    return this.ordersService.getStats(await this.readScope(user));
   }
 
   @Get(':id')
   @RequirePermissions('orders.view')
   @ApiOperation({ summary: 'Order detail with items' })
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.ordersService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.ordersService.findOne(id, await this.readScope(user));
   }
 
   @Patch(':id/status')

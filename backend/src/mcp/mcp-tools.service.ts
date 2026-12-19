@@ -3,8 +3,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import {
   type Args,
-  type ObjectSchema,
-  type PropSchema,
+  scalarArgs,
   ToolArgumentError,
   validateArgs,
 } from './mcp-args.js';
@@ -13,139 +12,44 @@ import {
   McpInternalApi,
   type QueryValue,
 } from './mcp-internal-api.js';
+import {
+  McpAccessService,
+  VERTICAL_PERMISSIONS,
+  verticalsFor,
+  type Vertical,
+} from './mcp-access.js';
+import { McpActionRunner } from './mcp-action-runner.js';
+import { McpActionStore } from './mcp-action-store.js';
+import {
+  actionTools,
+  selectionTools,
+  type ActionHost,
+} from './mcp-action-tools.js';
+import { catalogTools } from './mcp-catalog-tools.js';
+import { imageTools, McpImageFetcher } from './mcp-image-tools.js';
+import { McpImageStager } from './mcp-image-stager.js';
 import { sanitize, toJsonText } from './mcp-output.js';
-import { McpConfig } from './mcp.config.js';
-
-type Vertical = 'automotive' | 'fashion' | 'business_industrial';
-
-/** Which permissions open each catalog vertical (all keys required). */
-const VERTICAL_PERMISSIONS: Record<Vertical, string[]> = {
-  automotive: ['listings.view'],
-  fashion: ['fashion.access', 'fashion.listings.view'],
-  business_industrial: [
-    'business_industrial.access',
-    'business_industrial.listings.view',
-  ],
-};
+import {
+  dateProp,
+  limitProp,
+  object,
+  offsetProp,
+  catalogSearchSchema,
+  RichToolResult,
+  pimFilterProps,
+  workspaceProp,
+  type ToolCallContext,
+  type ToolDefinition,
+  type ToolResult,
+} from './mcp-tool-kit.js';
+import { MCP_WRITE_PERMISSION, McpConfig } from './mcp.config.js';
 
 const VERTICAL_PATH: Record<Exclude<Vertical, 'automotive'>, string> = {
   fashion: '/fashion/catalog',
   business_industrial: '/business-industrial/catalog',
 };
 
-export interface ToolCallContext {
-  user: User;
-  permissions: Set<string>;
-  forwardedFor?: string;
-}
-
-export interface ToolResult {
-  [key: string]: unknown;
-  content: { type: 'text'; text: string }[];
-  isError?: boolean;
-}
-
-interface ToolDefinition {
-  name: string;
-  title: string;
-  description: string;
-  /** Built per user so enums only list what that user can open. */
-  schema: (perms: Set<string>) => ObjectSchema;
-  available: (perms: Set<string>) => boolean;
-  run: (args: Args, ctx: ToolCallContext) => Promise<unknown>;
-}
-
-const hasAll = (perms: Set<string>, keys: string[]) =>
-  keys.every((k) => perms.has(k));
-
-const verticalsFor = (perms: Set<string>): Vertical[] =>
-  (Object.keys(VERTICAL_PERMISSIONS) as Vertical[]).filter((v) =>
-    hasAll(perms, VERTICAL_PERMISSIONS[v]),
-  );
-
-const object = (
-  properties: Record<string, PropSchema>,
-  required: string[] = [],
-): ObjectSchema => ({
-  type: 'object',
-  properties,
-  ...(required.length ? { required } : {}),
-  additionalProperties: false,
-});
-
-const workspaceProp: PropSchema = {
-  type: 'string',
-  format: 'uuid',
-  description:
-    'Workspace (organization) id from whoami. Defaults to your first workspace.',
-};
-const limitProp = (max: number, dflt: number): PropSchema => ({
-  type: 'integer',
-  minimum: 1,
-  maximum: max,
-  default: dflt,
-  description: `Results per page (1-${max}, default ${dflt}).`,
-});
-const offsetProp: PropSchema = {
-  type: 'integer',
-  minimum: 0,
-  description: 'Number of results to skip, for paging.',
-};
-/** Filters shared by the PIM tools; they mirror PimFilterDto. */
-const pimFilterProps: Record<string, PropSchema> = {
-  q: {
-    type: 'string',
-    maxLength: 200,
-    description: 'Words, a SKU, or a part number in any notation.',
-  },
-  brand: { type: 'string', maxLength: 200, description: 'Exact brand.' },
-  categoryId: {
-    type: 'string',
-    maxLength: 20,
-    description: 'eBay category id.',
-  },
-  source: {
-    type: 'string',
-    maxLength: 32,
-    description: 'Export source, e.g. csku or vendor.',
-  },
-  make: {
-    type: 'string',
-    maxLength: 60,
-    description: 'Vehicle make read from the title.',
-  },
-  partType: { type: 'string', maxLength: 200 },
-  condition: {
-    type: 'string',
-    enum: ['new', 'used', 'remanufactured', 'unknown'],
-  },
-  ebayStatus: { type: 'string', enum: ['ready', 'optimize', 'blocked'] },
-  issue: {
-    type: 'string',
-    maxLength: 400,
-    description:
-      'Finding code(s) from pim_overview, comma-separated; products must have all of them.',
-  },
-  locale: { type: 'string', maxLength: 8 },
-  minScore: { type: 'integer', minimum: 0, maximum: 100 },
-  maxScore: { type: 'integer', minimum: 0, maximum: 100 },
-  priceMin: { type: 'number', minimum: 0 },
-  priceMax: { type: 'number', minimum: 0 },
-  year: {
-    type: 'integer',
-    minimum: 1900,
-    maximum: 2100,
-    description: 'Model year the part fits.',
-  },
-  inStock: { type: 'boolean' },
-  hasImages: { type: 'boolean' },
-};
-
-const dateProp = (what: string): PropSchema => ({
-  type: 'string',
-  format: 'date',
-  description: `${what} (YYYY-MM-DD or ISO 8601).`,
-});
+export type { ToolCallContext, ToolResult } from './mcp-tool-kit.js';
 
 const ORDER_STATUSES = [
   'pending',
@@ -174,6 +78,11 @@ export class McpToolsService {
     private readonly api: McpInternalApi,
     private readonly rbac: RbacService,
     private readonly cfg: McpConfig,
+    private readonly access: McpAccessService,
+    readonly store: McpActionStore,
+    private readonly runner: McpActionRunner,
+    readonly images: McpImageFetcher,
+    readonly stager: McpImageStager,
   ) {
     this.tools = this.define();
   }
@@ -182,21 +91,64 @@ export class McpToolsService {
     return this.rbac.getPermissionKeysForUser(user.id);
   }
 
-  list(perms: Set<string>) {
+  /**
+   * Write tools need the connection's "allow changes" grant (omni.write)
+   * and the mcp.write permission, on top of their own permissions.
+   */
+  private usable(t: ToolDefinition, perms: Set<string>, canWrite: boolean) {
+    return (
+      t.available(perms) &&
+      (!t.write || (canWrite && perms.has(MCP_WRITE_PERMISSION)))
+    );
+  }
+
+  // ── ActionHost ────────────────────────────────────────────────────────
+
+  approvalUrl(id?: string): string {
+    return this.cfg.approvalUrl(id);
+  }
+
+  assertActionsEnabled(): void {
+    if (!this.cfg.actionsEnabled) {
+      throw new ToolArgumentError(
+        'Actions are switched off on this Omni Core server; an administrator can enable them (MCP_ACTIONS_ENABLED).',
+      );
+    }
+  }
+
+  async cancelAction(ctx: ToolCallContext, id: string) {
+    try {
+      return await this.runner.cancel(ctx.user.id, id);
+    } catch (err) {
+      throw new ToolArgumentError((err as Error).message);
+    }
+  }
+
+  list(perms: Set<string>, canWrite = false) {
     return this.tools
-      .filter((t) => t.available(perms))
+      .filter((t) => this.usable(t, perms, canWrite))
       .map((t) => ({
         name: t.name,
         title: t.title,
         description: t.description,
         inputSchema: t.schema(perms),
-        annotations: {
-          title: t.title,
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        },
+        annotations:
+          t.write === 'action'
+            ? {
+                title: t.title,
+                readOnlyHint: false,
+                destructiveHint: true,
+                idempotentHint: false,
+                // Publishing reaches eBay, outside Omni Core.
+                openWorldHint: true,
+              }
+            : {
+                title: t.title,
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+              },
       }));
   }
 
@@ -207,10 +159,24 @@ export class McpToolsService {
     ctx: ToolCallContext,
   ): Promise<ToolResult | null> {
     const tool = this.tools.find((t) => t.name === name);
-    if (!tool || !tool.available(ctx.permissions)) return null;
+    if (!tool || !this.usable(tool, ctx.permissions, !!ctx.canWrite)) {
+      return null;
+    }
     try {
       const args = validateArgs(tool.schema(ctx.permissions), rawArgs);
       const result = await tool.run(args, ctx);
+      if (result instanceof RichToolResult) {
+        return {
+          content: [
+            { type: 'text', text: toJsonText(result.data) },
+            ...result.images.map((img) => ({
+              type: 'image' as const,
+              data: img.data,
+              mimeType: img.mimeType,
+            })),
+          ],
+        };
+      }
       return { content: [{ type: 'text', text: toJsonText(result) }] };
     } catch (err) {
       if (err instanceof ToolArgumentError || err instanceof InternalApiError) {
@@ -223,12 +189,24 @@ export class McpToolsService {
     }
   }
 
-  private get(
+  get(
     ctx: ToolCallContext,
     path: string,
     query: Record<string, QueryValue> = {},
   ) {
     return this.api.get(ctx.user, path, query, ctx.forwardedFor);
+  }
+
+  /** The workspace a tool reads when the caller does not name one. */
+  async workspaceFor(args: Args, ctx: ToolCallContext): Promise<string> {
+    if (typeof args.workspaceId === 'string') return args.workspaceId;
+    const first = await this.access.firstWorkspaceId(ctx.user);
+    if (!first) {
+      throw new ToolArgumentError(
+        'You belong to no workspace; pass workspaceId (see whoami)',
+      );
+    }
+    return first;
   }
 
   private appUrl(path: string): string {
@@ -237,11 +215,14 @@ export class McpToolsService {
 
   // ── Catalog helpers shared by search_catalog and search/fetch ─────────
 
-  private async searchCatalog(
+  /**
+   * The vertical a catalog tool targets (default: the user's first one) and
+   * the query its search, facets and suggest routes take.
+   */
+  catalogRequest(
     args: Args,
     ctx: ToolCallContext,
-    maxString = 500,
-  ) {
+  ): { vertical: Vertical; base: string; query: Record<string, QueryValue> } {
     const allowed = verticalsFor(ctx.permissions);
     const vertical = (args.vertical as Vertical | undefined) ?? allowed[0];
     if (!vertical || !allowed.includes(vertical)) {
@@ -256,36 +237,55 @@ export class McpToolsService {
           'workspaceId does not apply to automotive; it searches every workspace you belong to',
         );
       }
-      const body = (await this.get(ctx, '/listings/search', {
-        vertical: 'automotive',
-        q: args.query as string,
-        exactSku: args.sku as string,
+      return {
+        vertical,
+        base: '/listings/search',
+        query: {
+          vertical: 'automotive',
+          q: args.query as string,
+          exactSku: args.sku as string,
+          brands: args.brands as string,
+          catalogStatus: args.catalogStatus as string,
+          stockLevel: args.stockLevel as string,
+          minPrice: args.minPrice as number,
+          maxPrice: args.maxPrice as number,
+          hasImage: args.hasImage === true ? '1' : undefined,
+          sort,
+          limit: args.limit as number,
+          offset: args.offset as number,
+        },
+      };
+    }
+    return {
+      vertical,
+      base: `${VERTICAL_PATH[vertical]}/search`,
+      query: {
+        organizationId: args.workspaceId as string,
+        q: (args.query as string) ?? (args.sku as string),
         brands: args.brands as string,
         catalogStatus: args.catalogStatus as string,
         stockLevel: args.stockLevel as string,
         minPrice: args.minPrice as number,
         maxPrice: args.maxPrice as number,
-        hasImage: args.hasImage === true ? '1' : undefined,
+        hasImage:
+          args.hasImage === undefined ? undefined : args.hasImage ? '1' : '0',
         sort,
         limit: args.limit as number,
         offset: args.offset as number,
-      })) as Record<string, unknown>;
+      },
+    };
+  }
+
+  private async searchCatalog(
+    args: Args,
+    ctx: ToolCallContext,
+    maxString = 500,
+  ) {
+    const { vertical, base, query } = this.catalogRequest(args, ctx);
+    const body = (await this.get(ctx, base, query)) as Record<string, unknown>;
+    if (vertical === 'automotive') {
       return { vertical, ...(sanitize(body, { maxString }) as object) };
     }
-    const body = (await this.get(ctx, `${VERTICAL_PATH[vertical]}/search`, {
-      organizationId: args.workspaceId as string,
-      q: (args.query as string) ?? (args.sku as string),
-      brands: args.brands as string,
-      catalogStatus: args.catalogStatus as string,
-      stockLevel: args.stockLevel as string,
-      minPrice: args.minPrice as number,
-      maxPrice: args.maxPrice as number,
-      hasImage:
-        args.hasImage === undefined ? undefined : args.hasImage ? '1' : '0',
-      sort,
-      limit: args.limit as number,
-      offset: args.offset as number,
-    })) as Record<string, unknown>;
     return sanitize(body, { maxString }) as Record<string, unknown>;
   }
 
@@ -313,81 +313,27 @@ export class McpToolsService {
   // ── Tool definitions ──────────────────────────────────────────────────
 
   private define(): ToolDefinition[] {
-    const catalogSchema = (perms: Set<string>) =>
-      object({
-        vertical: {
-          type: 'string',
-          enum: verticalsFor(perms),
-          description: `Catalog to search. Defaults to ${verticalsFor(perms)[0] ?? 'automotive'}.`,
-        },
-        query: {
-          type: 'string',
-          maxLength: 200,
-          description: 'Free text: title, SKU, brand, part number…',
-        },
-        sku: {
-          type: 'string',
-          maxLength: 160,
-          description: 'Exact SKU (custom label).',
-        },
-        brands: {
-          type: 'string',
-          maxLength: 160,
-          description: 'Comma-separated brand names.',
-        },
-        catalogStatus: {
-          type: 'string',
-          maxLength: 160,
-          description:
-            'Comma-separated: published, ready_to_publish, needs_review, need_images.',
-        },
-        stockLevel: {
-          type: 'string',
-          enum: ['in_stock', 'out_of_stock', 'low_stock'],
-        },
-        minPrice: { type: 'number', minimum: 0 },
-        maxPrice: { type: 'number', minimum: 0 },
-        hasImage: {
-          type: 'boolean',
-          description: 'Only items with (true) or without (false) photos.',
-        },
-        sort: {
-          type: 'string',
-          enum: [
-            'relevance',
-            'newest',
-            'title_asc',
-            'title_desc',
-            'sku_asc',
-            'price_asc',
-            'price_desc',
-          ],
-        },
-        limit: limitProp(50, 10),
-        offset: offsetProp,
-        workspaceId: {
-          ...workspaceProp,
-          description:
-            'Fashion and Business & Industrial only. ' +
-            workspaceProp.description,
-        },
-      });
-
     return [
       {
         name: 'whoami',
         title: 'Who am I',
         description:
-          'The signed-in Omni Core user: name, role, permissions and the workspaces (organizations) they belong to, with their ids. Call this first when a tool needs a workspaceId.',
+          'The signed-in Omni Core user and what this connection can see: role, permissions, workspaces (with ids), the stores the user may see (all, or the assigned ones with ids), the data areas and tools available, and the areas their role does not include. Call this first when a tool needs a workspaceId or storeId, or when unsure whether data is in reach.',
         schema: () => object({}),
         available: () => true,
-        run: async (_args, ctx) => sanitize(await this.get(ctx, '/auth/me')),
+        run: async (_args, ctx) => {
+          const [account, access] = await Promise.all([
+            this.get(ctx, '/auth/me'),
+            this.access.profile(ctx.user, ctx.permissions),
+          ]);
+          return sanitize({ account, access });
+        },
       },
       {
         name: 'get_dashboard',
         title: 'Dashboard overview',
         description:
-          'Headline numbers for the whole business: listing counts, sales count, revenue, average price, per-channel breakdown, catalog size, published and sold counts, average days to sell.',
+          'Headline numbers: listing counts, sales count and revenue (last 30 days), average price, per-channel breakdown, catalog size, published and sold counts, average days to sell. Covers every store for users with access to all stores, otherwise only their assigned stores (see whoami).',
         schema: () =>
           object({
             storeId: {
@@ -411,7 +357,7 @@ export class McpToolsService {
         name: 'get_sales_report',
         title: 'Sales report',
         description:
-          'Sales by day and by channel, plus the top-selling listings, for a date range (default: last 30 days).',
+          'Sales by day and by channel, plus the top-selling listings, for a date range (default: last 30 days). Limited to the stores this user may see.',
         schema: () =>
           object({
             since: dateProp('Start date'),
@@ -444,7 +390,7 @@ export class McpToolsService {
         title: 'Search catalog',
         description:
           'Search the product catalog (SKUs, titles, brands, part numbers, prices, stock, publish status). Automotive searches auto-parts listings across all your workspaces; fashion and business_industrial search that workspace catalog. Returns {total, items}; page with offset.',
-        schema: catalogSchema,
+        schema: catalogSearchSchema,
         available: (p) => verticalsFor(p).length > 0,
         run: (args, ctx) => this.searchCatalog(args, ctx),
       },
@@ -475,7 +421,7 @@ export class McpToolsService {
         name: 'list_orders',
         title: 'List orders',
         description:
-          'Orders from all sales channels, newest first, with buyer, totals, status and tracking. Filter by status, store, channel, date range or a search on buyer name, email or marketplace order id.',
+          'Orders from the stores this user may see (all stores, or their assigned ones), newest first, with buyer, totals, status and tracking. Filter by status, store, channel, date range or a search on buyer name, email or marketplace order id.',
         schema: () =>
           object({
             status: { type: 'string', enum: ORDER_STATUSES },
@@ -527,7 +473,7 @@ export class McpToolsService {
         name: 'get_order_stats',
         title: 'Order counts by status',
         description:
-          'How many orders are in each status (pending, shipped, refunded…).',
+          'How many orders are in each status (pending, shipped, refunded…), for the stores this user may see.',
         schema: () => object({}),
         available: (p) => p.has('orders.view'),
         run: async (_args, ctx) =>
@@ -796,7 +742,8 @@ export class McpToolsService {
             ['groupBy'],
           ),
         available: (p) => p.has('pim.view'),
-        run: async (args, ctx) => this.get(ctx, '/pim/aggregate', args),
+        run: async (args, ctx) =>
+          this.get(ctx, '/pim/aggregate', scalarArgs(args)),
       },
       {
         name: 'pim_search',
@@ -832,7 +779,10 @@ export class McpToolsService {
           }),
         available: (p) => p.has('pim.view'),
         run: async (args, ctx) =>
-          this.get(ctx, '/pim/products', { ...args, compact: true }),
+          this.get(ctx, '/pim/products', {
+            ...scalarArgs(args),
+            compact: true,
+          }),
       },
       {
         name: 'pim_get_product',
@@ -842,7 +792,7 @@ export class McpToolsService {
         schema: () => object({ id: { type: 'string', maxLength: 18 } }, ['id']),
         available: (p) => p.has('pim.view'),
         run: async (args, ctx) => {
-          const id = String(args.id);
+          const id = typeof args.id === 'string' ? args.id : '';
           if (!/^\d{1,18}$/.test(id))
             throw new ToolArgumentError('id must be a number');
           return sanitize(await this.get(ctx, `/pim/products/${id}`), {
@@ -850,6 +800,14 @@ export class McpToolsService {
           });
         },
       },
+      // The rest of the PIM and catalogue screens (2026-12-19).
+      ...catalogTools(this),
+      // Photos for the assistant's own vision (2026-12-19).
+      ...imageTools(this),
+      // Write tools (2026-12-19): only with omni.write + mcp.write, and
+      // every change is approved by the user in the web app.
+      ...selectionTools(this as ActionHost),
+      ...actionTools(this as ActionHost),
       // ChatGPT deep research and company knowledge look for exactly these two
       // tools: search(query) -> {results:[{id,title,url}]}, fetch(id) -> document.
       {

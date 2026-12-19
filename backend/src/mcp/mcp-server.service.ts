@@ -1,5 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  buildInstructions,
+  FALLBACK_INSTRUCTIONS,
+  McpAccessService,
+} from './mcp-access.js';
+import { getPrompt, listPrompts, PromptArgumentError } from './mcp-prompts.js';
 import { McpToolsService, type ToolCallContext } from './mcp-tools.service.js';
+import { MCP_WRITE_PERMISSION } from './mcp.config.js';
 
 /** Newest first. The server answers initialize with the client's version when it is listed. */
 export const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -12,15 +19,8 @@ export const SUPPORTED_PROTOCOL_VERSIONS = [
 const SERVER_INFO = {
   name: 'omni-core',
   title: 'Omni Core',
-  version: '1.0.0',
+  version: '1.1.0',
 };
-
-const INSTRUCTIONS = [
-  'Omni Core is an eBay-centric listing, inventory and order platform with three catalog verticals: automotive (auto parts), fashion and business_industrial.',
-  'All tools are read-only and act as the signed-in user, so results follow that user’s permissions, workspaces and store access.',
-  'Use whoami to see the user, their permissions and workspace ids. search_catalog covers products; search_ebay_listings covers what is live on eBay; list_orders and get_order cover sales; get_stock_summary and search_stock cover warehouse stock.',
-  'Results are paged: use limit and offset (or page). Money values are strings in the listing currency.',
-].join(' ');
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -46,13 +46,34 @@ const err = (
 /**
  * Stateless MCP server (Streamable HTTP, JSON responses only). Every POST is
  * answered on its own, so no session id is issued and no SSE stream is kept.
- * Implements initialize, ping, tools/list and tools/call.
+ * Implements initialize, ping, tools/list, tools/call, prompts/list and
+ * prompts/get. The initialize instructions are written for the signed-in
+ * user: their workspaces, stores and the data areas their role opens.
  */
 @Injectable()
 export class McpServerService {
   private readonly logger = new Logger(McpServerService.name);
 
-  constructor(private readonly tools: McpToolsService) {}
+  constructor(
+    private readonly tools: McpToolsService,
+    private readonly access: McpAccessService,
+  ) {}
+
+  private async instructionsFor(ctx: ToolCallContext): Promise<string> {
+    try {
+      return buildInstructions(
+        await this.access.profile(ctx.user, ctx.permissions),
+        {
+          canWrite: !!ctx.canWrite && ctx.permissions.has(MCP_WRITE_PERMISSION),
+        },
+      );
+    } catch (e) {
+      this.logger.warn(
+        `MCP access profile failed for user ${ctx.user.id}: ${(e as Error).message}`,
+      );
+      return FALLBACK_INSTRUCTIONS;
+    }
+  }
 
   /** Returns null for notifications and stray responses, which get no reply. */
   async handle(
@@ -89,9 +110,12 @@ export class McpServerService {
             id,
             result: {
               protocolVersion,
-              capabilities: { tools: { listChanged: false } },
+              capabilities: {
+                tools: { listChanged: false },
+                prompts: { listChanged: false },
+              },
               serverInfo: SERVER_INFO,
-              instructions: INSTRUCTIONS,
+              instructions: await this.instructionsFor(ctx),
             },
           };
         }
@@ -101,7 +125,7 @@ export class McpServerService {
           return {
             jsonrpc: '2.0',
             id,
-            result: { tools: this.tools.list(ctx.permissions) },
+            result: { tools: this.tools.list(ctx.permissions, !!ctx.canWrite) },
           };
         case 'tools/call': {
           const name = params.name;
@@ -116,6 +140,40 @@ export class McpServerService {
           );
           return { jsonrpc: '2.0', id, result };
         }
+        case 'prompts/list':
+          return {
+            jsonrpc: '2.0',
+            id,
+            result: { prompts: listPrompts(ctx.permissions) },
+          };
+        case 'prompts/get': {
+          const name = params.name;
+          if (typeof name !== 'string') {
+            return err(id, -32602, 'params.name is required');
+          }
+          let prompt: ReturnType<typeof getPrompt>;
+          try {
+            prompt = getPrompt(
+              name,
+              params.arguments,
+              ctx.permissions,
+              !!ctx.canWrite && ctx.permissions.has(MCP_WRITE_PERMISSION),
+            );
+          } catch (e) {
+            if (e instanceof PromptArgumentError) {
+              return err(id, -32602, e.message);
+            }
+            throw e;
+          }
+          if (!prompt) return err(id, -32602, `Unknown prompt: ${name}`);
+          this.logger.log(`prompt ${name} user=${ctx.user.id}`);
+          return { jsonrpc: '2.0', id, result: prompt };
+        }
+        // Clients probe these; answer with empty lists rather than errors.
+        case 'resources/list':
+          return { jsonrpc: '2.0', id, result: { resources: [] } };
+        case 'resources/templates/list':
+          return { jsonrpc: '2.0', id, result: { resourceTemplates: [] } };
         default:
           return err(id, -32601, `Method not found: ${msg.method}`);
       }

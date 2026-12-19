@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { User } from '../auth/entities/user.entity.js';
-import { McpConfig } from './mcp.config.js';
+import { MCP_INTERNAL_CLAIM, McpConfig } from './mcp.config.js';
 
 /** A non-2xx answer from the Omni Core API, passed back to the model as a tool error. */
 export class InternalApiError extends Error {
@@ -31,19 +31,44 @@ export class McpInternalApi {
     private readonly cfg: McpConfig,
   ) {}
 
-  async get(
+  get(
     user: User,
     path: string,
     query: Record<string, QueryValue> = {},
     forwardedFor?: string,
   ): Promise<unknown> {
+    return this.request(user, 'GET', path, { query, forwardedFor });
+  }
+
+  /**
+   * Any method. Writes are only sent by the action tools, after the user
+   * confirmed the preview (see McpActionService).
+   */
+  async request(
+    user: User,
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+    path: string,
+    opts: {
+      query?: Record<string, QueryValue>;
+      body?: unknown;
+      forwardedFor?: string;
+    } = {},
+  ): Promise<unknown> {
     const url = new URL(`${this.cfg.internalApiBase}${path}`);
-    for (const [key, value] of Object.entries(query)) {
+    for (const [key, value] of Object.entries(opts.query ?? {})) {
       if (value === undefined || value === null || value === '') continue;
       url.searchParams.set(key, String(value));
     }
     const token = this.jwt.sign(
-      { sub: user.id, email: user.email, role: user.role, jti: randomUUID() },
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        jti: randomUUID(),
+        // Marks the token as minted for an AI assistant: the approval
+        // routes refuse it, so an assistant can never approve its own action.
+        [MCP_INTERNAL_CLAIM]: true,
+      },
       { expiresIn: 120 },
     );
     const headers: Record<string, string> = {
@@ -52,12 +77,15 @@ export class McpInternalApi {
       'User-Agent': 'omni-core-mcp',
     };
     // Keeps the per-client rate limit on the original caller, not 127.0.0.1.
-    if (forwardedFor) headers['X-Forwarded-For'] = forwardedFor;
+    if (opts.forwardedFor) headers['X-Forwarded-For'] = opts.forwardedFor;
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
     let res: Response;
     try {
       res = await fetch(url, {
+        method,
         headers,
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {

@@ -55,6 +55,13 @@ adds `listings.publish`, `channels.publish`, and `ebay.publish` to every role,
 and active users receive all-store access. Deactivated users remain blocked by
 authentication. This is not a secret or an environment override.
 
+## MCP connector actions (2026-12-19)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MCP_ACTIONS_ENABLED` | off | `true` enables the assistant's action tools and the approval of their runs. Anything else switches them off, including runs already queued. |
+| `MCP_MAX_PRICE_CHANGE_PCT` | `30` | A run refuses, per item, a price change larger than this percentage of the current price. |
+
 ## CORS / Network
 
 | Var | Default | Purpose |

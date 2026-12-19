@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Order } from './entities/order.entity.js';
 import { OrderItem } from './entities/order-item.entity.js';
@@ -19,6 +19,22 @@ import type {
   UpdateShippingDto,
   RefundDto,
 } from './dto/orders.dto.js';
+
+/**
+ * Which orders a caller may read. `storeIds` undefined = all orders; a list =
+ * only orders of those stores (orders with no store are excluded).
+ */
+export interface OrderReadScope {
+  storeIds?: string[];
+}
+
+export function orderInScope(
+  order: Pick<Order, 'storeId'>,
+  scope?: OrderReadScope,
+): boolean {
+  if (!scope || scope.storeIds === undefined) return true;
+  return !!order.storeId && scope.storeIds.includes(order.storeId);
+}
 
 @Injectable()
 export class OrdersService {
@@ -34,12 +50,34 @@ export class OrdersService {
 
   // ─── Queries ───
 
+  /**
+   * Store scope for read queries. `storeIds` undefined means every order
+   * (users with access to all stores). A list limits results to orders of
+   * those stores; orders without a store are then hidden, because nothing
+   * ties them to a store the user may see. An empty list matches nothing.
+   */
+  private applyStoreScope(
+    qb: SelectQueryBuilder<Order>,
+    scope?: OrderReadScope,
+  ): void {
+    if (!scope || scope.storeIds === undefined) return;
+    if (scope.storeIds.length === 0) {
+      qb.andWhere('1 = 0');
+      return;
+    }
+    qb.andWhere('o.store_id IN (:...scopeStoreIds)', {
+      scopeStoreIds: scope.storeIds,
+    });
+  }
+
   async findAll(
     dto: OrdersQueryDto,
+    scope?: OrderReadScope,
   ): Promise<{ orders: Order[]; total: number }> {
     const qb = this.orderRepo
       .createQueryBuilder('o')
       .leftJoinAndSelect('o.connection', 'conn');
+    this.applyStoreScope(qb, scope);
 
     if (dto.status) {
       qb.andWhere('o.status = :status', { status: dto.status });
@@ -71,12 +109,18 @@ export class OrdersService {
     return { orders, total };
   }
 
-  async findOne(id: string): Promise<{ order: Order; items: OrderItem[] }> {
+  async findOne(
+    id: string,
+    scope?: OrderReadScope,
+  ): Promise<{ order: Order; items: OrderItem[] }> {
     const order = await this.orderRepo.findOne({
       where: { id },
       relations: ['connection'],
     });
-    if (!order) throw new NotFoundException(`Order ${id} not found`);
+    // An order outside the caller's stores answers exactly like a missing one.
+    if (!order || !orderInScope(order, scope)) {
+      throw new NotFoundException(`Order ${id} not found`);
+    }
 
     const items = await this.itemRepo.find({
       where: { orderId: id },
@@ -86,13 +130,14 @@ export class OrdersService {
     return { order, items };
   }
 
-  async getStats(): Promise<Record<string, number>> {
-    const result = await this.orderRepo
+  async getStats(scope?: OrderReadScope): Promise<Record<string, number>> {
+    const qb = this.orderRepo
       .createQueryBuilder('o')
       .select('o.status', 'status')
       .addSelect('COUNT(*)', 'count')
-      .groupBy('o.status')
-      .getRawMany();
+      .groupBy('o.status');
+    this.applyStoreScope(qb, scope);
+    const result = await qb.getRawMany();
 
     const stats: Record<string, number> = {};
     for (const s of ALL_ORDER_STATUSES) stats[s] = 0;

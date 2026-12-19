@@ -33,6 +33,7 @@ const createMockRepo = () => ({
       .fn()
       .mockResolvedValue({ count: '0', revenue: '0', avgPrice: '0' }),
     getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+    getCount: jest.fn().mockResolvedValue(0),
   })),
   manager: {
     query: jest.fn().mockResolvedValue([]),
@@ -186,5 +187,61 @@ describe('DashboardService (regression)', () => {
     expect(result).toHaveProperty('salesByDay');
     expect(result).toHaveProperty('salesByChannel');
     expect(result).toHaveProperty('topItems');
+  });
+
+  /* ─── Store scope (users without access to all stores) ─── */
+
+  /** Collects every andWhere call made on query builders of a repo. */
+  const trackWheres = (repo: ReturnType<typeof createMockRepo>) => {
+    const wheres: { sql: string; params?: Record<string, unknown> }[] = [];
+    const make = repo.createQueryBuilder;
+    repo.createQueryBuilder = jest.fn(() => {
+      const qb = make();
+      qb.andWhere = jest.fn((sql: string, params?: Record<string, unknown>) => {
+        wheres.push({ sql, params });
+        return qb;
+      });
+      return qb;
+    }) as never;
+    return wheres;
+  };
+
+  it('getSummary limits sales and listing counts to the scoped stores and skips the cache', async () => {
+    const salesWheres = trackWheres(salesRepo);
+    const listingWheres = trackWheres(listingRepo);
+    await service.getSummary(undefined, { storeIds: ['s1', 's2'] });
+    expect(cacheRepo.findOne).not.toHaveBeenCalled();
+    expect(cacheRepo.save).not.toHaveBeenCalled();
+    const scoped = salesWheres.filter((w) =>
+      w.sql.includes('IN (:...scopeStoreIds)'),
+    );
+    expect(scoped).toHaveLength(2);
+    expect(scoped[0].params).toEqual({ scopeStoreIds: ['s1', 's2'] });
+    expect(listingRepo.count).not.toHaveBeenCalled();
+    expect(
+      listingWheres.some((w) =>
+        w.sql.includes('lci.store_id IN (:...storeIds)'),
+      ),
+    ).toBe(true);
+  });
+
+  it('getSummary refuses a store outside the scope', async () => {
+    await expect(
+      service.getSummary('other', { storeIds: ['s1'] }),
+    ).rejects.toThrow('do not have access');
+  });
+
+  it('getSales with no assigned stores matches nothing', async () => {
+    const salesWheres = trackWheres(salesRepo);
+    await service.getSales({}, { storeIds: [] });
+    expect(salesWheres.filter((w) => w.sql === '1 = 0')).toHaveLength(3);
+  });
+
+  it('getKpis filters the average-days query by store when scoped', async () => {
+    await service.getKpis({ storeIds: ['s1'] });
+    const [sql, params] = salesRepo.manager.query.mock.calls[0];
+    expect(sql).toContain('sr.store_id = ANY($1::uuid[])');
+    expect(params).toEqual([['s1']]);
+    expect(cacheRepo.save).not.toHaveBeenCalled();
   });
 });

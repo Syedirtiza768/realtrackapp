@@ -464,8 +464,18 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'mcp.connect',
     'Connect AI assistants',
     'mcp',
+    // Every built-in role: the assistant only ever reads what the user's own
+    // permissions, workspaces and store assignments allow (2026-12-19).
+    Object.values(ROLE_SLUGS),
+    'Sign in from Claude, ChatGPT or another MCP client at /api/mcp. The assistant gets read-only tools that act with this user’s own permissions, workspaces and store access.',
+  ),
+
+  p(
+    'mcp.write',
+    'Let AI assistants make changes',
+    'mcp',
     SUPER_AND_ADMIN,
-    'Sign in from Claude, ChatGPT or another MCP client at /api/mcp. The assistant gets read-only tools that act with this user’s own permissions.',
+    'Connections approved with "Also allow changes" get action tools: edit catalogue products, apply PIM suggestions and publish to eBay, within this user’s own permissions. Every change must be approved by the user in the Omni Core web app (/ai-approvals). Off unless MCP_ACTIONS_ENABLED=true.',
   ),
 
   // ── WhatsApp sales assistant (WATI) ──

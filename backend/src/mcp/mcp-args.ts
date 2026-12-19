@@ -1,11 +1,13 @@
 /**
  * Minimal JSON Schema subset for tool inputs: an object of string, integer,
  * number and boolean properties with enum, minimum, maximum, maxLength and
- * format "uuid". Enough to validate every tool here without a schema library.
+ * format "uuid"; arrays of strings (maxItems, item format/maxLength); and
+ * flat objects of scalar values (maxProperties), used for field changes.
+ * Enough to validate every tool here without a schema library.
  */
 
 export interface PropSchema {
-  type: 'string' | 'integer' | 'number' | 'boolean';
+  type: 'string' | 'integer' | 'number' | 'boolean' | 'array' | 'object';
   description?: string;
   enum?: readonly (string | number)[];
   minimum?: number;
@@ -13,6 +15,19 @@ export interface PropSchema {
   maxLength?: number;
   format?: 'uuid' | 'date';
   default?: string | number | boolean;
+  /** type "array": always an array of strings. */
+  items?: {
+    /** "object": plain JSON objects, checked by the tool itself. */
+    type: 'string' | 'object';
+    format?: 'uuid';
+    maxLength?: number;
+    enum?: readonly string[];
+  };
+  minItems?: number;
+  maxItems?: number;
+  /** type "object": flat map of string, number, boolean or null values. */
+  maxProperties?: number;
+  additionalProperties?: { type: readonly string[] };
 }
 
 export interface ObjectSchema {
@@ -27,7 +42,16 @@ export class ToolArgumentError extends Error {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export type Args = Record<string, string | number | boolean | undefined>;
+export type FlatValue = string | number | boolean | null;
+export type ArgValue =
+  | string
+  | number
+  | boolean
+  | string[]
+  | Record<string, FlatValue>
+  | Record<string, unknown>[]
+  | undefined;
+export type Args = Record<string, ArgValue>;
 
 export function validateArgs(schema: ObjectSchema, input: unknown): Args {
   if (input === undefined || input === null) input = {};
@@ -105,6 +129,104 @@ export function validateArgs(schema: ObjectSchema, input: unknown): Args {
         out[key] = value;
         break;
       }
+      case 'array': {
+        if (!Array.isArray(value)) {
+          throw new ToolArgumentError(`${key} must be an array`);
+        }
+        if (prop.maxItems !== undefined && value.length > prop.maxItems) {
+          throw new ToolArgumentError(
+            `${key} must have at most ${prop.maxItems} items`,
+          );
+        }
+        if (prop.minItems !== undefined && value.length < prop.minItems) {
+          throw new ToolArgumentError(
+            `${key} must have at least ${prop.minItems} item(s)`,
+          );
+        }
+        if (prop.items?.type === 'object') {
+          const objects = value as unknown[];
+          if (
+            objects.some((o) => !o || typeof o !== 'object' || Array.isArray(o))
+          ) {
+            throw new ToolArgumentError(`${key} must contain objects`);
+          }
+          out[key] = objects as Record<string, unknown>[];
+          break;
+        }
+        const items: string[] = [];
+        for (const item of value as unknown[]) {
+          if (typeof item !== 'string' || !item.trim()) {
+            throw new ToolArgumentError(`${key} must contain strings`);
+          }
+          const v = item.trim();
+          if (prop.items?.format === 'uuid' && !UUID.test(v)) {
+            throw new ToolArgumentError(`${key} must contain UUIDs`);
+          }
+          if (prop.items?.maxLength && v.length > prop.items.maxLength) {
+            throw new ToolArgumentError(
+              `${key} items must be at most ${prop.items.maxLength} characters`,
+            );
+          }
+          if (prop.items?.enum && !prop.items.enum.includes(v)) {
+            throw new ToolArgumentError(
+              `${key} items must be one of: ${prop.items.enum.join(', ')}`,
+            );
+          }
+          items.push(v);
+        }
+        out[key] = [...new Set(items)];
+        break;
+      }
+      case 'object': {
+        if (typeof value !== 'object' || Array.isArray(value)) {
+          throw new ToolArgumentError(`${key} must be an object`);
+        }
+        const entries = Object.entries(value as Record<string, unknown>);
+        if (
+          prop.maxProperties !== undefined &&
+          entries.length > prop.maxProperties
+        ) {
+          throw new ToolArgumentError(
+            `${key} must have at most ${prop.maxProperties} fields`,
+          );
+        }
+        const flat: Record<string, FlatValue> = {};
+        for (const [k, v] of entries) {
+          if (
+            v !== null &&
+            typeof v !== 'string' &&
+            typeof v !== 'number' &&
+            typeof v !== 'boolean'
+          ) {
+            throw new ToolArgumentError(
+              `${key}.${k} must be a string, number, boolean or null`,
+            );
+          }
+          if (typeof v === 'string' && v.length > 20_000) {
+            throw new ToolArgumentError(`${key}.${k} is too long`);
+          }
+          flat[k] = v;
+        }
+        out[key] = flat;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** The scalar arguments only, for passing a tool's filters on as a query. */
+export function scalarArgs(
+  args: Args,
+): Record<string, string | number | boolean | undefined> {
+  const out: Record<string, string | number | boolean | undefined> = {};
+  for (const [k, v] of Object.entries(args)) {
+    if (
+      typeof v === 'string' ||
+      typeof v === 'number' ||
+      typeof v === 'boolean'
+    ) {
+      out[k] = v;
     }
   }
   return out;

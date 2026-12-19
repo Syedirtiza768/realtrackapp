@@ -6,7 +6,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { OrdersService } from './orders.service';
+import { OrdersService, orderInScope } from './orders.service';
 import { Order } from './entities/order.entity';
 import { OrderItem } from './entities/order-item.entity';
 
@@ -110,6 +110,48 @@ describe('OrdersService (regression)', () => {
     const result = await service.findOne('order-1');
     expect(result.order.id).toBe('order-1');
     expect(result.items).toHaveLength(1);
+  });
+
+  /* ─── Store scope ─── */
+
+  it('findAll limits a scoped user to their stores', async () => {
+    await service.findAll({}, { storeIds: ['s1'] });
+    const qb = orderRepo.createQueryBuilder.mock.results[0].value;
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'o.store_id IN (:...scopeStoreIds)',
+      { scopeStoreIds: ['s1'] },
+    );
+  });
+
+  it('findAll and getStats match nothing for a user with no stores', async () => {
+    await service.findAll({}, { storeIds: [] });
+    await service.getStats({ storeIds: [] });
+    for (const r of orderRepo.createQueryBuilder.mock.results) {
+      expect(r.value.andWhere).toHaveBeenCalledWith('1 = 0');
+    }
+  });
+
+  it('findAll adds no store filter for users with every store', async () => {
+    await service.findAll({}, { storeIds: undefined });
+    const qb = orderRepo.createQueryBuilder.mock.results[0].value;
+    expect(qb.andWhere).not.toHaveBeenCalled();
+  });
+
+  it('findOne hides orders outside the scope as not found', async () => {
+    orderRepo.findOne.mockResolvedValue(mockOrder({ storeId: 's2' }));
+    await expect(
+      service.findOne('order-1', { storeIds: ['s1'] }),
+    ).rejects.toThrow('not found');
+    orderRepo.findOne.mockResolvedValue(mockOrder({ storeId: null }));
+    await expect(
+      service.findOne('order-1', { storeIds: ['s1'] }),
+    ).rejects.toThrow('not found');
+  });
+
+  it('orderInScope allows everything without a store list', () => {
+    expect(orderInScope({ storeId: null })).toBe(true);
+    expect(orderInScope({ storeId: 's1' }, { storeIds: ['s1'] })).toBe(true);
+    expect(orderInScope({ storeId: null }, { storeIds: ['s1'] })).toBe(false);
   });
 
   it('findOne throws for missing order', async () => {

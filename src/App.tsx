@@ -15,6 +15,8 @@ const Dashboard = lazy(() => import('./components/dashboard/Dashboard'));
 const StoreOverviewPage = lazy(() => import('./components/dashboard/StoreOverviewPage'));
 // WhatsApp sales assistant inbox (WATI + Claude Haiku 5.5) — gated on whatsapp.view.
 const WhatsAppAssistantPage = lazy(() => import('./components/whatsapp/WhatsAppAssistantPage'));
+// AI assistant (MCP) approvals: changes an assistant prepared wait here for the user (backend/src/mcp/mcp-approvals.controller.ts).
+const AiApprovalsPage = lazy(() => import('./components/ai-approvals/AiApprovalsPage'));
 
 const ListingEditor = lazy(() => import('./components/listings/ListingEditor'));
 const RevisionHistory = lazy(() => import('./components/listings/RevisionHistory'));
@@ -227,6 +229,9 @@ function App() {
                 <Route path="/privacy" element={<PrivacyPolicy />} />
                 {/* Short link to the WhatsApp assistant, which lives in the Auto Parts workspace. */}
                 <Route path="/whatsapp" element={<Navigate to="/auto-parts/whatsapp" replace />} />
+                {/* Approve or reject changes an AI assistant prepared (needs mcp.write). Outside any vertical so one link works for every workspace. */}
+                <Route path="/ai-approvals" element={<ProtectedRoute permissions={['mcp.write']} loginPath="/login"><AiApprovalsPage /></ProtectedRoute>} />
+                <Route path="/ai-approvals/:id" element={<ProtectedRoute permissions={['mcp.write']} loginPath="/login"><AiApprovalsPage /></ProtectedRoute>} />
 
                 {/* Auto Parts owns its complete route tree under one vertical prefix;
                     AutoPartsRoutes also repairs links with a duplicated prefix. */}
