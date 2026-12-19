@@ -13,6 +13,20 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — One list: the Catalog search takes over the workbench columns; trigram indexes not added
+
+- **What:** Phase 3 slice 3f, step 1 (backend only).
+  - `GET /api/listings/search` gains the Inventory workbench's filters, sorts and per-row fields: origin, missing photos, weight, enrichment, location, validation and fitments.
+  - The rules (missing fields, enrichment status, photo count) moved to `listings/utils/intake-fields.ts`. Both lists use that one definition, and its SQL mirror matched the JS on every live row of a prod copy.
+- **Faster grouped list:** the SKU-grouped query now picks the page on narrow rows first.
+  - **Before:** it sorted all ~48k automotive rows with descriptions and ran three status sub-queries per row, spilling 43 MB to disk: 4.7 s per Catalog page view on prod.
+  - **Now:** the narrow first step takes ~0.9 s, and the per-row checks run for the 25 rows shown.
+  - Output compared identical on 24 request shapes.
+- **Not done, on purpose:** trigram GIN indexes on title and SKU (planned in the slice 3 design).
+  - **Tested on a prod copy:** at the 0.15 title-similarity threshold the index hands ~25k candidate rows to recheck, so a typed search was no faster (~1.4 s vs ~0.9 s).
+  - **What it would take:** a search behaviour change (raise the threshold or use word similarity). That is for a later decision, not this slice.
+  - **Migrations:** concurrent-index migrations (`transaction = false`) also only work through the entrypoint's CLI run; the app's own boot-time run uses one transaction for all migrations and refuses them.
+
 ## 2026-12-19 — AU/DE versions never hold the raw US price
 
 - **Rule:** every AU/DE `listing_records` row made from a US row stores the US-dollar base converted (AU ×1.55, DE ×0.92, `marketplacePriceFields` in `backend/src/listings/utils/marketplace-price.ts`). With no base price or no known rate the price is left empty, not copied: an empty price blocks publishing, a US number in AUD would publish 35 % too cheap.

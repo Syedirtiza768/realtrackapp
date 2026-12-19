@@ -160,6 +160,21 @@ other publish-readiness states. The catalog UI uses this flag to prevent single
 and bulk publish attempts, while the durable eBay publish validator rechecks
 the hold before sending a marketplace request.
 
+### Catalog search: Intake parameters (Phase 3 slice 3f, 2026-12-19)
+
+`GET /api/listings/search` carries the Inventory workbench's filters and columns, so one list can replace both.
+- **Filters:**
+  - `origin=add_part|pipeline_import` (`add_part` is the Intake view);
+  - `missingPhotos=1` (fewer than 2 photos);
+  - `minWeight` / `maxWeight`;
+  - `enrichment=` a comma list of `idle,ready,enriching,completed,needs_review,failed`.
+- **The facets endpoint** applies the same filters.
+- **Sorts** (SKU-grouped path only): `location_*`, `validation_*` (missing-field count), `enrichment_*` (idle < ready < enriching < needs_review < completed < failed, the workbench order), `fitments_*`.
+- **`include=intake`** adds `intake` to each item: `{ origin, weight, version, photoCount, missingFields[], enrichmentStatus, failureReason, fitmentCount, pipelineJobStatus }`.
+- **One definition:** the rules live in `listings/utils/intake-fields.ts`, shared with the workbench service. The SQL and JS versions agreed on all 92,565 live rows of a prod copy.
+- **Speed:** the SKU-grouped path picks the page on narrow rows, then loads full columns and per-row status checks for the page's rows only. The default Auto Parts list took 4.7 s on prod before; the narrow query takes ~0.9 s.
+- **Unchanged:** results, totals and order are the same as before (24 request shapes compared on a prod copy). Text search is unchanged too.
+
 ### Listings V2 (Cached)
 
 **Base**: `/api/v2/listings` | `listings.view`

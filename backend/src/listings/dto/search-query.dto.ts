@@ -3,7 +3,16 @@
  *  filters, boolean logic, sorting, and pagination.
  * ---------------------------------------------------------- */
 
-import { IsOptional, IsInt, IsString, IsIn, Min, Max } from 'class-validator';
+import {
+  IsOptional,
+  IsInt,
+  IsString,
+  IsIn,
+  IsNumber,
+  Min,
+  Max,
+  Matches,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 /**
@@ -33,6 +42,15 @@ export const SEARCH_SORT_MODES = [
   'ebay_desc',
   'image_asc',
   'image_desc',
+  // Intake columns (Phase 3 slice 3f), SKU-grouped path only.
+  'location_asc',
+  'location_desc',
+  'validation_asc',
+  'validation_desc',
+  'enrichment_asc',
+  'enrichment_desc',
+  'fitments_asc',
+  'fitments_desc',
 ] as const;
 
 export type SearchSortMode = (typeof SEARCH_SORT_MODES)[number];
@@ -193,4 +211,42 @@ export class SearchQueryDto {
   @IsOptional()
   @IsIn(SEARCH_SORT_MODES)
   sort?: SearchSortMode;
+
+  /* -- Intake (Phase 3 slice 3f) ------------------------------
+   * The Catalog list replaces the Inventory workbench list. These carry the
+   * workbench's filters and columns over to GET /api/listings/search. */
+
+  /** Only rows of this origin: `add_part` is the Intake view. */
+  @IsOptional()
+  @IsIn(['add_part', 'pipeline_import'])
+  origin?: 'add_part' | 'pipeline_import';
+
+  /** '1' = fewer than the two photos identification needs. */
+  @IsOptional()
+  @IsIn(['1'])
+  missingPhotos?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minWeight?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxWeight?: number;
+
+  /** Comma-separated enrichment statuses: idle,ready,enriching,completed,needs_review,failed. */
+  @IsOptional()
+  @Matches(
+    /^(idle|ready|enriching|completed|needs_review|failed)(,(idle|ready|enriching|completed|needs_review|failed))*$/,
+  )
+  enrichment?: string;
+
+  /** 'intake' = add location, photo count, missing fields, enrichment status and fitment count to each item. */
+  @IsOptional()
+  @IsIn(['intake'])
+  include?: 'intake';
 }

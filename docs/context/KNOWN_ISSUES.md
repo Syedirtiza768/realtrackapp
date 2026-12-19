@@ -367,6 +367,14 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 
 ## Medium Priority Issues
 
+### R33: Typed Catalog searches scan every listing row
+
+**Type**: Performance
+**Found**: 2026-12-19 (Phase 3 slice 3f)
+- **What:** the text match in `SearchService` uses `similarity(title, q) > 0.15`, which no index can serve. On prod the filter alone takes ~3 s, and the facets with a query take ~6 s.
+- **Tried:** trigram GIN indexes do not help at a 0.15 threshold (~25k candidate rows to recheck).
+- **Options:** raise the threshold, or move fuzzy matching to `word_similarity` (`<%`, as PIM does). Both change which listings a search finds, so they need an owner decision.
+
 ### R31: Product editor publish sends the opened row's id on every marketplace tab
 
 **Type**: Data integrity (slice 4)
