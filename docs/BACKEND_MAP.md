@@ -97,7 +97,7 @@ imports:
   - All feature modules (23 total)
 
 providers (global guards):
-  - ThrottlerGuard (rate limiting)
+  - UserThrottlerGuard (rate limiting per client IP; IP from `trust proxy`, common/http/client-ip.ts)
   - JwtAuthGuard (authentication)
   - PermissionsGuard (authorization)
 ```
@@ -127,7 +127,8 @@ TypeORM CLI configuration for migrations:
 | `auth.service.ts` | Authentication logic, JWT signing |
 | `jwt.strategy.ts` | Passport JWT strategy |
 | `user-organization.service.ts` | User-org relationship management |
-| `auth-audit.service.ts` | Authentication audit logging |
+| `auth-audit.service.ts` | Authentication audit logging (IP from `clientIp(req)`) |
+| `login-attempt-limiter.service.ts` | Failed-login lockout per client IP + email (Redis): 5 failures / 15 min → 429 + Retry-After |
 | `entities/user.entity.ts` | User entity |
 | `entities/organization.entity.ts` | Organization entity |
 | `entities/organization-member.entity.ts` | Membership entity |

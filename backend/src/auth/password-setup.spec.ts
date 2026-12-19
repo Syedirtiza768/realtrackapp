@@ -23,6 +23,7 @@ import { RbacService } from '../rbac/rbac.service';
 import { PermissionsGuard } from '../rbac/guards/permissions.guard';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator';
 import { AuthSessionService } from './auth-session.service';
+import { LoginAttemptLimiterService } from './login-attempt-limiter.service';
 
 @Controller('password-test')
 class ProtectedController {
@@ -95,6 +96,18 @@ describe('First-login password setup HTTP flow', () => {
           useValue: {
             assertNotRevoked: jest.fn().mockResolvedValue(undefined),
             revokeBearerToken: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: LoginAttemptLimiterService,
+          useValue: {
+            check: jest.fn().mockResolvedValue({ locked: false }),
+            recordFailure: jest.fn().mockResolvedValue({
+              failures: 1,
+              lockStarted: false,
+              retryAfterSeconds: 900,
+            }),
+            clear: jest.fn().mockResolvedValue(undefined),
           },
         },
         {

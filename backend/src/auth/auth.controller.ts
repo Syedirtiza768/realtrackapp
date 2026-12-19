@@ -2,14 +2,18 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
+  HttpStatus,
   Patch,
   Post,
   Req,
+  Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { clientIp } from '../common/http/client-ip.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { AuthAuditService } from './auth-audit.service.js';
 import { AuthService } from './auth.service';
@@ -21,6 +25,10 @@ import { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto.js';
 import { User } from './entities/user.entity.js';
 import { AllowPasswordChange } from './decorators/allow-password-change.decorator.js';
 import { AuthSessionService } from './auth-session.service.js';
+import {
+  LoginAttemptLimiterService,
+  normalizeEmail,
+} from './login-attempt-limiter.service.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -31,29 +39,73 @@ export class AuthController {
     private readonly rbac: RbacService,
     private readonly authAudit: AuthAuditService,
     private readonly sessions: AuthSessionService,
+    private readonly loginLimiter: LoginAttemptLimiterService,
   ) {}
 
+  /**
+   * Failed-login lockout (LoginAttemptLimiterService): after 5 failed logins
+   * from one client IP for one email within 15 minutes, the pair gets 429 +
+   * Retry-After for 15 minutes without a password check. Refused requests
+   * write no audit row; the failure that starts the lock is logged as
+   * `auth.login_failed` with `lockout: true` (one row per window).
+   */
   @Public()
   @Post('login')
-  async login(@Body() body: LoginDto, @Req() req: Request) {
+  async login(
+    @Body() body: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const ip = clientIp(req);
+    const email = normalizeEmail(body.email);
+    const lock = await this.loginLimiter.check(ip, email);
+    if (lock.locked) {
+      throw this.tooManyFailures(res, lock.retryAfterSeconds);
+    }
+
     const result = await this.auth.validateAndSign(
       body.email,
       body.password,
       body.vertical,
     );
     if (!result) {
+      const failure = await this.loginLimiter.recordFailure(ip, email);
       await this.authAudit.log('auth.login_failed', {
-        metadata: { email: body.email?.toLowerCase() },
+        metadata: {
+          email,
+          ...(failure.lockStarted
+            ? {
+                lockout: true,
+                failures: failure.failures,
+                lockedForSeconds: failure.retryAfterSeconds,
+              }
+            : {}),
+        },
         req,
       });
       throw new UnauthorizedException('Invalid credentials');
     }
+    await this.loginLimiter.clear(ip, email);
     await this.authAudit.log('auth.login_success', {
       actorId: result.user.id,
       entityId: result.user.id,
       req,
     });
     return result;
+  }
+
+  private tooManyFailures(res: Response, retryAfterSeconds: number) {
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+    return new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        error: 'Too Many Requests',
+        message: `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+        retryAfterSeconds,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 
   @Public()

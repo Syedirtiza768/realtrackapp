@@ -46,6 +46,8 @@ Authorization: Bearer <jwt_token>
 ```
 POST /api/auth/login
     ↓
+Failed-login lock for this client IP + email? → 429 + Retry-After (no password check, no audit row)
+    ↓
 Lowercase email lookup
     ↓
 bcrypt.compare(password, hash)
@@ -54,8 +56,16 @@ Update lastLoginAt
     ↓
 Sign JWT
     ↓
+Clear the IP + email failure counter
+    ↓
 Return { accessToken, user }
 ```
+
+A wrong email or password counts one failure for the client IP + email (Redis,
+`LoginAttemptLimiterService`). The 5th failure within 15 minutes locks that pair for 15 minutes
+(`LOGIN_MAX_FAILURES`, `LOGIN_FAILURE_WINDOW_SECONDS`). Every checked failure writes
+`auth.login_failed`; the one that starts the lock has `lockout: true`; refused (429) requests write
+no audit row. See [architecture/SECURITY.md → Rate Limiting](architecture/SECURITY.md#rate-limiting).
 
 ---
 
@@ -164,6 +174,10 @@ ThrottlerModule.forRoot([
   { name: 'long', ttl: 3600000, limit: 1000 },  // 1000/hr
 ])
 ```
+
+Tracker (`UserThrottlerGuard.getTracker`): `user:<id>` if `request.user` is already set, else the
+client IP from `req.ip` as resolved by Express `trust proxy` (`main.ts`, `TRUST_PROXY`). It no
+longer reads the first `X-Forwarded-For` value, which the client controls (fixed 2026-12-19).
 
 ### 2. JwtAuthGuard
 
@@ -316,7 +330,10 @@ new ValidationPipe({
 - 100 requests/minute
 - 1000 requests/hour
 
-Applied globally via `ThrottlerGuard`.
+Applied globally via `UserThrottlerGuard`, per client IP (resolved by `trust proxy`).
+
+`POST /api/auth/login` also has a failed-login lockout: 5 failures per client IP + email in
+15 minutes → 429 with `Retry-After` for 15 minutes (Redis, survives restarts and spans instances).
 
 ---
 

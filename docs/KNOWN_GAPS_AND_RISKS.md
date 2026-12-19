@@ -168,6 +168,18 @@ placeholder-ID seller with no cached policies still cannot be matched.
 
 The controller takes the `x-ebay-signature` header but never checks it: any unsigned POST is logged to `channel_webhook_logs` and passed to `InventorySyncService.processEbayInventoryWebhook`. Confirmed on prod 2026-12-06 (an unsigned `{}` returned 200 and wrote one log row, id `3ecff398-…`). Nothing legitimate appears to call it (that was the only eBay row ever logged). Fix: verify like `/api/ebay/account-deletion` does, or remove the route.
 
+### R19: Login lockout and client-IP limits (2026-12-19, not yet deployed)
+
+Since 2026-12-19 `POST /api/auth/login` locks an IP + email pair for 15 minutes after 5 failures, and every
+rate limit / audit IP comes from Express `trust proxy` instead of the client-controlled first
+`X-Forwarded-For` value. Remaining gaps: (1) one email attacked from many IPs gets 5 tries per IP (no
+per-account lock, on purpose, so an attacker cannot lock a real user out from anywhere); (2) the backend
+port 4191 is published on `0.0.0.0` on the prod host, and Docker's port proxy hides the source, so a
+caller that could reach it directly could still set `X-Forwarded-For` (today the AWS security group
+blocks it; binding `127.0.0.1:4191` would close it); (3) the global throttler runs before `JwtAuthGuard`,
+so it is per IP, not per user; (4) `integrations-ebay.controller.ts` still records the raw
+`X-Forwarded-For` header as the audit IP for policy changes and disconnects.
+
 ### R18: eBay account deletion erasure not implemented (2026-12-06)
 
 `/api/ebay/account-deletion` queues notifications but nothing erases data yet; the plan in `docs/operations/EBAY_ACCOUNT_DELETION.md` awaits approval. Until it runs, buyer usernames and addresses for deleted eBay users stay in `orders` and `merge_backup_20261118_orders`.

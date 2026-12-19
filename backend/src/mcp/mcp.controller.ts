@@ -17,6 +17,7 @@ import {
   type JsonRpcResponse,
 } from './mcp-server.service.js';
 import { hasWriteScope, McpConfig, MCP_SCOPE } from './mcp.config.js';
+import { clientIp } from '../common/http/client-ip.js';
 
 /**
  * The MCP endpoint: POST https://<host>/api/mcp (Streamable HTTP).
@@ -72,8 +73,9 @@ export class McpController {
       permissions: auth.permissions,
       canWrite: hasWriteScope(auth.token.scope),
       clientId: auth.token.clientId,
-      forwardedFor:
-        (req.headers['x-forwarded-for'] as string | undefined) ?? req.ip,
+      // The caller's address as resolved by `trust proxy` (main.ts), not the
+      // raw header, so in-process API calls carry no client-chosen values.
+      forwardedFor: clientIp(req) ?? undefined,
     };
     const body: unknown = req.body;
     let reply: JsonRpcResponse | JsonRpcResponse[] | null;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 — Security: failed-login lockout and spoof-proof client IP (not released)
+
+- `POST /api/auth/login`: after 5 failed logins from one client IP for one email within 15 minutes, that pair gets **429** with `Retry-After` (and `retryAfterSeconds` in the body) for 15 minutes, without a password check. A successful login clears the counter. State is in Redis (`auth:login-fail:*`, `auth:login-lock:*`, keys hashed), so it survives restarts and spans instances. Tunable with `LOGIN_MAX_FAILURES` / `LOGIN_FAILURE_WINDOW_SECONDS`. New `auth/login-attempt-limiter.service.ts`.
+- Audit: each checked failure still writes `auth.login_failed`; the one that starts the lock adds `lockout: true, failures, lockedForSeconds`; refused requests write nothing, so a looping client adds at most 5 rows per 15 minutes (the PartsBazar360 worker wrote 64k rows in 3 days, 2026-12-16..19).
+- Fix: the global throttler (`UserThrottlerGuard`) and `AuthAuditService` took the *first* `X-Forwarded-For` value, which the client sets, so a client could choose its own rate-limit bucket and audit IP. `main.ts` now sets Express `trust proxy` (`TRUST_PROXY`, default `loopback, linklocal, uniquelocal`; `true` refused) and both use `req.ip` via `common/http/client-ip.ts`. Checked on prod (read-only): host nginx appends `$remote_addr` and the backend sees the compose gateway 172.19.0.1 as the socket address, so `req.ip` is the real client. The MCP controller now forwards the resolved IP instead of the raw header; MCP action runs keep their `mcp-run:<user>` bucket.
+- No env change needed on prod (defaults apply). Tests: `auth/login-lockout.spec.ts` (7, HTTP through the real controller with an in-memory Redis stand-in; the Lua script itself was not run against a real Redis) and `common/guards/user-throttler.guard.spec.ts` (10, real Express with `trust proxy`); both fail on the old code. Remaining gaps: `docs/KNOWN_GAPS_AND_RISKS.md` R19.
+
 ## 2026-12-19 — Item locations: where each part sits, imported from SellerPundit / SalvageOS (not released)
 
 - New **Item locations** tab in Warehouse stock (`/auto-parts/stock?tab=locations`, also Fashion and B&I): search by SKU, part number, title, bin or batch; filter by warehouse, "no bin yet", "changed here"; open a row to move it (warehouse, bin, batch, note) with full history; add a location by hand. Works without stock setup.
