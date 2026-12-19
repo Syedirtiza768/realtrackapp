@@ -24,6 +24,10 @@ import { EbayListingChannel } from '../integrations/ebay/entities/ebay-listing-c
 import { SingleListingFormService } from '../ingestion/services/single-listing-form.service.js';
 import type { PartLookupResult } from '../ingestion/services/single-listing-form.service.js';
 import { PipelineService } from '../ingestion/pipeline.service.js';
+import {
+  computeMissingFields,
+  parsePhotoUrls,
+} from '../listings/utils/intake-fields.js';
 import type { EnrichmentStatus } from './inventory-auto-trigger.service.js';
 import {
   INLINE_ENRICH_STAGES,
@@ -107,41 +111,9 @@ export interface InventoryRequeueWarning {
   completedAt: string | null;
 }
 
-function parseImageUrls(raw: string | null | undefined): string[] {
-  if (!raw?.trim()) return [];
-  return raw
-    .split('|')
-    .map((u) => u.trim())
-    .filter(Boolean);
-}
-
-function computeMissingFields(listing: ListingRecord): string[] {
-  const missing: string[] = [];
-  if (!listing.title?.trim()) missing.push('Title');
-  if (!listing.cBrand?.trim()) missing.push('Brand');
-  if (
-    !listing.cOeOemPartNumber?.trim() &&
-    !listing.cManufacturerPartNumber?.trim()
-  ) {
-    missing.push('OEM/MPN');
-  }
-  if (parseImageUrls(listing.itemPhotoUrl).length < 2) {
-    missing.push('Images (min 2)');
-  }
-  if (!listing.startPrice?.trim() && listing.startPriceNum == null) {
-    missing.push('Price');
-  }
-  if (!listing.quantity?.trim() && listing.quantityNum == null) {
-    missing.push('Quantity');
-  }
-  if (!listing.categoryId?.trim() && !listing.categoryName?.trim()) {
-    missing.push('Category');
-  }
-  if (!listing.description?.trim()) {
-    missing.push('Description');
-  }
-  return missing;
-}
+// Photo parsing and missing-field rules are shared with the Catalog search
+// (Phase 3 slice 3f): one definition in listings/utils/intake-fields.ts.
+const parseImageUrls = parsePhotoUrls;
 
 function mapListingStatus(
   listing: ListingRecord,

@@ -9,6 +9,15 @@ import { TeamsService } from '../teams/teams.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { listingVerticalFilter } from './utils/listing-vertical-filter.js';
 import { AutomotiveAccessScopeService } from '../auth/automotive-access-scope.service.js';
+import {
+  computeMissingFields,
+  ENRICHMENT_STATUS_SQL,
+  enrichmentStatusFromState,
+  MISSING_FIELD_COUNT_SQL,
+  parsePhotoUrls,
+  PHOTO_COUNT_SQL,
+  type EnrichmentStatus,
+} from './utils/intake-fields.js';
 
 /* ── Simple in-memory cache ───────────────────────────────── */
 interface CacheEntry<T> {
@@ -89,6 +98,21 @@ export interface SearchItem {
   relevanceScore: number | null;
   /** Headline with <mark> tags around matched terms */
   titleHighlight: string | null;
+  /** Workbench columns, only with `include=intake` (Phase 3 slice 3f). */
+  intake?: IntakeFields | null;
+}
+
+/** The Intake view's per-row columns (`include=intake`). */
+export interface IntakeFields {
+  origin: string | null;
+  weight: number | null;
+  version: number | null;
+  photoCount: number;
+  missingFields: string[];
+  enrichmentStatus: EnrichmentStatus;
+  failureReason: string | null;
+  fitmentCount: number;
+  pipelineJobStatus: string | null;
 }
 
 export type CatalogListingStatus =
@@ -180,6 +204,73 @@ const PUBLISHED_SQL = `(
 )`;
 
 const HAS_IMAGE_SQL = `(r."itemPhotoUrl" IS NOT NULL AND r."itemPhotoUrl" != '')`;
+
+const HAS_CHANNEL_INSTANCE_SQL = `(SELECT EXISTS(SELECT 1 FROM listing_channel_instances lci WHERE lci.listing_id = r.id AND lci.sync_status = 'synced'))`;
+
+const HAS_EBAY_PUBLISHED_SQL = `(SELECT EXISTS(SELECT 1 FROM ebay_published_listings epl WHERE epl.sku = r."customLabelSku" AND epl.listing_status = 'active' AND r."ebayListingId" IS NOT NULL AND r."ebayListingId" != ''))`;
+
+/** Fitment count the workbench showed: max(part_fitments rows, catalogue fitment entries). */
+const FITMENT_COUNT_SQL = `GREATEST(
+  (SELECT COUNT(*) FROM part_fitments f WHERE f.listing_id = r.id),
+  COALESCE((
+    SELECT MAX(CASE WHEN jsonb_typeof(cp.fitment_data) = 'array' THEN jsonb_array_length(cp.fitment_data) ELSE 0 END)
+    FROM catalog_products cp WHERE cp.sku = r."customLabelSku"
+  ), 0)
+)::int`;
+
+const RELEVANCE_SQL = `GREATEST(
+  ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), websearch_to_tsquery('english', :q), 32),
+  ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), to_tsquery('english', :prefixQ), 32)
+)`;
+
+const SKU_BOOST_SQL = `CASE WHEN LOWER(r."customLabelSku") = LOWER(:q) THEN 100
+  WHEN LOWER(r."customLabelSku") LIKE LOWER(:qPrefix) THEN 50
+  ELSE 0
+END`;
+
+/**
+ * The list's text match: full text, exact/prefix SKU, fuzzy title/SKU
+ * (similarity), and an ILIKE fallback for rows without a searchVector.
+ * Unchanged by slice 3f. Trigram indexes were tried on a copy of prod
+ * (2026-12-19): at the 0.15 title threshold the title index returns ~25k
+ * candidate rows to recheck, so a typed search was no faster. Making it fast
+ * needs a search behaviour change (higher threshold or word similarity).
+ */
+function textMatchWhere(q: string): {
+  sql: string;
+  params: Record<string, string>;
+} {
+  const prefixTerms = q
+    .replace(/[^\w\s-]/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => `${t}:*`)
+    .join(' & ');
+  return {
+    sql: `(
+      r."searchVector" @@ websearch_to_tsquery('english', :q)
+      OR r."searchVector" @@ to_tsquery('english', :prefixQ)
+      OR LOWER(r."customLabelSku") = LOWER(:q)
+      OR LOWER(r."customLabelSku") LIKE LOWER(:qPrefix)
+      OR COALESCE(similarity(COALESCE(r.title, ''), :q), 0) > 0.15
+      OR COALESCE(similarity(COALESCE(r."customLabelSku", ''), :q), 0) > 0.3
+      OR (
+        r."searchVector" IS NULL AND (
+          COALESCE(r.title, '') ILIKE :qContains ESCAPE '\\'
+          OR COALESCE(r."cBrand", '') ILIKE :qContains ESCAPE '\\'
+          OR COALESCE(r."customLabelSku", '') ILIKE :qContains ESCAPE '\\'
+          OR COALESCE(r."cManufacturerPartNumber", '') ILIKE :qContains ESCAPE '\\'
+        )
+      )
+    )`,
+    params: {
+      q,
+      prefixQ: prefixTerms || q,
+      qPrefix: `${q}%`,
+      qContains: `%${escapeForLike(q)}%`,
+    },
+  };
+}
 
 /** Catalog review and lifecycle holds make an automotive listing ineligible to publish. */
 const PUBLISH_BLOCKED_SQL = `EXISTS (
@@ -292,254 +383,257 @@ export class SearchService {
     const offset = Number(dto.offset ?? 0);
     const q = dto.q?.trim() || '';
     const hasQuery = q.length > 0;
-
-    const qb = this.repo.createQueryBuilder('r');
-    qb.leftJoin('teams', 'tm', 'tm.id = r.team_id');
-    qb.where('r."deletedAt" IS NULL');
-
-    /* -- Select columns ---------------------------------------- */
-    qb.select([
-      'r.id',
-      'r.customLabelSku',
-      'r.title',
-      'r.cBrand',
-      'r.cType',
-      'r.categoryId',
-      'r.categoryName',
-      'r.startPrice',
-      'r.quantity',
-      'r.conditionId',
-      'r.itemPhotoUrl',
-      'r.cManufacturerPartNumber',
-      'r.cOeOemPartNumber',
-      'r.location',
-      'r.format',
-      'r.sourceFileName',
-      'r.importedAt',
-      'r.description',
-      'r.cFeatures',
-      'r.pEpid',
-      'r.pUpc',
-      'r.marketplace',
-      'r.pipelineJobId',
-      'r.teamId',
-      'r.status',
-      'r.publishedAt',
-      'r.ebayListingId',
-      'r.shopifyProductId',
-      'r.shippingProfileName',
-    ]);
-    qb.addSelect('tm.name', 'teamName');
-    qb.addSelect('tm.color', 'teamColor');
-    qb.addSelect(
-      `(SELECT EXISTS(SELECT 1 FROM listing_channel_instances lci WHERE lci.listing_id = r.id AND lci.sync_status = 'synced'))`,
-      'hasChannelInstance',
-    );
-    qb.addSelect(
-      `(SELECT EXISTS(SELECT 1 FROM ebay_published_listings epl WHERE epl.sku = r."customLabelSku" AND epl.listing_status = 'active' AND r."ebayListingId" IS NOT NULL AND r."ebayListingId" != ''))`,
-      'hasEbayPublishedListing',
-    );
-    qb.addSelect(PUBLISH_BLOCKED_SQL, 'publishBlocked');
-
-    /* -- Full-text search scoring ------------------------------ */
-    if (hasQuery) {
-      // Build tsquery — websearch_to_tsquery for natural language input
-      // Also do prefix matching for search-as-you-type
-      const prefixTerms = q
-        .replace(/[^\w\s-]/g, '')
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((t) => `${t}:*`)
-        .join(' & ');
-
-      // Combined FTS: websearch OR prefix query (COALESCE: CSV-import rows may lack searchVector until trigger/backfill)
-      qb.addSelect(
-        `GREATEST(
-          ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), websearch_to_tsquery('english', :q), 32),
-          ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), to_tsquery('english', :prefixQ), 32)
-        )`,
-        'relevanceScore',
-      );
-
-      // Headline for title highlighting
-      qb.addSelect(
-        `ts_headline('english', COALESCE(r.title, ''),
-          websearch_to_tsquery('english', :q),
-          'StartSel=<mark>, StopSel=</mark>, MaxWords=60, MinWords=20, MaxFragments=1')`,
-        'titleHighlight',
-      );
-
-      // Exact SKU boost: if the query matches the SKU exactly, push it up
-      qb.addSelect(
-        `CASE WHEN LOWER(r."customLabelSku") = LOWER(:q) THEN 100
-              WHEN LOWER(r."customLabelSku") LIKE LOWER(:qPrefix) THEN 50
-              ELSE 0
-         END`,
-        'skuBoost',
-      );
-
-      // FTS + fuzzy + substring fallback (NULL searchVector: catalog CSV imports before DB trigger)
-      const qContains = `%${escapeForLike(q)}%`;
-      qb.andWhere(
-        `(
-          r."searchVector" @@ websearch_to_tsquery('english', :q)
-          OR r."searchVector" @@ to_tsquery('english', :prefixQ)
-          OR LOWER(r."customLabelSku") = LOWER(:q)
-          OR LOWER(r."customLabelSku") LIKE LOWER(:qPrefix)
-          OR COALESCE(similarity(COALESCE(r.title, ''), :q), 0) > 0.15
-          OR COALESCE(similarity(COALESCE(r."customLabelSku", ''), :q), 0) > 0.3
-          OR (
-            r."searchVector" IS NULL AND (
-              COALESCE(r.title, '') ILIKE :qContains ESCAPE '\\'
-              OR COALESCE(r."cBrand", '') ILIKE :qContains ESCAPE '\\'
-              OR COALESCE(r."customLabelSku", '') ILIKE :qContains ESCAPE '\\'
-              OR COALESCE(r."cManufacturerPartNumber", '') ILIKE :qContains ESCAPE '\\'
-            )
-          )
-        )`,
-      );
-
-      qb.setParameters({
-        q,
-        prefixQ: prefixTerms || q,
-        qPrefix: `${q}%`,
-        qContains,
-      });
-    }
-
-    /* -- Exact SKU match (highest priority) -------------------- */
-    if (dto.exactSku?.trim()) {
-      qb.andWhere('LOWER(r."customLabelSku") = LOWER(:exactSku)', {
-        exactSku: dto.exactSku.trim(),
-      });
-    }
-
-    /* -- Multi-select filters ---------------------------------- */
-    this.applyMultiFilters(qb, dto);
-    this.applyExtendedFilters(qb, dto);
-
-    /* -- Range filters ----------------------------------------- */
-    if (dto.minPrice != null) {
-      qb.andWhere(`${SAFE_PRICE} >= :minPrice`, { minPrice: dto.minPrice });
-    }
-    if (dto.maxPrice != null) {
-      qb.andWhere(`${SAFE_PRICE} <= :maxPrice`, { maxPrice: dto.maxPrice });
-    }
-
-    /* -- Boolean filters --------------------------------------- */
-    if (dto.hasImage === '1') {
-      qb.andWhere(`r."itemPhotoUrl" IS NOT NULL AND r."itemPhotoUrl" != ''`);
-    }
-    if (dto.hasPrice === '1') {
-      qb.andWhere(`r."startPrice" IS NOT NULL AND r."startPrice" != ''`);
-    }
-
-    /* -- Organization, vertical, and store access filter -------- */
-    const accessFilter = await this.buildStoreFilterSql(user);
-    if (accessFilter) qb.andWhere(accessFilter.sql, accessFilter.params);
-
-    /* -- Vertical filter (Auto Parts catalog sends vertical=automotive) -- */
-    const verticalFilter = listingVerticalFilter(dto.vertical);
-    if (verticalFilter) qb.andWhere(verticalFilter.sql, verticalFilter.params);
-
-    /* -- Team scope (membership + optional filter) ---------------- */
-    await this.applyTeamScope(qb, dto, user);
-
-    /* -- Sorting ----------------------------------------------- */
     const sort = dto.sort ?? (hasQuery ? 'relevance' : 'newest');
     const groupBySku = dto.groupBySku === '1';
+    const includeIntake = dto.include === 'intake';
+    const text = hasQuery ? textMatchWhere(q) : null;
+    const needsPipelineJoin =
+      splitFilter(dto.enrichment).length > 0 || sort.startsWith('enrichment_');
 
-    let raw: Record<string, any>[];
-    let total: number;
+    // Access scope is resolved before the (optional) transaction opens.
+    const accessFilter = await this.buildStoreFilterSql(user);
+    const verticalFilter = listingVerticalFilter(dto.vertical);
+    const teamScope = await this.resolveTeamScopeIds(dto, user);
 
-    if (groupBySku) {
-      /* -- SKU-grouped path -----------------------------------
-       * Collapse marketplace/SKU siblings into one row so `total`
-       * and pagination reflect unique SKUs, not raw listing rows.
-       * ROW_NUMBER picks the representative sibling; array_agg keeps
-       * every sibling marketplace for the badge. Ordering + paging
-       * happen in an outer query over the deduped set.
+    /** Every WHERE of this search, on a fresh query builder. */
+    const filtered = (repo: Repository<ListingRecord>) => {
+      const qb = repo.createQueryBuilder('r');
+      qb.leftJoin('teams', 'tm', 'tm.id = r.team_id');
+      if (needsPipelineJoin) {
+        qb.leftJoin('pipeline_jobs', 'pj', 'pj.id = r.pipeline_job_id');
+      }
+      qb.where('r."deletedAt" IS NULL');
+      if (text) qb.andWhere(text.sql, text.params);
+      if (dto.exactSku?.trim()) {
+        qb.andWhere('LOWER(r."customLabelSku") = LOWER(:exactSku)', {
+          exactSku: dto.exactSku.trim(),
+        });
+      }
+      this.applyMultiFilters(qb, dto);
+      this.applyExtendedFilters(qb, dto);
+      this.applyIntakeFilters(qb, dto);
+      if (dto.minPrice != null) {
+        qb.andWhere(`${SAFE_PRICE} >= :minPrice`, { minPrice: dto.minPrice });
+      }
+      if (dto.maxPrice != null) {
+        qb.andWhere(`${SAFE_PRICE} <= :maxPrice`, { maxPrice: dto.maxPrice });
+      }
+      if (dto.hasImage === '1') {
+        qb.andWhere(`r."itemPhotoUrl" IS NOT NULL AND r."itemPhotoUrl" != ''`);
+      }
+      if (dto.hasPrice === '1') {
+        qb.andWhere(`r."startPrice" IS NOT NULL AND r."startPrice" != ''`);
+      }
+      // Organization, vertical (Auto Parts sends vertical=automotive) and store access.
+      if (accessFilter) qb.andWhere(accessFilter.sql, accessFilter.params);
+      if (verticalFilter)
+        qb.andWhere(verticalFilter.sql, verticalFilter.params);
+      if (teamScope !== null) {
+        if (teamScope.length === 0) qb.andWhere('1 = 0');
+        else
+          qb.andWhere('r.team_id IN (:...teamScopeIds)', {
+            teamScopeIds: teamScope,
+          });
+      }
+      return qb;
+    };
+
+    /** The full item columns plus the per-row status checks. */
+    const selectFull = (qb: SelectQueryBuilder<ListingRecord>) => {
+      qb.select([
+        'r.id',
+        'r.customLabelSku',
+        'r.title',
+        'r.cBrand',
+        'r.cType',
+        'r.categoryId',
+        'r.categoryName',
+        'r.startPrice',
+        'r.quantity',
+        'r.conditionId',
+        'r.itemPhotoUrl',
+        'r.cManufacturerPartNumber',
+        'r.cOeOemPartNumber',
+        'r.location',
+        'r.format',
+        'r.sourceFileName',
+        'r.importedAt',
+        'r.description',
+        'r.cFeatures',
+        'r.pEpid',
+        'r.pUpc',
+        'r.marketplace',
+        'r.pipelineJobId',
+        'r.teamId',
+        'r.status',
+        'r.publishedAt',
+        'r.ebayListingId',
+        'r.shopifyProductId',
+        'r.shippingProfileName',
+        ...(includeIntake
+          ? [
+              'r.origin',
+              'r.weight',
+              'r.version',
+              'r.enrichmentStage',
+              'r.enrichmentLastFailureReason',
+              'r.startPriceNum',
+              'r.quantityNum',
+            ]
+          : []),
+      ]);
+      qb.addSelect('tm.name', 'teamName');
+      qb.addSelect('tm.color', 'teamColor');
+      qb.addSelect(HAS_CHANNEL_INSTANCE_SQL, 'hasChannelInstance');
+      qb.addSelect(HAS_EBAY_PUBLISHED_SQL, 'hasEbayPublishedListing');
+      qb.addSelect(PUBLISH_BLOCKED_SQL, 'publishBlocked');
+      if (text) {
+        qb.addSelect(RELEVANCE_SQL, 'relevanceScore');
+        qb.addSelect(
+          `ts_headline('english', COALESCE(r.title, ''),
+            websearch_to_tsquery('english', :q),
+            'StartSel=<mark>, StopSel=</mark>, MaxWords=60, MinWords=20, MaxFragments=1')`,
+          'titleHighlight',
+        );
+        qb.addSelect(SKU_BOOST_SQL, 'skuBoost');
+        qb.setParameters(text.params);
+      }
+      return qb;
+    };
+
+    const run = async (
+      repo: Repository<ListingRecord>,
+    ): Promise<{
+      // Raw rows keep TypeORM's `r_<column>` aliases; mapped to SearchItem below.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      raw: Record<string, any>[];
+      total: number;
+      marketplacesById: Map<string, unknown>;
+    }> => {
+      if (!groupBySku) {
+        /* -- Raw-row path (no SKU grouping) -------------------- */
+        const qb = selectFull(filtered(repo));
+        switch (sort) {
+          case 'relevance':
+            if (hasQuery) {
+              qb.orderBy('"skuBoost"', 'DESC');
+              qb.addOrderBy('"relevanceScore"', 'DESC');
+              qb.addOrderBy(`similarity(r.title, :q)`, 'DESC');
+            } else {
+              qb.orderBy('r.importedAt', 'DESC');
+            }
+            break;
+          case 'price_asc':
+            qb.orderBy(SAFE_PRICE, 'ASC', 'NULLS LAST');
+            break;
+          case 'price_desc':
+            qb.orderBy(SAFE_PRICE, 'DESC', 'NULLS LAST');
+            break;
+          case 'oldest':
+            qb.orderBy('r.importedAt', 'ASC');
+            break;
+          case 'title_asc':
+            qb.orderBy('r.title', 'ASC', 'NULLS LAST');
+            break;
+          case 'title_desc':
+            qb.orderBy('r.title', 'DESC', 'NULLS LAST');
+            break;
+          case 'sku_asc':
+            qb.orderBy('r."customLabelSku"', 'ASC', 'NULLS LAST');
+            break;
+          case 'sku_desc':
+            qb.orderBy('r."customLabelSku"', 'DESC', 'NULLS LAST');
+            break;
+          // team / condition / stock / status / ebay / image / Intake sorts are
+          // only implemented for the SKU-grouped path the catalog grid uses;
+          // other (ungrouped) callers fall back to newest-first.
+          case 'newest':
+          default:
+            qb.orderBy('r.importedAt', 'DESC');
+            break;
+        }
+        qb.addOrderBy('r.id', 'ASC'); // stable tie-breaker
+        qb.offset(offset).limit(limit);
+        qb.addSelect('COUNT(*) OVER()', 'totalCount');
+        const rows: Array<Record<string, unknown>> = await qb.getRawMany();
+        return {
+          raw: rows,
+          total: rows.length > 0 ? parseInt(String(rows[0].totalCount), 10) : 0,
+          marketplacesById: new Map<string, unknown>(),
+        };
+      }
+
+      /* -- SKU-grouped path (the catalog grid) -----------------
+       * Siblings of one SKU collapse into one row, so `total` and paging
+       * count unique SKUs. Step 1 picks the page on narrow rows: only the
+       * id, the sort key and the window functions, never descriptions or
+       * the per-row status checks. On prod (48k automotive rows) this took
+       * the default list from ~4.7 s (wide rows sorted on disk) to ~0.9 s.
+       * Step 2 loads the full columns for the page's rows only.
        * ----------------------------------------------------- */
-      qb.addSelect(
+      const inner = filtered(repo);
+      inner.select(['r.id', 'r.importedAt']);
+      this.addSortKeySelects(inner, sort, hasQuery);
+      if (text) inner.setParameters(text.params);
+      inner.addSelect(
         `ROW_NUMBER() OVER (PARTITION BY ${DEDUP_KEY} ORDER BY ${DEDUP_PREF})`,
         'rn',
       );
-      qb.addSelect(
+      inner.addSelect(
         `array_agg(r.marketplace) OVER (PARTITION BY ${DEDUP_KEY})`,
         'skuMarketplaces',
       );
-      if (hasQuery) {
-        qb.addSelect(`similarity(r.title, :q)`, 'titleSim');
-      }
-      if (sort === 'stock_asc' || sort === 'stock_desc') {
-        qb.addSelect(SAFE_QTY, 'sortQty');
-      }
-
-      const [innerSql, innerParams] = qb.getQueryAndParameters();
+      const [innerSql, innerParams] = inner.getQueryAndParameters() as [
+        string,
+        unknown[],
+      ];
       const orderSql = this.buildDedupOrderSql(sort, hasQuery);
       const offIdx = innerParams.length + 1;
       const limIdx = innerParams.length + 2;
-      const outerSql =
-        `SELECT sub.*, COUNT(*) OVER() AS "totalCount" ` +
-        `FROM (${innerSql}) sub ` +
-        `WHERE sub."rn" = 1 ` +
-        `ORDER BY ${orderSql} ` +
-        `OFFSET $${offIdx} LIMIT $${limIdx}`;
-
-      raw = await this.repo.query(outerSql, [...innerParams, offset, limit]);
-      total = raw.length > 0 ? parseInt(raw[0].totalCount, 10) : 0;
-    } else {
-      switch (sort) {
-        case 'relevance':
-          if (hasQuery) {
-            qb.orderBy('"skuBoost"', 'DESC');
-            qb.addOrderBy('"relevanceScore"', 'DESC');
-            qb.addOrderBy(`similarity(r.title, :q)`, 'DESC');
-          } else {
-            qb.orderBy('r.importedAt', 'DESC');
-          }
-          break;
-        case 'price_asc':
-          qb.orderBy(SAFE_PRICE, 'ASC', 'NULLS LAST');
-          break;
-        case 'price_desc':
-          qb.orderBy(SAFE_PRICE, 'DESC', 'NULLS LAST');
-          break;
-        case 'oldest':
-          qb.orderBy('r.importedAt', 'ASC');
-          break;
-        case 'title_asc':
-          qb.orderBy('r.title', 'ASC', 'NULLS LAST');
-          break;
-        case 'title_desc':
-          qb.orderBy('r.title', 'DESC', 'NULLS LAST');
-          break;
-        case 'sku_asc':
-          qb.orderBy('r."customLabelSku"', 'ASC', 'NULLS LAST');
-          break;
-        case 'sku_desc':
-          qb.orderBy('r."customLabelSku"', 'DESC', 'NULLS LAST');
-          break;
-        // team / condition / stock / status / ebay / image sorts are only
-        // implemented for the SKU-grouped path the catalog grid uses; other
-        // (ungrouped) callers fall back to newest-first.
-        case 'newest':
-        default:
-          qb.orderBy('r.importedAt', 'DESC');
-          break;
+      const pageRows: Array<{
+        id: string;
+        skuMarketplaces: unknown;
+        totalCount: string;
+      }> = await repo.query(
+        `SELECT sub."r_id" AS "id", sub."skuMarketplaces", COUNT(*) OVER() AS "totalCount" ` +
+          `FROM (${innerSql}) sub ` +
+          `WHERE sub."rn" = 1 ` +
+          `ORDER BY ${orderSql} ` +
+          `OFFSET $${offIdx} LIMIT $${limIdx}`,
+        [...innerParams, offset, limit],
+      );
+      if (pageRows.length === 0) {
+        return {
+          raw: [],
+          total: 0,
+          marketplacesById: new Map<string, unknown>(),
+        };
       }
-      qb.addOrderBy('r.id', 'ASC'); // stable tie-breaker
 
-      /* -- Pagination -------------------------------------------- */
-      qb.offset(offset).limit(limit);
+      const pageIds = pageRows.map((p) => p.id);
+      const full = selectFull(
+        repo
+          .createQueryBuilder('r')
+          .leftJoin('teams', 'tm', 'tm.id = r.team_id'),
+      );
+      full.where('r.id IN (:...pageIds)', { pageIds });
+      const fullRows: Array<Record<string, unknown>> = await full.getRawMany();
+      const byId = new Map(fullRows.map((row) => [String(row.r_id), row]));
+      return {
+        raw: pageIds.map((id) => byId.get(id)).filter(Boolean) as Array<
+          Record<string, unknown>
+        >,
+        total: parseInt(pageRows[0].totalCount, 10),
+        marketplacesById: new Map(
+          pageRows.map((p) => [p.id, p.skuMarketplaces]),
+        ),
+      };
+    };
+    const { raw, total, marketplacesById } = await run(this.repo);
 
-      /* -- Execute with window-function count -------------------- */
-      // Add COUNT(*) OVER() to get total in the same query — eliminates duplicate count query
-      qb.addSelect('COUNT(*) OVER()', 'totalCount');
-
-      raw = await qb.getRawMany();
-      total = raw.length > 0 ? parseInt(raw[0].totalCount, 10) : 0;
-    }
+    const intakeById = includeIntake
+      ? await this.loadIntakeFields(raw)
+      : new Map<string, IntakeFields>();
 
     // Map raw results into typed items
     const items: SearchItem[] = raw.map((row) => ({
@@ -565,7 +659,9 @@ export class SearchService {
       pEpid: row.r_pEpid ?? null,
       pUpc: row.r_pUpc ?? null,
       marketplace: row.r_marketplace ?? null,
-      marketplaces: parseSkuMarketplaces(row.skuMarketplaces),
+      marketplaces: groupBySku
+        ? parseSkuMarketplaces(marketplacesById.get(row.r_id))
+        : null,
       pipelineJobId: row.r_pipelineJobId ?? row.r_pipeline_job_id ?? null,
       teamId: row.r_teamId ?? row.r_team_id ?? null,
       teamName: row.teamName ?? null,
@@ -585,6 +681,7 @@ export class SearchService {
       }),
       relevanceScore: hasQuery ? parseFloat(row.relevanceScore ?? '0') : null,
       titleHighlight: hasQuery ? (row.titleHighlight ?? null) : null,
+      ...(includeIntake ? { intake: intakeById.get(row.r_id) ?? null } : {}),
     }));
 
     // Next cursor for infinite scroll
@@ -598,6 +695,186 @@ export class SearchService {
       queryTimeMs: Date.now() - start,
       items,
     };
+  }
+
+  /** Columns step 1 of the grouped path must carry for its ORDER BY. */
+  private addSortKeySelects(
+    qb: SelectQueryBuilder<ListingRecord>,
+    sort: string,
+    hasQuery: boolean,
+  ) {
+    const col = sort.replace(/_(asc|desc)$/, '');
+    switch (col) {
+      case 'relevance':
+        if (hasQuery) {
+          qb.addSelect(SKU_BOOST_SQL, 'skuBoost');
+          qb.addSelect(RELEVANCE_SQL, 'relevanceScore');
+          qb.addSelect(`similarity(r.title, :q)`, 'titleSim');
+        }
+        break;
+      case 'price':
+        qb.addSelect('r.startPrice');
+        break;
+      case 'title':
+        qb.addSelect('r.title');
+        break;
+      case 'sku':
+        qb.addSelect('r.customLabelSku');
+        break;
+      case 'team':
+        qb.addSelect('tm.name', 'teamName');
+        break;
+      case 'condition':
+        qb.addSelect('r.conditionId');
+        break;
+      case 'stock':
+        qb.addSelect(SAFE_QTY, 'sortQty');
+        break;
+      case 'ebay':
+        qb.addSelect('r.ebayListingId');
+        break;
+      case 'image':
+        qb.addSelect('r.itemPhotoUrl');
+        break;
+      case 'status':
+        qb.addSelect([
+          'r.status',
+          'r.publishedAt',
+          'r.ebayListingId',
+          'r.shopifyProductId',
+          'r.itemPhotoUrl',
+        ]);
+        qb.addSelect(HAS_CHANNEL_INSTANCE_SQL, 'hasChannelInstance');
+        qb.addSelect(HAS_EBAY_PUBLISHED_SQL, 'hasEbayPublishedListing');
+        qb.addSelect(PUBLISH_BLOCKED_SQL, 'publishBlocked');
+        break;
+      case 'location':
+        qb.addSelect(`LOWER(NULLIF(btrim(r.location), ''))`, 'sortLocation');
+        break;
+      case 'validation':
+        qb.addSelect(MISSING_FIELD_COUNT_SQL('r'), 'sortValidation');
+        break;
+      case 'enrichment':
+        qb.addSelect(
+          `(CASE ${ENRICHMENT_STATUS_SQL('r', 'pj')}
+            WHEN 'idle' THEN 0 WHEN 'ready' THEN 1 WHEN 'enriching' THEN 2
+            WHEN 'needs_review' THEN 3 WHEN 'completed' THEN 4 ELSE 5 END)`,
+          'sortEnrichment',
+        );
+        break;
+      case 'fitments':
+        qb.addSelect(FITMENT_COUNT_SQL, 'sortFitments');
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * The workbench columns for a page of rows (`include=intake`): photo count,
+   * missing fields, enrichment status, fitment count, pipeline job status.
+   * One query for the page; the rules come from listings/utils/intake-fields.
+   */
+  private async loadIntakeFields(
+    rows: Array<Record<string, unknown>>,
+  ): Promise<Map<string, IntakeFields>> {
+    const text = (v: unknown): string | null =>
+      v == null ? null : typeof v === 'string' ? v : String(v as number);
+    const num = (v: unknown): number | null =>
+      v == null || v === '' ? null : Number(v);
+    const ids = rows
+      .map((r) => text(r.r_id))
+      .filter((id): id is string => !!id);
+    if (ids.length === 0) return new Map();
+    const extra: Array<{
+      id: string;
+      pj_status: string | null;
+      pj_opt: string | null;
+      fitments: number | null;
+    }> = await this.repo.query(
+      `SELECT r.id, pj.status AS pj_status, pj.optimization_status AS pj_opt,
+              ${FITMENT_COUNT_SQL} AS fitments
+         FROM listing_records r
+         LEFT JOIN pipeline_jobs pj ON pj.id = r.pipeline_job_id
+        WHERE r.id = ANY($1::uuid[])`,
+      [ids],
+    );
+    const extraById = new Map(extra.map((e) => [e.id, e]));
+    const out = new Map<string, IntakeFields>();
+    for (const row of rows) {
+      const id = text(row.r_id);
+      if (!id) continue;
+      const e = extraById.get(id);
+      const photos = text(row.r_itemPhotoUrl);
+      const failureReason = text(row.r_enrichmentLastFailureReason);
+      const enrichmentStatus = enrichmentStatusFromState(
+        {
+          itemPhotoUrl: photos,
+          enrichmentStage: text(row.r_enrichmentStage),
+          enrichmentLastFailureReason: failureReason,
+        },
+        text(row.r_pipelineJobId) && e && (e.pj_status || e.pj_opt)
+          ? { status: e.pj_status, optimizationStatus: e.pj_opt }
+          : null,
+      );
+      out.set(id, {
+        origin: text(row.r_origin),
+        weight: num(row.r_weight),
+        version: num(row.r_version),
+        photoCount: parsePhotoUrls(photos).length,
+        missingFields: computeMissingFields({
+          title: text(row.r_title),
+          cBrand: text(row.r_cBrand),
+          cOeOemPartNumber: text(row.r_cOeOemPartNumber),
+          cManufacturerPartNumber: text(row.r_cManufacturerPartNumber),
+          itemPhotoUrl: photos,
+          startPrice: text(row.r_startPrice),
+          startPriceNum: num(row.r_startPriceNum),
+          quantity: text(row.r_quantity),
+          quantityNum: num(row.r_quantityNum),
+          categoryId: text(row.r_categoryId),
+          categoryName: text(row.r_categoryName),
+          description: text(row.r_description),
+        }),
+        enrichmentStatus,
+        failureReason:
+          enrichmentStatus === 'failed' || enrichmentStatus === 'needs_review'
+            ? failureReason
+            : null,
+        fitmentCount: Number(e?.fitments ?? 0),
+        pipelineJobStatus: e?.pj_status ?? null,
+      });
+    }
+    return out;
+  }
+
+  /** Intake filters (Phase 3 slice 3f): origin, missing photos, weight, enrichment. */
+  private applyIntakeFilters(
+    qb: SelectQueryBuilder<ListingRecord>,
+    dto: SearchQueryDto,
+  ) {
+    if (dto.origin) {
+      qb.andWhere('r.origin = :intakeOrigin', { intakeOrigin: dto.origin });
+    }
+    if (dto.missingPhotos === '1') {
+      qb.andWhere(`${PHOTO_COUNT_SQL('r')} < 2`);
+    }
+    if (dto.minWeight != null) {
+      qb.andWhere('r.weight >= :minWeight', { minWeight: dto.minWeight });
+    }
+    if (dto.maxWeight != null) {
+      qb.andWhere('r.weight <= :maxWeight', { maxWeight: dto.maxWeight });
+    }
+    const enrichment = splitFilter(dto.enrichment);
+    if (enrichment.length) {
+      // Needs `pj` joined; search() and dynamicFacets() join it when this filter is set.
+      qb.andWhere(
+        `${ENRICHMENT_STATUS_SQL('r', 'pj')} IN (:...intakeEnrichment)`,
+        {
+          intakeEnrichment: enrichment,
+        },
+      );
+    }
   }
 
   /* ──────────────────────────────────────────────────────────
@@ -799,10 +1076,16 @@ export class SearchService {
     const verticalFilter = listingVerticalFilter(dto.vertical);
     const teamScopeIds = await this.resolveTeamScopeIds(dto, user);
 
+    const needsPipelineJoin = splitFilter(dto.enrichment).length > 0;
     // Build base WHERE — same text-match rules as SearchService.search (FTS + SKU + ILIKE when vector null)
     const buildBaseQb = () => {
       const base = this.repo.createQueryBuilder('r');
+      if (needsPipelineJoin) {
+        base.leftJoin('pipeline_jobs', 'pj', 'pj.id = r.pipeline_job_id');
+      }
       base.where('r."deletedAt" IS NULL');
+      // Intake filters (slice 3f) narrow the facets the same way as the list.
+      this.applyIntakeFilters(base, dto);
       if (hasQuery) {
         const prefixTerms = q
           .replace(/[^\w\s-]/g, '')
@@ -851,7 +1134,8 @@ export class SearchService {
         base.andWhere(`${SAFE_PRICE} <= :maxPrice`, { maxPrice: dto.maxPrice });
       }
       if (storeFilter) base.andWhere(storeFilter.sql, storeFilter.params);
-      if (verticalFilter) base.andWhere(verticalFilter.sql, verticalFilter.params);
+      if (verticalFilter)
+        base.andWhere(verticalFilter.sql, verticalFilter.params);
       if (teamScopeIds !== null) {
         if (teamScopeIds.length === 0) {
           base.andWhere('1 = 0');
@@ -965,7 +1249,8 @@ export class SearchService {
       const statusArr = splitFilter(dto.catalogStatus);
       if (excludeDimension !== 'catalogStatus' && statusArr.length) {
         const clauses: string[] = [];
-        if (statusArr.includes('needs_review')) clauses.push(PUBLISH_BLOCKED_SQL);
+        if (statusArr.includes('needs_review'))
+          clauses.push(PUBLISH_BLOCKED_SQL);
         if (statusArr.includes('published')) {
           clauses.push(`(${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL})`);
         }
@@ -1463,6 +1748,23 @@ export class SearchService {
         return `${hasImage} ASC, ${tie}`;
       case 'image_desc':
         return `${hasImage} DESC, ${tie}`;
+      // Intake columns (slice 3f); keys come from addSortKeySelects().
+      case 'location_asc':
+        return `sub."sortLocation" ASC NULLS LAST, sub."r_importedAt" DESC, ${tie}`;
+      case 'location_desc':
+        return `sub."sortLocation" DESC NULLS LAST, sub."r_importedAt" DESC, ${tie}`;
+      case 'validation_asc':
+        return `sub."sortValidation" ASC, sub."r_importedAt" DESC, ${tie}`;
+      case 'validation_desc':
+        return `sub."sortValidation" DESC, sub."r_importedAt" DESC, ${tie}`;
+      case 'enrichment_asc':
+        return `sub."sortEnrichment" ASC, sub."r_importedAt" DESC, ${tie}`;
+      case 'enrichment_desc':
+        return `sub."sortEnrichment" DESC, sub."r_importedAt" DESC, ${tie}`;
+      case 'fitments_asc':
+        return `sub."sortFitments" ASC, sub."r_importedAt" DESC, ${tie}`;
+      case 'fitments_desc':
+        return `sub."sortFitments" DESC, sub."r_importedAt" DESC, ${tie}`;
       case 'newest':
       default:
         return `sub."r_importedAt" DESC, ${tie}`;

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 3f-1: the Catalog search takes over the workbench list's data (not released)
+
+- **New search parameters** (backend only; nothing on screen changes yet). `GET /api/listings/search` and its facets accept:
+  - `origin`, `missingPhotos=1`, `minWeight` / `maxWeight` and `enrichment`;
+  - the sorts `location_*`, `validation_*`, `enrichment_*` and `fitments_*`;
+  - `include=intake`, which adds photo count, missing fields, enrichment status, fitment count, weight and version to each row.
+
+  This is the data the Intake view (3f-2) needs to replace the Workbench tab.
+- **One definition:** missing-field, enrichment-status and photo rules moved from the workbench service to `listings/utils/intake-fields.ts`, used by both lists. The workbench's own list output is unchanged (compared on a prod copy).
+- **Faster Catalog list:** the SKU-grouped query picks the page on narrow rows, then loads full columns for that page only.
+  - **On prod:** the default Auto Parts list query takes ~0.9 s instead of 4.7 s.
+  - **On a local copy of prod data:** most sorts ran 2–3× faster.
+  - **Results:** identical for 24 request shapes (totals, rows, order).
+- **Not changed:** text search. Trigram indexes were tried and did not help; see KNOWN_ISSUES R33.
+- **Checked:**
+  - Typecheck.
+  - New unit tests for the shared rules and the DTO.
+  - Full backend jest: no new failures (the same 6 suites / 32 tests fail on main).
+  - Main and this branch run side by side on a copy of prod listing data: list and facet output compared.
+  - The Intake fields of 40 rows matched the workbench detail endpoint.
+  - The SQL versions of the rules matched the JS versions on all 92,565 live rows.
+
 ## 2026-12-20 — Phase 3 slice 3e: one product editor (released 2026-12-19 19:23 UTC: main `ec342dd7`, frontend `p3s3e-ec342dd7-20261219`)
 
 - **One editor:** `/auto-parts/catalog/products/:id` (`CatalogProductDetail`) is the only full product editor. Owner decision D4 (2026-12-20).

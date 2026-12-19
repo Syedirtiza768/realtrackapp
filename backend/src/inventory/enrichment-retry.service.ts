@@ -5,6 +5,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { ListingRecord } from '../listings/listing-record.entity.js';
 import { INLINE_ENRICH_STAGES } from './inventory-auto-trigger.service.js';
+import { PHOTO_IDENTITY_REVIEW_MARKERS } from '../listings/utils/intake-fields.js';
 
 export type EnrichmentFailureClass = 'transient' | 'permanent';
 
@@ -90,7 +91,11 @@ const PERMANENT_MARKERS = [
 ];
 
 /** UI-facing bucket for a failed listing's `enrichmentLastFailureReason`. */
-export type FailureUiClass = 'code_bug' | 'needs_data' | 'needs_review' | 'system';
+export type FailureUiClass =
+  | 'code_bug'
+  | 'needs_data'
+  | 'needs_review'
+  | 'system';
 
 /**
  * Markers within a `permanent_*`/`client_error_*` reason string that mean
@@ -107,11 +112,6 @@ const DATA_GAP_REASON_MARKERS = [
   'cannot_enrich',
   'validation_failed',
   'cannot_exceed',
-];
-
-const PHOTO_IDENTITY_REVIEW_MARKERS = [
-  'photos did not confirm this part number',
-  'part number could not be verified from photos',
 ];
 
 /**

@@ -15,6 +15,26 @@ describe('SearchQueryDto', () => {
     expect(await errorsFor({})).toEqual([]);
   });
 
+  it('accepts the Intake filters and sorts (slice 3f)', async () => {
+    expect(
+      await errorsFor({
+        origin: 'add_part',
+        missingPhotos: '1',
+        minWeight: '0.5',
+        maxWeight: '4',
+        enrichment: 'failed,needs_review',
+        include: 'intake',
+        sort: 'enrichment_desc',
+      }),
+    ).toEqual([]);
+    expect(await errorsFor({ origin: 'manual' })).toEqual(['origin']);
+    expect(await errorsFor({ enrichment: 'failed,; DROP' })).toEqual([
+      'enrichment',
+    ]);
+    expect(await errorsFor({ include: 'everything' })).toEqual(['include']);
+    expect(await errorsFor({ missingPhotos: '0' })).toEqual(['missingPhotos']);
+  });
+
   it('still validates sort against its allow-list', async () => {
     expect(await errorsFor({ sort: 'price_asc' })).toEqual([]);
     expect(await errorsFor({ sort: 'not_a_sort' })).toEqual(['sort']);

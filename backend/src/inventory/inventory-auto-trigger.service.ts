@@ -7,13 +7,9 @@ import { ListingRecord } from '../listings/listing-record.entity.js';
 import { PipelineJob } from '../ingestion/entities/pipeline-job.entity.js';
 import { EnrichmentRetryService } from './enrichment-retry.service.js';
 
-export type EnrichmentStatus =
-  | 'idle'
-  | 'ready'
-  | 'enriching'
-  | 'completed'
-  | 'needs_review'
-  | 'failed';
+export type { EnrichmentStatus } from '../listings/utils/intake-fields.js';
+import type { EnrichmentStatus } from '../listings/utils/intake-fields.js';
+import { enrichmentStatusFromState } from '../listings/utils/intake-fields.js';
 
 /** Inline enrichment stage values written to listing_records.enrichmentStage */
 export const INLINE_ENRICH_STAGES = {
@@ -47,17 +43,7 @@ const REENRICHABLE_STAGES = new Set<string>([
   ...INLINE_RUNNING_STAGES,
 ]);
 
-const RUNNING_PIPELINE_STATUSES = new Set([
-  'pending',
-  'uploading',
-  'vin_decode',
-  'category_mapping',
-  'enrichment',
-  'validation',
-  'output_generation',
-]);
-
-const RUNNING_OPTIMIZATION_STATUSES = new Set(['pending', 'running']);
+// Pipeline/optimization status rules live in listings/utils/intake-fields.ts.
 
 /**
  * Computes enrichment state + enqueues background auto-enrich jobs
@@ -93,47 +79,8 @@ export class InventoryAutoTriggerService {
     > & { enrichmentStage?: string | null },
     pipelineJob?: PipelineJob | null,
   ): EnrichmentStatus {
-    const stage = (listing as { enrichmentStage?: string | null })
-      .enrichmentStage;
-    if (stage) {
-      if (INLINE_RUNNING_STAGES.has(stage)) return 'enriching';
-      if (stage === INLINE_ENRICH_STAGES.COMPLETED) return 'completed';
-      if (stage === INLINE_ENRICH_STAGES.NEEDS_REVIEW) return 'needs_review';
-      if (stage === INLINE_ENRICH_STAGES.FAILED) {
-        return this.retryService.getFailureUiClass(
-          listing.enrichmentLastFailureReason,
-          this.parseImageUrls(listing.itemPhotoUrl).length,
-        ) === 'needs_review'
-          ? 'needs_review'
-          : 'failed';
-      }
-    }
-
-    if (pipelineJob) {
-      const optStatus = (pipelineJob as { optimizationStatus?: string })
-        .optimizationStatus;
-      if (optStatus) {
-        if (RUNNING_OPTIMIZATION_STATUSES.has(optStatus)) return 'enriching';
-        if (optStatus === 'completed') return 'completed';
-        if (optStatus === 'needs_review') return 'needs_review';
-        if (optStatus === 'failed') return 'failed';
-      }
-
-      if (pipelineJob.status === 'completed') return 'completed';
-      if (pipelineJob.status === 'failed') return 'failed';
-      if (
-        pipelineJob.status &&
-        RUNNING_PIPELINE_STATUSES.has(pipelineJob.status)
-      ) {
-        return 'enriching';
-      }
-      return 'enriching';
-    }
-
-    const imageCount = this.parseImageUrls(listing.itemPhotoUrl).length;
-    if (imageCount >= 2) return 'ready';
-
-    return 'idle';
+    // One definition with the Catalog search's Intake columns (slice 3f).
+    return enrichmentStatusFromState(listing, pipelineJob);
   }
 
   async queryStatus(listingId: string): Promise<EnrichmentStatus> {
