@@ -28,7 +28,12 @@ The design is in `docs/audits/2026-12-19-phase3-slice3-design.md`.
   - Shared product fields live on `catalog_products` and sync to every SKU row.
   - Marketplace fields live on their own row.
   - One save API applies the rule on the server.
-- **Owner decisions:** price/quantity and title ownership (D1, D2) are open.
+- **Owner decisions (2026-12-19/20):** all five are taken; details are in the design doc.
+  - **D1:** price and quantity are shared per SKU, as a US-dollar base converted per currency.
+  - **D2:** titles and descriptions are kept per marketplace.
+  - **D3:** Catalog photo uploads do not start enrichment.
+  - **D4:** both old editors are retired, with redirects to the Catalog product editor.
+  - **D5:** in stock means quantity > 0. Quantities 1–2 are also tagged "low stock".
 
 ## 2026-12-19 — Bulk edits behave like single edits; they never touch live eBay listings
 

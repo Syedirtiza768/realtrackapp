@@ -135,7 +135,7 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 
 ## 5. Decisions
 
-**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`). 3c (`PATCH /api/listings/:id/product`) is merged (PR #74) and live since 16:28 UTC 2026-12-19 (`p3s3c-009a120b-20261219`).
+**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`). 3c (`PATCH /api/listings/:id/product`) is merged (PR #74) and live since 16:28 UTC 2026-12-19 (`p3s3c-009a120b-20261219`). 3d (one part detail panel) is merged (PR #76) and live since 19:04 UTC 2026-12-19 (frontend `p3s3d-1880a246-20261219`). D4 and D5 are decided; 3e and 3f can start.
 
 **Taken by the owner, 2026-12-19:**
 - **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version. They sit at Product level in §3.1.
@@ -147,9 +147,14 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 - **D3 Photos uploaded in the Catalog panel: no automatic enrichment.** Enrichment runs only when asked for (Intake view or a "Run enrichment" button).
 - **3a and 3b go first,** as one small PR.
 
-**Still open (recommended defaults, to confirm before 3e and 3f):**
-- **D4:** retire `ListingEditor` and `InventoryListingEditor`, with redirects. Recommended: yes.
-- **D5:** "In stock" means quantity > 0, Catalog's definition. Recommended: yes.
+**Taken by the owner, 2026-12-20 (before 3e and 3f):**
+- **D4 Retire both old editors.** 3e deletes `ListingEditor` (`/auto-parts/listings/:id/edit`: demo content, broken AI generate) and `InventoryListingEditor` (`/auto-parts/inventory/:id/edit`: no traffic, unlinked since 3d).
+  - **First:** their useful parts move into the Catalog product editor (`/auto-parts/catalog/products/:id`): editable per-marketplace tabs, the 409 "changed while you were editing" message and the History link.
+  - **Then:** both old routes redirect there.
+- **D5 "In stock" means quantity > 0** (Catalog's rule), used by the merged list in 3f.
+  - **Low stock kept:** quantities 1–2 also carry a "low stock" tag and filter, so the Workbench's low-stock view is not lost.
+  - **Out of stock** is quantity 0.
+  - **Replaces** the Workbench's `quantityNum > 2` = in stock (`inventory-workbench.service.ts`).
 
 Original questions:
 
