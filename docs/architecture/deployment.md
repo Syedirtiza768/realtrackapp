@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 1: Bulk Actions folded into Catalog (2026-12-19 14:34 UTC, PR #67, main `a0f00491`) — current backend and frontend
+## Phase 3 slice 5: one Add products entry (2026-12-19 14:44 UTC, PR #68, main `49934c6f`) — current frontend
+
+**Frontend `p3s5-49934c6f-20261219`** (14:44:16 UTC) = `p3s1-a0f00491` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64 through #68. A rebuild without #68 matched all 198 live bundle hashes.
+- After normalisation, only the entry bundle (`index-DJYciSI8.js`) changes. 199 assets, `nginx -t` OK, config diff is the image line only.
+
+**Backend** unchanged (`p3s1-a0f00491`).
+
+**Smoke checks:** `/auto-parts`, `/auto-parts/listings/new`, `/auto-parts/pipeline`, `/fashion`, the OAuth discovery page and `/api/health` all return 200. The live entry bundle has the tab bar and the "Add products" menu entry.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s5-49934c6f-20261219/` (`rollback.sh` → frontend p3s1-a0f00491).
+
+## Phase 3 slice 1: Bulk Actions folded into Catalog (2026-12-19 14:34 UTC, PR #67, main `a0f00491`) — current backend; frontend superseded by p3s5-49934c6f
 
 **Backend `p3s1-a0f00491-20261219`** (14:34:20 UTC) = `phase2-83caf6e0` + 10 compiled files:
 - `listings.service`, `dto/bulk-update.dto`, the new `utils/bulk-price`, and `rbac/permission-registry` (the `bulk-actions` sidebar key was removed).

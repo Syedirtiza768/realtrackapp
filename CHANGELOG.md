@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 5: one "Add products" entry for the three intake pages (not released)
+## 2026-12-19 — Phase 3 slice 5: one "Add products" entry for the three intake pages (released 14:44 UTC: main `49934c6f`, frontend `p3s5-49934c6f-20261219`)
 
 - **Tab bar:** Add Part, Pipeline and CSV Import now share one tab bar: One part, Spreadsheet pipeline and Catalogue file import, each with a one-line hint on when to use it, plus a link to Image Drive. It is `components/add-products/AddProductsLayout.tsx`.
 - **Menu:** the three menu entries became one **Add products** item in the Products group, and the separate "Add products" group is gone.
