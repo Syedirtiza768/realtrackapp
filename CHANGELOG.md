@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-20 — Phase 3 slice 3e: one product editor (not released)
+
+- **One editor:** `/auto-parts/catalog/products/:id` (`CatalogProductDetail`) is the only full product editor. Owner decision D4 (2026-12-20).
+- **Retired, with redirects to it:**
+  - `ListingEditor` (`/auto-parts/listings/:id/edit`): demo placeholder content and a broken AI generate.
+  - `InventoryListingEditor` (`/auto-parts/inventory/:id/edit`): no traffic in 14 days, unlinked since 3d.
+  - Their helpers: `MarketplaceVersionEditor`, `StorePolicySelector`, `PublishActionBar`, `lib/listingGenerationApi.ts`, and `useListingEditor` / `useSaveListingEditor` in `lib/inventoryApi.ts`.
+- **Moved into the product editor:**
+  - **One tab per marketplace version,** always shown (US/AU/DE); the Edit button names the version ("Edit AU version").
+  - **Condition** is editable per version. It is sent as `listing.conditionId` in `PATCH /api/listings/:id/product`, and the preview shows it.
+  - **History (US/AU/DE)** link to `/auto-parts/listings/:id/history` for the version shown.
+  - **"Someone else saved this version" (409):** the message now has a **Reload latest** button. It fetches the latest version and keeps your edits in the form, so the next save uses the new version number.
+- **Safer editing:**
+  - **Tab lock:** while there are unsaved edits, the other marketplace tabs are locked. Before, switching tabs mid-edit sent the edits to the other version.
+  - **Field-ownership hint:** a note in edit mode says which fields belong to this version and which are shared by every version (price typed in this version's currency).
+  - **Permissions:** the Edit button needs `listings.update`. Without `catalog.update`, a change to brand, part numbers or other shared specifics is stopped before saving, with a message, instead of a server 403.
+- **Frontend only.** The backend editor endpoints (`GET/PUT /api/inventory/:id/editor`, `POST /api/inventory/:id/publish`) have no UI caller any more and are listed in `docs/context/KNOWN_ISSUES.md` for removal with 3f.
+- **Checked:**
+  - Typecheck and production build.
+  - **Browser against a mock API:**
+    - both old URLs redirect;
+    - an AU edit saves condition and title to the AU row only, with the US tab locked meanwhile;
+    - a forced 409 shows Reload latest, and the retry goes out with the new version;
+    - without `catalog.update`, a brand edit is stopped before any request.
+
 ## 2026-12-19 — AU/DE prices: inline-enrich converts, prod rows repaired (released 16:37 UTC: main `969787d7`, backend `aude-969787d7-20261219`)
 
 - **Bug fix, inline enrichment (`InventoryWorkbenchService.inlineEnrichListing`):** an AU or DE version made from the US intake row copied the US price unconverted. It now stores the US-dollar base converted at the Seller Hub rates (AU ×1.55, DE ×0.92) through the new `marketplacePriceFields` helper in `backend/src/listings/utils/marketplace-price.ts`; with no base price or no known rate it leaves the price empty instead of copying the US number. AU/DE generation there is still switched off (`MARKETPLACES = ['US']`), so this only matters once it is switched back on.

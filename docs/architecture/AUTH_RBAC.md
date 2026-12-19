@@ -260,7 +260,7 @@ if (can('listings.delete')) { /* show delete button */ }
 
 // Route
 <ProtectedRoute permissions={['listings.create']}>
-  <ListingEditor />
+  <SingleListingPipeline />
 </ProtectedRoute>
 ```
 

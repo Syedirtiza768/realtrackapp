@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Send, Save, Loader2, Store as StoreIcon, Globe, CheckCircle2, XCircle, AlertTriangle, Pencil, GripVertical, X, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Send, Save, Loader2, Store as StoreIcon, Globe, CheckCircle2, XCircle, AlertTriangle, Pencil, GripVertical, X, Image as ImageIcon, History, RefreshCw } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable';
@@ -17,7 +17,8 @@ import ImageZoom from '../ui/ImageZoom';
 import ProfileSelectors from './ProfileSelectors';
 import { EMPTY_PROFILE_SELECTION, defaultProfileSelection, type ProfileSelection } from './profileUtils';
 import type { EbayListing } from '../../lib/ebayFileExchangeParser';
-import type { ListingDetail } from '../../types/search';
+import { CONDITION_MAP, conditionLabel, type ListingDetail } from '../../types/search';
+import { usePermissions } from '../../hooks/usePermissions';
 import type { Store } from '../../types/multiStore';
 import { EbayListingPreview } from '../preview/EbayPreviewPage';
 
@@ -49,6 +50,20 @@ function marketplaceIdToTab(mkt: string | null | undefined): string {
 function marketplaceBadge(mkt: string | null | undefined): string {
   return marketplaceIdToTab(mkt);
 }
+
+/** eBay condition ids offered when editing (CONDITION_MAP minus legacy aliases). */
+const CONDITION_OPTIONS = Object.entries(CONDITION_MAP).filter(([id]) => /^\d+$/.test(id));
+
+/**
+ * Fields shared by every marketplace version of the SKU (slice 3c). Saving
+ * them needs catalogue edit rights; the server refuses them otherwise.
+ */
+const SHARED_IDENTITY_FIELDS = ['brand', 'mpn', 'oemPartNumber', 'partType', 'placement', 'material', 'features', 'countryOfOrigin'] as const;
+
+const IDENTITY_FIELD_LABELS: Record<string, string> = {
+  brand: 'brand', mpn: 'part number', oemPartNumber: 'OE/OEM number', partType: 'type',
+  placement: 'placement', material: 'material', features: 'features', countryOfOrigin: 'country',
+};
 
 /* ── Hooks ────────────────────────────────────────────────── */
 
@@ -191,11 +206,15 @@ export default function CatalogProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { has: hasPermission } = usePermissions();
+  const canEditListing = hasPermission('listings.update');
+  const canEditCatalog = hasPermission('catalog.update');
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
   const [editMode, setEditMode] = useState(false);
   const [editedFields, setEditedFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveConflict, setSaveConflict] = useState(false);
   const [publishState, setPublishState] = useState<'idle' | 'publishing' | 'success' | 'failed'>('idle');
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishResult, setPublishResult] = useState<PublishResult | null>(null);
@@ -403,6 +422,7 @@ export default function CatalogProductDetail() {
     }
     setSaving(true);
     setSaveError(null);
+    setSaveConflict(false);
     try {
       // One save (PATCH /api/listings/:id/product, Phase 3 slice 3c) on the
       // marketplace tab being edited. The server puts each field where it
@@ -415,9 +435,17 @@ export default function CatalogProductDetail() {
       for (const k of ['title', 'description', 'shippingProfileName', 'returnProfileName', 'paymentProfileName'] as const) {
         if (editedFields[k] !== undefined) listingPart[k] = editedFields[k];
       }
+      if (editedFields.conditionId !== undefined) listingPart.conditionId = editedFields.conditionId;
       const productPart: Record<string, string> = {};
-      for (const k of ['brand', 'mpn', 'oemPartNumber', 'partType', 'placement', 'material', 'features', 'countryOfOrigin'] as const) {
+      for (const k of SHARED_IDENTITY_FIELDS) {
         if (editedFields[k] !== undefined) productPart[k] = editedFields[k];
+      }
+      const blockedIdentity = canEditCatalog ? [] : SHARED_IDENTITY_FIELDS.filter((k) => productPart[k] !== undefined);
+      if (blockedIdentity.length > 0) {
+        setSaveError(
+          `The ${blockedIdentity.map((k) => IDENTITY_FIELD_LABELS[k]).join(', ')} ${blockedIdentity.length > 1 ? 'are' : 'is'} shared by every marketplace version and need${blockedIdentity.length > 1 ? '' : 's'} catalogue edit rights. Undo ${blockedIdentity.length > 1 ? 'those edits' : 'that edit'} to save the rest.`,
+        );
+        return;
       }
       const price = editedFields.startPrice ?? editedFields.price;
       if (price !== undefined) productPart.startPrice = price.trim().replace(',', '.');
@@ -443,9 +471,10 @@ export default function CatalogProductDetail() {
       setEditMode(false);
     } catch (err) {
       const status = (err as { status?: number } | null)?.status;
+      setSaveConflict(status === 409);
       setSaveError(
         status === 409
-          ? 'This listing changed while you were editing. Reload the page, then apply your edits again.'
+          ? `Someone else saved the ${selectedMktTab} version while you were editing. Reload the latest version (your edits stay in the form), check them, then save again.`
           : err instanceof Error
             ? err.message
             : 'Failed to save changes',
@@ -457,9 +486,22 @@ export default function CatalogProductDetail() {
 
   const cancelEditing = () => {
     setSaveError(null);
+    setSaveConflict(false);
     setEditedFields({});
     setEditMode(false);
   };
+
+  // After a 409: fetch the latest versions but keep the edits in the form, so
+  // the next save goes against the new version number.
+  const reloadLatest = () => {
+    setSaveError(null);
+    setSaveConflict(false);
+    qc.invalidateQueries({ queryKey: ['listing', id] });
+    qc.invalidateQueries({ queryKey: ['marketplace-listings', sku] });
+  };
+
+  const hasUnsavedEdits = editMode && Object.keys(editedFields).length > 0;
+  const editedConditionId = editedFields.conditionId ?? currentListing?.conditionId ?? '';
 
   const handlePublish = async () => {
     if (!selectedStore || !currentListing || !id) return;
@@ -531,29 +573,43 @@ export default function CatalogProductDetail() {
 
   return (
     <div className="max-w-7xl mx-auto p-4 space-y-4">
-      <button
-        onClick={() => navigate('/auto-parts/catalog')}
-        className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-      >
-        <ArrowLeft size={16} />
-        Back to Catalog
-      </button>
+      <div className="flex items-center justify-between">
+        <button
+          onClick={() => navigate('/auto-parts/catalog')}
+          className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Back to Catalog
+        </button>
+        {currentListing?.id && hasPermission('listings.view') && (
+          <button
+            onClick={() => navigate(`/auto-parts/listings/${currentListing.id}/history`)}
+            className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+            title={`Revision history of the ${selectedMktTab} version`}
+          >
+            <History size={16} />
+            History ({selectedMktTab})
+          </button>
+        )}
+      </div>
 
       <div className="flex gap-4">
         <div className="flex-1 min-w-0">
           {/* Marketplace tab switcher + Edit toggle */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-1">
-              {!mktLoading && availableMkts.length > 1 && availableMkts.map((mkt) => (
+              {!mktLoading && availableMkts.map((mkt) => (
                 <button
                   key={mkt}
+                  disabled={hasUnsavedEdits && mkt !== selectedMktTab}
+                  title={hasUnsavedEdits && mkt !== selectedMktTab ? `Save or cancel your ${selectedMktTab} edits first` : `${mkt} version`}
                   onClick={() => {
                     setSelectedMktTab(mkt);
                     setPublishState('idle');
                     setPublishError(null);
                     setPublishResult(null);
                   }}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     selectedMktTab === mkt
                       ? 'bg-blue-600 text-white shadow-sm'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -564,7 +620,7 @@ export default function CatalogProductDetail() {
                 </button>
               ))}
             </div>
-            {preview && (
+            {preview && canEditListing && (
               <button
                 onClick={() => {
                   if (editMode) {
@@ -580,7 +636,7 @@ export default function CatalogProductDetail() {
                 }`}
               >
                 <Pencil size={12} />
-                {editMode ? 'Done Editing' : 'Edit'}
+                {editMode ? 'Done Editing' : `Edit ${selectedMktTab} version`}
               </button>
             )}
           </div>
@@ -602,8 +658,38 @@ export default function CatalogProductDetail() {
                   </span>
                 </div>
               )}
+              {editMode && (
+                <div className="mb-3 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/20 px-3 py-2.5 space-y-2">
+                  <p className="text-xs text-slate-700 dark:text-slate-300">
+                    <span className="font-medium">Editing the {selectedMktTab} version.</span>{' '}
+                    Title, description, condition and policies save to this version only
+                    {selectedMktTab === 'US' ? ' (and to the product master)' : ''}.
+                    Price, quantity, brand and part numbers are shared by every version of the SKU; a price typed here is in this
+                    version&apos;s currency and is converted for the others.
+                    {!canEditCatalog && ' Changing the shared brand and part numbers needs catalogue edit rights.'}
+                  </p>
+                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    Condition
+                    <select
+                      value={editedConditionId}
+                      onChange={(e) => handleFieldChange('conditionId', e.target.value)}
+                      className="bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
+                    >
+                      {!editedConditionId && <option value="">— Not set —</option>}
+                      {editedConditionId && !CONDITION_OPTIONS.some(([cid]) => cid === editedConditionId) && (
+                        <option value={editedConditionId}>{editedConditionId}</option>
+                      )}
+                      {CONDITION_OPTIONS.map(([cid, label]) => (
+                        <option key={cid} value={cid}>{label} ({cid})</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               <EbayListingPreview
-                listing={preview}
+                listing={editedFields.conditionId !== undefined
+                  ? { ...preview, conditionId: editedFields.conditionId, conditionLabel: conditionLabel(editedFields.conditionId) }
+                  : preview}
                 editable={editMode}
                 onFieldChange={handleFieldChange}
                 editedFields={editedFields}
@@ -612,9 +698,21 @@ export default function CatalogProductDetail() {
               />
               {/* Floating save/cancel bar when editing */}
               {editMode && (
-                <div className="sticky bottom-0 z-10 mt-4 -mx-4 px-4 py-3 bg-slate-900/95 backdrop-blur border-t border-slate-700 flex items-center justify-end gap-3 rounded-b-lg">
+                <div className="sticky bottom-0 z-10 mt-4 -mx-4 px-4 py-3 bg-slate-900/95 backdrop-blur border-t border-slate-700 flex flex-wrap items-center justify-end gap-3 rounded-b-lg">
                   {saveError && (
-                    <p role="alert" className="mr-auto text-sm text-red-300">{saveError}</p>
+                    <div role="alert" className="basis-full flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-red-300">
+                      <span className="min-w-0 flex-1">{saveError}</span>
+                      {saveConflict && (
+                        <button
+                          onClick={reloadLatest}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-400/60 text-red-200 hover:bg-red-900/30"
+                          title="Loads the latest version; your edits stay in the form"
+                        >
+                          <RefreshCw size={12} />
+                          Reload latest
+                        </button>
+                      )}
+                    </div>
                   )}
                   <button
                     onClick={cancelEditing}

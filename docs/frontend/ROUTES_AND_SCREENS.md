@@ -47,10 +47,10 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/auto-parts` | `Dashboard` inside `Shell` | `dashboard.view` | Canonical Auto Parts / automotive application landing page |
 | `/listings/new` | `SingleListingPipeline` | `listings.create` | **Add Part** — GridConnect-style intake: part type (OEM/Aftermarket/Salvage), condition (New/Used), brand, part #, price, qty → unidentified draft. Add at least two photos in Inventory before automatic identification; photo-less drafts are not assigned a guessed part title. |
 | `/listings/new` | `SingleListingPipeline` | `listings.create` | **Add Part** — GridConnect-style intake: part type (OEM/Aftermarket/Salvage), condition (New/Used), brand, vehicle make, part #, price, qty → unidentified draft. The draft save does not wait on optional Image Drive lookup; fetched images attach in the background only if the listing is still photo-less. Add at least two photos in Inventory before automatic identification; photo-less drafts are not assigned a guessed part title. A 45-second client timeout tells operators to check Inventory before retrying. |
-| `/listings/:id/edit` | `ListingEditor` | `listings.update` | Edit listing |
+| `/listings/:id/edit` | redirect → `/catalog/products/:id` | — | Retired 2026-12-20 (slice 3e): the old `ListingEditor` was removed; the URL opens the product editor |
 | `/listings/:id/history` | `RevisionHistory` | `listings.view` | View revisions |
 | `/catalog` | `CatalogManager` | `catalog.view` | Table-first catalog ops: quick filters, team badges, workflow status including manual-review holds, bulk publish/policies; held rows are excluded from Ready to Publish and rejected by single/bulk publish; row title opens inventory summary modal |
-| `/catalog/products/:id` | `CatalogProductDetail` | `catalog.view` | Full product editor: WYSIWYG preview, images, multi-marketplace, publish |
+| `/catalog/products/:id` | `CatalogProductDetail` | `catalog.view` (editing: `listings.update`; shared brand/part numbers: `catalog.update`) | **The one full product editor** (since slice 3e): WYSIWYG preview, one tab per marketplace version (US/AU/DE), per-version title, description, condition and policies, shared price/quantity/specifics, images, History link, publish. Accepts a listing id or a catalog product id |
 | `/catalog/import` | `CatalogImportDashboard` | `catalog.import` | CSV import with an explicit Automotive, Business & Industrial, or Fashion vertical selector; vertical is sent with the upload |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
 | `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
@@ -93,12 +93,25 @@ deliberately vertical-scoped: eBay category, review status, stock, and only
 populated B&I attributes. It does not render automotive make/model/fitment
 controls or empty legacy import/location/condition facets.
 
+### One product editor (2026-12-20, Phase 3 slice 3e)
+
+- **One editor:** `CatalogProductDetail` (`/auto-parts/catalog/products/:id`) is the only full product editor (decision D4).
+- **Redirects:** `/auto-parts/listings/:id/edit` and `/auto-parts/inventory/:id/edit` redirect to it (`RedirectToProductEditor` in `src/App.tsx`). The id may be a listing id or a catalog product id.
+- **Tabs:** one per marketplace version. The open tab is the version a save goes to: one `PATCH /api/listings/:id/product` on that row.
+- **Field ownership** (slice 3c):
+  - Title, description, condition and policies belong to that version.
+  - Price, quantity, brand, part numbers and other specifics are shared by every version. A price is typed in the tab's currency.
+- **Locked tabs:** while edits are unsaved, the other tabs are locked.
+- **Permissions:** editing needs `listings.update`. Shared specifics also need `catalog.update`; without it the editor stops the save and says why.
+- **409:** shows **Reload latest**. It refetches the versions and keeps the edits in the form.
+- **History** opens `/auto-parts/listings/:id/history` for the version shown.
+
 ### Automotive modal image mutations
 
 **One detail panel (2026-12-19, Phase 3 slice 3d):** `CatalogInventoryDetailModal` is the part detail panel for both Catalog and Workbench (`InventoryManager`); the old Workbench panel `inventory/InventoryDetailModal` is removed.
 - Its `ListingInsightsSection` adds what only the Workbench panel had: part numbers and description, readiness (missing fields, AI enrichment status with **Run / Run again**, gated `inventory.enrich`), the US/AU/DE versions, the live eBay store listings (price in each site's currency), the pipeline job, and part fitments when the catalogue has none. It reads `GET /api/inventory/listings/:id/detail` and is hidden without `inventory.view`.
 - Photos uploaded from Workbench still start AI enrichment (`autoEnrichUploads`); from Catalog, enrichment runs only on request (D3).
-- The Workbench panel's "Open full editor" link to `/auto-parts/inventory/:id/edit` is gone; the panel links to the product editor. That route stays until decision D4.
+- The Workbench panel's "Open full editor" link to `/auto-parts/inventory/:id/edit` is gone; the panel links to the product editor. Since slice 3e (D4) that URL redirects to the product editor.
 
 The Auto Parts `CatalogInventoryDetailModal` receives a `listing_records` ID. Reorder/remove uses `PATCH /api/inventory/listings/:listingId/images/reorder`, while newly uploaded images use `PATCH /api/inventory/listings/:listingId/images` with uploaded asset IDs. At least two photos are required for part identification. The image-save endpoint queues one photo-first enrichment job; new images can restart a completed job. If photos do not confirm the entered part number, lookup fails closed and surfaces a review-needed error instead of falling back to seller listings. Later enrichment cannot overwrite photo-derived title, type, description, or MPN, and failed validation cannot write generated identity fields.
 The Auto Parts `CatalogInventoryDetailModal` receives a `listing_records` ID, which is the source of truth for its image list. The primary part photo is shown in a contain-fit frame; saved photos appear in the existing Product Images gallery lower in the modal, where authorized users can reorder, remove, upload, and copy URLs. Selecting a gallery thumbnail opens the full image viewer. There is no second thumbnail strip near the title, so the same saved photos are not repeated in two galleries. The shared `OptimizedImage` component sizes its image to the frame so `objectFit` is honored. Before appending uploaded assets with `PATCH /api/inventory/listings/:listingId/images`, the modal persists pending removals/reordering through `PATCH /api/inventory/listings/:listingId/images/reorder`; this prevents previously removed images from returning after refresh. Add Part saves the selected vehicle make but leaves product identity unassigned until at least two photos are available. Optional Image Drive lookup runs after the draft response and re-reads the listing before attaching photos, so it cannot replace a user upload made after save. The backend queues one photo-first enrichment job; new photos can restart a completed run. If photos do not confirm the part number, lookup fails closed and surfaces a review-needed error instead of falling back to seller listings. Inventory labels that case `Needs review`; `Needs photo` is limited to explicit missing-photo or photo-coverage errors. A failed AI quality gate cannot overwrite the photo-derived title, type, description, or MPN. The client stops waiting for a draft-save response after 45 seconds and prompts the operator to check Inventory before retrying to avoid duplicates.
@@ -131,7 +144,7 @@ POST /api/auth/logout (Redis token revocation + audit) → Clear localStorage �
 ### Route-level Protection
 ```tsx
 <ProtectedRoute permissions={['listings.create']}>
-  <ListingEditor />
+  <SingleListingPipeline />
 </ProtectedRoute>
 ```
 

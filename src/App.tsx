@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter as Router, Routes, Route, Outlet, Link, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet, Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Shell from './components/layout/Shell';
 import { AuthProvider, useAuth } from './components/auth/AuthContext';
@@ -15,6 +15,12 @@ import ProductsLayout from './components/catalog/ProductsLayout';
 import ProductDataLayout from './components/pim/ProductDataLayout';
 import AutoPartsStockLayout from './components/stock/AutoPartsStockLayout';
 
+/** Old editor URLs (/auto-parts/listings/:id/edit, /auto-parts/inventory/:id/edit) open the one product editor. */
+function RedirectToProductEditor() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={id ? `/auto-parts/catalog/products/${encodeURIComponent(id)}` : '/auto-parts/catalog'} replace />;
+}
+
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
 // The shell, providers, auth guard and landing page stay in the entry bundle.
 const Dashboard = lazy(() => import('./components/dashboard/Dashboard'));
@@ -25,7 +31,6 @@ const WhatsAppAssistantPage = lazy(() => import('./components/whatsapp/WhatsAppA
 // AI assistant (MCP) approvals: changes an assistant prepared wait here for the user (backend/src/mcp/mcp-approvals.controller.ts).
 const AiApprovalsPage = lazy(() => import('./components/ai-approvals/AiApprovalsPage'));
 
-const ListingEditor = lazy(() => import('./components/listings/ListingEditor'));
 const RevisionHistory = lazy(() => import('./components/listings/RevisionHistory'));
 const SingleListingPipeline = lazy(() => import('./components/listings/SingleListingPipeline'));
 
@@ -52,7 +57,6 @@ const PipelinePage = lazy(() => import('./components/pipeline/PipelinePage'));
 const EbayPreviewPage = lazy(() => import('./components/preview/EbayPreviewPage'));
 const InventoryManager = lazy(() => import('./components/inventory/InventoryManager'));
 const StockWorkspace = lazy(() => import('./components/stock/StockWorkspace'));
-const InventoryListingEditor = lazy(() => import('./components/inventory/InventoryListingEditor'));
 const LoginPage = lazy(() => import('./components/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./components/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./components/auth/ForgotPasswordPage'));
@@ -141,7 +145,10 @@ function AutoPartsRoutes() {
         <Route path="store-overview" element={protect('dashboard.view', <StoreOverviewPage vertical="automotive" />)} />
         <Route path="whatsapp" element={protect('whatsapp.view', <WhatsAppAssistantPage />)} />
         <Route path="listings/new" element={protect('listings.create', <AddProductsLayout><SingleListingPipeline /></AddProductsLayout>)} />
-        <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
+        {/* Phase 3 slice 3e: the old Listing editor and Inventory editor were retired;
+            their links open the one product editor (catalog/products/:id accepts a listing
+            or catalog product id). */}
+        <Route path="listings/:id/edit" element={<RedirectToProductEditor />} />
         <Route path="listings/:id/history" element={protect('listings.view', <RevisionHistory />)} />
         {/* Ingestion, Motors Intel (+ review queue), Automation and Templates were removed on
             2026-12-19 (never used on prod); old links land on the workspace home. */}
@@ -163,7 +170,7 @@ function AutoPartsRoutes() {
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
         <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
         <Route path="inventory" element={protect('inventory.view', <ProductsLayout><InventoryManager /></ProductsLayout>)} />
-        <Route path="inventory/:id/edit" element={<ProtectedRoute permissions={['inventory.view', 'listings.update']} mode="all" loginPath="/auto-parts/login"><InventoryListingEditor /></ProtectedRoute>} />
+        <Route path="inventory/:id/edit" element={<RedirectToProductEditor />} />
         {/* Warehouse stock (/api/stock) — shared StockWorkspace, also mounted under /fashion and /business-industrial */}
         <Route path="stock" element={protect('stock.view', <AutoPartsStockLayout><StockWorkspace vertical="automotive" /></AutoPartsStockLayout>)} />
         <Route path="published-listings" element={protect('published_listings.view', <PublishedListingsPage />)} />

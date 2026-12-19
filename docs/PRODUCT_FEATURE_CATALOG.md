@@ -94,7 +94,7 @@ RealTrackApp is a **multi-channel automotive parts listing and operations platfo
 | `/` | Dashboard |
 | `/ingestion` | Ingestion manager |
 | `/motors`, `/motors/upload`, `/motors/review`, `/motors/:id` | Motors Intelligence |
-| `/listings/new`, `/listings/:id/edit`, `/listings/:id/history` | Listing editor & revision history |
+| `/listings/new`, `/listings/:id/history` (`/listings/:id/edit` redirects to `/catalog/products/:id`) | Add a part & revision history |
 | `/fitment`, `/fitment/vin` | Fitment & VIN listings |
 | `/catalog`, `/catalog/import` | Catalog & CSV import |
 | `/inventory` | Inventory manager |

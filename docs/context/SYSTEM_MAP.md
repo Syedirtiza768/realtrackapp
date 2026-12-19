@@ -109,7 +109,6 @@ src/components/
 | `publishApi.ts` | Publish operations API |
 | `pipelineApi.ts` | Pipeline API |
 | `imageDriveApi.ts` | Image Drive folder/file APIs and chunked folder-tree uploads |
-| `listingGenerationApi.ts` | AI listing generation API |
 | `rbacApi.ts` | RBAC admin API |
 | `clientBrandingApi.ts` | Client branding API |
 | `searchApi.ts` | Search API |

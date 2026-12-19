@@ -103,12 +103,12 @@ src/components/
 ├── dashboard/          # Dashboard
 │   └── Dashboard.tsx
 ├── listings/           # Listings
-│   ├── ListingEditor.tsx
 │   └── RevisionHistory.tsx
 ├── catalog/            # Catalog
 │   ├── CatalogManager.tsx      # Table-first search + bulk ops
 │   ├── CatalogInventoryDetailModal.tsx  # The one part detail panel (Catalog AND Workbench since 2026-12-19, slice 3d); photo zoom uses image proxy; links to product editor
 │   ├── ListingInsightsSection.tsx  # Panel section: part numbers, readiness + AI enrichment run/retry, marketplace versions, live store listings, pipeline job (replaces inventory/InventoryDetailModal)
+│   ├── CatalogProductDetail.tsx  # The one full product editor (/catalog/products/:id, slice 3e): per-marketplace tabs, condition, History, 409 reload, publish
 │   ├── CatalogTable.tsx
 │   ├── CatalogFilterBar.tsx
 │   ├── CatalogBulkBar.tsx
@@ -181,7 +181,6 @@ src/components/
 | `publishApi.ts` | Publishing | `/api/channels/ebay` |
 | `pipelineApi.ts` | Pipeline | `/api/pipeline` |
 | `imageDriveApi.ts` | Image Drive folder/file CRUD, flat uploads, and chunked folder-tree uploads | `/api/image-drive` |
-| `listingGenerationApi.ts` | AI generation | `/api/listings` |
 | `rbacApi.ts` | RBAC admin | `/api/rbac` |
 | `clientBrandingApi.ts` | Client branding | `/api/client-settings` |
 | `searchApi.ts` | Search | `/api/listings` |
