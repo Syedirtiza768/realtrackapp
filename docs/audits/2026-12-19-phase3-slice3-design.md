@@ -135,7 +135,7 @@ The panel is keyed on `listing_records.id`. It resolves the product once, with a
 
 ## 5. Decisions
 
-**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`). 3c is built on `feat/phase3-3c-save-api`: `PATCH /api/listings/:id/product`.
+**Status:** 3a and 3b are merged (PR #73) and live since 15:52 UTC 2026-12-19 (`p3s3a-38164438-20261219`). 3c (`PATCH /api/listings/:id/product`) is merged (PR #74) and live since 16:28 UTC 2026-12-19 (`p3s3c-009a120b-20261219`).
 
 **Taken by the owner, 2026-12-19:**
 - **D1 Price and quantity: shared per SKU.** One price and quantity for every marketplace version. They sit at Product level in §3.1.
