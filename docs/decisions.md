@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-19 — AU/DE versions never hold the raw US price
+
+- **Rule:** every AU/DE `listing_records` row made from a US row stores the US-dollar base converted (AU ×1.55, DE ×0.92, `marketplacePriceFields` in `backend/src/listings/utils/marketplace-price.ts`). With no base price or no known rate the price is left empty, not copied: an empty price blocks publishing, a US number in AUD would publish 35 % too cheap.
+- **Why:** inline enrichment (`InventoryWorkbenchService.inlineEnrichListing`) copied the US number. 590 prod AU rows from July 2026 were born that way, plus 34 Audi drafts from the 2026-07-01 Category-Listings files. They were repaired on prod on 2026-12-19 (backup `price_fix_backup_20261219`); the shared-price sync had only carried the wrong value along.
+- **Not solved:** the rate is per marketplace, not per store. K. Southern Cross Auto Parts - AU sells in USD on eBay AU, so ×1.55 is wrong for that store. AU/DE generation in inline enrichment is still off (`MARKETPLACES = ['US']`).
+
 ## 2026-12-19 — Bulk edits behave like single edits; they never touch live eBay listings
 
 - **What changed:** the bulk price/category/status edit moved into Catalog (Phase 3 slice 1). It now uses the same helpers as a single `PUT /api/listings/:id`: `applyDerivedNumericFields` and `syncSharedPriceQuantityToCatalogAndSiblings`.

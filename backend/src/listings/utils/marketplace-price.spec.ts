@@ -2,6 +2,7 @@ import {
   fromBasePrice,
   isPrimaryMarketplace,
   marketplaceMultiplier,
+  marketplacePriceFields,
   normaliseMarketplace,
   toBasePrice,
 } from './marketplace-price';
@@ -40,5 +41,30 @@ describe('marketplace price conversion', () => {
     for (const aud of [99.99, 12.34, 1550, 0.99]) {
       expect(fromBasePrice(toBasePrice(aud, 'AU'), 'AU')).toBeCloseTo(aud, 1);
     }
+  });
+
+  it('converts the US price when a marketplace version is created from it', () => {
+    expect(marketplacePriceFields('100', 100, 'AU')).toEqual({
+      startPrice: '155',
+      startPriceNum: 155,
+    });
+    // TypeORM returns numeric columns as strings
+    expect(marketplacePriceFields('19.99', '19.99', 'DE')).toEqual({
+      startPrice: '18.39',
+      startPriceNum: 18.39,
+    });
+    expect(marketplacePriceFields('59.99', null, 'AU').startPriceNum).toBe(92.98);
+    expect(marketplacePriceFields('59.99', '59.99', 'US')).toEqual({
+      startPrice: '59.99',
+      startPriceNum: 59.99,
+    });
+    expect(marketplacePriceFields(null, null, 'AU')).toEqual({
+      startPrice: null,
+      startPriceNum: null,
+    });
+    expect(marketplacePriceFields('100', 100, 'UK')).toEqual({
+      startPrice: null,
+      startPriceNum: null,
+    });
   });
 });

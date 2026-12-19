@@ -18,6 +18,7 @@ import {
 import { PartFitment } from '../fitment/entities/part-fitment.entity.js';
 import { PipelineJob } from '../ingestion/entities/pipeline-job.entity.js';
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
+import { marketplacePriceFields } from '../listings/utils/marketplace-price.js';
 import { Store } from '../channels/entities/store.entity.js';
 import { EbayListingChannel } from '../integrations/ebay/entities/ebay-listing-channel.entity.js';
 import { SingleListingFormService } from '../ingestion/services/single-listing-form.service.js';
@@ -1300,6 +1301,14 @@ export class InventoryWorkbenchService {
         continue;
       }
 
+      // Price is shared per SKU as a US-dollar base (listings/utils/marketplace-price.ts,
+      // Phase 3 slice 3): an AU/DE version stores it converted, never the raw US number.
+      const mktPrice = marketplacePriceFields(
+        baseListing.startPrice,
+        baseListing.startPriceNum,
+        mkt,
+      );
+
       const productData: Record<string, unknown> = {
         sku: baseListing.customLabelSku,
         brand: baseListing.cBrand,
@@ -1361,8 +1370,7 @@ export class InventoryWorkbenchService {
             partLookup.source === 'vision'
               ? baseListing.description
               : aiResult.description,
-          startPrice: baseListing.startPrice,
-          startPriceNum: baseListing.startPriceNum,
+          ...mktPrice,
           quantity: baseListing.quantity,
           quantityNum: baseListing.quantityNum,
           itemPhotoUrl: baseListing.itemPhotoUrl,
@@ -1414,8 +1422,7 @@ export class InventoryWorkbenchService {
           categoryName: mktCategory?.categoryName ?? baseListing.categoryName,
           title: baseListing.title,
           description: baseListing.description,
-          startPrice: baseListing.startPrice,
-          startPriceNum: baseListing.startPriceNum,
+          ...mktPrice,
           quantity: baseListing.quantity,
           quantityNum: baseListing.quantityNum,
           itemPhotoUrl: baseListing.itemPhotoUrl,
