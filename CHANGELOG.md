@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — MCP: revise live eBay listings after fitment changes; fitmentRows fix
+## 2026-12-19 — MCP: revise live eBay listings after fitment changes; fitmentRows fix (released 05:46 UTC: main `3dca173b`, backend and frontend `mcp4-3dca173b-20261219`)
 
 - **Live revise:** new routes `GET /api/ebay-fitment/products/:id/targets` and `POST /api/ebay-fitment/products/:id/revise` (`LiveFitmentReviseService`). They find a product's live listings (Omni channels and synced listings with the same SKU) and revise their vehicle compatibility in place (Inventory offer update or Trading ReviseItem, then a GetItem check). Never re-creates a listing; refuses with no validated fitment, or when the shared Trading pool would fall below 1,500 calls; needs `listings.revise` and `operate` store access.
 - **MCP:** `propose_fitment` takes `reviseLive: true` (live listings revised after the fitment is saved, one listing per call); new action tool `revise_live_fitment` for items changed earlier (≤ 300 listings per approval). The approval page lists the live listings to revise.
