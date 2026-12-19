@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 7: VIN lookup and Motors readiness move out of Tools (not released)
+## 2026-12-19 — Phase 3 slice 7: VIN lookup and Motors readiness move out of Tools (released 15:15 UTC: main `89b26e3a`, frontend `p3s7-89b26e3a-20261219`)
 
 - **VIN Lookup** becomes the **VIN lookup** tab next to Catalog and Workbench.
 - **Motors CSV filters** becomes the **Motors readiness** tab under Product data, next to the other readiness pages.
