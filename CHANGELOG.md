@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 3a/3b: Workbench access scope; PIM and My Store product links fixed (not released)
+
+- **Security fix (3a):** every `/api/inventory` route now checks organization, vertical and store access, the same rules as the Catalog endpoints.
+  - **Before:** the Workbench list, facets and filter lists checked team only. The detail, delete, bulk-delete, photo, donor-vehicle, enrichment, part-lookup, send-to-catalog/pipeline, stock-ledger, allocation and editor/publish routes checked nothing.
+  - **Effect:** the Auto Parts Workbench showed fashion and Business & Industrial rows (prod: 66,130 SKUs listed, 43,587 after the fix for a legacy-organization user). Its delete routes could soft-delete other organizations' rows.
+  - **Now:** a listing outside the user's scope answers 404, as Catalog does. A batch with any such listing is refused whole.
+  - **Code:** new `backend/src/inventory/inventory-access.service.ts` (raw-SQL and query-builder forms, plus `assertAccessible`) and its spec. `InventoryModule` now imports `AuthModule`.
+  - **Still open:** `GET /api/inventory/alerts/low-stock` and `GET /api/inventory/duplicates/scan` return whole-database lists. Neither had traffic in 14 days on prod.
+- **Bug fix (3b):** `/auto-parts/catalog/products/:id` also accepts a catalog product id.
+  - **Before:** the links from Review & stock, Part lookup, PIM draft batches, PIM product review and My Store passed a catalog product id to a page that only looked up listings, so they showed "Listing not found".
+  - **Now:** the page resolves the product to its SKU's listing and opens it. A product with no listing says so.
+- **Checked:**
+  - Backend production typecheck; `src/inventory` jest suites (38 tests, 9 new).
+  - Frontend typecheck.
+  - The scoped Workbench SQL run on prod as prepared statements in a read-only transaction (about 230 ms).
+
 ## 2026-12-19 — Phase 3 slice 7: VIN lookup and Motors readiness move out of Tools (released 15:15 UTC: main `89b26e3a`, frontend `p3s7-89b26e3a-20261219`)
 
 - **VIN Lookup** becomes the **VIN lookup** tab next to Catalog and Workbench.

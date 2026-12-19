@@ -19,6 +19,7 @@ import {
 } from './dto/inventory-editor.dto.js';
 import type { EditorResponse } from './dto/inventory-editor.dto.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
+import { InventoryAccessService } from './inventory-access.service.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 
@@ -28,6 +29,7 @@ export class InventoryEditorController {
   constructor(
     private readonly editor: InventoryEditorService,
     private readonly publisher: InventoryPublishService,
+    private readonly access: InventoryAccessService,
   ) {}
 
   @Get(':id/editor')
@@ -40,6 +42,7 @@ export class InventoryEditorController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
   ): Promise<EditorResponse> {
+    await this.access.assertAccessible(id, user);
     return this.editor.getEditorData(id, user);
   }
 
@@ -52,7 +55,9 @@ export class InventoryEditorController {
   async saveEditor(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SaveEditorDto,
+    @CurrentUser() user: User,
   ): Promise<{ ok: boolean }> {
+    await this.access.assertAccessible(id, user);
     return this.editor.saveEditorData(id, dto);
   }
 
@@ -69,6 +74,7 @@ export class InventoryEditorController {
     @CurrentUser() user: User,
     @Body() body: PublishListingDto,
   ) {
+    await this.access.assertAccessible(id, user);
     return this.publisher.publish(id, user.id, body.targets);
   }
 }

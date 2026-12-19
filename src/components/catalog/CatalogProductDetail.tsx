@@ -52,10 +52,49 @@ function marketplaceBadge(mkt: string | null | undefined): string {
 
 /* ── Hooks ────────────────────────────────────────────────── */
 
+type ListingDetailResult = {
+  listing?: ListingDetail;
+  catalogProduct?: any;
+  /** The route id was a catalog product id; this is its listing (US version first). */
+  resolvedListingId?: string;
+  /** The route id was a catalog product that has no listing yet. */
+  productWithoutListing?: { id: string; sku?: string | null; title?: string | null };
+};
+
+/**
+ * Loads the listing this page edits. PIM, Part lookup and My Store link here
+ * with a catalog product id rather than a listing id, so when the id is not a
+ * listing it is looked up as a catalog product and resolved to that SKU's
+ * listing (the same representative row the Catalog list shows). Both lookups
+ * are scoped to the user's organizations and stores by the API.
+ */
+async function loadListingDetail(id: string): Promise<ListingDetailResult> {
+  try {
+    return await fetchWithAuth<ListingDetailResult>(`/api/listings/${id}`);
+  } catch (err) {
+    if ((err as { status?: number }).status !== 404) throw err;
+  }
+  let product: { id: string; sku?: string | null; title?: string | null };
+  try {
+    product = await fetchWithAuth(`/api/catalog-products/${id}`);
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) return {};
+    throw err;
+  }
+  const sku = product?.sku?.trim();
+  if (sku) {
+    const params = new URLSearchParams({ exactSku: sku, groupBySku: '1', limit: '1' });
+    const found = await fetchWithAuth<{ items: Array<{ id: string }> }>(`/api/listings/search?${params}`);
+    const listingId = found.items?.[0]?.id;
+    if (listingId) return { resolvedListingId: listingId };
+  }
+  return { productWithoutListing: product };
+}
+
 function useListingDetail(id: string) {
   return useQuery({
     queryKey: ['listing', id],
-    queryFn: () => fetchWithAuth<{ listing: ListingDetail; catalogProduct?: any }>(`/api/listings/${id}`),
+    queryFn: () => loadListingDetail(id),
     enabled: !!id,
   });
 }
@@ -165,6 +204,14 @@ export default function CatalogProductDetail() {
   const listing = data?.listing;
   const catalogProduct = data?.catalogProduct;
   const sku = listing?.customLabelSku;
+
+  // A catalog product id resolved to its listing: show that listing's page.
+  const resolvedListingId = data?.resolvedListingId;
+  useEffect(() => {
+    if (resolvedListingId && resolvedListingId !== id) {
+      navigate(`/auto-parts/catalog/products/${resolvedListingId}`, { replace: true });
+    }
+  }, [resolvedListingId, id, navigate]);
 
   /* ── Image management state ─────────────────────────────── */
   const catalogImages = useMemo(() => {
@@ -472,6 +519,20 @@ export default function CatalogProductDetail() {
   }
 
   if (!listing) {
+    const product = data?.productWithoutListing;
+    if (resolvedListingId) {
+      return <div className="p-10 text-center text-slate-500 dark:text-slate-400">Opening the listing…</div>;
+    }
+    if (product) {
+      return (
+        <div className="p-10 text-center text-slate-600 dark:text-slate-300 space-y-2">
+          <p className="font-medium">{product.title || product.sku || 'This product'} has no catalogue listing yet.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            It exists in the product master (SKU {product.sku || 'not set'}), but no listing was found for that SKU in the catalogue you can see.
+          </p>
+        </div>
+      );
+    }
     return <div className="p-10 text-center text-slate-500 dark:text-slate-400">Listing not found</div>;
   }
 

@@ -17,6 +17,7 @@ import { EbayListingChannel } from '../integrations/ebay/entities/ebay-listing-c
 import { ListingStoreOverride } from '../integrations/ebay/entities/listing-store-override.entity.js';
 import { EbayCategory } from '../listings/entities/ebay-category.entity.js';
 import { InventoryService } from './inventory.service.js';
+import { InventoryAccessService } from './inventory-access.service.js';
 import { InventoryWorkbenchService } from './inventory-workbench.service.js';
 import { InventoryAutoTriggerService } from './inventory-auto-trigger.service.js';
 import { InventoryEditorService } from './inventory-editor.service.js';
@@ -28,6 +29,7 @@ import { InventoryEditorController } from './inventory-editor.controller.js';
 import { InventorySyncProcessor } from './processors/inventory-sync.processor.js';
 import { FeatureFlagModule } from '../common/feature-flags/feature-flag.module.js';
 import { IngestionModule } from '../ingestion/ingestion.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 
@@ -66,6 +68,7 @@ import { TeamsModule } from '../teams/teams.module.js';
     FeatureFlagModule,
     IngestionModule,
     ChannelsModule,
+    AuthModule,
     EbayIntegrationsModule,
     ListingOptimizationModule,
     StorageModule,
@@ -75,6 +78,7 @@ import { TeamsModule } from '../teams/teams.module.js';
   controllers: [InventoryController, InventoryEditorController],
   providers: [
     InventoryService,
+    InventoryAccessService,
     InventoryWorkbenchService,
     InventoryAutoTriggerService,
     InventoryEditorService,
