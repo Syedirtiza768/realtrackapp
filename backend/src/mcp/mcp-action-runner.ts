@@ -16,6 +16,9 @@ import {
   type ActionRecord,
 } from './mcp-action-store.js';
 import {
+  MAX_COMPAT_ROWS,
+  mergeFitment,
+  type FitmentProposal,
   MAX_PHOTOS,
   MAX_SELECTION,
   PRICE_FIELD,
@@ -196,6 +199,8 @@ export class McpActionRunner {
         await this.store.saveAction(record);
         if (record.kind === 'publish') {
           await this.runPublish(record, ids, call);
+        } else if (record.kind === 'fitment') {
+          await this.runFitment(record, ids, call);
         } else if (record.kind === 'images') {
           await this.runImages(record, ids, call);
         } else if (record.kind === 'enrich') {
@@ -260,7 +265,11 @@ export class McpActionRunner {
   private async itemIds(record: ActionRecord, call: Caller): Promise<string[]> {
     const saved = await this.redis.get(IDS + record.id);
     if (saved) return JSON.parse(saved) as string[];
-    if (record.kind === 'enrich' || record.kind === 'images') {
+    if (
+      record.kind === 'enrich' ||
+      record.kind === 'images' ||
+      record.kind === 'fitment'
+    ) {
       return (record.params.items as unknown as { id: string }[]).map(
         (i) => i.id,
       );
@@ -515,6 +524,62 @@ export class McpActionRunner {
         }
         throw err;
       }
+    }
+  }
+
+  // ── Fitment ─────────────────────────────────────────────────────────
+
+  /**
+   * Writes the MVL-accepted vehicle rows into the catalogue product's
+   * fitmentData (merged with or replacing the current rows), through the
+   * regular catalogue product route as the user.
+   */
+  private async runFitment(
+    record: ActionRecord,
+    ids: string[],
+    call: Caller,
+  ): Promise<void> {
+    const byId = new Map(
+      (record.params.items as unknown as FitmentProposal[]).map((i) => [
+        i.id,
+        i,
+      ]),
+    );
+    const start = record.done + record.failed;
+    for (let i = start; i < ids.length; i++) {
+      if (await this.store.cancelRequested(record.id)) return;
+      const proposal = byId.get(ids[i]);
+      if (!proposal) continue;
+      try {
+        const path = `/catalog-products/${proposal.catalogProductId}`;
+        const product = (await call('GET', path)) as {
+          fitmentData?: Record<string, unknown>[] | null;
+        };
+        const next =
+          proposal.mode === 'replace'
+            ? proposal.rows
+            : mergeFitment(product.fitmentData ?? [], proposal.rows);
+        if (next.length > MAX_COMPAT_ROWS) {
+          throw new RunStopped(
+            `would have ${next.length} vehicle rows; eBay allows ${MAX_COMPAT_ROWS}`,
+          );
+        }
+        await call('PATCH', path, { body: { fitmentData: next } });
+        record.done++;
+      } catch (err) {
+        if (!(err instanceof InternalApiError || err instanceof RunStopped)) {
+          throw err;
+        }
+        record.failed++;
+        record.errors.push({ item: proposal.id, message: err.message });
+        if (
+          err instanceof InternalApiError &&
+          [401, 403].includes(err.status)
+        ) {
+          throw new RunStopped(err.message);
+        }
+      }
+      if ((i + 1) % SAVE_EVERY === 0) await this.store.saveAction(record);
     }
   }
 

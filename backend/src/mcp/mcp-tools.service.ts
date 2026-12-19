@@ -197,6 +197,20 @@ export class McpToolsService {
     return this.api.get(ctx.user, path, query, ctx.forwardedFor);
   }
 
+  /**
+   * POST for read-only checks only (the eBay vehicle list validation);
+   * changes always go through the approval runner.
+   */
+  post(ctx: ToolCallContext, path: string, body: unknown) {
+    if (path !== '/fitment/ebay-mvl/validate-batch') {
+      throw new Error(`POST ${path} is not a read-only check`);
+    }
+    return this.api.request(ctx.user, 'POST', path, {
+      body,
+      forwardedFor: ctx.forwardedFor,
+    });
+  }
+
   /** The workspace a tool reads when the caller does not name one. */
   async workspaceFor(args: Args, ctx: ToolCallContext): Promise<string> {
     if (typeof args.workspaceId === 'string') return args.workspaceId;

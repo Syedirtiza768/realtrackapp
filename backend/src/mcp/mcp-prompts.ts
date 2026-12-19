@@ -282,7 +282,7 @@ const PROMPTS: PromptDefinition[] = [
           'Work out only what the photos and data support: a clear eBay title (80 characters for auto parts), brand, part numbers, type, condition, size and other item specifics, measurements, and a short factual description. Never invent a part number, size or brand; leave it out and list it as unknown.',
           'Flag items whose photos do not match the record, show another seller’s branding, or look like a fake.',
           canWrite &&
-            'Stage the details with propose_item_details (one call per 100 items; use appendTo to keep one approval), and photo additions with propose_item_images. Then give me the approval link.',
+            'Stage the details with propose_item_details (one call per 100 items; use appendTo to keep one approval), and photo additions with propose_item_images. For auto parts, also stage the vehicles each part fits with propose_fitment (from OEM numbers, casting marks and labels; only with evidence). Then give me the approval link(s).',
           !canWrite &&
             'This connection cannot make changes: give me a table per item (id, SKU, field, current value, proposed value, why) that I can apply in Omni Core.',
         ]),

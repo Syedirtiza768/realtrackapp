@@ -47,6 +47,8 @@ export interface ActionHost {
     ctx: ToolCallContext,
   ): { vertical: Vertical; base: string; query: Record<string, QueryValue> };
   workspaceFor(args: Args, ctx: ToolCallContext): Promise<string>;
+  /** A read-only POST (a check that changes nothing), as the user. */
+  post(ctx: ToolCallContext, path: string, body: unknown): Promise<unknown>;
   store: McpActionStore;
   stager: McpImageStager;
   approvalUrl(id?: string): string;
@@ -824,6 +826,200 @@ export function imagesPlan(
   };
 }
 
+// ── Fitment (auto parts vehicle compatibility, 2026-12-19) ─────────────
+
+const FITMENT_PERMS = ['listings.view', 'catalog.update', 'fitment.view'];
+const MAX_FITMENT_ITEMS = 50;
+const MAX_FITMENT_ROWS_PER_ITEM = 1_000;
+/** eBay accepts at most 3,000 compatibility rows per listing. */
+export const MAX_COMPAT_ROWS = 3_000;
+const MAX_YEAR_SPAN = 40;
+const MVL_MARKETPLACES = ['US', 'GB', 'DE', 'AU'] as const;
+
+export interface FitmentProposal {
+  id: string;
+  catalogProductId: string;
+  title?: string;
+  sku?: string;
+  mode: 'merge' | 'replace';
+  /** Rows the eBay MVL check accepted, tagged with their MvlStatus. */
+  rows: Record<string, unknown>[];
+  counts: {
+    proposed: number;
+    valid: number;
+    needsReview: number;
+    rejected: number;
+  };
+  note?: string;
+}
+
+const str = (v: unknown, max = 120): string | undefined => {
+  if (typeof v === 'number') v = String(v);
+  if (typeof v !== 'string') return undefined;
+  const t = v.trim();
+  return t ? t.slice(0, max) : undefined;
+};
+
+/** Turns the assistant's vehicle rows into Make/Model/Year rows (ranges expanded). */
+export function fitmentInputRows(
+  raw: unknown,
+  label: string,
+): Record<string, string>[] {
+  if (!Array.isArray(raw) || !raw.length) {
+    throw new ToolArgumentError(`${label}.vehicles must be a non-empty list`);
+  }
+  const out: Record<string, string>[] = [];
+  const thisYear = new Date().getUTCFullYear() + 1;
+  raw.forEach((v, i) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) {
+      throw new ToolArgumentError(`${label}.vehicles[${i}] must be an object`);
+    }
+    const r = v as Record<string, unknown>;
+    const make = str(r.make);
+    const model = str(r.model);
+    if (!make || !model) {
+      throw new ToolArgumentError(
+        `${label}.vehicles[${i}] needs make and model`,
+      );
+    }
+    const one = Number(r.year);
+    const from = Number(r.yearFrom ?? r.year);
+    const to = Number(r.yearTo ?? r.year);
+    if (
+      !Number.isInteger(from) ||
+      !Number.isInteger(to) ||
+      (r.year !== undefined && !Number.isInteger(one))
+    ) {
+      throw new ToolArgumentError(
+        `${label}.vehicles[${i}] needs year, or yearFrom and yearTo`,
+      );
+    }
+    if (
+      from < 1900 ||
+      to > thisYear ||
+      from > to ||
+      to - from > MAX_YEAR_SPAN
+    ) {
+      throw new ToolArgumentError(
+        `${label}.vehicles[${i}] has an impossible year range ${from}-${to}`,
+      );
+    }
+    for (let y = from; y <= to; y++) {
+      const row: Record<string, string> = {
+        Make: make,
+        Model: model,
+        Year: String(y),
+      };
+      const trim = str(r.trim);
+      const engine = str(r.engine);
+      const notes = str(r.notes, 300);
+      if (trim) row.Trim = trim;
+      if (engine) row.Engine = engine;
+      if (notes) row.Notes = notes;
+      out.push(row);
+    }
+  });
+  if (out.length > MAX_FITMENT_ROWS_PER_ITEM) {
+    throw new ToolArgumentError(
+      `${label}: ${out.length} vehicle-years; at most ${MAX_FITMENT_ROWS_PER_ITEM} per item per proposal`,
+    );
+  }
+  return out;
+}
+
+const norm = (v: unknown) =>
+  (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+/** Same vehicle (make, model, year, trim, engine), whatever the spelling style. */
+export const fitmentKey = (r: Record<string, unknown>) =>
+  [
+    r.Make ?? r.make,
+    r.Model ?? r.model,
+    r.Year ?? r.year,
+    r.Trim ?? r.trim,
+    r.Engine ?? r.engine,
+  ]
+    .map(norm)
+    .join('|');
+
+/** Existing rows plus new ones; a new row replaces an existing row for the same vehicle. */
+export function mergeFitment(
+  current: Record<string, unknown>[],
+  added: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const r of current) byKey.set(fitmentKey(r), r);
+  for (const r of added) byKey.set(fitmentKey(r), r);
+  return [...byKey.values()];
+}
+
+const vehicleLabel = (r: Record<string, unknown>) =>
+  [r.Year, r.Make, r.Model, r.Trim, r.Engine].filter(Boolean).join(' ');
+
+export function fitmentPlan(
+  items: FitmentProposal[],
+  marketplace: string,
+  description?: string,
+): ActionPlan {
+  if (items.length > MAX_PROPOSAL_ITEMS) {
+    throw new ToolArgumentError(
+      `One approval holds at most ${MAX_PROPOSAL_ITEMS} items; start a new proposal for the rest.`,
+    );
+  }
+  if (JSON.stringify(items).length > MAX_PROPOSAL_BYTES) {
+    throw new ToolArgumentError('This proposal is too large; start a new one.');
+  }
+  const totals = items.reduce(
+    (t, i) => ({
+      valid: t.valid + i.counts.valid,
+      needsReview: t.needsReview + i.counts.needsReview,
+      rejected: t.rejected + i.counts.rejected,
+    }),
+    { valid: 0, needsReview: 0, rejected: 0 },
+  );
+  return {
+    kind: 'fitment',
+    title: `Set vehicle fitment on ${items.length} auto-parts item(s)`,
+    vertical: 'automotive',
+    previewTotal: items.length,
+    params: {
+      marketplace,
+      items: items as unknown as Record<string, unknown>[],
+    },
+    summary: {
+      action: 'Apply vehicle fitment written by the AI assistant',
+      vertical: 'automotive',
+      selection: description,
+      items: items.length,
+      marketplaceMvl: marketplace,
+      vehicleRows: totals,
+      itemFitment: items.slice(0, 30).map((i) => ({
+        id: i.id,
+        sku: i.sku,
+        title: i.title,
+        mode: i.mode,
+        note: i.note,
+        counts: i.counts,
+        vehicles: i.rows
+          .slice(0, 12)
+          .map(
+            (r) =>
+              `${vehicleLabel(r)}${(r.MvlStatus ?? r.mvlStatus) === 'needs_review' ? ' (needs review)' : ''}`,
+          ),
+        moreVehicles: Math.max(0, i.rows.length - 12),
+      })),
+      moreItems: Math.max(0, items.length - 30),
+      warnings: [
+        `Only vehicle rows the eBay ${marketplace} Master Vehicle List accepts are kept; rejected rows are dropped and rows needing review are stored but not sent to eBay.`,
+        '"replace" removes the item’s current fitment; "merge" adds to it (same vehicle: the new row wins).',
+        'Listings already live on eBay keep their old compatibility until they are revised or republished.',
+      ],
+    },
+  };
+}
+
 export function actionTools(host: ActionHost): ToolDefinition[] {
   return [
     {
@@ -1363,6 +1559,187 @@ export function actionTools(host: ActionHost): ToolDefinition[] {
           imagesPlan(vertical, workspaceId, items, failures),
         )) as Record<string, unknown>;
         return failures.length ? { ...result, notStaged: failures } : result;
+      },
+    },
+    {
+      name: 'propose_fitment',
+      title: 'Propose vehicle fitment (auto parts)',
+      description:
+        'Stage the vehicles each auto part fits, worked out by you from the photos (part numbers, casting marks, labels), the title, OEM numbers and your own knowledge: for up to 50 items per call, give make, model and a year or yearFrom/yearTo (expanded per year), optionally trim, engine and notes. Every row is checked now against the eBay Master Vehicle List of the chosen marketplace; only accepted rows are staged, and you get the counts back so you can fix rejected ones. After the user approves in the Omni Core web app, the rows are merged into (or replace) the fitment of the item’s catalogue product, which becomes eBay compatibility when it is published. Only propose vehicles you have evidence for; never guess a fitment.',
+      write: 'action',
+      schema: () =>
+        object(
+          {
+            marketplace: {
+              type: 'string',
+              enum: MVL_MARKETPLACES,
+              default: 'US',
+              description:
+                'Which eBay vehicle list to check against (GB = eBay UK).',
+            },
+            items: {
+              type: 'array',
+              items: { type: 'object' },
+              minItems: 1,
+              maxItems: MAX_FITMENT_ITEMS,
+              description:
+                'Each: {"id": "<automotive item id from search_catalog>", "mode": "merge" | "replace", "vehicles": [{"make": "Toyota", "model": "Camry", "yearFrom": 2012, "yearTo": 2017, "trim": "LE", "engine": "2.5L L4", "notes": "Front"}], "note": "evidence"}.',
+            },
+            appendTo: {
+              type: 'string',
+              format: 'uuid',
+              description:
+                'approvalId of a pending fitment proposal of yours to add these items to.',
+            },
+            description: { type: 'string', maxLength: 200 },
+          },
+          ['items'],
+        ),
+      available: (p) => hasAllPerms(p, FITMENT_PERMS),
+      run: async (args, ctx) => {
+        host.assertActionsEnabled();
+        const marketplace = (args.marketplace as string | undefined) ?? 'US';
+        const raw = args.items as Record<string, unknown>[];
+        const proposals: FitmentProposal[] = [];
+        const problems: { item: string; reason: string }[] = [];
+        for (const [i, item] of raw.entries()) {
+          const id = typeof item.id === 'string' ? item.id.trim() : '';
+          if (!UUID_RE.test(id)) {
+            throw new ToolArgumentError(`items[${i}].id must be an item id`);
+          }
+          const extra = Object.keys(item).filter(
+            (k) => !['id', 'mode', 'vehicles', 'note'].includes(k),
+          );
+          if (extra.length) {
+            throw new ToolArgumentError(
+              `items[${i}]: unknown key(s) ${extra.join(', ')}; use id, mode, vehicles, note`,
+            );
+          }
+          const mode = item.mode === 'replace' ? 'replace' : 'merge';
+          const rows = fitmentInputRows(item.vehicles, `items[${i}]`);
+          // Open the item as the user: access check and its catalogue product.
+          const res = (await host.get(ctx, `/listings/${id}`)) as {
+            listing?: { title?: string; customLabelSku?: string };
+            catalogProduct?: { id?: string } | null;
+          };
+          const catalogProductId = res.catalogProduct?.id;
+          if (!catalogProductId) {
+            problems.push({
+              item: id,
+              reason:
+                'no catalogue product is linked to this listing, so there is nowhere to store fitment',
+            });
+            continue;
+          }
+          const check = (await host.post(
+            ctx,
+            '/fitment/ebay-mvl/validate-batch',
+            {
+              marketplace,
+              rows,
+            },
+          )) as {
+            accepted?: Record<string, unknown>[];
+            rejectedCount?: number;
+            needsReviewCount?: number;
+            validCount?: number;
+            apiUnavailable?: boolean;
+          };
+          if (check.apiUnavailable) {
+            throw new ToolArgumentError(
+              'The eBay vehicle list check is unavailable right now; nothing was staged. Try again later.',
+            );
+          }
+          const accepted = check.accepted ?? [];
+          const acceptedKeys = new Set(
+            accepted.map(
+              (r) => `${norm(r.Model ?? r.model)}|${norm(r.Year ?? r.year)}`,
+            ),
+          );
+          const likelyRejected = rows
+            .filter(
+              (r) => !acceptedKeys.has(`${norm(r.Model)}|${norm(r.Year)}`),
+            )
+            .slice(0, 10)
+            .map(vehicleLabel);
+          if (!accepted.length) {
+            problems.push({
+              item: id,
+              reason: `no vehicle row passed the eBay ${marketplace} vehicle list (e.g. ${likelyRejected.slice(0, 3).join('; ')}); check make/model spelling as eBay lists them`,
+            });
+            continue;
+          }
+          proposals.push({
+            id,
+            catalogProductId,
+            title: res.listing?.title,
+            sku: res.listing?.customLabelSku,
+            mode,
+            rows: accepted,
+            counts: {
+              proposed: rows.length,
+              valid: check.validCount ?? 0,
+              needsReview: check.needsReviewCount ?? 0,
+              rejected: check.rejectedCount ?? 0,
+            },
+            ...(typeof item.note === 'string'
+              ? { note: item.note.slice(0, 300) }
+              : {}),
+          });
+          if ((check.rejectedCount ?? 0) > 0) {
+            problems.push({
+              item: id,
+              reason: `${check.rejectedCount} row(s) rejected by the eBay vehicle list, likely: ${likelyRejected.join('; ')}`,
+            });
+          }
+        }
+        if (!proposals.length) return { nothingStaged: true, problems };
+        const appendTo = args.appendTo as string | undefined;
+        if (appendTo) {
+          const updated = await host.store.updatePendingApproval(
+            appendTo,
+            ctx.user.id,
+            (plan) => {
+              if (
+                plan.kind !== 'fitment' ||
+                plan.params.marketplace !== marketplace
+              ) {
+                throw new ToolArgumentError(
+                  'appendTo must be a pending fitment proposal for the same marketplace',
+                );
+              }
+              const byId = new Map(
+                (plan.params.items as unknown as FitmentProposal[]).map((x) => [
+                  x.id,
+                  x,
+                ]),
+              );
+              for (const p of proposals) byId.set(p.id, p);
+              return fitmentPlan(
+                [...byId.values()],
+                marketplace,
+                plan.summary.selection as string | undefined,
+              );
+            },
+          );
+          return {
+            nothingChangedYet: true,
+            approvalId: updated.id,
+            approvalUrl: host.approvalUrl(updated.id),
+            items: updated.plan.previewTotal,
+            problems: problems.length ? problems : undefined,
+          };
+        }
+        const prepared = (await prepareAction(
+          host,
+          ctx,
+          fitmentPlan(
+            proposals,
+            marketplace,
+            args.description as string | undefined,
+          ),
+        )) as Record<string, unknown>;
+        return problems.length ? { ...prepared, problems } : prepared;
       },
     },
     {

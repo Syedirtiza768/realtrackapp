@@ -251,6 +251,8 @@ describe('MCP server', () => {
         'fashion.access',
         'fashion.listings.view',
         'fashion.listings.update',
+        'catalog.update',
+        'fitment.view',
       ]),
     );
     permissions.set(
@@ -1454,6 +1456,161 @@ describe('MCP server', () => {
         body: { imageUrls: [stagedUrl, 'https://old/1.jpg'] },
       },
     ]);
+  }, 30_000);
+
+  it('stages MVL-checked fitment and merges it into the catalogue product', async () => {
+    env.MCP_ACTIONS_ENABLED = 'true';
+    const { tokens: t } = await connect(writer.email, true);
+    const [a, b, catA] = [randomUUID(), randomUUID(), randomUUID()];
+    const getSpy = jest
+      .spyOn(moduleRef.get(McpInternalApi), 'get')
+      .mockImplementation(async (_u, path) => {
+        if (path === `/listings/${a}`) {
+          return {
+            listing: { title: 'Brake caliper', customLabelSku: 'BC-1' },
+            catalogProduct: { id: catA },
+          };
+        }
+        if (path === `/listings/${b}`)
+          return { listing: { title: 'Orphan' }, catalogProduct: null };
+        return {};
+      });
+    const validations: {
+      rows: Record<string, string>[];
+      marketplace: string;
+    }[] = [];
+    onRequest = (method, path, opts) => {
+      if (method === 'POST' && path === '/fitment/ebay-mvl/validate-batch') {
+        const body = opts.body as {
+          rows: Record<string, string>[];
+          marketplace: string;
+        };
+        validations.push(body);
+        // eBay knows the Camry but not the made-up "Camri".
+        const accepted = body.rows
+          .filter((r) => r.Model === 'Camry')
+          .map((r) => ({ ...r, MvlStatus: 'valid' }));
+        return {
+          accepted,
+          validCount: accepted.length,
+          needsReviewCount: 0,
+          rejectedCount: body.rows.length - accepted.length,
+          apiUnavailable: false,
+        };
+      }
+      throw new Error(`unexpected ${method} ${path}`);
+    };
+    try {
+      const bad = await callTool(t.access_token, 'propose_fitment', {
+        items: [
+          {
+            id: a,
+            vehicles: [
+              { make: 'Toyota', model: 'Camry', yearFrom: 2017, yearTo: 2012 },
+            ],
+          },
+        ],
+      });
+      expect(bad.isError).toBe(true);
+
+      const callsBefore = writeCalls.length;
+      const res = await callTool(t.access_token, 'propose_fitment', {
+        marketplace: 'US',
+        items: [
+          {
+            id: a,
+            mode: 'merge',
+            vehicles: [
+              {
+                make: 'Toyota',
+                model: 'Camry',
+                yearFrom: 2015,
+                yearTo: 2017,
+                trim: 'LE',
+                notes: 'Front',
+              },
+              { make: 'Toyota', model: 'Camri', year: 2016 },
+            ],
+            note: 'OEM 47750-06200 on the casting',
+          },
+          { id: b, vehicles: [{ make: 'Toyota', model: 'Camry', year: 2015 }] },
+        ],
+      });
+      expect(res.isError).toBe(false);
+      const prepared = res.json() as {
+        approvalId: string;
+        preview: {
+          vehicleRows: unknown;
+          itemFitment: { counts: unknown; vehicles: string[] }[];
+        };
+        problems: { item: string; reason: string }[];
+      };
+      expect(validations[0].rows).toHaveLength(4); // 3 years + 1
+      expect(prepared.preview.vehicleRows).toEqual({
+        valid: 3,
+        needsReview: 0,
+        rejected: 1,
+      });
+      expect(prepared.preview.itemFitment[0].vehicles[0]).toBe(
+        '2015 Toyota Camry LE',
+      );
+      expect(prepared.problems.map((x) => x.item)).toEqual([a, b]);
+      expect(prepared.problems[0].reason).toContain('2016 Toyota Camri');
+      expect(prepared.problems[1].reason).toContain('no catalogue product');
+      // Preparing only ran the read-only vehicle list checks.
+      expect(
+        writeCalls
+          .slice(callsBefore)
+          .every((w) => w.path === '/fitment/ebay-mvl/validate-batch'),
+      ).toBe(true);
+
+      const approved = await moduleRef
+        .get(McpApprovalsController)
+        .approve(
+          webReq(writer.id),
+          { id: writer.id } as User,
+          prepared.approvalId,
+        );
+      const patches: Record<string, unknown>[] = [];
+      onRequest = (method, path, opts) => {
+        if (method === 'GET' && path === `/catalog-products/${catA}`) {
+          return {
+            fitmentData: [
+              {
+                Make: 'Honda',
+                Model: 'Civic',
+                Year: '2010',
+                MvlStatus: 'valid',
+              },
+              {
+                Make: 'TOYOTA',
+                Model: 'Camry',
+                Year: '2015',
+                Trim: 'LE',
+                MvlStatus: 'needs_review',
+              },
+            ],
+          };
+        }
+        if (method === 'PATCH' && path === `/catalog-products/${catA}`) {
+          patches.push(opts.body as Record<string, unknown>);
+          return {};
+        }
+        throw new Error(`unexpected ${method} ${path}`);
+      };
+      await moduleRef.get(McpActionRunner).run(approved.actionId!);
+      const rows = patches[0].fitmentData as Record<string, string>[];
+      expect(
+        rows.map((r) => `${r.Year} ${r.Make} ${r.Model} ${r.MvlStatus}`),
+      ).toEqual([
+        '2010 Honda Civic valid',
+        '2015 Toyota Camry valid', // same vehicle: the new, valid row wins
+        '2016 Toyota Camry valid',
+        '2017 Toyota Camry valid',
+      ]);
+    } finally {
+      getSpy.mockRestore();
+    }
   }, 30_000);
 
   it('rotates refresh tokens and revokes the whole grant', async () => {

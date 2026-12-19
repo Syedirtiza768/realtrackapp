@@ -225,6 +225,7 @@ never queue variants themselves, which is why the run queues them explicitly.
 | `update_catalog_items` | action | auto parts `GET` + `PUT /listings/:id` (version, checks `listings.revise` / `price_override`); fashion/B&I `PATCH /{vertical}/catalog/products/:id` | `listings.update` / `*.listings.update` |
 | `propose_item_details` | action | same routes, each item its own values; fashion/B&I `verticalAttributes` are merged into the current ones (keys starting `_` cannot be set) | as above |
 | `propose_item_images` | action | variant job + image routes above | as above |
+| `propose_fitment` (2026-12-19) | action | `GET /catalog-products/:id` + `PATCH /catalog-products/:id {fitmentData}` on the listing's linked catalogue product (merge: same make/model/year/trim/engine replaced; replace: whole list; at most 3,000 rows) | `listings.view` + `catalog.update` + `fitment.view` |
 | `apply_pim_suggestions` | action | `POST /pim/suggestions/apply` or `/reject` | `pim.view` + `pim.manage` |
 | `cancel_action` | action | — | — |
 
@@ -235,6 +236,19 @@ Every write tool also needs the `omni.write` grant and `mcp.write`.
 behind `mcp.write`. API: `GET /api/mcp/approvals`, `GET /api/mcp/approvals/:id`,
 `POST /api/mcp/approvals/:id/approve|reject`, `POST /api/mcp/approvals/actions/:id/cancel`
 (`backend/src/mcp/mcp-approvals.controller.ts`).
+
+**Fitment (auto parts).** `propose_fitment` takes up to 50 items per call, each with vehicles
+(`make`, `model`, `year` or `yearFrom`/`yearTo` expanded per year, span at most 40, optional
+`trim`, `engine`, `notes`; at most 1,000 vehicle-years per item). While preparing, each listing
+is opened as the user (`GET /listings/:id`, which also gives the linked catalogue product)
+and its rows go through `POST /fitment/ebay-mvl/validate-batch` (the local eBay Master
+Vehicle List of the chosen marketplace: US, GB, DE or AU). Only accepted rows, tagged
+`MvlStatus` `valid` or `needs_review`, are staged; rejected rows are dropped and reported back
+so the assistant can fix the spelling. Listings with no linked catalogue product are
+reported and skipped. The approval page shows per item the counts and the first vehicles.
+Publish later turns `valid` rows into eBay compatibility (`fitmentDataToCompatibilityPayload`);
+`needs_review` rows are stored but not sent. Live eBay listings keep their old compatibility
+until they are revised or republished.
 
 **Prompts for actions:** `enrich_items` (Claude-led enrichment; stages proposals when the
 connection may change things, otherwise returns a table) and `publish_items`.

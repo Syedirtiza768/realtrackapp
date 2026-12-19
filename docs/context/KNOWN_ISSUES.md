@@ -1,8 +1,9 @@
 # Known Issues
 
 **MCP actions: open points (2026-12-19).**
-- Auto-parts fitment (vehicle compatibility) cannot be proposed by the assistant yet; it
-  can only note it.
+- Fitment proposals (`propose_fitment`) update the catalogue product only; listings already
+  live on eBay keep their old compatibility until revised or republished. The prod `admin`
+  role lacks `fitment.view`, which the vehicle-list check needs (checked 2026-12-19).
 - Photos staged for a proposal that is rejected or expires stay in storage under
   `catalog-images/mcp/` (they may be shared with another proposal of the same image, so
   they are not deleted automatically).

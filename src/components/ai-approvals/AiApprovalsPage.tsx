@@ -198,8 +198,21 @@ function ApprovalDetail({ id }: { id: string }) {
         images: { preview: string; size: string; source: string }[];
       }[])
     : [];
+  const itemFitment = Array.isArray(summary.itemFitment)
+    ? (summary.itemFitment as {
+        id: string;
+        sku?: string;
+        title?: string;
+        mode: string;
+        note?: string;
+        counts: { proposed: number; valid: number; needsReview: number; rejected: number };
+        vehicles: string[];
+        moreVehicles: number;
+      }[])
+    : [];
   const details = Object.entries(summary).filter(
-    ([k]) => !['warnings', 'sample', 'action', 'itemChanges', 'moreItems', 'itemImages'].includes(k),
+    ([k]) =>
+      !['warnings', 'sample', 'action', 'itemChanges', 'moreItems', 'itemImages', 'itemFitment'].includes(k),
   );
 
   return (
@@ -267,6 +280,33 @@ function ApprovalDetail({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {itemFitment.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">Vehicle fitment per item</h3>
+            {itemFitment.map((item) => (
+              <div key={item.id} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
+                <div className="mb-1 text-slate-900 dark:text-slate-100">
+                  {item.title ?? item.id}
+                  {item.sku ? <span className="text-slate-400"> · SKU {item.sku}</span> : null}
+                  <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {item.mode === 'replace' ? 'replaces current fitment' : 'adds to current fitment'}
+                  </span>
+                </div>
+                <div className="mb-1 text-slate-500">
+                  {item.counts.valid} valid · {item.counts.needsReview} need review · {item.counts.rejected} rejected by eBay (dropped)
+                </div>
+                {item.note && <div className="mb-1 italic text-slate-500">{item.note}</div>}
+                <ul className="columns-1 text-slate-700 sm:columns-2 dark:text-slate-300">
+                  {item.vehicles.map((v) => (
+                    <li key={v}>{v}</li>
+                  ))}
+                </ul>
+                {item.moreVehicles > 0 && <div className="text-slate-400">+ {item.moreVehicles} more</div>}
+              </div>
+            ))}
           </div>
         )}
 

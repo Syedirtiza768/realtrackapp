@@ -33,6 +33,7 @@ export type ActionKind =
   | 'update'
   | 'enrich'
   | 'images'
+  | 'fitment'
   | 'pim_suggestions';
 export type ActionStatus =
   | 'queued'

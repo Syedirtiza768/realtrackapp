@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 — MCP: auto-parts fitment proposals by the assistant
+
+- New action tool `propose_fitment`: the assistant stages the vehicles an auto part fits (from photos, OEM numbers and its own knowledge), up to 50 items per call. Each row is checked at once against the local eBay Master Vehicle List (US/GB/DE/AU); only accepted rows are staged and rejected ones are reported back. After approval at `/ai-approvals`, the rows are merged into (or replace) the linked catalogue product's `fitmentData`, which publish turns into eBay compatibility. Needs `listings.view` + `catalog.update` + `fitment.view` and the usual write grant.
+- The approval page shows per-item vehicle counts and the first vehicles; the `enrich_items` prompt and the instructions mention fitment.
+- Tests: `mcp.spec.ts` 26 pass.
+
 ## 2026-12-19 — MCP connector follows each user's access; per-user instructions and prompts (released 04:57 UTC: main `69bf4eb4`, backend and frontend `mcp2-69bf4eb4-20261219`; actions turned on 05:02 UTC: `MCP_ACTIONS_ENABLED=true`, `mcp.write` granted to `super_admin` and `admin`)
 
 - **Actions with approval in the web app:** on connections approved with "Also allow changes" (scope `omni.write`, permission `mcp.write`, server switch `MCP_ACTIONS_ENABLED=true`) the assistant can select any number of items (`select_catalog_items`, up to 50,000), stage edits (`update_catalog_items`), its own per-item details (`propose_item_details`, up to 1,000 per approval, item specifics merged), photos (`propose_item_images`), PIM suggestion decisions and eBay publishing (`publish_catalog_items`: bulk publish queue for auto parts and B&I, Publish Studio with `skipAi` for fashion). Nothing changes until the user approves at `/ai-approvals` in the web app; assistant-minted tokens are refused there. Runs go through the BullMQ queue `mcp-actions` as the user, paced in their own rate-limit bucket, resumable, cancellable, with a per-item price-change guard and audit log entries.

@@ -242,7 +242,7 @@ summaries, facets, revisions, fashion / B&I workspaces, reviews and incidents).
 
 Since 2026-12-19 the assistant can also look at product photos and, on connections approved
 with "Also allow changes" (`mcp.write`, `MCP_ACTIONS_ENABLED=true`), prepare changes:
-select any number of items, stage its own per-item details and photos (enrichment by the
+select any number of items, stage its own per-item details, photos and auto-parts vehicle fitment (checked against the eBay vehicle list) (enrichment by the
 assistant, not server AI keys), apply PIM suggestions, and publish to eBay. Every change is
 approved by the user at `/ai-approvals` in the web app and runs in the background as that
 user; added photos get the standard WebP variants.
