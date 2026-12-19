@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 3f-1: the Catalog search takes over the workbench list's data (not released)
+## 2026-12-19 — Phase 3 slice 3f-1: the Catalog search takes over the workbench list's data (released 20:08 UTC: main `c641a785`, backend `p3s3f1-c641a785-20261219`)
 
 - **New search parameters** (backend only; nothing on screen changes yet). `GET /api/listings/search` and its facets accept:
   - `origin`, `missingPhotos=1`, `minWeight` / `maxWeight` and `enrichment`;

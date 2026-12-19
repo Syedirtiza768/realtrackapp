@@ -1,5 +1,38 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Phase 3 slice 3f-1: Catalog search takes over the workbench data (2026-12-19 20:08 UTC, PR #79, main `c641a785`) — current backend
+
+**Backend `p3s3f1-c641a785-20261219`** (switched 20:08:10 UTC, healthy) = `aude-969787d7` + 17 compiled files.
+- **Files:**
+  - `listings/search.service.*` and `listings/dto/search-query.dto.*`;
+  - `inventory/{enrichment-retry,inventory-auto-trigger,inventory-workbench}.service.*` and `inventory/dto/inventory-workbench.dto.d.ts`;
+  - new: `listings/utils/intake-fields.*`.
+
+  All from a `nest build` of `c641a785`.
+- **Pre-check:** the live copies of the 14 changed files were byte-identical to a build of the pre-merge main (`6d19dfa1`).
+- **Image:** 2,419 dist files (live + 3). No migration.
+- **Module check:** the listings and inventory modules load with `--network none`, and the shared rules answer as expected.
+- **Switch:** the script paused `fashion-batch-publish`, waited until no jobs were active, and resumed the queue.
+
+**On prod data after the switch**, timed by running the deployed `SearchService` from the new image (SELECTs only):
+
+| Request | Time |
+|---|---|
+| Default Auto Parts list (43,817 SKUs) | 0.4–0.85 s (the old query took 4.7 s) |
+| Intake view (`origin=add_part&include=intake`, 4,952 SKUs) | 79 ms |
+| Intake enrichment sort | 189 ms |
+| Intake missing-photos filter (84 SKUs) | 122 ms |
+| Sort by status (still checks every row) | 5.7 s |
+| Typed search "brake caliper" (unchanged, KNOWN_ISSUES R33) | 2.1 s |
+
+**Frontend** unchanged: `p3s3e-ec342dd7-20261219`.
+
+**Config:** the backend config diff is the image line only. `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON` and `MCP_ACTIONS_ENABLED` are present.
+
+**Smoke checks:** `/api/health` 200, the search endpoints 401 without a token, no backend errors in the first 5 minutes.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3f1-c641a785-20261219/` (`rollback.sh` → backend `aude-969787d7-20261219`).
+
 ## Phase 3 slice 3e: one product editor (2026-12-19 19:23 UTC, PR #77 + #78, main `ec342dd7`) — current frontend
 
 **Frontend `p3s3e-ec342dd7-20261219`** (switched 19:23:05 UTC) = `p3s3d-1880a246` image + a whole new dist.
@@ -42,7 +75,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-p3s3d-1880a246-20261219/` (`rollback.sh` → frontend `p3s3c-009a120b-20261219`).
 
-## AU/DE price conversion in inline enrichment (2026-12-19 16:37 UTC, PR #75, main `969787d7`) — current backend (frontend superseded by p3s3d-1880a246)
+## AU/DE price conversion in inline enrichment (2026-12-19 16:37 UTC, PR #75, main `969787d7`) — superseded by p3s3f1-c641a785 (frontend superseded by p3s3d-1880a246)
 
 **Backend `aude-969787d7-20261219`** (switched 16:37:16 UTC, healthy) = `p3s3c-009a120b` + 5 compiled files.
 - `inventory/inventory-workbench.service.js` (+ map) and `listings/utils/marketplace-price.{js,js.map,d.ts}` from a `nest build` of `969787d7`.
