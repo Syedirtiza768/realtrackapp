@@ -1,6 +1,31 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 3a/3b: Workbench access scope + product-id editor links (2026-12-19 15:52 UTC, PR #73, main `38164438`) — current backend and frontend
+## Phase 3 slice 3c: one save per field ownership (2026-12-19 16:28 UTC, PR #74, main `009a120b`) — current backend and frontend
+
+**Backend `p3s3c-009a120b-20261219`** (switched 16:28:01 UTC, healthy) = `p3s3a-38164438` + 24 compiled files.
+- New: `listings/dto/save-product.dto.*` and `listings/utils/marketplace-price.*`.
+- Changed: `listings.service`, `listings.controller`, `catalog-product.service`, `template-generator.service`, `inventory-workbench.service`, `inventory.controller` and `inventory/dto/inventory-workbench.dto`.
+- The live copies of the 18 changed files matched a build of `7fd8f51e` (md5).
+- The image has 2,416 dist files (live + 6). The listings and inventory modules load with `--network none`; US 100 → AU 155 / DE 92.
+- The backend code is identical to the branch head boot-tested on a local copy of the prod schema with a US/AU/DE test SKU. Results are in the CHANGELOG entry.
+- The switch script paused `fashion-batch-publish`, waited until no jobs were active, and resumed the queue. No migration.
+
+**Frontend `p3s3c-009a120b-20261219`** (switched 16:29:06 UTC) = `p3s3a-38164438` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64–#71, #73 and #74. Without #74, a rebuild matched all 199 live asset names.
+- After normalising hashes, only `CatalogManager` (which contains the detail panel), `CatalogProductDetail` and `index.css` differ from live.
+- Entry `index-D7nPg6Fw.js`, 199 assets, `nginx -t` OK.
+
+**Config:** both config diffs are the image line only. The required env keys are present.
+
+**Smoke checks:**
+- `/`, `/auto-parts/catalog`, `/auto-parts/inventory`, `/auto-parts/pim`, `/fashion` and `/api/health` return 200.
+- `PATCH /api/listings/:id/product` returns 401 without a token.
+- The live entry bundle is the built one.
+- No backend errors or warnings in the first two minutes.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3c-009a120b-20261219/` (`rollback.sh backend|frontend|both` → p3s3a-38164438).
+
+## Phase 3 slice 3a/3b: Workbench access scope + product-id editor links (2026-12-19 15:52 UTC, PR #73, main `38164438`) — superseded by p3s3c-009a120b
 
 **Backend `p3s3a-38164438-20261219`** (switched 15:52:21 UTC, healthy) = `p3s1-a0f00491` + 14 compiled files.
 - The files: `src/inventory/inventory-access.service.*` (new), plus `inventory.controller`, `inventory-editor.controller`, `inventory-workbench.service` and `inventory.module`.
