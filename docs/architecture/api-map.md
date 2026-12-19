@@ -154,6 +154,8 @@ A part sold on one eBay store is ended (or its quantity lowered) on every other 
 
 `/api/stock/*` — warehouses, bins, SKU stock, documents, procurement and purchase orders, order stock, and channel quantity sync. The full table is in [API_CONTRACTS.md](API_CONTRACTS.md#warehouse-stock-apistock) and the design is in [WAREHOUSE_INVENTORY.md](WAREHOUSE_INVENTORY.md). This is distinct from `/api/inventory/*` (the Auto Parts enrichment workbench).
 
+`/api/stock/item-locations/*` (2026-12-19): where each SKU sits (warehouse / bin), SellerPundit / SalvageOS import, moves with history. See [API_CONTRACTS.md](API_CONTRACTS.md#item-locations-apistockitem-locations-2026-12-19).
+
 ## Fashion batch publish (2026-11-09)
 
 `/api/fashion/batch-publish/*`: "Publish next N". `POST batches`, `GET batches[/:id[/report.csv]]`,

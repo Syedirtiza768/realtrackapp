@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-19 — Item locations: where each part sits, imported from SellerPundit / SalvageOS (not released)
+
+- New **Item locations** tab in Warehouse stock (`/auto-parts/stock?tab=locations`, also Fashion and B&I): search by SKU, part number, title, bin or batch; filter by warehouse, "no bin yet", "changed here"; open a row to move it (warehouse, bin, batch, note) with full history; add a location by hand. Works without stock setup.
+- **Import from SellerPundit**: the location export CSV (and optional storage-structure JSON) is read in the browser and sent in 1,000-row batches; a dry-run check shows what will change before anything is saved. Upsert by SellerPundit mapping id; locations changed in Omni Core are kept unless the import is told to replace them. SellerPundit warehouses / racks / shelves / bins become Omni warehouses and bins, linked by SellerPundit id.
+- New tables `item_locations`, `item_location_events`; `external_source` / `external_id` on `warehouses` and `warehouse_locations` (migration `1793900000000-CreateItemLocations`, additive). New routes `/api/stock/item-locations/*` (read `stock.view`, edit `stock.move`, import `stock.warehouses.manage`; import routes have their own rate limit). No new permission.
+- **Never changes stock**: locations are not stock ledger rows, so importing or moving one changes no on-hand quantity, catalogue or listing quantity, or channel sync (decision in `docs/decisions.md`).
+- PIM Stock Lookup shows each match's item locations (`POST /api/pim/lookup` → `locations[]`).
+- Measured locally with the 2026-12-19 export (148,276 rows): full import ~25 s; a repeat import changes nothing. Production has not been touched.
+- Tests: `item-locations.int.spec.ts` (7), `item-locations.service.spec.ts` (3), `pim.int.spec.ts` now checks locations; all stock and PIM suites pass; the migration ran in sequence after all 99 earlier migrations on an empty PostgreSQL 16.
+
 ## 2026-12-19 — PIM: daily catalogue sync and a disk-safe source refresh (released 11:01 UTC: main `2b21d74a`, backend and frontend `pimsync-2b21d74a-20261219`; fix `554087c2` as backend `pimsync2-554087c2-20261219` at 12:08)
 
 - New `backend/src/pim/pim-catalog-sync.ts`: automotive `catalog_products` whose SKU is not in PIM are added (source `catalog-sync`, through the importer's normalizer, catalogue condition, stock bucket by the 2026-12-14 rule), and catalogue-origin PIM products (`catalog-sync`, `catalog-db-…`) are rewritten when their catalogue row changed. Enriched values and existing stock buckets are kept; export-file products are not touched.

@@ -1,5 +1,12 @@
 # Testing
 
+## Item locations (2026-12-19)
+
+- Backend build type-check and frontend `tsc -b` pass. Scoped backend ESLint: prettier clean; only the repo-wide `no-unsafe-*` warnings on raw SQL results remain (same as the other stock services).
+- `STOCK_IT_DATABASE_URL=… npx jest src/stock` and `PIM_IT_DATABASE_URL=… npx jest --runInBand src/catalog-import/pim` on disposable PostgreSQL 16: all pass (new `item-locations.int.spec.ts` 7 tests, `item-locations.service.spec.ts` 3; `pim.int.spec.ts` checks the lookup's `locations`).
+- All 100 migrations ran in order on an empty database, ending with `CreateItemLocations1793900000000`.
+- End to end on a local backend + frontend against that database: the import drawer checked and imported a 23,771-row slice of the real 2026-12-19 export (with the structure JSON), a move to bin R1-S3-B1 was saved with history and kept on re-import; the full 148,276-row CSV through the same API took ~25 s (dry run and real), and a repeat run reported every row unchanged. A first full run hit the global per-user rate limit (429), which is why the import routes have their own limit and the browser retries.
+
 ## Auto Parts PIM (2026-12-13)
 
 - Frontend and backend production builds pass. Scoped backend ESLint passes for the PIM source and migration. The root ESLint 9 command requires a configuration file that this checkout lacks.

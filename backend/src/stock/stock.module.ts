@@ -26,6 +26,8 @@ import { StockReportsService } from './stock-reports.service.js';
 import { StockIntakeListener } from './stock-intake.listener.js';
 import { StockController } from './stock.controller.js';
 import { StockProcurementController } from './stock-procurement.controller.js';
+import { ItemLocationsService } from './item-locations.service.js';
+import { ItemLocationsController } from './item-locations.controller.js';
 
 /**
  * Warehouse inventory: SKU master, warehouses/bins, append-only stock ledger, documents
@@ -43,7 +45,7 @@ import { StockProcurementController } from './stock-procurement.controller.js';
     FeatureFlagModule,
     SchedulerModule,
   ],
-  controllers: [StockController, StockProcurementController],
+  controllers: [StockController, StockProcurementController, ItemLocationsController],
   providers: [
     StockLedgerService,
     StockAccessService,
@@ -59,7 +61,8 @@ import { StockProcurementController } from './stock-procurement.controller.js';
     StockSetupService,
     StockReportsService,
     StockIntakeListener,
+    ItemLocationsService,
   ],
-  exports: [StockAccessService, StockLedgerService, InventoryItemsService, OrderStockService, ReservationsService, ChannelStockSyncService],
+  exports: [ItemLocationsService, StockAccessService, StockLedgerService, InventoryItemsService, OrderStockService, ReservationsService, ChannelStockSyncService],
 })
 export class StockModule {}

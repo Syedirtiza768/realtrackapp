@@ -259,7 +259,7 @@ Fashion navigation adds **Quick capture**, **Intake history**, and **Activity re
 | `/fashion/stock` | `stock.view` | `StockWorkspace vertical="fashion"` |
 | `/business-industrial/stock` | `stock.view` | `StockWorkspace vertical="business_industrial"` |
 
-The tabs are held in `?tab=`: `overview`, `items` (`&item=<id>` opens the drawer), `orders` (`&view=pick|exceptions`), `procurement` (`&view=requests|pos|suppliers|reorder`, `&po=<id>`), `operations` (`&doc=<id>`), `warehouses`, and `movements`. Nav entries labelled "Stock" were added to the Auto Parts, Fashion and B&I shells. The Orders page shows a per-line stock status. See [../architecture/WAREHOUSE_INVENTORY.md](../architecture/WAREHOUSE_INVENTORY.md#9-ui).
+The tabs are held in `?tab=`: `overview`, `items` (`&item=<id>` opens the drawer), `orders` (`&view=pick|exceptions`), `procurement` (`&view=requests|pos|suppliers|reorder`, `&po=<id>`), `operations` (`&doc=<id>`), `warehouses`, `movements`, and `locations` (2026-12-19, item locations; `&loc=<id>` opens the location panel; works before stock setup). Nav entries labelled "Stock" were added to the Auto Parts, Fashion and B&I shells. The Orders page shows a per-line stock status. See [../architecture/WAREHOUSE_INVENTORY.md](../architecture/WAREHOUSE_INVENTORY.md#9-ui).
 
 ## Fashion capture and activity report (2026-10-09)
 

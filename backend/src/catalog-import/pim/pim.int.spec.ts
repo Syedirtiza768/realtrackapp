@@ -154,6 +154,14 @@ suite('Auto Parts PIM with PostgreSQL', () => {
     `,
       [org, itemId, visibleWarehouse, hiddenWarehouse],
     );
+    // Item locations (SellerPundit import): one in the inspector's warehouse, one outside it.
+    await db.query(
+      `
+      INSERT INTO item_locations (organization_id, sku, parent_sku, warehouse_id, batch_no, source_quantity, source, external_id)
+      VALUES ($1, 'LABEL-1', $2, $3, '13', 1, 'sellerpundit', '1'), ($1, $2, NULL, $4, NULL, 2, 'sellerpundit', '2')
+    `,
+      [org, engineSku, visibleWarehouse, hiddenWarehouse],
+    );
     await db.query(
       `
       INSERT INTO ebay_published_listings (organization_id, ebay_account_id, store_id, marketplace_id, title, sku, ebay_item_id, listing_status, price)
@@ -295,6 +303,14 @@ suite('Auto Parts PIM with PostgreSQL', () => {
       expect.objectContaining({
         id: engineId,
         bins: [expect.objectContaining({ warehouse: 'BLA', available: 2 })],
+        locations: [
+          expect.objectContaining({
+            sku: 'LABEL-1',
+            warehouse: 'BLA',
+            batchNo: '13',
+            sourceQuantity: 1,
+          }),
+        ],
       }),
     ]);
     await expect(

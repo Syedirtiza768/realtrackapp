@@ -353,6 +353,7 @@ durable eBay multi-store job service.
 | `channel-stock-sync.service.ts` + `.processor.ts` | Desired quantity, targets, push or shadow, crons |
 | `stock-setup.service.ts`, `stock-reports.service.ts`, `stock-intake.listener.ts` | Bootstrap; reports; vertical intake events |
 | `stock.controller.ts`, `stock-procurement.controller.ts` | `/api/stock/*` |
+| `item-locations.service.ts`, `item-locations.controller.ts` | (2026-12-19) Item locations: where each SKU sits; SellerPundit / SalvageOS structure and row import (dry run, upsert by external id), moves with history; `/api/stock/item-locations/*`. Never writes stock quantities |
 
 Design: [../architecture/WAREHOUSE_INVENTORY.md](../architecture/WAREHOUSE_INVENTORY.md).
 

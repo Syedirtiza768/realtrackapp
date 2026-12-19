@@ -168,6 +168,7 @@ The prefix is deliberately not `/api/inventory`, which is the Auto Parts enrichm
 - Transfers & counts
 - Warehouses & channels (warehouses, bins with grid generator and printable labels, store links/policies, quantity check)
 - Ledger (filters + CSV export)
+- Item locations (2026-12-19): where each SKU sits; search, filters, move/edit with history, add by hand, SellerPundit import (check, then import). Reachable without stock setup.
 
 A first-run setup panel replaces the tabs until the workspace is initialised. The Orders page shows each line's stock status.
 
@@ -178,6 +179,8 @@ A first-run setup panel replaces the tabs until the workspace is initialised. Th
 | `stock/stock-ledger.service.int.spec.ts` | Receipts + legacy projection, invariants, idempotency under concurrent replay, last-unit race, Σ movements = projection (random walk), outbox, cross-org rejection, append-only trigger |
 | `stock/order-stock.flow.int.spec.ts` | Partial stock + PO receive-to-order + ship idempotency, backorder auto-fill, dropship of on-demand items, cancel after purchase, one-off units through pick/ship, in-transit transfer, count approval, channel shadow vs push vs failure/retry |
 | `stock/stock-setup.int.spec.ts` | Dry run, bootstrap counts, SKU merge across catalog/listing, B&I units incl. quarantined, idempotent re-run |
+| `stock/item-locations.int.spec.ts` | Item locations: migration down/up, structure import (dry run, idempotent re-run), row import without touching stock or product quantities, lookup by stock label / parent SKU, move with history, Omni edits kept on re-import unless overwritten, warehouse scoping |
+| `stock/item-locations.service.spec.ts` | SKU normalization, bin code and external-id helpers |
 | `stock/testing/migration-roundtrip.int.spec.ts` | up → up → down → up against a restored real schema (`STOCK_SCHEMA_DATABASE_URL`) |
 
 To run the tests you need a disposable Postgres ≥ 15:
@@ -192,6 +195,29 @@ STOCK_IT_DATABASE_URL=postgres://postgres:stockit@127.0.0.1:47432/stockit npx je
 
 Without the env var these specs are skipped.
 
+## 10a. Item locations (2026-12-19)
+
+Where each SKU physically sits: a warehouse and, optionally, a bin. Imported from SellerPundit / SalvageOS (which own stock for the auto-parts business) and editable in Omni Core. Operator guide: [../operations/ITEM_LOCATIONS_IMPORT.md](../operations/ITEM_LOCATIONS_IMPORT.md).
+
+**Why a separate table, not `stock_levels.location_id`:** SalvageOS is the stock source of truth (its PartsBazar360 API spec says so). Putting 148k SellerPundit rows through `StockLedgerService` would create stock items and opening balances, and the ledger's legacy projection would rewrite `catalog_products.quantity` / `listing_records.quantity` for ~47k products — that changes publish quantities and feeds channel sync. Locations are stored apart so importing or moving them never changes a quantity. See [decisions.md](../decisions.md) 2026-12-19.
+
+| Table | What |
+|---|---|
+| `item_locations` | One row per SKU × warehouse assignment. `sku` = physical stock label (SellerPundit `warehouse_sku`), `parent_sku` = product SKU / part number when different. `warehouse_id` (FK), `location_id` (FK `warehouse_locations`, null = warehouse known, bin not), `batch_no`, `source_quantity` (read-only snapshot from the source), `source` (`omni` / `sellerpundit`), `external_id` (SellerPundit mapping id; `UNIQUE(organization_id, source, external_id)`), `external_synced_at`, `edited_in_omni_at`, `needs_push`, `note`, `updated_by`. Indexed on `upper(sku)` and `upper(parent_sku)`. Keyed by SKU text, not `inventory_items`, so the import creates no stock items. |
+| `item_location_events` | Append-only history: `created` / `moved` / `updated` / `imported`, from/to warehouse, bin and batch, source, note, actor. |
+| `warehouses.external_source/external_id`, `warehouse_locations.external_source/external_id` | Link to the SellerPundit warehouse / rack / shelf / bin, so a re-import or a later API sync updates the same row. Bins use `rack:<id>`, `shelf:<id>`, `bin:<id>`. |
+
+Rules (`ItemLocationsService`, `backend/src/stock/item-locations.service.ts`):
+- **Structure import** (`POST /api/stock/item-locations/import/structure`): SellerPundit warehouses become Omni warehouses (matched by external id, then by code; created with `is_default=false`, never the default). Rack / shelf / bin become `warehouse_locations` with code `R1`, `R1-S3`, `R1-S3-B1`. SellerPundit's `/bins` returns each bin twice; the second copy counts as unchanged.
+- **Row import** (`POST /api/stock/item-locations/import/rows`, ≤ 1,000 rows per call): upsert by `(source, external_id)`. A warehouse or bin the structure file did not have is created from the row's codes. A row a person changed in Omni Core (`edited_in_omni_at` set) keeps its location unless `overwriteOmniEdits: true`; its `source_quantity` and title still refresh. Unchanged rows only get `external_synced_at`. SKUs are whitespace-collapsed (some SellerPundit SKUs contain line breaks). Every call reports how many SKUs Omni already knows (catalogue, PIM, listings, stock).
+- **Dry run** (default `dryRun: true`): the whole import runs in a transaction that is rolled back, so the report is exact.
+- **Moving in Omni Core** (`PATCH /api/stock/item-locations/:id`): changing warehouse without naming a bin clears the bin. The target bin must belong to the target warehouse and be active. Sets `edited_in_omni_at` and, for imported rows, `needs_push` (to be sent back to SellerPundit once there is API access). Writes an event. Never touches stock quantities.
+- Warehouse scoping is the same as the rest of stock (`StockAccessService`).
+- Rate limits: the two import routes allow 20/s, 400/min, 4,000/h per user (a full export is ~150 batches, sent twice); the browser also retries a batch after a 429.
+- PIM stock lookup (`POST /api/pim/lookup`) returns `locations` per match (warehouse, bin, batch, source quantity; matched on stock label or parent SKU).
+
+Measured on a local copy (2026-12-19): the full export (148,276 rows) imports in ~25 s; a repeat import reports every row unchanged.
+
 ## 11. Not done yet / follow-ups
 
 - FIFO costing (weighted average only); landed cost; multi-currency PO valuation.
@@ -199,4 +225,6 @@ Without the env var these specs are skipped.
 - Supplier availability feeds (supplier `available_qty` is entered manually or via API today).
 - Shopify/Amazon/Walmart quantity adapters.
 - Returns workflow beyond manual receive into a `returns` bin.
+- Item locations: sync with SellerPundit / SalvageOS by API (pull on a schedule; push rows with `needs_push`), once API access exists. The only SellerPundit write routes seen are `/warehouse-sku-mapping/sku/move` and its bulk CSV.
+- Item locations on orders and pick lists.
 - Dropping the legacy tables `inventory_ledger`, `inventory_events`, `inventory_movements` and `store_inventory_allocations`. They are no longer written by new code. `/api/inventory/:id/adjust` still writes the old ledger.

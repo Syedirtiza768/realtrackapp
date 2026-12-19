@@ -198,6 +198,70 @@ export interface ScanResult {
 
 export type Page<T> = { total: number; items: T[] };
 
+/** Where one SKU sits (item_locations). Imported from SellerPundit / SalvageOS or set in Omni Core. */
+export interface ItemLocationRow {
+  id: string; sku: string; parentSku: string | null; title: string | null;
+  warehouseId: string; warehouseCode: string; warehouseName: string;
+  locationId: string | null; locationCode: string | null; rack: string | null; shelf: string | null; bin: string | null;
+  batchNo: string | null; sourceQuantity: number | null; source: 'omni' | 'sellerpundit'; externalId: string | null;
+  externalSyncedAt: string | null; editedInOmniAt: string | null; needsPush: boolean; note: string | null;
+  updatedByEmail: string | null; createdAt: string; updatedAt: string;
+}
+
+export interface ItemLocationSummary {
+  total: number; unbinned: number; needsPush: number; fromSellerPundit: number; lastImportAt: string | null;
+  byWarehouse: Array<{ warehouseId: string; code: string; name: string; skus: number; binned: number }>;
+}
+
+export interface ItemLocationEvent {
+  id: string; eventType: 'created' | 'moved' | 'imported' | 'updated'; source: string; note: string | null; createdAt: string;
+  fromWarehouseCode: string | null; fromLocationCode: string | null; fromBatchNo: string | null;
+  toWarehouseCode: string | null; toLocationCode: string | null; toBatchNo: string | null; actorEmail: string | null;
+}
+
+export interface LocationImportRow {
+  parentSku: string; warehouseSku?: string | null; title?: string | null; mappingId?: string | null; quantity?: number | null;
+  warehouseId?: string | null; warehouseCode?: string | null; warehouseName?: string | null;
+  rackId?: string | null; rackCode?: string | null; shelfId?: string | null; shelfCode?: string | null;
+  binId?: string | null; binCode?: string | null; batchNo?: string | null;
+}
+
+export interface LocationImportStructure {
+  warehouses: Array<{ id: string; warehouseCode: string; warehouseName: string; warehouseAddress?: string | null; isActive?: boolean }>;
+  racks: Array<{ id: string; rackCode: string; description?: string | null; warehouse_id: string; isActive?: boolean }>;
+  shelves: Array<{ id: string; shelfCode: string; description?: string | null; rack_id: string; isActive?: boolean }>;
+  bins: Array<{ id: string; binCode: string; description?: string | null; shelf_id: string; rack_id?: string; isActive?: boolean }>;
+}
+
+type ImportCounts = { created: number; linked: number; updated: number; unchanged: number };
+export interface StructureImportReport {
+  dryRun: boolean; source: string; warehouses: ImportCounts; locations: ImportCounts;
+  skipped: Array<{ kind: string; id: string; reason: string }>;
+}
+export interface RowsImportReport {
+  dryRun: boolean; source: string; rows: number; created: number; moved: number; updated: number; unchanged: number;
+  keptOmniEdits: number; skipped: number; warehousesCreated: number; locationsCreated: number; knownInOmni: number;
+  byWarehouse: Record<string, number>; problems: Array<{ sku: string; reason: string }>; unknownSkuSamples: string[];
+}
+
+export const itemLocationsApi = {
+  list: (org: Org, params: { q?: string; warehouseId?: string; locationId?: string; filter?: string; source?: string; limit?: number; offset?: number }, signal?: AbortSignal) =>
+    get<Page<ItemLocationRow> & { limit: number; offset: number }>('/item-locations', org, params, signal),
+  summary: (org: Org, signal?: AbortSignal) => get<ItemLocationSummary>('/item-locations/summary', org, undefined, signal),
+  bySku: (org: Org, skus: string[], signal?: AbortSignal) =>
+    get<{ locations: Record<string, ItemLocationRow[]> }>('/item-locations/by-sku', org, { skus: skus.join(',') }, signal),
+  get: (org: Org, id: string, signal?: AbortSignal) => get<ItemLocationRow>(`/item-locations/${enc(id)}`, org, undefined, signal),
+  history: (org: Org, id: string, signal?: AbortSignal) => get<ItemLocationEvent[]>(`/item-locations/${enc(id)}/history`, org, undefined, signal),
+  create: (org: Org, body: { sku: string; parentSku?: string; title?: string; warehouseId: string; locationId?: string | null; batchNo?: string | null; note?: string }) =>
+    send<ItemLocationRow>('POST', '/item-locations', org, body),
+  update: (org: Org, id: string, body: { warehouseId?: string; locationId?: string | null; batchNo?: string | null; note?: string | null }) =>
+    send<ItemLocationRow>('PATCH', `/item-locations/${enc(id)}`, org, body),
+  importStructure: (org: Org, body: LocationImportStructure & { source: 'sellerpundit'; dryRun: boolean }) =>
+    send<StructureImportReport>('POST', '/item-locations/import/structure', org, body),
+  importRows: (org: Org, body: { source: 'sellerpundit'; dryRun: boolean; overwriteOmniEdits?: boolean; rows: LocationImportRow[] }) =>
+    send<RowsImportReport>('POST', '/item-locations/import/rows', org, body),
+};
+
 /* ── Calls ─────────────────────────────────────────────────────────── */
 
 export const stockApi = {

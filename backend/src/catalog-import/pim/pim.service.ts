@@ -381,11 +381,59 @@ export class PimService {
           params,
         )
       : [];
+    // Where each part sits (item_locations: SellerPundit / SalvageOS import or set in
+    // Omni Core), matched on the stock label or the parent SKU.
+    const skus = [
+      ...new Set(
+        products
+          .slice(0, 100)
+          .map((p) => p.sku?.trim().toUpperCase())
+          .filter((s): s is string => !!s),
+      ),
+    ];
+    const locationParams: unknown[] = [scope.organizationId, skus];
+    const locationFilter = this.stock.warehouseFilter(
+      scope,
+      'il.warehouse_id',
+      locationParams,
+    );
+    const locations: Array<{
+      sku: string;
+      parentSku: string | null;
+      warehouse: string;
+      warehouseName: string;
+      bin: string | null;
+      batchNo: string | null;
+      sourceQuantity: number | null;
+    }> = skus.length
+      ? await this.db.query(
+          `SELECT il.sku, il.parent_sku AS "parentSku", w.code AS warehouse, w.name AS "warehouseName",
+                  l.code AS bin, il.batch_no AS "batchNo", il.source_quantity AS "sourceQuantity"
+             FROM item_locations il
+             JOIN warehouses w ON w.id = il.warehouse_id
+             LEFT JOIN warehouse_locations l ON l.id = il.location_id
+            WHERE il.organization_id = $1
+              AND (upper(il.sku) = ANY($2::text[]) OR upper(il.parent_sku) = ANY($2::text[]))
+              AND ${locationFilter}
+            ORDER BY w.code, l.code
+            LIMIT 1000`,
+          locationParams,
+        )
+      : [];
+    const locationsFor = (sku: string | null | undefined) => {
+      const key = sku?.trim().toUpperCase();
+      if (!key) return [];
+      return locations.filter(
+        (l) =>
+          l.sku.toUpperCase() === key || l.parentSku?.toUpperCase() === key,
+      );
+    };
     return {
       vehicle,
       truncated: products.length > 100,
       matches: products.slice(0, 100).map(({ quantity, ...product }) => ({
         ...product,
+        locations: locationsFor(product.sku),
         bins: levels.filter((level) => level.productId === product.id),
         vendorReportedQuantity:
           product.pimStockSource === 'new_vendor' ? quantity : null,

@@ -1053,6 +1053,25 @@ Added 2026-10-05. Design: [WAREHOUSE_INVENTORY.md](WAREHOUSE_INVENTORY.md). Ever
 
 The Orders API now returns `order_items.inventoryItemId` and `stockStatus`.
 
+
+### Item locations (`/api/stock/item-locations`, 2026-12-19)
+
+Where each SKU sits (warehouse, optional bin). All accept `?organizationId=`. Design: [WAREHOUSE_INVENTORY.md §10a](WAREHOUSE_INVENTORY.md#10a-item-locations-2026-12-19).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/stock/item-locations?q=&warehouseId=&locationId=&filter=&source=&limit=&offset=` | `stock.view` | Paged list. `q` matches SKU, parent SKU, title, batch or bin (exact SKU first). `filter` ∈ `unbinned`, `edited`, `needs_push`; `source` ∈ `omni`, `sellerpundit`. |
+| GET | `/api/stock/item-locations/summary` | `stock.view` | `total`, `unbinned`, `needsPush`, `fromSellerPundit`, `lastImportAt`, `byWarehouse[]`. |
+| GET | `/api/stock/item-locations/by-sku?skus=a,b` | `stock.view` | Up to 500 SKUs, matched case-insensitively on stock label or parent SKU. `{ locations: { <SKU>: Row[] } }`. |
+| GET | `/api/stock/item-locations/:id` | `stock.view` | One row. |
+| GET | `/api/stock/item-locations/:id/history` | `stock.view` | Up to 200 events, newest first. |
+| POST | `/api/stock/item-locations` | `stock.move` | `{ sku, parentSku?, title?, warehouseId, locationId?, batchNo?, note? }`. Source `omni`. 400 if the SKU already has a location in that warehouse. |
+| PATCH | `/api/stock/item-locations/:id` | `stock.move` | `{ warehouseId?, locationId? (null clears), batchNo?, note? }`. Moving warehouse without a bin clears the bin. Sets `editedInOmniAt`, `needsPush` for imported rows; writes history. No stock change. |
+| POST | `/api/stock/item-locations/import/structure` | `stock.warehouses.manage` | `{ source: 'sellerpundit', dryRun, warehouses[], racks[], shelves[], bins[] }` (SellerPundit field names). Report: created / linked / updated / unchanged for warehouses and bins, skipped. Own rate limit (20/s, 400/min, 4,000/h). |
+| POST | `/api/stock/item-locations/import/rows` | `stock.warehouses.manage` | `{ source, dryRun, overwriteOmniEdits?, rows[≤1000] }`; row = `parentSku, warehouseSku, title, mappingId, quantity, warehouseId/Code/Name, rackId/Code, shelfId/Code, binId/Code, batchNo`. Report: `created, moved, updated, unchanged, keptOmniEdits, skipped, warehousesCreated, locationsCreated, knownInOmni, byWarehouse, problems[≤50], unknownSkuSamples[≤20]`. Same rate limit. |
+
+`POST /api/pim/lookup` matches now include `locations[]` (`sku, parentSku, warehouse, warehouseName, bin, batchNo, sourceQuantity`).
+
 ## Fashion Quick Capture and activity reporting (2026-10-09)
 
 All routes below use the global /api prefix and Fashion RBAC. Capture drafts remain outside the shared Catalog until an authorized user promotes them.

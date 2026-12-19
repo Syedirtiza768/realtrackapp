@@ -5,6 +5,7 @@ import {
   Boxes,
   History,
   LayoutDashboard,
+  MapPin,
   PackageSearch,
   ShoppingCart,
   Warehouse as WarehouseIcon,
@@ -20,6 +21,7 @@ import StockProcurementTab from './StockProcurementTab';
 import StockDocumentsTab from './StockDocumentsTab';
 import StockWarehousesTab from './StockWarehousesTab';
 import StockMovementsTab from './StockMovementsTab';
+import StockItemLocationsTab from './StockItemLocationsTab';
 import StockSetupPanel from './StockSetupPanel';
 
 export type StockVertical = 'automotive' | 'fashion' | 'business_industrial';
@@ -44,6 +46,7 @@ export function useStock(): StockContextValue {
 const TABS: Array<{ id: string; label: string; icon: typeof Boxes; permission?: string }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'items', label: 'Stock', icon: Boxes },
+  { id: 'locations', label: 'Item locations', icon: MapPin },
   { id: 'orders', label: 'Orders & picking', icon: ShoppingCart },
   { id: 'procurement', label: 'Procurement', icon: PackageSearch },
   { id: 'operations', label: 'Transfers & counts', icon: ArrowLeftRight },
@@ -87,11 +90,24 @@ export default function StockWorkspace({ vertical }: { vertical: StockVertical }
   let body: ReactNode;
   if (status.loading && !status.data) body = <p role="status" className="text-sm text-slate-500">Loading stock…</p>;
   else if (status.error) body = <p role="alert" className="text-sm text-red-600">{status.error}</p>;
-  else if (!initialized)
-    body = <StockSetupPanel status={status.data} onDone={() => { status.reload(); warehouses.reload(); }} />;
+  // Item locations work without stock setup: recording where a part sits creates no stock records.
+  else if (!initialized && tab !== 'locations')
+    body = (
+      <div className="space-y-3">
+        <StockSetupPanel status={status.data} onDone={() => { status.reload(); warehouses.reload(); }} />
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Only recording where items sit (warehouse, rack, shelf, bin)?{' '}
+          <button type="button" className="font-medium text-[color:var(--brand-primary,#2563eb)] hover:underline" onClick={() => setParams({ tab: 'locations' })}>
+            Open item locations
+          </button>{' '}
+          — no stock setup needed.
+        </p>
+      </div>
+    );
   else {
     switch (tab) {
       case 'items': body = <StockItemsTab />; break;
+      case 'locations': body = <StockItemLocationsTab />; break;
       case 'orders': body = <StockOrdersTab />; break;
       case 'procurement': body = <StockProcurementTab />; break;
       case 'operations': body = <StockDocumentsTab />; break;
@@ -105,7 +121,7 @@ export default function StockWorkspace({ vertical }: { vertical: StockVertical }
     <StockContext.Provider value={value}>
       <div className="mx-auto w-full max-w-7xl space-y-4">
         <WorkspacePageHeader eyebrow="Inventory" title="Warehouse stock" subtitle={COPY[vertical]} />
-        {initialized ? (
+        {initialized || tab === 'locations' ? (
           <nav aria-label="Stock sections" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             <ul className="flex min-w-max gap-1 border-b border-slate-200 dark:border-slate-800">
               {TABS.filter((t) => !t.permission || value.can(t.permission)).map((t) => {

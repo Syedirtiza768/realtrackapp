@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 import { STOCK_ENTITIES } from '../entities/index.js';
 import { CreateWarehouseInventory1791100000000 } from '../../migrations/1791100000000-CreateWarehouseInventory.js';
+import { CreateItemLocations1793900000000 } from '../../migrations/1793900000000-CreateItemLocations.js';
 
 /**
  * Integration-test database for the stock module.
@@ -55,6 +56,9 @@ export async function createStockTestDb(additionalEntities: Function[] = []): Pr
   `);
   const qr = ds.createQueryRunner();
   await new CreateWarehouseInventory1791100000000().up(qr);
+  await qr.startTransaction();
+  await new CreateItemLocations1793900000000().up(qr);
+  await qr.commitTransaction();
   await qr.release();
 
   return {

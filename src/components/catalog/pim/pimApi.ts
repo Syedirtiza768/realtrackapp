@@ -54,6 +54,8 @@ export type LookupResult = {
     pimStockSource: StockSource;
     vendorReportedQuantity: number | null;
     bins: Array<{ itemId: string; warehouse: string; bin: string | null; available: number }>;
+    /** Where the part sits (item locations: SellerPundit / SalvageOS import or set in Omni Core). */
+    locations?: Array<{ sku: string; parentSku: string | null; warehouse: string; warehouseName: string; bin: string | null; batchNo: string | null; sourceQuantity: number | null }>;
   }>;
 };
 

@@ -64,6 +64,7 @@ Shared by Auto Parts, Fashion and B&I at `/<workspace>/stock`. Design: [../archi
   - Requests become purchase orders. Received goods are reserved straight to the waiting order.
   - Suppliers can dropship directly to the buyer.
 - Channel quantity per store = linked warehouse stock − buffer + capped supplier quantity. It runs in shadow mode until push is enabled per store.
+- **Item locations (2026-12-19):** where each part sits (warehouse, rack/shelf/bin, batch), in the *Item locations* tab. Imported from the SellerPundit / SalvageOS location export (check first, then import; re-imports update in place and keep changes made in Omni Core), moved or added by hand with full history, and shown in PIM Stock Lookup. Changing a location never changes stock quantities or listings. Guide: [../operations/ITEM_LOCATIONS_IMPORT.md](../operations/ITEM_LOCATIONS_IMPORT.md).
 - Weighted-average cost, valuation and aging reports, and a CSV-exportable ledger.
 
 ## eBay Marketplace Account Deletion (2026-12-06, not yet deployed)

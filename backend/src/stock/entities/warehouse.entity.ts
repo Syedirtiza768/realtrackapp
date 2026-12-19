@@ -41,6 +41,11 @@ export class Warehouse {
   @Column({ type: 'boolean', default: true }) active!: boolean;
   @Column({ name: 'legacy_fashion_warehouse_id', type: 'uuid', nullable: true })
   legacyFashionWarehouseId!: string | null;
+  /** Source system this row was imported from (e.g. `sellerpundit`) and its id there. */
+  @Column({ name: 'external_source', type: 'varchar', length: 30, nullable: true })
+  externalSource!: string | null;
+  @Column({ name: 'external_id', type: 'varchar', length: 80, nullable: true })
+  externalId!: string | null;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
@@ -75,6 +80,11 @@ export class WarehouseLocation {
   isPickable!: boolean;
   @Column({ name: 'capacity_units', type: 'integer', nullable: true })
   capacityUnits!: number | null;
+  /** Source system this row was imported from (e.g. `sellerpundit`) and its id there. */
+  @Column({ name: 'external_source', type: 'varchar', length: 30, nullable: true })
+  externalSource!: string | null;
+  @Column({ name: 'external_id', type: 'varchar', length: 80, nullable: true })
+  externalId!: string | null;
   @Column({ type: 'boolean', default: true }) active!: boolean;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

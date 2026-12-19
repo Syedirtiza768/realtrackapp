@@ -90,6 +90,12 @@ function PimStockLookup({ org }: { org: string }) {
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                   {item.sku && <span>SKU {item.sku}</span>}
                   {item.bins.map((bin, index) => <span key={index}>{bin.warehouse}{bin.bin ? ` / ${bin.bin}` : ''} ({bin.available})</span>)}
+                  {(item.locations ?? []).map((loc, index) => (
+                    <span key={`loc-${index}`} title={loc.warehouseName}>
+                      Located {loc.warehouse}{loc.bin ? ` / ${loc.bin}` : ''}{loc.batchNo ? ` · batch ${loc.batchNo}` : ''}
+                      {loc.sku.toUpperCase() !== item.sku?.toUpperCase() ? ` (label ${loc.sku})` : ''}
+                    </span>
+                  ))}
                   {stockItemId && has('stock.view') && <Link className={link} to={`/auto-parts/stock?tab=items&item=${stockItemId}`}>Open warehouse item</Link>}
                   {has('catalog.view') && <Link className={link} to={`/auto-parts/catalog/products/${item.id}`}>Open part</Link>}
                 </div>

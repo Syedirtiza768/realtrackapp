@@ -347,6 +347,7 @@ docker/
 - Backend: `backend/src/stock/` (start at `stock-ledger.service.ts`)
 - Frontend: `src/components/stock/StockWorkspace.tsx`, `src/lib/stockApi.ts`
 - Design: `docs/architecture/WAREHOUSE_INVENTORY.md`
+- Item locations (2026-12-19): `backend/src/stock/item-locations.service.ts`, `src/components/stock/StockItemLocationsTab.tsx`, `src/lib/locationImport.ts` (CSV/JSON parsing in the browser)
 
 ### Fashion batch publish (2026-11-09)
 

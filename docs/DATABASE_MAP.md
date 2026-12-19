@@ -557,6 +557,10 @@ const all = await listingRepo.find({ withDeleted: true });
 
 Sixteen new tables plus two `order_items` columns. They are listed in [architecture/DATABASE_SCHEMA.md](architecture/DATABASE_SCHEMA.md#warehouse-inventory-schema-2026-10-05) and designed in [architecture/WAREHOUSE_INVENTORY.md](architecture/WAREHOUSE_INVENTORY.md). `stock_movements` is the source of truth for stock. Product `quantity` columns are a projection for `stocked` items. *Outdated as of 2026-10-05:* `inventory_ledger` / `inventory_events` / `inventory_movements` / `store_inventory_allocations` are legacy and no longer written by new code.
 
+## Item location tables (2026-12-19)
+
+`item_locations` (where each SKU sits: warehouse + optional bin, SellerPundit / SalvageOS import or set in Omni Core) and `item_location_events` (history), plus `external_source` / `external_id` on `warehouses` and `warehouse_locations`. Migration `1793900000000-CreateItemLocations`. Not part of the stock ledger: no quantity is derived from them (`source_quantity` is a snapshot of the source's number). Details: [architecture/WAREHOUSE_INVENTORY.md §10a](architecture/WAREHOUSE_INVENTORY.md#10a-item-locations-2026-12-19).
+
 ## Fashion batch publish tables (2026-11-09)
 
 | Table | Key | Notes |
