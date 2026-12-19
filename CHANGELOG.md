@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Phase 3 slice 3e: one product editor (not released)
+## 2026-12-20 — Phase 3 slice 3e: one product editor (released 2026-12-19 19:23 UTC: main `ec342dd7`, frontend `p3s3e-ec342dd7-20261219`)
 
 - **One editor:** `/auto-parts/catalog/products/:id` (`CatalogProductDetail`) is the only full product editor. Owner decision D4 (2026-12-20).
 - **Retired, with redirects to it:**

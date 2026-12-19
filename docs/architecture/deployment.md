@@ -1,6 +1,27 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 3d: one part detail panel (2026-12-19 19:04 UTC, PR #76, main `1880a246`) — current frontend
+## Phase 3 slice 3e: one product editor (2026-12-19 19:23 UTC, PR #77 + #78, main `ec342dd7`) — current frontend
+
+**Frontend `p3s3e-ec342dd7-20261219`** (switched 19:23:05 UTC) = `p3s3d-1880a246` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76) plus the `src` diff `1880a246..ec342dd7`. That is PR #77, with LF line endings restored by PR #78.
+- **Rebuild check:** rebuilding the live source gave the same 199 asset names as the running image.
+- **The new dist has 192 assets:**
+  - The old editors' chunks are gone (`ListingEditor`, `InventoryListingEditor`).
+  - Five small shared chunks (`inventoryApi`, `persistence`, `RichTextDescriptionEditor`, `searchApi`, `wand-sparkles`) were folded into the pages that still use them.
+  - The entry is `index-DSjBdMj7.js`, 521 bytes smaller. The total is 35 KB smaller.
+  - `nginx -t` passes.
+
+**Backend** unchanged: `aude-969787d7-20261219`.
+
+**Config:** the frontend config diff is the image line only.
+
+**Smoke checks:**
+- `/`, `/auto-parts/catalog`, `/auto-parts/inventory`, both retired editor URLs (the SPA serves them; the redirect runs client-side), `/api/health`, the new `CatalogProductDetail` chunk and the `/.well-known/oauth-authorization-server` forward all return 200.
+- No 4xx/5xx other than 401s in the frontend log.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3e-ec342dd7-20261219/` (`rollback.sh` → frontend `p3s3d-1880a246-20261219`).
+
+## Phase 3 slice 3d: one part detail panel (2026-12-19 19:04 UTC, PR #76, main `1880a246`) — superseded by p3s3e-ec342dd7
 
 **Frontend `p3s3d-1880a246-20261219`** (switched 19:04:07 UTC) = `p3s3c-009a120b` image + a whole new dist.
 - **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74) plus PR #76's `src` diff (`edd8d2a5..1880a246`). No item-locations UI.
