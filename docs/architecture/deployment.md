@@ -1,6 +1,24 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 0 cleanup (2026-12-19 13:21 UTC, PR #64, main `caa1e521`) — current backend and frontend
+## Auto Parts menu grouped (2026-12-19 13:36 UTC, PR #65, main `aa6f8a86`) — current frontend
+
+**Frontend `nav-aa6f8a86-20261219`:** built FROM `phase0-caa1e521-20261219` with a whole new dist. The source is the live frontend's source plus PR #65's two files (`Shell.tsx`, `WorkspaceSwitcher.tsx`). The live source is `2b21d74a` + PR #64's `src` diff; a rebuild matched all 203 live bundle hashes. Item-locations UI is still not included.
+
+**Check of the new bundle:**
+- Icons moved into the entry bundle, so 4 icon chunks merged into it and many chunk names changed.
+- With hashes, minified names and import lines normalised, every chunk equals the previous build except the entry bundle, which holds the menu.
+- 201 assets. `nginx -t` OK. The compose config differs in the image line only.
+
+**Backend** unchanged (`phase0-caa1e521-20261219`).
+
+**Live check (signed in as Super Admin):**
+- All 8 groups render, and the switcher lists Auto Parts, B&I and Parts Search.
+- The bell shows the real unread count: 5,174 notifications are unread on prod.
+- `/auto-parts`, `/fashion`, `/parts-search` and the OAuth discovery page all return 200.
+
+**Release dir:** `/home/ubuntu/realtrackapp-nav-aa6f8a86-20261219/` (`stage.sh`, `switch-frontend.sh`, `rollback.sh` → frontend phase0-caa1e521).
+
+## Phase 0 cleanup (2026-12-19 13:21 UTC, PR #64, main `caa1e521`) — current backend; frontend superseded by nav-aa6f8a86
 
 **Cleanup only.** The owner chose to ship PR #64 alone. Item locations (`08fef6dc`) and the daily Trading liveness pass (PR #58) are still not live, so a whole-dist build of `main` would switch both on.
 

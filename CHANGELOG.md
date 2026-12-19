@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Auto Parts menu grouped by job (Phase 1, not released)
+## 2026-12-19 — Auto Parts menu grouped by job (Phase 1; released 13:36 UTC: main `aa6f8a86`, frontend `nav-aa6f8a86-20261219`, built on the live frontend, so item locations are still off)
 
 - **Groups:** the Auto Parts sidebar was one flat list of 32 items. It is now grouped: Products, Add products, Selling, Stock, Tools, Assistants, Other workspaces and Admin.
 - **Collapsible groups:** Tools and Admin start closed and open on their own when the current page is in them. The open/closed choice is saved per browser.
