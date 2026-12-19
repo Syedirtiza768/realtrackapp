@@ -1,5 +1,4 @@
 import {
-  Equals,
   IsInt,
   IsNotEmpty,
   IsObject,
@@ -8,7 +7,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UploadCsvDto {
@@ -83,15 +82,4 @@ export class BackfillListingsDto {
   @IsOptional()
   @IsString()
   importId?: string;
-}
-
-export class ClearCatalogDto {
-  @ApiProperty({
-    description: 'Must be exactly DELETE_ALL_CATALOG',
-    example: 'DELETE_ALL_CATALOG',
-  })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @Equals('DELETE_ALL_CATALOG')
-  confirm!: 'DELETE_ALL_CATALOG';
 }

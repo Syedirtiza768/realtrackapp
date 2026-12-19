@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-12-19 — Phase 0 cleanup: unused features removed, dead code and repo clutter out (not released)
+
+From the whole-app audit `docs/audits/2026-12-19-app-coherence-audit.md`. The owner chose the removals; each feature had 0 rows on production and no API traffic in 14 days.
+
+- **Removed features** (backend module, routes, queues, permissions, pages):
+  - Motors Intelligence and its Review Queue (`/api/motors-intelligence/*`, queue `motors-pipeline`, `/auto-parts/motors*`). The `ebay_category_mappings` entity, still used by publishing, moved to `channels/ebay/entities/`.
+  - Legacy Ingestion (`/api/ingestion*`, queue `ingestion`, `ingestion_jobs` / `ai_results`, `ingestion/ai/`). Its screen was a client-side mock. The spreadsheet Pipeline in the same folder is unchanged.
+  - Automation rules (`/api/automation-rules`). Rules could be saved but nothing ever ran them.
+  - Listing templates (`/api/templates`). `/api/listings/generate*` no longer accepts `templateId`.
+  - Old links to removed pages redirect to `/auto-parts`.
+- **Migration `1794000000000-RemoveUnusedFeatures`:**
+  - Deletes the 10 removed permissions (`ingestion.*`, `motors.*`, `automation.*`, `templates.*`) and their role assignments. The registry sync never deletes keys, and saving a role rejects unknown keys.
+  - Drops the 13 tables of those features only if all are empty. Otherwise it keeps them all and logs a NOTICE.
+  - Checked on production 2026-12-19: all 13 empty, and no other table references them.
+- **CSV Import "Delete everything" removed:** `POST /api/catalog-import/clear-all` and its dialog. It deleted every `listing_records` row, not just imports. `catalog.clear` still guards the other catalogue maintenance endpoints.
+- **Auto Parts header:**
+  - The search box (no handler), the bell's always-on red dot and the hardcoded "Systems Operational" badge are gone.
+  - The bell links to Notifications and shows the live unread count, and the Notifications sidebar item was dropped.
+  - The sidebar has 32 items (was 38).
+  - The Dashboard lost its "Ingestion Pipeline" and "Demo Mode Activity" cards.
+  - The listing editor no longer shows a fake "AI Generated Content … Confidence Score: 94%" banner (94 was hardcoded).
+- **Dead code removed:**
+  - 18 unused frontend files (3,131 lines).
+  - `EbayTradingPublishService` (never registered), `OpenAiQueueService` and queue `openai`, `CrossReferencePipeline`.
+  - Queues `ebay-listing-validation` / `ebay-listing-revision` (no producer or consumer).
+  - `ExportRuleController` (only reachable at `/api/api/export-rules`).
+  - Crons `listing-refresh-48h` (enqueued a job nothing handled) and `channel-inventory-sync` (returned 0 for both channels).
+- **Fix:** `FeatureFlagController` is served at `/api/feature-flags`. It declared `api/feature-flags` and so answered only at `/api/api/feature-flags`.
+- **Security:** JWTs are read from the Authorization header only. The `?token=` exception existed for the removed Motors progress stream.
+- **Repo:**
+  - Committed build output `.rel/` (2,166 files, ~16 MB) removed and ignored.
+  - Removed the empty shell-typo files `1`, `cd` and `{console.error(e)`, and `now()`, a psql dump of store names.
+  - Removed one-off root files, `backend/backend/`, 4 copies of one CSV in `backend/uploads/`, and a committed `__pycache__`.
+  - 46 unreferenced one-off scripts moved to `scripts/archive/`, and 24 backend-root SQL and `.cjs` one-offs to `backend/scripts/archive/` (READMEs explain).
+  - `SellerPundit_API_Reference.docx` moved to `docs/reference/`.
+  - The eBay template spreadsheets and the MVL folder stay; `docker-compose.yml` mounts them.
+- **Tests:**
+  - Backend build and frontend build pass.
+  - Backend jest: 160 suites pass. The same 6 suites (32 tests) fail on untouched `main` 08fef6dc and on this branch: ebay-publish, stores, cleanup processor, image processor, fitment-discovery, single-listing-form.
+  - UI checked against a mock API: sidebar, bell link and count, redirects, CSV Import without the delete dialog, listing editor without the template picker.
+
 ## 2026-12-19 — Item locations: where each part sits, imported from SellerPundit / SalvageOS (not released)
 
 - New **Item locations** tab in Warehouse stock (`/auto-parts/stock?tab=locations`, also Fashion and B&I): search by SKU, part number, title, bin or batch; filter by warehouse, "no bin yet", "changed here"; open a row to move it (warehouse, bin, batch, note) with full history; add a location by hand. Works without stock setup.

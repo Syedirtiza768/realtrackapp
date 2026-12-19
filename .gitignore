@@ -42,3 +42,8 @@ test-*.sh
 
 # PIM export files are loaded with `npm run pim:import`, never committed (2.8 GB)
 /pim/
+
+# Local build/deploy output (was committed by accident in 550ababd; removed 2026-12-19)
+.rel/
+__pycache__/
+backend/uploads/

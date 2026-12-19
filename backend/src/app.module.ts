@@ -18,8 +18,6 @@ import { AuthModule } from './auth/auth.module';
 import { ChannelsModule } from './channels/channels.module';
 import { SchedulerModule } from './common/scheduler/scheduler.module';
 import { FeatureFlagModule } from './common/feature-flags/feature-flag.module';
-import { AutomationModule } from './automation/automation.module';
-import { TemplateModule } from './templates/template.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { FashionInsightsModule } from './fashion-insights/fashion-insights.module';
 import { FitmentModule } from './fitment/fitment.module';
@@ -35,7 +33,6 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { SettingsModule } from './settings/settings.module';
 import { StorageModule } from './storage/storage.module';
-import { MotorsIntelligenceModule } from './motors-intelligence/motors-intelligence.module';
 import { OpenAiModule } from './common/openai/openai.module';
 import { PricingIntelligenceModule } from './pricing-intelligence/pricing-intelligence.module';
 import { EbayIntegrationsModule } from './integrations/ebay/ebay-integrations.module';
@@ -134,9 +131,6 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     NotificationsModule,
     SchedulerModule,
     FeatureFlagModule,
-    AutomationModule,
-    TemplateModule,
-    MotorsIntelligenceModule,
     OpenAiModule,
     PricingIntelligenceModule,
     EbayIntegrationsModule,

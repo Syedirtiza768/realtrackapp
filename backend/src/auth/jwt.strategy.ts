@@ -16,19 +16,13 @@ interface JwtPayload {
 }
 
 /**
- * Custom extractor: checks Authorization Bearer header first,
- * then accepts ?token= only on the EventSource progress endpoint.
+ * Tokens are read from the Authorization Bearer header only. The one route that
+ * also accepted `?token=` (the Motors progress EventSource stream) was removed
+ * with the Motors Intelligence module on 2026-12-19, so a token in a URL is
+ * never accepted.
  */
-export const fromAuthHeaderOrQueryParam = (req: Request): string | null => {
-  const fromHeader = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
-  if (fromHeader) return fromHeader;
-  const path = req.originalUrl.split('?')[0] ?? '';
-  const isMotorsProgressStream =
-    req.method === 'GET' &&
-    /\/motors-intelligence\/products\/[^/]+\/progress\/?$/.test(path);
-  if (!isMotorsProgressStream) return null;
-  return (req.query as Record<string, string>).token ?? null;
-};
+export const fromAuthHeaderOrQueryParam = (req: Request): string | null =>
+  ExtractJwt.fromAuthHeaderAsBearerToken()(req);
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {

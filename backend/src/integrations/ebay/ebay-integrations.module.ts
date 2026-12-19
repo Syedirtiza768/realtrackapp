@@ -90,8 +90,6 @@ import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guar
     ]),
     BullModule.registerQueue(
       { name: 'ebay-listing-publish' },
-      { name: 'ebay-listing-validation' },
-      { name: 'ebay-listing-revision' },
       { name: 'ebay-listing-ending' },
       { name: 'ebay-policy-sync' },
       { name: 'ebay-order-sync' },

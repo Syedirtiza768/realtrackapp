@@ -49,8 +49,8 @@ docker compose logs -f
   new permissions here.
 - `backend/src/integrations/ebay/` — OAuth/token handling against live API.
 - BullMQ processors + `common/scheduler` — concurrency/idempotency.
-- `feature-flag` and `export-rule` controllers declare `@Controller('api/...')`
-  on top of the global `api` prefix → `/api/api/...`. Verify before "fixing".
+- Controllers must not repeat the global `api` prefix in `@Controller(...)`. The last two that did
+  (`feature-flag`, served at `/api/api/feature-flags`, and `export-rule`) were fixed / removed on 2026-12-19.
 
 ## Continuous Documentation Protocol
 

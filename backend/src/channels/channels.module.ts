@@ -49,7 +49,7 @@ import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay
 import { EbaySellAccountApiService } from '../integrations/ebay/services/ebay-sell-account-api.service.js';
 import { EbayPaReturnPolicyService } from '../integrations/ebay/services/ebay-pa-return-policy.service.js';
 import { EbayCategoryKeywordAuditService } from './ebay/ebay-category-keyword-audit.service.js';
-import { EbayCategoryMapping } from '../motors-intelligence/entities/ebay-category-mapping.entity.js';
+import { EbayCategoryMapping } from './ebay/entities/ebay-category-mapping.entity.js';
 import { EbayCategory } from '../listings/entities/ebay-category.entity.js';
 import { EbayHostedImage } from '../integrations/ebay/entities/ebay-hosted-image.entity.js';
 import { EbayListingChannel } from '../integrations/ebay/entities/ebay-listing-channel.entity.js';

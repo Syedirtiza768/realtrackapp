@@ -4,7 +4,7 @@ import { In, Repository } from 'typeorm';
 import { PipelineJob } from './entities/pipeline-job.entity.js';
 import { AUTOMOTIVE_OEM_BRANDS } from './constants/automotive-oem-brands.js';
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
-import { EbayCategoryMapping } from '../motors-intelligence/entities/ebay-category-mapping.entity.js';
+import { EbayCategoryMapping } from '../channels/ebay/entities/ebay-category-mapping.entity.js';
 import { ListingGenerationPipeline } from '../common/openai/pipelines/listing-generation.pipeline.js';
 import type { ListingGenerationResult } from '../common/openai/pipelines/listing-generation.pipeline.js';
 import {

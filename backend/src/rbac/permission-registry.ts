@@ -255,9 +255,6 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   p('ai.routing.manage', 'Run AI routing optimizer', 'ai', ADMIN_UP),
 
   // ── Ingestion & pipeline ──
-  p('ingestion.view', 'View ingestion jobs', 'ingestion', READ_ONLY),
-  p('ingestion.create', 'Create ingestion jobs', 'ingestion', READ_WRITE),
-  p('ingestion.manage', 'Manage ingestion jobs', 'ingestion', MANAGER_UP),
   p('pipeline.view', 'View pipeline jobs', 'pipeline', READ_ONLY),
   p('pipeline.run', 'Run pipeline jobs', 'pipeline', READ_ONLY),
   p('pipeline.manage', 'Manage pipeline jobs', 'pipeline', MANAGER_UP),
@@ -443,12 +440,6 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   p('settings.view', 'View settings', 'settings', READ_ONLY),
   p('settings.manage', 'Manage settings', 'settings', ADMIN_UP),
 
-  // ── Automation & templates ──
-  p('automation.view', 'View automation rules', 'automation', READ_ONLY),
-  p('automation.manage', 'Manage automation rules', 'automation', MANAGER_UP),
-  p('templates.view', 'View templates', 'templates', READ_ONLY),
-  p('templates.manage', 'Manage templates', 'templates', MANAGER_UP),
-
   // ── Notifications & audit ──
   p('notifications.view', 'View notifications', 'notifications', READ_ONLY),
   p(
@@ -511,11 +502,6 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     SUPER_AND_ADMIN,
     'Re-run the analysis and apply or reject enrichment suggestions. Applying writes to the product master.',
   ),
-
-  // ── Motors intelligence ──
-  p('motors.view', 'View motors intelligence', 'motors', READ_ONLY),
-  p('motors.manage', 'Manage motors products', 'motors', READ_WRITE),
-  p('motors.review', 'Review motors queue', 'motors', MANAGER_UP),
 
   // ── Fitment ──
   p('fitment.view', 'View fitment', 'fitment', READ_ONLY),
@@ -881,9 +867,6 @@ export function permissionsForRole(slug: RoleSlug): string[] {
 /** Map of sidebar module keys → the permission that gates them. Mirrors NAV_ITEMS in Shell.tsx. */
 export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   '': 'dashboard.view',
-  ingestion: 'ingestion.view',
-  motors: 'motors.view',
-  'motors/review': 'motors.review',
   'listings/new': 'listings.create',
   fitment: 'fitment.view',
   'fitment/vin': 'fitment.view',
@@ -901,8 +884,6 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   'bulk-actions': 'listings.update',
   orders: 'orders.view',
   'store-overview': 'dashboard.view',
-  automation: 'automation.view',
-  templates: 'templates.view',
   audit: 'audit.view',
   notifications: 'notifications.view',
   settings: 'settings.view',
