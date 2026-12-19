@@ -20,12 +20,9 @@ import { InventoryService } from './inventory.service.js';
 import { InventoryAccessService } from './inventory-access.service.js';
 import { InventoryWorkbenchService } from './inventory-workbench.service.js';
 import { InventoryAutoTriggerService } from './inventory-auto-trigger.service.js';
-import { InventoryEditorService } from './inventory-editor.service.js';
-import { InventoryPublishService } from './inventory-publish.service.js';
 import { EnrichmentRetryService } from './enrichment-retry.service.js';
 import { PartIdentificationService } from './part-identification.service.js';
 import { InventoryController } from './inventory.controller.js';
-import { InventoryEditorController } from './inventory-editor.controller.js';
 import { InventorySyncProcessor } from './processors/inventory-sync.processor.js';
 import { FeatureFlagModule } from '../common/feature-flags/feature-flag.module.js';
 import { IngestionModule } from '../ingestion/ingestion.module.js';
@@ -75,14 +72,15 @@ import { TeamsModule } from '../teams/teams.module.js';
     FitmentModule,
     TeamsModule,
   ],
-  controllers: [InventoryController, InventoryEditorController],
+  // InventoryEditorController (GET/PUT :id/editor, POST :id/publish) and its
+  // two services were retired in Phase 3 slice 3f-3: their only caller was
+  // the Inventory editor page removed in slice 3e.
+  controllers: [InventoryController],
   providers: [
     InventoryService,
     InventoryAccessService,
     InventoryWorkbenchService,
     InventoryAutoTriggerService,
-    InventoryEditorService,
-    InventoryPublishService,
     InventorySyncProcessor,
     EnrichmentRetryService,
     PartIdentificationService,

@@ -383,13 +383,15 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Effect:** publishing from the AU tab can stamp the AU item id on the US row. This is how 339 AU rows came to carry US item ids, cleared 2026-12-20 with backup `au_item_clear_backup_20261220`.
 - **Fix:** slice 4 (one Publish dialog) should publish the tab's own listing id.
 
-### R32: Backend editor endpoints have no UI caller since slice 3e
+### R32: Backend editor endpoints have no UI caller since slice 3e — RESOLVED 2026-12-19
 
 **Type**: Dead code
 **Found**: 2026-12-20
 - **Endpoints:** `GET/PUT /api/inventory/:id/editor` (`InventoryEditorService`) and `POST /api/inventory/:id/publish` (`InventoryPublishService`).
 - **Why unused:** they served the retired `InventoryListingEditor`, and nothing in the frontend calls them now.
 - **Next:** remove them with slice 3f, which retires `/api/inventory/listings`. Check prod access logs first: 0 calls in the 14 days before 2026-12-19.
+- **Resolved (slice 3f-3):** removed together with the workbench list, facets, filter-value and delete routes. Prod logs showed 0 calls to the editor routes over the 14 days before removal.
+- **Left behind:** the `inventory.delete` permission no longer guards any route. It stays in `permission-registry.ts` so roles keep their assignments; Catalog deletes check `listings.delete`.
 
 ### R30: Fashion size labels are not checked against eBay before publish
 

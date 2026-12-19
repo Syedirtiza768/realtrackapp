@@ -104,7 +104,7 @@ Examples:
 | listings | `listings.view`, `listings.create`, `listings.update`, `listings.delete`, `listings.publish`, `listings.import`, `listings.export`, `listings.generate` |
 | pipeline | `pipeline.view`, `pipeline.run`, `pipeline.manage`, `pipeline.review`, `pipeline.export` |
 | catalog | `catalog.view`, `catalog.update`, `catalog.import`, `catalog.clear`, `catalog.export`, `catalog.compliance` |
-| inventory | `inventory.view`, `inventory.enrich`, `inventory.delete`, `inventory.adjust`, `inventory.allocate`, `inventory.reconcile` |
+| inventory | `inventory.view`, `inventory.enrich`, `inventory.delete` (guards no route since 2026-12-19, slice 3f-3; deletes use `listings.delete`), `inventory.adjust`, `inventory.allocate`, `inventory.reconcile` |
 | orders | `orders.view`, `orders.update`, `orders.ship`, `orders.refund`, `orders.import` |
 | channels | `channels.view`, `channels.connect`, `channels.publish`, `channels.sync`, `channels.manage` |
 | stores | `stores.view`, `stores.manage` |
