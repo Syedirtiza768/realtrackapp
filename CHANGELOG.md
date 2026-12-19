@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — MCP connector follows each user's access; per-user instructions and prompts (not released)
+## 2026-12-19 — MCP connector follows each user's access; per-user instructions and prompts (released 04:57 UTC: main `69bf4eb4`, backend and frontend `mcp2-69bf4eb4-20261219`; actions off until `MCP_ACTIONS_ENABLED=true`)
 
 - **Actions with approval in the web app:** on connections approved with "Also allow changes" (scope `omni.write`, permission `mcp.write`, server switch `MCP_ACTIONS_ENABLED=true`) the assistant can select any number of items (`select_catalog_items`, up to 50,000), stage edits (`update_catalog_items`), its own per-item details (`propose_item_details`, up to 1,000 per approval, item specifics merged), photos (`propose_item_images`), PIM suggestion decisions and eBay publishing (`publish_catalog_items`: bulk publish queue for auto parts and B&I, Publish Studio with `skipAi` for fashion). Nothing changes until the user approves at `/ai-approvals` in the web app; assistant-minted tokens are refused there. Runs go through the BullMQ queue `mcp-actions` as the user, paced in their own rate-limit bucket, resumable, cancellable, with a per-item price-change guard and audit log entries.
 - **Enrichment by the assistant, not server AI keys** (user decision): the assistant looks at photos (`get_item_images`, MCP image content) and writes the values; the server's AI enrichment paths are not used by MCP.
