@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ChevronDown,
   Trash2,
+  Send,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import SearchBar from './SearchBar';
@@ -31,10 +32,12 @@ import { useSearch, useSummary, useDynamicFacets } from '../../lib/searchApi';
 import { bulkUpdateListings, deleteListing } from '../../lib/listingsApi';
 import { useListingDetailQuery } from '../../lib/listingsQueryHooks';
 import type { SearchItem } from '../../types/search';
-import { authHeaders } from '../../lib/authApi';
+import { authHeaders, fetchWithAuth } from '../../lib/authApi';
+import { useSendToCatalog } from '../../lib/inventoryApi';
+import { isIntakeSort } from './catalogSort';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../auth/AuthContext';
-import type { SearchQuery, SortMode, ActiveFilters, DateAddedPreset } from '../../types/search';
+import type { SearchQuery, SortMode, ActiveFilters, DateAddedPreset, EnrichmentStatus } from '../../types/search';
 import { EMPTY_FILTERS, filtersToQuery, countActiveFilters } from '../../types/search';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
 import { useSessionState } from '../../hooks/useSessionState';
@@ -43,6 +46,22 @@ const DEFAULT_PAGE_SIZE = 25;
 const RECENT_KEY = 'lp_recent_searches';
 /** This page is the Auto Parts catalog; other verticals have their own catalogs. */
 const AUTO_PARTS_VERTICAL = 'automotive';
+
+/**
+ * Catalog views (Phase 3 slice 3f). "Intake" is what the Inventory workbench
+ * was: parts entered with Add part (origin add_part), with storage location,
+ * validation, enrichment and fitment columns and the workbench's filters.
+ */
+type CatalogView = 'all' | 'intake';
+
+const ENRICHMENT_FILTERS: { value: EnrichmentStatus; label: string }[] = [
+  { value: 'idle', label: 'Needs photos' },
+  { value: 'ready', label: 'Ready to enrich' },
+  { value: 'enriching', label: 'Enriching' },
+  { value: 'needs_review', label: 'Needs review' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'completed', label: 'Enriched' },
+];
 
 function countAdvancedFilters(f: ActiveFilters): number {
   let count = 0;
@@ -82,13 +101,31 @@ export default function CatalogManager() {
   const { has } = usePermissions();
   const canDeleteListings = has('listings.delete');
   const canUpdateListings = has('listings.update');
+  const canViewIntake = has('inventory.view');
+  const canSendToCatalog = has('inventory.enrich');
   /* ── State (synced to URL) ─────────────────────────────── */
   const [urlState, setUrlState] = useUrlFilters({
     page: 0,
     pageSize: DEFAULT_PAGE_SIZE,
     sort: 'newest' as string,
     q: '',
+    view: 'all' as string,
+    // Intake view filters (Phase 3 slice 3f)
+    missingPhotos: false as boolean,
+    enrichment: '' as string,
+    minWeight: '' as string,
+    maxWeight: '' as string,
   }, 'catalog-url');
+  const view: CatalogView = urlState.view === 'intake' && canViewIntake ? 'intake' : 'all';
+  const isIntake = view === 'intake';
+  const enrichmentFilter = urlState.enrichment ? urlState.enrichment.split(',').filter(Boolean) : [];
+  const setView = (next: CatalogView) =>
+    setUrlState((prev) => ({
+      view: next,
+      page: 0,
+      // Intake-only sorts mean nothing in All products.
+      sort: next === 'all' && isIntakeSort(prev.sort as SortMode) ? 'newest' : prev.sort,
+    }));
   const page = urlState.page;
   const pageSize = urlState.pageSize;
   const sortMode = urlState.sort as SortMode;
@@ -232,8 +269,18 @@ export default function CatalogManager() {
       // Auto Parts catalog: only automotive listings (legacy NULL vertical counts as automotive).
       vertical: AUTO_PARTS_VERTICAL,
       ...filtersToQuery(filters),
+      ...(isIntake
+        ? {
+            origin: 'add_part' as const,
+            include: 'intake' as const,
+            missingPhotos: urlState.missingPhotos ? ('1' as const) : undefined,
+            enrichment: urlState.enrichment || undefined,
+            minWeight: urlState.minWeight !== '' && !Number.isNaN(Number(urlState.minWeight)) ? Number(urlState.minWeight) : undefined,
+            maxWeight: urlState.maxWeight !== '' && !Number.isNaN(Number(urlState.maxWeight)) ? Number(urlState.maxWeight) : undefined,
+          }
+        : {}),
     }),
-    [searchQuery, page, pageSize, sortMode, filters],
+    [searchQuery, page, pageSize, sortMode, filters, isIntake, urlState.missingPhotos, urlState.enrichment, urlState.minWeight, urlState.maxWeight],
   );
 
   const { data, loading, error, refetch } = useSearch(apiQuery);
@@ -513,6 +560,53 @@ export default function CatalogManager() {
     }
   }, [deleteConfirmId, refetch]);
 
+  /* ── Intake view actions (were the Inventory workbench's) ── */
+  const handleSaveLocation = useCallback(async (item: SearchItem, location: string) => {
+    const version = item.intake?.version;
+    if (version == null) throw new Error('Refresh the list and try again.');
+    try {
+      await fetchWithAuth(`/api/listings/${item.id}/product`, {
+        method: 'PATCH',
+        body: JSON.stringify({ version, listing: { location } }),
+      });
+    } catch (err) {
+      if ((err as { status?: number }).status === 409) {
+        throw new Error('This part changed since the list loaded. Refresh and try again.');
+      }
+      throw err;
+    }
+    refetch();
+  }, [refetch]);
+
+  const sendToCatalogMutation = useSendToCatalog();
+  const [sendToCatalogResult, setSendToCatalogResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const handleSendToCatalog = useCallback(async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setSendToCatalogResult(null);
+    try {
+      const res = await sendToCatalogMutation.mutateAsync(ids);
+      const failed = res.results.filter((r) => !r.success);
+      setSendToCatalogResult({
+        ok: failed.length === 0,
+        message:
+          failed.length === 0
+            ? `Sent ${res.results.length} part${res.results.length === 1 ? '' : 's'} to the product master.`
+            : `Sent ${res.results.length - failed.length}; ${failed.length} not sent${failed[0]?.error ? ` (e.g. ${failed[0].sku || 'no SKU'}: ${failed[0].error})` : ''}.`,
+      });
+      refetch();
+    } catch (e) {
+      setSendToCatalogResult({ ok: false, message: e instanceof Error ? e.message : 'Send to catalog failed' });
+    }
+  }, [selectedIds, sendToCatalogMutation, refetch]);
+
+  const toggleEnrichmentFilter = (value: EnrichmentStatus) => {
+    const next = enrichmentFilter.includes(value)
+      ? enrichmentFilter.filter((v) => v !== value)
+      : [...enrichmentFilter, value];
+    setUrlState({ enrichment: next.join(','), page: 0 });
+  };
+
   const teamLabelById = useMemo(() => {
     const map = new Map<string, string>();
     for (const t of facets?.teams ?? []) {
@@ -531,8 +625,34 @@ export default function CatalogManager() {
             Catalog
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Search, review, assign teams, and manage parts.
+            {isIntake
+              ? 'Parts entered with Add part: photos, storage location, identification and enrichment before they are listed.'
+              : 'Search, review, assign teams, and manage parts.'}
           </p>
+          {canViewIntake && (
+            <div role="tablist" aria-label="Catalog view" className="mt-3 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+              {([
+                ['all', 'All products', 'Every product: search, edit in bulk, set policies and publish.'],
+                ['intake', 'Intake', 'Parts entered with Add part, with storage location, validation, enrichment and fitments (was the Workbench tab).'],
+              ] as const).map(([key, label, hint]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === key}
+                  title={hint}
+                  onClick={() => setView(key)}
+                  className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+                    view === key
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {summary && (
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {summary.totalRecords.toLocaleString()} listings ·{' '}
@@ -629,6 +749,67 @@ export default function CatalogManager() {
         loading={facetsLoading}
       />
 
+      {isIntake && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+          <span className="font-medium text-slate-600 dark:text-slate-300">Intake</span>
+          <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1 dark:border-slate-700">
+            <input
+              type="checkbox"
+              checked={urlState.missingPhotos}
+              onChange={(e) => setUrlState({ missingPhotos: e.target.checked, page: 0 })}
+              className="h-3.5 w-3.5 accent-blue-600"
+            />
+            Fewer than 2 photos
+          </label>
+          <span className="ml-1 text-slate-400">Enrichment:</span>
+          {ENRICHMENT_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={enrichmentFilter.includes(f.value)}
+              onClick={() => toggleEnrichmentFilter(f.value)}
+              className={`rounded-full border px-2 py-0.5 ${
+                enrichmentFilter.includes(f.value)
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+          <span className="ml-1 text-slate-400">Weight (kg):</span>
+          <input
+            type="number"
+            min={0}
+            step="0.1"
+            value={urlState.minWeight}
+            onChange={(e) => setUrlState({ minWeight: e.target.value, page: 0 })}
+            placeholder="min"
+            aria-label="Minimum weight in kg"
+            className="w-16 rounded border border-slate-200 bg-white px-1.5 py-1 dark:border-slate-700 dark:bg-slate-800"
+          />
+          <input
+            type="number"
+            min={0}
+            step="0.1"
+            value={urlState.maxWeight}
+            onChange={(e) => setUrlState({ maxWeight: e.target.value, page: 0 })}
+            placeholder="max"
+            aria-label="Maximum weight in kg"
+            className="w-16 rounded border border-slate-200 bg-white px-1.5 py-1 dark:border-slate-700 dark:bg-slate-800"
+          />
+          {(urlState.missingPhotos || enrichmentFilter.length > 0 || urlState.minWeight !== '' || urlState.maxWeight !== '') && (
+            <button
+              type="button"
+              onClick={() => setUrlState({ missingPhotos: false, enrichment: '', minWeight: '', maxWeight: '', page: 0 })}
+              className="ml-auto text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Clear Intake filters
+            </button>
+          )}
+        </div>
+      )}
+
       <ActiveFilterTags
         filters={filters}
         searchQuery={searchQuery}
@@ -704,6 +885,15 @@ export default function CatalogManager() {
           </p>
         )}
 
+        {sendToCatalogResult && (
+          <p
+            role={sendToCatalogResult.ok ? 'status' : 'alert'}
+            className={`mb-3 rounded-lg border px-3 py-2 text-sm ${sendToCatalogResult.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200' : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200'}`}
+          >
+            {sendToCatalogResult.message}
+          </p>
+        )}
+
         {publishBlockedMessage && (
           <p role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
             {publishBlockedMessage}
@@ -712,6 +902,17 @@ export default function CatalogManager() {
 
         {moreMenuOpen && selectedIds.size > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
+            {isIntake && canSendToCatalog && (
+              <button
+                type="button"
+                onClick={() => void handleSendToCatalog()}
+                disabled={sendToCatalogMutation.isPending}
+                title="Create or update the product master (catalog_products) from the selected parts"
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-1.5 text-xs text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-900 dark:text-blue-300"
+              >
+                <Send size={12} /> {sendToCatalogMutation.isPending ? 'Sending…' : 'Send to catalog'}
+              </button>
+            )}
             <PartsBazar360BulkPublish listingIds={Array.from(selectedIds)} />
             {canDeleteListings && (
               <button
@@ -741,6 +942,8 @@ export default function CatalogManager() {
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
           onSelectAll={handleSelectAll}
+          intake={isIntake}
+          onSaveLocation={canUpdateListings ? handleSaveLocation : undefined}
         />
       </div>
 
@@ -765,6 +968,8 @@ export default function CatalogManager() {
         searchItem={detailSelection?.item ?? null}
         onClose={() => setDetailSelection(null)}
         onSaved={() => refetch()}
+        // Intake keeps the workbench behaviour: new photos start enrichment.
+        autoEnrichUploads={isIntake}
       />
 
       {/* Delete confirmation modal */}

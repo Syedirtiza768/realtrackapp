@@ -94,8 +94,12 @@ export function useUrlFilters<T extends Record<string, Primitive>>(
     pendingPatch.current = null;
 
     setSearchParams(
-      (prevParams) => {
-        const nextParams = new URLSearchParams(prevParams);
+      () => {
+        // Merge into the address bar's real query, not the router's copy: some
+        // pages (Catalog's filter sync) also write the URL with
+        // history.replaceState, which the router does not see, and merging
+        // into its stale copy dropped parameters set a moment earlier.
+        const nextParams = new URLSearchParams(window.location.search);
         const defs = defaultsRef.current;
 
         for (const [key, value] of Object.entries(patch) as [string, Primitive][]) {

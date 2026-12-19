@@ -82,7 +82,7 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/pipeline` | `PipelinePage` in `AddProductsLayout` | `pipeline.view` | Add products › Spreadsheet pipeline (`?job=` opens a job) |
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
-| `/inventory` | `InventoryManager` in `ProductsLayout` | `inventory.view` | Products › **Workbench** (was "Inventory"); bulk eBay publish via `publishListingIdsToEbay()` → `POST /channels/ebay/publish-by-listings` |
+| `/inventory` | redirect → `/catalog?view=intake` | — | The Inventory workbench became Catalog's **Intake** view (Phase 3 slice 3f, 2026-12-19); `InventoryManager` was removed |
 | `/bulk-actions` | redirect → `/auto-parts/catalog` | — | Bulk edits live in Catalog's bulk bar since 2026-12-19 |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications (opened from the header bell, which shows the live unread count; no sidebar item since 2026-12-19) |
@@ -171,8 +171,6 @@ src/components/
 ├── fitment/            # Fitment
 │   ├── FitmentManager.tsx
 │   └── VinListingsPage.tsx
-├── inventory/          # Inventory
-│   └── InventoryManager.tsx
 ├── orders/             # Orders
 │   └── OrdersPage.tsx
 ├── settings/           # Settings

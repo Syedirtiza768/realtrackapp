@@ -27,7 +27,7 @@ export default function FitmentPage() {
         suggestions are reviewed in Product Info (PIM), and fitment an AI assistant proposes waits in AI approvals.
       </p>
       <div className="flex flex-wrap gap-2 text-sm">
-        <Link to="/auto-parts/inventory" className="rounded-lg bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700">Open Inventory</Link>
+        <Link to="/auto-parts/catalog?view=intake" className="rounded-lg bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700">Open Intake</Link>
         <Link to="/auto-parts/pim" className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Product Info (PIM)</Link>
         <Link to="/auto-parts/fitment/vin" className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">VIN Lookup</Link>
       </div>

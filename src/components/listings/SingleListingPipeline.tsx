@@ -233,8 +233,8 @@ export default function SingleListingPipeline() {
         </h2>
         <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
           GridConnect-style intake — photos optional here; add them on{' '}
-          <Link to="/auto-parts/inventory" className="text-blue-400 hover:underline">
-            Inventory
+          <Link to="/auto-parts/catalog?view=intake" className="text-blue-400 hover:underline">
+            Catalog › Intake
           </Link>{' '}
           to identify the part and create listing details from photo evidence
         </p>
@@ -571,14 +571,14 @@ export default function SingleListingPipeline() {
                   <span className="font-mono font-semibold text-emerald-400">{preview.sku}</span>
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs">
-                  Add at least two photos in Inventory to identify the part and
+                  Add at least two photos in Catalog › Intake to identify the part and
                   create listing details from the photo evidence.
                 </p>
                 <Link
-                  to="/auto-parts/inventory"
+                  to="/auto-parts/catalog?view=intake"
                   className="text-sm text-blue-400 hover:underline font-medium"
                 >
-                  Open Inventory →
+                  Open Intake →
                 </Link>
               </div>
             ) : preview.status === 'saving' ? (

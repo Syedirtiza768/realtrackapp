@@ -81,14 +81,13 @@ const NAV_GROUPS: NavGroup[] = [
     id: "products",
     label: "Products",
     items: [
-      // Catalog and the Inventory workbench share one entry and a tab bar (Phase 3 slice 2).
+      // Catalog (with its Intake view, the former Inventory workbench) and VIN lookup (Phase 3 slices 2 and 3f).
       {
         icon: Database,
         label: "Catalog",
         path: "/catalog",
         alternatives: [
           { path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
-          { path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
           { path: "/fitment/vin", permission: "fitment.view", moduleKey: "fitment/vin" },
         ],
       },

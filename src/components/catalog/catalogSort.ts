@@ -12,7 +12,12 @@ export type SortColumn =
   | 'price'
   | 'date'
   | 'status'
-  | 'ebay';
+  | 'ebay'
+  // Intake view columns (Phase 3 slice 3f).
+  | 'location'
+  | 'validation'
+  | 'enrichment'
+  | 'fitments';
 
 const SORT_MODES: Record<SortColumn, Record<SortDirection, SortMode>> = {
   sku: { asc: 'sku_asc', desc: 'sku_desc' },
@@ -26,10 +31,31 @@ const SORT_MODES: Record<SortColumn, Record<SortDirection, SortMode>> = {
   date: { asc: 'oldest', desc: 'newest' },
   status: { asc: 'status_asc', desc: 'status_desc' },
   ebay: { asc: 'ebay_asc', desc: 'ebay_desc' },
+  location: { asc: 'location_asc', desc: 'location_desc' },
+  validation: { asc: 'validation_asc', desc: 'validation_desc' },
+  enrichment: { asc: 'enrichment_asc', desc: 'enrichment_desc' },
+  fitments: { asc: 'fitments_asc', desc: 'fitments_desc' },
 };
 
 /** Columns whose first click should show the biggest / newest values first. */
-const DESC_FIRST = new Set<SortColumn>(['stock', 'price', 'date', 'image', 'status', 'ebay']);
+const DESC_FIRST = new Set<SortColumn>([
+  'stock',
+  'price',
+  'date',
+  'image',
+  'status',
+  'ebay',
+  'validation',
+  'enrichment',
+  'fitments',
+]);
+
+/** Sorts that only make sense in the Intake view. */
+export const INTAKE_SORT_COLUMNS: readonly SortColumn[] = ['location', 'validation', 'enrichment', 'fitments'];
+
+export function isIntakeSort(mode: SortMode): boolean {
+  return INTAKE_SORT_COLUMNS.some((c) => sortDirectionFor(mode, c) !== null);
+}
 
 export function sortDirectionFor(mode: SortMode, column: SortColumn): SortDirection | null {
   if (SORT_MODES[column].asc === mode) return 'asc';
