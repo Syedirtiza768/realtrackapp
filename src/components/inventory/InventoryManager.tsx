@@ -37,7 +37,7 @@ import {
 import { fetchWithAuth } from '../../lib/authApi';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
-import InventoryDetailModal from './InventoryDetailModal';
+import CatalogInventoryDetailModal from '../catalog/CatalogInventoryDetailModal';
 import InventoryFilterBar from './InventoryFilterBar';
 import InventoryFilterSidebar from './InventoryFilterSidebar';
 import { MobileFilterDrawer } from '../catalog/FilterSidebar';
@@ -764,10 +764,15 @@ export default function InventoryManager() {
         </Card>
       )}
 
-      <InventoryDetailModal
-        listingId={detailId}
-        onClose={() => setDetailId(null)}
-      />
+      {/* One detail panel for Catalog and Workbench (Phase 3 slice 3d). Photos
+          uploaded here still start AI enrichment, as intake always has. */}
+      {detailId && (
+        <CatalogInventoryDetailModal
+          id={detailId}
+          onClose={() => setDetailId(null)}
+          autoEnrichUploads
+        />
+      )}
 
       {canDeleteInventory && deleteConfirmId && (
         <div

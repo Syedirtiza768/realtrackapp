@@ -5,6 +5,22 @@
 - **Bug fix, inline enrichment (`InventoryWorkbenchService.inlineEnrichListing`):** an AU or DE version made from the US intake row copied the US price unconverted. It now stores the US-dollar base converted at the Seller Hub rates (AU ×1.55, DE ×0.92) through the new `marketplacePriceFields` helper in `backend/src/listings/utils/marketplace-price.ts`; with no base price or no known rate it leaves the price empty instead of copying the US number. AU/DE generation there is still switched off (`MARKETPLACES = ['US']`), so this only matters once it is switched back on.
 - **Prod data repair (2026-12-19, approved by the owner):** the "Not repaired here" rows from slice 3c were traced. They were not overwritten by the price sync: 590 AU rows were created unconverted by inline enrichment in July 2026 (`sourceFileName = inline-enrich-au`), and 17 AU + 17 DE Audi drafts came unconverted from the 2026-07-01 Category-Listings files. All 624 rows whose price equalled a single US price were set to US ×1.55 / ×0.92 with `version` bumped; backup and undo source in prod table `price_fix_backup_20261219`. No eBay listing changed: none of these rows is linked to an eBay AU/DE listing. Left for review: 35 kit-variant rows (`MRC-C350-8867-*`, `TOY-CAM-9731-EL-*`) whose US prices look shuffled, 14 AU rows whose US SKU has a $100 placeholder twin, and rows with no US version. 339 of the repaired AU rows carry a US eBay item id (publish stamps it on the source row), so republishing from them would send the AU price to the US listing.
 
+## 2026-12-19 — Phase 3 slice 3d: one part detail panel for Catalog and Workbench (not released)
+
+- **One panel:** Workbench rows now open the same part detail panel as Catalog (`CatalogInventoryDetailModal`, heading renamed "Part details"). The old Workbench panel (`inventory/InventoryDetailModal.tsx`, 1,109 lines) is removed.
+- **New sections** in that panel (`catalog/ListingInsightsSection.tsx`), carried over from the Workbench panel:
+  - **Part numbers & details:** MPN, OEM #, UPC, ePID, category ID, features; the description is collapsible.
+  - **Readiness:** missing required fields, the AI enrichment status (polled while it runs) with **Run AI enrichment / Run enrichment again** (`inventory.enrich`; this is the on-request enrichment from decision D3), and the pipeline job link.
+  - **Where it is listed:** the US/AU/DE versions, and the live eBay store listings with their price in each site's currency. The old panel showed `$` for AUD and EUR prices.
+  - **Fitments found for this part** (`part_fitments`), only when the catalogue fitment is empty.
+- **Enrichment on upload:** opened from Workbench, uploads still start AI enrichment; opened from Catalog, they do not.
+- **Cache refresh:** saves and photo edits in the panel now also refresh the Workbench list and the panel's Workbench section (before, the two panels' caches never refreshed each other).
+- **Not reachable from the UI any more:** `/auto-parts/inventory/:id/edit` (the Inventory editor, no traffic in 14 days). Retiring it is decision D4.
+- **Frontend only.**
+- **Checked:**
+  - Typecheck and production build.
+  - Browser against a mock API: the panel opens from Workbench and from Catalog; all new sections render (AU store price as A$155.00); Run AI enrichment switches to the running stage; Workbench rows no longer open the old panel.
+
 ## 2026-12-19 — Phase 3 slice 3c: one save for the detail panel and editor, per field ownership (released 16:28 UTC: main `009a120b`, backend and frontend `p3s3c-009a120b-20261219`)
 
 - **New `PATCH /api/listings/:id/product`.** The Catalog detail panel and the full product editor each save through it with one request, in one transaction, with the guards of `PUT /api/listings/:id`.
