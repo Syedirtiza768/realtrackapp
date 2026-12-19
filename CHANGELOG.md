@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 6: Product data and Stock tabs (not released)
+
+- **Product data:** "Product Info (PIM)" and "PIM Operations" become one **Product data** menu entry with two tabs:
+  - **Quality & readiness** (`/pim`): readiness, findings and enrichment for the PIM master.
+  - **Review & stock** (`/catalog/pim`): review, daily production, store reconciliation and store drafts. Its heading "Auto Parts PIM" is now "Review & stock".
+- **Stock:** "Stock" and "Stock Lookup" become one **Stock** entry, in a menu group now titled **Warehouse**, with two tabs:
+  - **Warehouse stock** (`/stock`).
+  - **Part lookup** (`/pim-stock`, heading was "PIM Stock Lookup").
+- **Scope:** Fashion and B&I stock pages are unchanged. Links that named "Stock lookup" or "PIM Operations" now use the new names.
+- **Unchanged:** URLs and role sidebar module keys. Frontend only.
+- **Checked:** in a browser against a mock API (tabs, active tab and menu highlight on all four pages; no tab bar on Fashion stock), and the production build.
+
 ## 2026-12-19 — Phase 3 slice 2: Catalog and the Inventory workbench under one entry (released 14:58 UTC: main `a0bbc868`, frontend `p3s2-a0bbc868-20261219`)
 
 - **One menu entry with tabs:** Catalog and Inventory now share one **Catalog** menu entry and a tab bar: **Catalog** (search, bulk edit, policies, publish) and **Workbench** (photos, storage location, part lookup, enrichment, send to catalog). Each tab has a one-line hint.

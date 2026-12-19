@@ -79,11 +79,11 @@ function PimCatalog({ org }: { org: string }) {
 
   return <main className="space-y-4 text-slate-900 dark:text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-2xl font-bold">Auto Parts PIM</h2>
+      <h2 className="text-2xl font-bold">Review &amp; stock</h2>
       <div className="flex flex-wrap gap-4 text-sm">
         {has('catalog.import') && <Link className={link} to="/auto-parts/catalog/import">Import stock sheet</Link>}
         {canPick && <Link className={link} to={{ pathname: '/auto-parts/my-store', search: new URLSearchParams({ organizationId: org }).toString() }}>My Store</Link>}
-        {has('pim.stock.lookup') && <Link className={link} to={{ pathname: '/auto-parts/pim-stock', search: new URLSearchParams({ organizationId: org }).toString() }}>Stock lookup</Link>}
+        {has('pim.stock.lookup') && <Link className={link} to={{ pathname: '/auto-parts/pim-stock', search: new URLSearchParams({ organizationId: org }).toString() }}>Part lookup</Link>}
         <Link className={link} to="/auto-parts/catalog">Catalog</Link>
       </div>
     </header>
