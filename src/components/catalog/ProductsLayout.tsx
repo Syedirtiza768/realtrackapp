@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Database, Wrench } from 'lucide-react';
+import { Car, Database, Wrench } from 'lucide-react';
 import PageTabsLayout, { type PageTab } from '../layout/PageTabsLayout';
 
 /**
@@ -23,6 +23,13 @@ export const PRODUCT_TABS: readonly PageTab[] = [
     hint: 'Prepare parts before they are listed: photos, storage location, part lookup and enrichment, then send them to the catalog. Warehouse quantities live under Stock.',
     permission: 'inventory.view',
     icon: Wrench,
+  },
+  {
+    to: '/auto-parts/fitment/vin',
+    label: 'VIN lookup',
+    hint: 'Decode a VIN and list the products that fit that vehicle; export the matches.',
+    permission: 'fitment.view',
+    icon: Car,
   },
 ];
 

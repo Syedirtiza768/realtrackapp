@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 7: VIN lookup and Motors readiness move out of Tools (not released)
+
+- **VIN Lookup** becomes the **VIN lookup** tab next to Catalog and Workbench.
+- **Motors CSV filters** becomes the **Motors readiness** tab under Product data, next to the other readiness pages.
+- **Tools menu:** it is down to Image Drive and eBay Preview.
+- **Motors readiness page:**
+  - It no longer draws its own full-page background, padding or breadcrumb inside the app.
+  - **Fix:** its Refresh and Reset buttons were dark text on dark buttons in light mode.
+- **Unchanged:** URLs and role sidebar module keys. Frontend only.
+- **Checked:** in a browser against a mock API: tabs and menu highlight on `/fitment/vin`, `/catalog/motors-filters`, `/catalog` and `/pim`; the Tools contents; button contrast. The production build passes.
+
 ## 2026-12-19 — Phase 3 slice 6: Product data and Stock tabs (released 15:06 UTC: main `4fbe5f52`, frontend `p3s6-4fbe5f52-20261219`)
 
 - **Product data:** "Product Info (PIM)" and "PIM Operations" become one **Product data** menu entry with two tabs:
