@@ -1,6 +1,27 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## AU/DE price conversion in inline enrichment (2026-12-19 16:37 UTC, PR #75, main `969787d7`) — current backend
+## Phase 3 slice 3d: one part detail panel (2026-12-19 19:04 UTC, PR #76, main `1880a246`) — current frontend
+
+**Frontend `p3s3d-1880a246-20261219`** (switched 19:04:07 UTC) = `p3s3c-009a120b` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74) plus PR #76's `src` diff (`edd8d2a5..1880a246`). No item-locations UI.
+- **Rebuild check:** rebuilding the live source gave the same 199 asset names as the running image.
+- **Chunks changed by the PR:**
+  - `SortHeader` (the shared chunk that now holds the part panel), `CatalogManager`, `InventoryManager`, `inventoryApi`, `publishApi` and `index.css`.
+  - Other chunks differ only in renamed minified import letters.
+- **Image:** 199 assets. The entry is `index-CZHqlbxh.js`, and `nginx -t` passes.
+
+**Backend** unchanged: `aude-969787d7-20261219`.
+
+**Config:** the frontend config diff is the image line only.
+
+**Smoke checks:**
+- `/`, `/auto-parts/inventory`, `/auto-parts/catalog`, `/api/health` and the new chunks all return 200.
+- The `/.well-known/oauth-authorization-server` forward returns 200.
+- No 4xx/5xx other than 401s in the frontend log.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3d-1880a246-20261219/` (`rollback.sh` → frontend `p3s3c-009a120b-20261219`).
+
+## AU/DE price conversion in inline enrichment (2026-12-19 16:37 UTC, PR #75, main `969787d7`) — current backend (frontend superseded by p3s3d-1880a246)
 
 **Backend `aude-969787d7-20261219`** (switched 16:37:16 UTC, healthy) = `p3s3c-009a120b` + 5 compiled files.
 - `inventory/inventory-workbench.service.js` (+ map) and `listings/utils/marketplace-price.{js,js.map,d.ts}` from a `nest build` of `969787d7`.
