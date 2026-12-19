@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 2: Catalog / Workbench tabs (2026-12-19 14:58 UTC, PR #69, main `a0bbc868`) — current frontend
+## Phase 3 slice 6: Product data and Stock tabs (2026-12-19 15:06 UTC, PR #70, main `4fbe5f52`) — current frontend
+
+**Frontend `p3s6-4fbe5f52-20261219`** (15:06:47 UTC) = `p3s2-a0bbc868` + a whole dist.
+- Source: `2b21d74a` + the `src` diffs of PR #64 through #70. A rebuild without #70 matched all 198 live bundle hashes.
+- After normalisation, only the entry bundle (`index-tXVW_fEw.js`), `PimCatalogPage`, `PimStockPage` and `MyStorePage` change. The other chunks are the same length and differ only by renamed variables (icon moves).
+- 199 assets, `nginx -t` OK, config diff is the image line only.
+
+**Backend** unchanged (`p3s1-a0f00491`).
+
+**Smoke checks:** `/auto-parts/pim`, `/auto-parts/catalog/pim`, `/auto-parts/stock`, `/auto-parts/pim-stock`, `/fashion/stock`, the OAuth discovery page and `/api/health` all return 200.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s6-4fbe5f52-20261219/` (`rollback.sh` → frontend p3s2-a0bbc868).
+
+## Phase 3 slice 2: Catalog / Workbench tabs (2026-12-19 14:58 UTC, PR #69, main `a0bbc868`) — superseded by p3s6-4fbe5f52
 
 **Frontend `p3s2-a0bbc868-20261219`** (14:58:14 UTC) = `p3s5-49934c6f` + a whole dist.
 - Source: `2b21d74a` + the `src` diffs of PR #64 through #69. A rebuild without #69 matched all 198 live bundle hashes.

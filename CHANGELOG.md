@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 6: Product data and Stock tabs (not released)
+## 2026-12-19 — Phase 3 slice 6: Product data and Stock tabs (released 15:06 UTC: main `4fbe5f52`, frontend `p3s6-4fbe5f52-20261219`)
 
 - **Product data:** "Product Info (PIM)" and "PIM Operations" become one **Product data** menu entry with two tabs:
   - **Quality & readiness** (`/pim`): readiness, findings and enrichment for the PIM master.
