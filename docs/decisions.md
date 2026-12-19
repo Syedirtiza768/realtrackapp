@@ -19,6 +19,22 @@ needs that level of ceremony.
 - **Why:** inline enrichment (`InventoryWorkbenchService.inlineEnrichListing`) copied the US number. 590 prod AU rows from July 2026 were born that way, plus 34 Audi drafts from the 2026-07-01 Category-Listings files. They were repaired on prod on 2026-12-19 (backup `price_fix_backup_20261219`); the shared-price sync had only carried the wrong value along.
 - **Not solved:** the rate is per marketplace, not per store. K. Southern Cross Auto Parts - AU sells in USD on eBay AU, so ×1.55 is wrong for that store. AU/DE generation in inline enrichment is still off (`MARKETPLACES = ['US']`).
 
+## 2026-12-19 — Slice 3 design: field ownership decides where each product field is saved
+
+The design is in `docs/audits/2026-12-19-phase3-slice3-design.md`.
+
+- **Why:** today one save can send the same field to two endpoints. A title edit then overwrites localised AU/DE titles, photos land on one marketplace row only, and fitment is read from two tables.
+- **Rule:**
+  - Shared product fields live on `catalog_products` and sync to every SKU row.
+  - Marketplace fields live on their own row.
+  - One save API applies the rule on the server.
+- **Owner decisions (2026-12-19/20):** all five are taken; details are in the design doc.
+  - **D1:** price and quantity are shared per SKU, as a US-dollar base converted per currency.
+  - **D2:** titles and descriptions are kept per marketplace.
+  - **D3:** Catalog photo uploads do not start enrichment.
+  - **D4:** both old editors are retired, with redirects to the Catalog product editor.
+  - **D5:** in stock means quantity > 0. Quantities 1–2 are also tagged "low stock".
+
 ## 2026-12-19 — Bulk edits behave like single edits; they never touch live eBay listings
 
 - **What changed:** the bulk price/category/status edit moved into Catalog (Phase 3 slice 1). It now uses the same helpers as a single `PUT /api/listings/:id`: `applyDerivedNumericFields` and `syncSharedPriceQuantityToCatalogAndSiblings`.
