@@ -54,7 +54,6 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/catalog/import` | `CatalogImportDashboard` | `catalog.import` | CSV import with an explicit Automotive, Business & Industrial, or Fashion vertical selector; vertical is sent with the upload |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
 | `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
-| `/ingestion` | `IngestionManager` | `ingestion.view` | Ingestion dashboard |
 | `/pipeline` | `PipelinePage` | `pipeline.view` | Team-scoped bulk upload (product vertical + condition + team), pipeline queue table (`UPL-*` IDs, status filter), job detail via `?job=` |
 | `/pipeline` (FEBEST mode) | `PipelinePage` | `pipeline.run` | Select `pre_enriched_febest_v1`; client checks exact Manifest/Products/Fitments sheet names and the server dry-run validator rechecks the workbook before enqueue |
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
@@ -62,13 +61,7 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/inventory` | `InventoryManager` | `inventory.view` | One row per SKU; upload photos on detail modal; **Fetch details** (vision: OEM+brand+photos) + **Send to pipeline** (`inventory.enrich`) |
 | `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk operations |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
-| `/motors` | `MotorsDashboard` | `motors.view` | Motors intelligence |
-| `/motors/upload` | `AIUploadWizard` | `motors.manage` | AI upload |
-| `/motors/review` | `ReviewQueue` | `motors.review` | Review queue |
-| `/motors/:id` | `MotorsProductDetail` | `motors.view` | Product detail |
-| `/automation` | `AutomationRulesPage` | `automation.view` | Automation rules |
-| `/templates` | `TemplateManagerPage` | `templates.view` | Listing templates |
-| `/notifications` | `NotificationsPage` | `notifications.view` | Notifications |
+| `/notifications` | `NotificationsPage` | `notifications.view` | Notifications; opened from the header bell, which shows the live unread count (`GET /api/notifications/unread-count`). No sidebar item since 2026-12-19 |
 | `/audit` | `AuditTrailPage` | `audit.view` | Audit trail |
 | `/settings` | `SettingsPage` | `settings.view` | General settings; tabs include **Store policies** (`ebay.view` / `ebay.manage` for edit) |
 | `/settings/client` | `ClientSettingsPage` | (super_admin) | White-label settings |
@@ -81,6 +74,8 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/sku/:id` | `SkuDetailPage` | `catalog.view` | SKU detail |
 | `/preview` | `EbayPreviewPage` | `listings.view` | Listing preview |
 | `/image-drive` | `ImageDrivePage` | `image_drive.view` | Google Drive-style file manager; flat folder browser with recursive drag/drop folder upload, automatic part-number subfolder linking, nested-path preservation, pipeline auto-attach, search, sort, bulk select/delete, file preview lightbox, copy URL, download, pagination |
+
+> **Removed 2026-12-19** (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): `/ingestion`, `/motors`, `/motors/upload`, `/motors/review`, `/motors/:id`, `/automation`, `/templates`. `src/App.tsx` redirects those paths under `/auto-parts/` to `/auto-parts`. The Auto Parts header lost its placeholder search box, always-on red dot and hardcoded "Systems Operational" badge; the Dashboard lost its "Ingestion Pipeline" and "Demo Mode Activity" cards; CSV Import lost "Delete everything". The sidebar now has 32 items.
 
 ---
 
@@ -159,7 +154,7 @@ Fashion has a separate shell and login boundary rather than reusing the automoti
 | Route | Component | Permission | Purpose |
 |-------|-----------|------------|---------|
 | /fashion/login | FashionLoginPage | public | Fashion-specific login on the shared light canvas |
-| /fashion | FashionDashboardPage | fashion.dashboard.view | Fashion metrics, stores, and Add Item |
+| /fashion | FashionHomeRedirect | (first allowed menu item) | Opens the first Fashion menu item the user may see (since 2026-12-06; `FashionDashboardPage` was deleted 2026-12-19) |
 | /fashion/catalog | FashionCatalogPage | fashion.listings.view | Shared catalog workspace with Fashion-specific horizontal filter dropdowns above results; Add Item opens the photos-first editor |
 | /fashion/listings | FashionCatalogPage | fashion.listings.view | Alias of `/fashion/catalog` |
 | /fashion/listings/new | FashionListingEditorPage | fashion.listings.create | Photos-first Add Item: collect photos, optional identification, category-aware Fashion fields, save |

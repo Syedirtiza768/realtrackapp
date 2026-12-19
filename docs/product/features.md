@@ -20,17 +20,17 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | Listing revision history | `/listings/:id/history` | `listings` | Implemented | `ListingRevision` |
 | AI listing generation | (in editor) | `listings` (`listing-generation.controller`) | Partial | OpenAI-backed; verify quality/limits |
 | Listings v2 (cached) | — | `listings` (`listings-v2.controller`) | Partial | Redis cache interceptor |
-| Export rules | — | `listings` (`export-rule.controller`) | Partial | Route on `/api/api/export-rules` ⚠️ |
+| Export rules | — | `listings` (`ExportRuleService`) | Partial | HTTP controller (was `/api/api/export-rules`, no callers) removed 2026-12-19; service kept |
 | Catalog manager / search | `/catalog`, `/sku/:id` | `catalog-import` | Implemented | Faceted automotive search. Listing status badges: Published, Ready to Publish, Need Images, Needs Review (any unknown status also shows as Needs Review and never offers Publish) |
 | Catalog manager / search | `/catalog`, `/sku/:id` | `catalog-import` | Implemented | Faceted automotive search; quick **Has Price** filter; every column header sortable (asc/desc) via `GET /listings/search?sort=<col>_<asc\|desc>` |
 | Catalog CSV/bulk import | `/catalog/import` | `catalog-import` | Implemented | BullMQ; memory-heavy |
 | Motors filters view | `/catalog/motors-filters` | `catalog-import` | Implemented | Motors-specific facets |
 | Compliance audits | (catalog) | `catalog-import` (`compliance.controller`) | Partial | `catalog.compliance` |
-| Ingestion (images/AI) | `/ingestion` | `ingestion` | Partial | Image enrichment + AI pipeline |
+| Ingestion (images/AI) | `/ingestion` | `ingestion` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) (the page was a client-side mock). Image enrichment and the Pipeline remain |
 | Pipeline wizard | `/pipeline` | `ingestion` (`pipeline.controller`) | Partial | Multi-step enrichment; review queue |
-| Motors Intelligence dashboard | `/motors`, `/motors/:id` | `motors-intelligence` | Partial | Candidate/attribute extraction, validation |
-| Motors AI upload | `/motors/upload` | `motors-intelligence` | Partial | `motors.manage` |
-| Motors review queue | `/motors/review` | `motors-intelligence` | Partial | Human-in-loop review |
+| Motors Intelligence dashboard | `/motors`, `/motors/:id` | `motors-intelligence` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
+| Motors AI upload | `/motors/upload` | `motors-intelligence` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
+| Motors review queue | `/motors/review` | `motors-intelligence` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
 | Fitment manager (YMMT) | `/fitment` | `fitment` | Implemented | Make/model/year/submodel/engine |
 | VIN listings / lookup | `/fitment/vin` | `fitment` | Partial | `VinCache` |
 | Inventory manager | `/inventory` | `inventory` | Implemented | Ledger, allocations, events, sync |
@@ -43,14 +43,14 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | Channels (multi-marketplace) | — | `channels` | Partial | Shopify/Amazon/Walmart scaffolding |
 | AI enhancements (approve/apply) | — | `channels` (`ai-enhancement.controller`) | Partial | |
 | Bulk actions | `/bulk-actions` | `listings` | Partial | `listings.update` |
-| Automation rules | `/automation` | `automation` | Partial | Rule engine |
-| Templates | `/templates` | `templates` | Implemented | Listing templates |
+| Automation rules | `/automation` | `automation` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
+| Templates | `/templates` | `templates` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md); `/api/listings/generate*` no longer takes `templateId` |
 | Pricing intelligence | — (settings) | `pricing-intelligence` | Partial | Pricing rules/insights |
-| Notifications (in-app + WS) | `/notifications` | `notifications` | Implemented | Socket.IO `notifications` namespace |
+| Notifications (in-app + WS) | `/notifications` | `notifications` | Implemented | Socket.IO `notifications` namespace; Auto Parts header bell shows the live unread count and opens the page (no sidebar item since 2026-12-19) |
 | Audit trail | `/audit` | `dashboard` (`audit-logs`) | Implemented | Auth + entity audit logs |
 | Settings (tenant) | `/settings` | `settings` | Implemented | Pricing rules, shipping profiles |
 | Storage / image assets | — | `storage` | Implemented | S3 + thumbnails + cleanup |
-| Feature flags | — | `common/feature-flags` | Partial | Admin-gated; route on `/api/api/feature-flags` ⚠️ |
+| Feature flags | — | `common/feature-flags` | Partial | Admin-gated; `/api/feature-flags` (double prefix fixed 2026-12-19) |
 | Health checks | — | `health` | Implemented | `@Public()` |
 
 ## Warehouse stock and procurement (2026-10-05)

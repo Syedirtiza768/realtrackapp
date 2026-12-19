@@ -237,7 +237,7 @@ than receiving an unrelated or fabricated image.
 
 ## Backend Modules (23)
 
-Registered in `backend/src/app.module.ts`: `auth`, `rbac`, `listings`, `health`, `storage`, `ingestion`, `catalog-import`, `fitment`, `channels`, `inventory`, `orders`, `dashboard`, `settings`, `notifications`, `common/scheduler`, `common/feature-flags`, `automation`, `templates`, `motors-intelligence`, `common/openai`, `pricing-intelligence`, `integrations/ebay`, `client-settings`. Note: `listing-optimization` is imported transitively via `ingestion`, and `sellerpundit` is imported transitively via `integrations/ebay`.
+Registered in `backend/src/app.module.ts`: `auth`, `rbac`, `listings`, `health`, `storage`, `ingestion`, `catalog-import`, `fitment`, `channels`, `inventory`, `orders`, `dashboard`, `settings`, `notifications`, `common/scheduler`, `common/feature-flags`, `common/openai`, `pricing-intelligence`, `integrations/ebay`, `client-settings` (`automation`, `templates` and `motors-intelligence` were removed 2026-12-19; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)). Note: `listing-optimization` is imported transitively via `ingestion`, and `sellerpundit` is imported transitively via `integrations/ebay`.
 
 Per-module details: [/docs/backend/MODULE_MAP.md](../backend/MODULE_MAP.md).
 
@@ -263,11 +263,10 @@ that queued optimization has processed its products.
 
 ```
 Upload / CSV / image
-   → catalog-import or ingestion (BullMQ job)
+   → catalog-import or pipeline (BullMQ job)
    → AI enrichment (OpenAI: vision/text) + fitment extraction
-   → motors-intelligence (attribute extraction, validation, review queue)
    → listing-record / catalog-product persisted (Postgres)
-   → review/approve (review queues)
+   → review/approve (pipeline review, catalog manual-review holds)
    → channels / integrations.ebay publish (BullMQ) → marketplace
    → order import + inventory sync (BullMQ, scheduled) ← marketplace
    → dashboard aggregation + notifications (WebSocket)
@@ -275,7 +274,7 @@ Upload / CSV / image
 
 ## Background Processing
 
-BullMQ queues back nearly every heavy operation: `ingestion`, `pipeline`, `listing-optimization`, `catalog-import`, `fitment`, `inventory`, `orders`, `dashboard`, `channels`, `openai`, `motors-pipeline`, `storage-thumbnails`, `storage-cleanup`, `ebay-inventory-sync`, `ebay-order-sync`, `ebay-listing-publish`. Scheduled jobs via `@nestjs/schedule` in `common/scheduler`.
+BullMQ queues back nearly every heavy operation: `pipeline`, `listing-optimization`, `catalog-import`, `fitment`, `inventory`, `orders`, `dashboard`, `channels`, `storage-thumbnails`, `storage-cleanup`, `ebay-inventory-sync`, `ebay-order-sync`, `ebay-listing-publish`. Scheduled jobs via `@nestjs/schedule` in `common/scheduler`.
 
 Details: [INTEGRATIONS.md](INTEGRATIONS.md) and [DEPLOYMENT.md](DEPLOYMENT.md).
 
@@ -296,7 +295,7 @@ Details: [INTEGRATIONS.md](INTEGRATIONS.md) and [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Known Structural Risks
 
-- Some controllers declare `@Controller('api/...')` on top of the global `api` prefix → routes resolve at `/api/api/...` (**Needs verification**)
+- ~~Some controllers declare `@Controller('api/...')` on top of the global `api` prefix → routes resolve at `/api/api/...`~~ Resolved 2026-12-19 (feature flags fixed, export-rule controller deleted)
 - Historical schema audit flags TEXT price columns, missing FKs, and tables not created by migrations
 - Frontend and backend tests are sparse (24 backend `.spec.ts`, 0 e2e, 0 frontend)
 - eBay OAuth token refresh fragility against live API

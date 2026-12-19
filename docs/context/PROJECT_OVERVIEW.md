@@ -58,11 +58,10 @@ Help automotive parts sellers manage their entire catalog-to-marketplace workflo
 
 ```
 Upload/CSV/Image
-    → catalog-import or ingestion (BullMQ job)
+    → catalog-import or pipeline (BullMQ job)
     → AI enrichment (OpenAI: vision/text) + fitment extraction
-    → motors-intelligence (attribute extraction, validation)
     → listing-record / catalog-product persisted (Postgres)
-    → review/approve (review queues)
+    → review/approve (pipeline review, catalog manual-review holds)
     → channels / integrations.ebay publish (BullMQ)
     → eBay marketplace
     → order import + inventory sync (BullMQ, scheduled)

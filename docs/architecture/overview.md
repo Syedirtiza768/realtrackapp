@@ -47,9 +47,11 @@ Registered in `backend/src/app.module.ts`:
 
 `auth`, `rbac`, `listings`, `health`, `storage`, `ingestion`, `catalog-import`,
 `fitment`, `channels`, `inventory`, `orders`, `dashboard`, `settings`,
-`notifications`, `common/scheduler`, `common/feature-flags`, `automation`,
-`templates`, `motors-intelligence`, `common/openai`, `pricing-intelligence`,
+`notifications`, `common/scheduler`, `common/feature-flags`,
+`common/openai`, `pricing-intelligence`,
 `integrations/ebay`, `client-settings`. Plus `listing-optimization` (imported via ingestion).
+`automation`, `templates` and `motors-intelligence` were removed 2026-12-19 (never used in
+production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)).
 
 See [codebase-map.md](codebase-map.md) for per-module purpose and key files.
 
@@ -68,11 +70,10 @@ See [codebase-map.md](codebase-map.md) for per-module purpose and key files.
 
 ```
 Upload / CSV / image
-   → catalog-import or ingestion (BullMQ job)
+   → catalog-import or pipeline (BullMQ job)
    → AI enrichment (OpenAI: vision/text) + fitment extraction
-   → motors-intelligence (attribute extraction, validation, review queue)
    → listing-record / catalog-product persisted (Postgres)
-   → review/approve (review queues)
+   → review/approve (pipeline review, catalog manual-review holds)
    → channels / integrations.ebay publish (BullMQ) → marketplace
    → order import + inventory sync (BullMQ, scheduled) ← marketplace
    → dashboard aggregation + notifications (WebSocket)
@@ -81,8 +82,8 @@ Upload / CSV / image
 ## Background processing
 
 BullMQ queues back nearly every heavy operation. Queues:
-`ingestion`, `pipeline`, `listing-optimization`, `catalog-import`, `fitment`,
-`inventory`, `orders`, `dashboard`, `channels`, `openai`, `motors-pipeline`,
+`pipeline`, `listing-optimization`, `catalog-import`, `fitment`,
+`inventory`, `orders`, `dashboard`, `channels`,
 `storage-thumbnails`, `storage-cleanup`, `ebay-inventory-sync`,
 `ebay-order-sync`, `ebay-listing-publish`. Scheduled jobs via `@nestjs/schedule`
 in `common/scheduler`. See [integrations.md](integrations.md) and
@@ -90,8 +91,8 @@ in `common/scheduler`. See [integrations.md](integrations.md) and
 
 ## Known structural risks (summary)
 
-- Some controllers declare `@Controller('api/...')` on top of the global `api`
-  prefix → routes resolve at `/api/api/...`. **Needs verification** (see
+- ~~Some controllers declare `@Controller('api/...')` on top of the global `api`
+  prefix → routes resolve at `/api/api/...`.~~ Resolved 2026-12-19 (see
   [api-map.md](api-map.md)).
 - Historical schema audit (`docs/FULL_SYSTEM_AUDIT_AND_ROADMAP.md`) flags TEXT
   price columns, missing FKs, and tables not created by migrations.

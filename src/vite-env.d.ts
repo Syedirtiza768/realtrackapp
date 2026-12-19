@@ -1,9 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-    readonly VITE_INGESTION_PROVIDER?: 'mock' | 'api';
-    readonly VITE_INGESTION_API_BASE_URL?: string;
-    readonly VITE_INGESTION_HEALTH_PATH?: string;
+    // The VITE_INGESTION_* variables went with the Ingestion page on 2026-12-19.
 }
 
 interface ImportMeta {

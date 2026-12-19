@@ -64,7 +64,7 @@ before assuming committed state.
 ## What's shaky / unverified
 
 - Sparse automated tests (9 backend specs, 1 e2e; ~no frontend tests).
-- Double-`/api`-prefix controllers (feature-flags, export-rules).
+- ~~Double-`/api`-prefix controllers (feature-flags, export-rules).~~ Resolved 2026-12-19.
 - Multi-marketplace beyond eBay is scaffolding.
 - Tenant isolation and some DB typing/FK issues from prior audits.
 - `forgot-password` UI without a confirmed backend reset flow.

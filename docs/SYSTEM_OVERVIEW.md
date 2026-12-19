@@ -83,11 +83,7 @@ Parse → Validate → Transform
     ↓
 Create CatalogProduct records
     ↓
-AI Enrichment (optional - OpenAI queue)
-    ↓
-Motors Intelligence (attribute extraction)
-    ↓
-Review Queue (human approval)
+AI Enrichment (optional - pipeline / listing optimization)
     ↓
 Ready for Publishing
 ```
@@ -160,13 +156,7 @@ Dashboard KPI update (aggregation queue)
 
 ### Motors Intelligence
 
-| Entity | Purpose |
-|--------|---------|
-| `MotorsProduct` | Automotive-specific product data |
-| `ProductCandidate` | AI-extracted product suggestions |
-| `ExtractedAttribute` | Structured attributes from AI analysis |
-| `ValidationResult` | Quality/accuracy scoring |
-| `ReviewTask` | Human-in-the-loop approval queue |
+Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). Its tables are dropped by migration `1794000000000-RemoveUnusedFeatures` when empty; `ebay_category_mappings` is kept.
 
 ---
 
@@ -184,7 +174,6 @@ Dashboard KPI update (aggregation queue)
 
 | Queue | Purpose |
 |-------|---------|
-| `ingestion` | Image/file ingestion |
 | `pipeline` | AI processing pipeline |
 | `catalog-import` | CSV import processing |
 | `fitment` | Vehicle fitment extraction |
@@ -194,8 +183,6 @@ Dashboard KPI update (aggregation queue)
 | `ebay-listing-publish` | eBay-specific publishing |
 | `ebay-inventory-sync` | eBay inventory synchronization |
 | `ebay-order-sync` | eBay order import |
-| `openai` | AI API calls (rate-limited) |
-| `motors-pipeline` | Motors intelligence processing |
 | `storage-thumbnails` | Image thumbnail generation |
 | `storage-cleanup` | Asset cleanup |
 | `dashboard` | KPI aggregation |

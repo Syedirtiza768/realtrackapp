@@ -17,11 +17,12 @@ NestJS + TypeORM + PostgreSQL + Redis/BullMQ API. Lives at `backend/` (its own
 - `@shopify/shopify-api` present in dependencies — see Open questions below
 
 ## Modules (`backend/src/*`)
-Top-level module directories: `auth`, `automation`, `catalog-import`, `channels`,
+Top-level module directories: `auth`, `catalog-import`, `channels`,
 `client-settings`, `dashboard`, `fitment`, `health`, `ingestion`, `integrations`,
-`inventory`, `listing-optimization`, `listings`, `motors-intelligence`,
+`inventory`, `listing-optimization`, `listings`,
 `notifications`, `orders`, `pricing-intelligence`, `published-listings`, `rbac`,
-`settings`, `storage`, `teams`, `templates` — plus `common/` (shared providers) and
+`settings`, `storage`, `teams` (`automation`, `motors-intelligence` and `templates`
+were removed 2026-12-19) — plus `common/` (shared providers) and
 `migrations/`. [[../context/CURRENT_STATE|CURRENT_STATE.md]] counts this as 23
 modules / 82 entities / 27 migrations / 14 BullMQ queues.
 

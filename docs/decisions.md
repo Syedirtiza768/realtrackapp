@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-12-17
+**Last reviewed:** 2026-12-19
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,11 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-19 — Removed features that were never used in production (Phase 0 cleanup)
+**Decision (owner-approved):** removed Motors Intelligence with its Review Queue (`/api/motors-intelligence/*`, queue `motors-pipeline`, `/auto-parts/motors*`), the legacy Ingestion jobs (`/api/ingestion/*`, `/api/ingestion/review/*`, queue `ingestion`, `ingestion/ai/`; the `/auto-parts/ingestion` page was a client-side mock), Automation rules (`/api/automation-rules`), Listing templates (`/api/templates`; `/api/listings/generate*` no longer takes `templateId`) and CSV Import "Delete everything" (`POST /api/catalog-import/clear-all`; `catalog.clear` still guards the other catalog-product maintenance endpoints). Their permissions (`ingestion.*`, `motors.*`, `automation.*`, `templates.*`) left the registry; migration `1794000000000-RemoveUnusedFeatures` deletes those permission rows and drops the 13 tables only if every one is empty. `ebay_category_mappings` is kept (publishing reads it); its entity moved to `channels/ebay/entities/`. Dead code went too: `EbayTradingPublishService` (never registered), `OpenAiQueueService` + queue `openai`, `CrossReferencePipeline`, unused queues `ebay-listing-validation` / `ebay-listing-revision`, `ExportRuleController` (`ExportRuleService` kept), and the no-op crons `listing-refresh-48h` / `channel-inventory-sync`. `FeatureFlagController` now serves `/api/feature-flags` (was `/api/api/...`), and JWTs are read from the `Authorization` header only (the `?token=` exception existed only for the Motors SSE route).
+**Why:** every one of these had 0 rows on production and no traffic, yet each added routes, permissions, queues and sidebar items that confused users and agents and widened the attack surface. The table drop is guarded so a table that unexpectedly gained rows is kept rather than lost. Full evidence: [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md).
+**Revisit when:** one of these features is wanted again — revert the code and recreate the tables from the original migrations (`1709164800000-Phase2AutomationAndTemplates`, `1709769600000-MotorsIntelligenceSystem`, initial schema for `ingestion_jobs` / `ai_results`); `down()` of the removal migration restores only the permission rows.
 
 ## 2026-12-19 — Item locations live in their own table, not in the stock ledger
 **Decision (user asked Omni Core to hold the SellerPundit / SalvageOS inventory locations and to edit them independently):** locations are stored in `item_locations` (SKU text × warehouse × optional bin, with SellerPundit's mapping id) and `item_location_events`, not as `stock_levels` rows. The SellerPundit quantity is kept only as a read-only `source_quantity`. Imports upsert by the SellerPundit id; a location a person changed in Omni Core is kept on re-import unless the import is told to overwrite, and is flagged `needs_push` for a later sync back.

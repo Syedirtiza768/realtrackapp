@@ -27,7 +27,7 @@ backend under `backend/`.
 | `App.tsx` | Route table; wraps app in `QueryProvider` → `AuthProvider` → `BrandingProvider` → `Router`. All app routes guarded by `ProtectedRoute` + permission props. |
 | `main.tsx` | React entry |
 | `components/<domain>/` | Feature UIs: `dashboard`, `listings`, `catalog`, `catalog-import`, `fitment`, `ingestion`, `inventory`, `orders`, `motors`, `pipeline`, `channels`, `pricing`, `templates`, `automation`, `notifications`, `settings`, `audit`, `sku`, `preview`, `auth`, `layout`, `ui` |
-| `lib/*Api.ts` | Per-domain fetch clients (e.g. `listingsApi.ts`, `motorsApi.ts`, `ebayIntegrationsApi.ts`, `multiStoreApi.ts`, `catalogImportApi.ts`) |
+| `lib/*Api.ts` | Per-domain fetch clients (e.g. `listingsApi.ts`, `ebayIntegrationsApi.ts`, `multiStoreApi.ts`, `catalogImportApi.ts`) |
 | `lib/authApi.ts` | `fetchWithAuth` wrapper — injects JWT from `localStorage`, redirects to `/login` on 401 |
 | `lib/permissions.ts`, `hooks/usePermissions.ts` | Frontend RBAC helpers (`<Can>`, route gating) |
 | `lib/queryProvider.tsx` | TanStack Query setup |
@@ -46,12 +46,11 @@ One folder per NestJS module. Common shape: `*.module.ts`, `*.controller.ts`,
 |--------|------|---------------------|
 | auth | `auth/` | Login/register/me, JWT issue, password hashing. `auth.service.ts`, `guards/jwt-auth.guard.ts`, `decorators/{public,current-user}.decorator.ts`, `user-organization.service.ts` |
 | rbac | `rbac/` | Roles/permissions. `permission-registry.ts` (source of truth), `guards/permissions.guard.ts`, `rbac.service.ts`, `rbac-admin.controller.ts`, `rbac-seed.service.ts` |
-| listings | `listings/` | Core listing CRUD + v2 + generation + export rules. `listing-record.entity.ts`, `listings.controller.ts`, `listings-v2.controller.ts`, `listing-generation.controller.ts`, `export-rule.controller.ts`, entities for offers/categories/competitor-price/master-product |
+| listings | `listings/` | Core listing CRUD + v2 + generation + export rules (service only; controller removed 2026-12-19). `listing-record.entity.ts`, `listings.controller.ts`, `listings-v2.controller.ts`, `listing-generation.controller.ts`, `export-rule.service.ts`, entities for offers/categories/competitor-price/master-product |
 | listing-optimization | `listing-optimization/` | Optimization pipeline queue + processor |
-| ingestion | `ingestion/` | Image/AI ingestion + pipeline. `ingestion.controller.ts`, `pipeline.controller.ts`, `processors/{ingestion,pipeline}.processor.ts`, `image-enrichment/`, `review/`, `ai/`, `enterprise-listing-intelligence.service.ts` |
+| ingestion | `ingestion/` | Enrichment pipeline + image enrichment. `pipeline.controller.ts`, `pipeline.service.ts`, `processors/pipeline.processor.ts`, `image-enrichment/`, `enterprise-listing-intelligence.service.ts` (legacy ingestion controller/service/processor, `review/` and `ai/` removed 2026-12-19) |
 | catalog-import | `catalog-import/` | CSV/catalog import + compliance. `catalog-import.controller.ts`, `catalog-product.controller.ts`, `controllers/compliance.controller.ts`, `processors/csv-import.processor.ts` |
 | fitment | `fitment/` | Vehicle fitment (YMMT), VIN cache. `fitment.controller.ts`, fitment entities, `processors/fitment-import.processor.ts` |
-| motors-intelligence | `motors-intelligence/` | AI Motors pipeline: candidates, attribute extraction, validation, review. `controllers/{motors-intelligence,review-queue}.controller.ts`, `processors/motors-pipeline.processor.ts` |
 | channels | `channels/` | Marketplace channel abstraction, AI enhancements, stores, eBay publish. `channels.controller.ts`, `stores.controller.ts`, `ai-enhancement.controller.ts`, `ebay/ebay-publish.controller.ts`, `processors/channel-publish.processor.ts` |
 | integrations/ebay | `integrations/ebay/` | eBay multi-account/multi-store OAuth + sync + publish. `controllers/{integrations-ebay,ebay-multi-store}.controller.ts`, many services (`ebay-integrations-oauth.service.ts`, `ebay-sync.service.ts`, `ebay-policy-sync.service.ts`), processors for sync/publish |
 | inventory | `inventory/` | Inventory ledger, allocations, events. `inventory.controller.ts`, `processors/inventory-sync.processor.ts` |
@@ -60,14 +59,14 @@ One folder per NestJS module. Common shape: `*.module.ts`, `*.controller.ts`,
 | pricing-intelligence | `pricing-intelligence/` | Pricing rules/insights. `pricing-intelligence.controller.ts` |
 | settings | `settings/` | Tenant settings, pricing rules, shipping profiles. `settings.controller.ts` |
 | client-settings | `client-settings/` | White-label branding/theme (super-admin). `client-settings.controller.ts` |
-| automation | `automation/` | Automation rules. `automation.controller.ts` |
-| templates | `templates/` | Listing templates. `template.controller.ts` |
 | notifications | `notifications/` | In-app + WebSocket notifications. `notifications.controller.ts` |
 | storage | `storage/` | S3 image assets, thumbnails, cleanup. `storage.controller.ts`, `processors/{thumbnail,cleanup}.processor.ts` |
 | health | `health/` | Liveness/readiness (`@nestjs/terminus`). `health.controller.ts` (`@Public()`) |
-| common/openai | `common/openai/` | OpenAI client + queued calls. `openai-queue.service.ts` |
+| common/openai | `common/openai/` | OpenAI client + AI pipelines. `openai.service.ts`, `pipelines/` |
 | common/scheduler | `common/scheduler/` | Cron-scheduled jobs feeding queues |
-| common/feature-flags | `common/feature-flags/` | Feature flag entity + controller |
+| common/feature-flags | `common/feature-flags/` | Feature flag entity + controller (`/api/feature-flags`) |
+
+> Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md)): `motors-intelligence/`, `automation/`, `templates/`. `EbayCategoryMapping` moved to `channels/ebay/entities/`.
 
 ## Migrations & data layer
 

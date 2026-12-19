@@ -272,9 +272,9 @@ All of these are optional.
 
 | Var | Purpose |
 |-----|---------|
-| `VITE_INGESTION_PROVIDER` | `mock` (default) or `api` |
-| `VITE_INGESTION_API_BASE_URL` | Required when provider is `api` |
-| `VITE_INGESTION_HEALTH_PATH` | Optional health path |
+| `VITE_INGESTION_PROVIDER` | Unused since 2026-12-19: only the removed Ingestion page (a client-side mock) read it. Declaration removed from `src/vite-env.d.ts` |
+| `VITE_INGESTION_API_BASE_URL` | Unused since 2026-12-19 |
+| `VITE_INGESTION_HEALTH_PATH` | Unused since 2026-12-19 |
 
 > When adding a new env var: add it to `.env.example`, wire it in
 > `docker-compose.yml` if containerized, and document it here.

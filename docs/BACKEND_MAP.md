@@ -39,10 +39,9 @@ backend/src/
 ├── rbac/                      # Authorization
 ├── listings/                  # Listings
 ├── listing-optimization/      # Listing optimization
-├── ingestion/                 # Ingestion pipeline
+├── ingestion/                 # Enrichment pipeline (/api/pipeline) + image enrichment
 ├── catalog-import/            # Catalog import
 ├── fitment/                   # Vehicle fitment
-├── motors-intelligence/       # AI attribute extraction
 ├── channels/                  # Marketplace channels
 ├── integrations/ebay/         # eBay integration
 ├── inventory/                 # Inventory management
@@ -50,8 +49,6 @@ backend/src/
 ├── dashboard/                 # Dashboard + audit
 ├── settings/                  # Tenant settings
 ├── client-settings/           # White-label settings
-├── automation/                # Automation rules
-├── templates/                 # Listing templates
 ├── notifications/             # Notifications + WebSocket
 ├── storage/                   # S3 asset management
 ├── health/                    # Health checks
@@ -178,10 +175,9 @@ TypeORM CLI configuration for migrations:
 | `listings.controller.ts` | Main listing endpoints |
 | `listings-v2.controller.ts` | Cached listing endpoints |
 | `listing-generation.controller.ts` | AI generation endpoints |
-| `export-rule.controller.ts` | Export rule endpoints |
 | `listings.service.ts` | Business logic |
 | `search.service.ts` | Search functionality |
-| `export-rule.service.ts` | Export rule logic |
+| `export-rule.service.ts` | Export rule logic (its controller, at `/api/api/export-rules`, was removed 2026-12-19) |
 | `listing-generation.service.ts` | AI generation logic |
 | `entities/listing-record.entity.ts` | Main listing entity (76+ columns) |
 | `entities/listing-revision.entity.ts` | Revision history |
@@ -212,28 +208,22 @@ TypeORM CLI configuration for migrations:
 
 ### Ingestion Module (`ingestion/`)
 
-**Purpose**: Image/file ingestion, AI pipeline
+**Purpose**: Enrichment pipeline (`/api/pipeline`) and image enrichment
 
 | File | Purpose |
 |------|---------|
 | `ingestion.module.ts` | Module definition |
-| `ingestion.controller.ts` | Upload endpoints |
 | `pipeline.controller.ts` | Pipeline control endpoints |
-| `ingestion.service.ts` | Ingestion logic |
 | `pipeline.service.ts` | Pipeline orchestration |
 | `enterprise-listing-intelligence.service.ts` | AI analysis |
-| `processors/ingestion.processor.ts` | Ingestion job processor |
 | `processors/pipeline.processor.ts` | Pipeline job processor |
 | `image-enrichment/image-enrichment.controller.ts` | Image AI endpoints |
 | `image-enrichment/image-enrichment.service.ts` | Image AI logic |
-| `review/review.controller.ts` | Review queue endpoints |
-| `review/review.service.ts` | Review queue logic |
-| `ai/ai-analysis.service.ts` | AI analysis utilities |
-| `entities/ingestion-job.entity.ts` | Ingestion job |
 | `entities/pipeline-job.entity.ts` | Pipeline job |
-| `entities/ai-result.entity.ts` | AI analysis results |
 
-**Endpoints**: See `/docs/API_MAP.md` → Ingestion
+The legacy ingestion half (`ingestion.controller.ts`, `ingestion.service.ts`, `processors/ingestion.processor.ts`, `review/`, `ai/`, `IngestionJob`, `AiResult`, queue `ingestion`) — Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
+
+**Endpoints**: See `/docs/API_MAP.md` → Ingestion & Pipeline
 
 ---
 
@@ -285,28 +275,7 @@ TypeORM CLI configuration for migrations:
 
 ### Motors Intelligence Module (`motors-intelligence/`)
 
-**Purpose**: AI attribute extraction for automotive
-
-| File | Purpose |
-|------|---------|
-| `motors-intelligence.module.ts` | Module definition |
-| `controllers/motors-intelligence.controller.ts` | Main endpoints |
-| `controllers/review-queue.controller.ts` | Review queue endpoints |
-| `motors-intelligence.service.ts` | Business logic |
-| `review-queue.service.ts` | Review logic |
-| `processors/motors-pipeline.processor.ts` | AI processing |
-| `entities/motors-product.entity.ts` | Motors product |
-| `entities/product-candidate.entity.ts` | AI candidates |
-| `entities/extracted-attribute.entity.ts` | Extracted attributes |
-| `entities/validation-result.entity.ts` | Validation results |
-| `entities/review-task.entity.ts` | Review tasks |
-| `entities/listing-generation.entity.ts` | Generated listings |
-| `entities/correction-rule.entity.ts` | Correction rules |
-| `entities/ebay-aspect-requirement.entity.ts` | eBay aspects |
-| `entities/ebay-category-mapping.entity.ts` | Category mappings |
-| `entities/motors-feedback-log.entity.ts` | Feedback log |
-
-**Endpoints**: See `/docs/API_MAP.md` → Motors Intelligence
+Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). `entities/ebay-category-mapping.entity.ts` (`ebay_category_mappings`, still used by publishing) moved to `channels/ebay/entities/`.
 
 ---
 
@@ -333,6 +302,7 @@ TypeORM CLI configuration for migrations:
 | `entities/store.entity.ts` | Store entity |
 | `entities/ai-enhancement.entity.ts` | AI enhancement |
 | `entities/demo-simulation-log.entity.ts` | Demo logs |
+| `ebay/entities/ebay-category-mapping.entity.ts` | eBay category mappings (moved from motors-intelligence 2026-12-19) |
 
 **Endpoints**: See `/docs/API_MAP.md` → Channels
 
@@ -501,7 +471,7 @@ Migration `1791600000000-CreatePartsSearchEvents`. Module imports `TypeOrmModule
 |------|---------|
 | `openai.module.ts` | Module definition |
 | `openai.service.ts` | OpenAI client |
-| `openai-queue.service.ts` | Queued AI calls |
+| `pipelines/` | AI pipelines (`OpenAiQueueService`, its `openai` queue and `CrossReferencePipeline` were removed 2026-12-19) |
 
 #### Scheduler (`common/scheduler/`)
 
@@ -515,7 +485,7 @@ Migration `1791600000000-CreatePartsSearchEvents`. Module imports `TypeOrmModule
 | File | Purpose |
 |------|---------|
 | `feature-flag.module.ts` | Module definition |
-| `feature-flag.controller.ts` | Endpoints |
+| `feature-flag.controller.ts` | Endpoints (`/api/feature-flags`) |
 | `feature-flag.service.ts` | Business logic |
 | `entities/feature-flag.entity.ts` | Feature flag |
 
@@ -525,7 +495,6 @@ Migration `1791600000000-CreatePartsSearchEvents`. Module imports `TypeOrmModule
 
 | Queue | Module | Purpose |
 |-------|--------|---------|
-| `ingestion` | ingestion | File/image ingestion |
 | `pipeline` | ingestion | AI processing pipeline |
 | `catalog-import` | catalog-import | CSV import processing |
 | `fitment` | fitment | Fitment data import |
@@ -535,12 +504,12 @@ Migration `1791600000000-CreatePartsSearchEvents`. Module imports `TypeOrmModule
 | `ebay-listing-publish` | integrations/ebay | eBay listing publish |
 | `ebay-inventory-sync` | integrations/ebay | eBay inventory sync |
 | `ebay-order-sync` | integrations/ebay | eBay order import |
-| `openai` | common/openai | AI API calls |
-| `motors-pipeline` | motors-intelligence | Motors AI processing |
 | `storage-thumbnails` | storage | Thumbnail generation |
 | `storage-cleanup` | storage | Asset cleanup |
 | `dashboard` | dashboard | KPI aggregation |
 | `listing-optimization` | listing-optimization | Listing optimization |
+
+Queues `ingestion`, `openai`, `motors-pipeline`, `ebay-listing-validation` and `ebay-listing-revision` were removed 2026-12-19 (unused; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)).
 
 ---
 

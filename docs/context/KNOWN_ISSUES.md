@@ -103,9 +103,9 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **Type**: Bug  
 **Severity**: Medium
-**Status**: Needs verification
+**Status**: Resolved 2026-12-19 — `FeatureFlagController` now declares `feature-flags` (served at `/api/feature-flags`); `ExportRuleController` had no callers and was deleted (`ExportRuleService` kept). See [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md).
 
-**Description**: Two controllers declare paths with `api/` prefix that combines with global prefix:
+**Description** (historical): Two controllers declared paths with `api/` prefix that combines with global prefix:
 - `feature-flag.controller.ts`: `@Controller('api/feature-flags')` → `/api/api/feature-flags`
 - `export-rule.controller.ts`: `@Controller('api/export-rules')` → `/api/api/export-rules`
 

@@ -30,8 +30,8 @@
 
 | # | Task | Status |
 |---|------|--------|
-| 2.1 | Automation Rules Engine | ✅ Implemented (`automation/` module) |
-| 2.2 | Template System | ✅ Implemented (`templates/` module) |
+| 2.1 | Automation Rules Engine | ❌ Removed 2026-12-19 (built, never used in production) |
+| 2.2 | Template System | ❌ Removed 2026-12-19 (built, never used in production) |
 | 2.3 | Amazon Adapter | ⚠️ Scaffolding only |
 | 2.4 | Walmart Adapter | ⚠️ Scaffolding only |
 | 2.5 | Inventory Real-Time Sync | ✅ Implemented |
@@ -67,7 +67,7 @@
 |---|------|--------|
 | 4.1 | eBay multi-account OAuth | ✅ Implemented |
 | 4.2 | Multi-store listing management | ✅ Implemented |
-| 4.3 | Motors Intelligence pipeline | ✅ Implemented |
+| 4.3 | Motors Intelligence pipeline | ❌ Removed 2026-12-19 (built, never used in production) |
 | 4.4 | Listing optimization pipeline | ✅ Implemented |
 | 4.5 | SellerPundit integration | ✅ Implemented |
 | 4.6 | RBAC foundation + client settings | ✅ Implemented |

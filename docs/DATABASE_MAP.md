@@ -55,9 +55,8 @@
 | listings | 10+ | ListingRecord, ListingRevision, ListingCompliance, EbayOffer, EbayCategory, MasterProduct, CompetitorPrice, CrossReference, MarketSnapshot, ExportRule |
 | catalog-import | 4 | CatalogImport, CatalogImportRow, CatalogProduct, ComplianceAuditLog |
 | fitment | 8 | FitmentEngine, FitmentMake, FitmentModel, FitmentSubmodel, FitmentYear, PartFitment, VinCache |
-| ingestion | 3 | IngestionJob, PipelineJob, AiResult |
-| motors-intelligence | 8 | MotorsProduct, ProductCandidate, ExtractedAttribute, ValidationResult, ReviewTask, ListingGeneration, CorrectionRule, EbayAspectRequirement, EbayCategoryMapping |
-| channels | 7 | ChannelConnection, ChannelListing, ChannelWebhookLog, ListingChannelInstance, Store, AiEnhancement, DemoSimulationLog |
+| ingestion | 1 | PipelineJob |
+| channels | 8 | ChannelConnection, ChannelListing, ChannelWebhookLog, ListingChannelInstance, Store, AiEnhancement, DemoSimulationLog, EbayCategoryMapping (channels/ebay/entities) |
 | integrations/ebay | 12 | ConnectedEbayAccount, EbayAccountMarketplace, EbayOauthToken, EbayBusinessPolicy, EbayListingJob, EbayListingJobTarget, EbayListingChannel, EbayListingSyncLog, EbayApiAuditLog, EbayApiError, InternalStore, InventoryMovement, ListingActionLog, ListingStoreOverride |
 | inventory | 3 | InventoryEvent, InventoryLedger, StoreInventoryAllocation |
 | orders | 2 | Order, OrderItem |
@@ -65,9 +64,10 @@
 | settings | 3 | TenantSetting, PricingRule, ShippingProfile |
 | client-settings | 1 | ClientSettings |
 | storage | 1 | ImageAsset |
-| templates | 1 | ListingTemplate |
 | notifications | 1 | Notification |
 | feature-flags | 1 | FeatureFlag |
+
+> **Removed 2026-12-19** (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)): `IngestionJob` (`ingestion_jobs`), `AiResult` (`ai_results`), the Motors Intelligence entities (`motors_products`, `product_candidates`, `extracted_attributes`, `validation_results`, `review_tasks`, `listing_generations`, `correction_rules`, `ebay_aspect_requirements`, `motors_feedback_logs`), `AutomationRule` (`automation_rules`) and `ListingTemplate` (`listing_templates`). Migration `1794000000000-RemoveUnusedFeatures` deletes their permissions and drops those 13 tables only if all are empty (otherwise it drops nothing and raises a NOTICE). `EbayCategoryMapping` (`ebay_category_mappings`) is kept and now lives in `backend/src/channels/ebay/entities/`.
 
 ---
 
@@ -436,35 +436,7 @@ One row per (order line, other listing of the sold SKU), written by `CrossStoreS
 
 ### Motors Intelligence Module
 
-#### `motors_products` (MotorsProduct)
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | uuid | Primary key |
-| `catalogProductId` | uuid | FK to catalog_products |
-| `epid` | varchar | eBay Product ID |
-| `categoryId` | varchar | eBay category |
-| `make` | varchar | Vehicle make |
-| `model` | varchar | Vehicle model |
-| `year` | int | Vehicle year |
-| `trim` | varchar | Vehicle trim |
-| `engine` | varchar | Engine spec |
-| `attributes` | jsonb | Structured attributes |
-| `createdAt` | timestamptz | Auto-generated |
-| `updatedAt` | timestamptz | Auto-generated |
-
-#### `product_candidates` (ProductCandidate)
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | uuid | Primary key |
-| `sourceData` | jsonb | Raw source data |
-| `extractedAttributes` | jsonb | AI-extracted attributes |
-| `confidenceScore` | numeric | AI confidence (0-1) |
-| `status` | varchar | pending, approved, rejected |
-| `createdAt` | timestamptz | Auto-generated |
-| `reviewedAt` | timestamptz | When reviewed |
-| `reviewedBy` | uuid | User who reviewed |
+Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](audits/2026-12-19-app-coherence-audit.md)). `motors_products`, `product_candidates` and the other Motors tables are dropped by migration `1794000000000-RemoveUnusedFeatures` when empty.
 
 ---
 
