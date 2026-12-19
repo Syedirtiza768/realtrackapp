@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 3c: one save for the detail panel and editor, per field ownership (not released)
+## 2026-12-19 — Phase 3 slice 3c: one save for the detail panel and editor, per field ownership (released 16:28 UTC: main `009a120b`, backend and frontend `p3s3c-009a120b-20261219`)
 
 - **New `PATCH /api/listings/:id/product`.** The Catalog detail panel and the full product editor each save through it with one request, in one transaction, with the guards of `PUT /api/listings/:id`.
   - **Before:** the panel sent a listing PUT and then a product PATCH. The editor sent them the other way round.
