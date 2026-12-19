@@ -251,7 +251,7 @@ if (can('listings.delete')) {
 
 ```tsx
 <ProtectedRoute permissions={['listings.create']}>
-  <ListingEditor />
+  <SingleListingPipeline />
 </ProtectedRoute>
 ```
 

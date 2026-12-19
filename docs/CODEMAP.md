@@ -88,7 +88,6 @@ src/components/
 | `channelsApi.ts` | Channels API |
 | `publishApi.ts` | Publish operations API |
 | `pipelineApi.ts` | Pipeline API |
-| `listingGenerationApi.ts` | AI listing generation API |
 | `rbacApi.ts` | RBAC admin API |
 | `clientBrandingApi.ts` | Client branding API |
 | `partsSearchApi.ts` | Parts Search portal API (`/api/parts-search`) |

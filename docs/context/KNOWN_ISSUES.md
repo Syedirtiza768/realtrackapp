@@ -367,6 +367,22 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 
 ## Medium Priority Issues
 
+### R31: Product editor publish sends the opened row's id on every marketplace tab
+
+**Type**: Data integrity (slice 4)
+**Found**: 2026-12-20, building Phase 3 slice 3e
+- **What:** `CatalogProductDetail.handlePublish` sends `listingId: id`, the row the page was opened with (usually the US version), while the title, description and price come from the tab shown.
+- **Effect:** publishing from the AU tab can stamp the AU item id on the US row. This is how 339 AU rows came to carry US item ids, cleared 2026-12-20 with backup `au_item_clear_backup_20261220`.
+- **Fix:** slice 4 (one Publish dialog) should publish the tab's own listing id.
+
+### R32: Backend editor endpoints have no UI caller since slice 3e
+
+**Type**: Dead code
+**Found**: 2026-12-20
+- **Endpoints:** `GET/PUT /api/inventory/:id/editor` (`InventoryEditorService`) and `POST /api/inventory/:id/publish` (`InventoryPublishService`).
+- **Why unused:** they served the retired `InventoryListingEditor`, and nothing in the frontend calls them now.
+- **Next:** remove them with slice 3f, which retires `/api/inventory/listings`. Check prod access logs first: 0 calls in the 14 days before 2026-12-19.
+
 ### R30: Fashion size labels are not checked against eBay before publish
 
 **Type**: Validation gap

@@ -73,7 +73,7 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 |-------|-----------|------------|---------|
 | `/` | `Dashboard` | `dashboard.view` | Main dashboard |
 | `/listings/new` | `SingleListingPipeline` in `AddProductsLayout` | `listings.create` | Add products › One part |
-| `/listings/:id/edit` | `ListingEditor` | `listings.update` | Edit listing |
+| `/listings/:id/edit` | redirect → `/catalog/products/:id` | — | Retired 2026-12-20 (slice 3e): the old `ListingEditor` was removed; the URL opens the product editor |
 | `/listings/:id/history` | `RevisionHistory` | `listings.view` | View revisions |
 | `/catalog` | `CatalogManager` | `catalog.view` | Catalog browser |
 | `/catalog/import` | `CatalogImportDashboard` in `AddProductsLayout` | `catalog.import` | Add products › Catalogue file import |
@@ -158,7 +158,6 @@ src/components/
 ├── dashboard/          # Dashboard
 │   └── Dashboard.tsx
 ├── listings/           # Listings
-│   ├── ListingEditor.tsx
 │   └── RevisionHistory.tsx
 ├── catalog/            # Catalog
 │   ├── CatalogManager.tsx
@@ -218,7 +217,6 @@ src/components/
 | `channelsApi.ts` | Channels | `/api/channels` |
 | `publishApi.ts` | Publishing | `/api/channels/ebay` |
 | `pipelineApi.ts` | Pipeline | `/api/pipeline` |
-| `listingGenerationApi.ts` | AI generation | `/api/listings` |
 | `rbacApi.ts` | RBAC admin | `/api/rbac` |
 | `clientBrandingApi.ts` | Client branding | `/api/client-settings` |
 | `searchApi.ts` | Search | `/api/listings` |
@@ -305,7 +303,7 @@ src/components/
 
 ```tsx
 <ProtectedRoute permissions={['listings.create']}>
-  <ListingEditor />
+  <SingleListingPipeline />
 </ProtectedRoute>
 ```
 

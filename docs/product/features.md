@@ -16,7 +16,7 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | White-label / branding | `/settings/client` | `client-settings` | Implemented | Super-admin only; public branding endpoint |
 | Dashboard / KPIs | `/` | `dashboard` | Implemented | Aggregation via BullMQ; cache table |
 | Add Part (warehouse intake) | `/listings/new` | `listings` | Implemented | GridConnect-style: OEM/Aftermarket/Salvage, New/Used, Process SKU → inventory draft |
-| Listing editor (edit) | `/listings/:id/edit` | `listings` | Implemented | AI-assisted; split preview |
+| Listing editor (edit) | `/catalog/products/:id` (`/listings/:id/edit` redirects) | `listings` | Implemented | One product editor since 2026-12-20 (slice 3e): per-marketplace tabs, eBay preview, condition, History link |
 | Listing revision history | `/listings/:id/history` | `listings` | Implemented | `ListingRevision` |
 | AI listing generation | (in editor) | `listings` (`listing-generation.controller`) | Partial | OpenAI-backed; verify quality/limits |
 | Listings v2 (cached) | — | `listings` (`listings-v2.controller`) | Partial | Redis cache interceptor |
