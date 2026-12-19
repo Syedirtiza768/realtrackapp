@@ -1,5 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Phase 3 slice 3f-2: Catalog Intake view replaces the Workbench tab (2026-12-19 20:26 UTC, PR #80, main `4acb2d78`) — current frontend
+
+**Frontend `p3s3f2-4acb2d78-20261219`** (switched 20:26:37 UTC) = `p3s3e-ec342dd7` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78) plus PR #80's `src` diff (`76c4ec67..4acb2d78`).
+- **Rebuild check:** rebuilding the live source gave the same 192 asset names as the running image.
+- **Image:** 190 assets.
+  - `InventoryManager` is gone. `SortHeader` and `search` were folded into the pages that use them, and a `wrench` icon chunk was split out.
+  - The entry `index-CNRcnZ7q.js` is 856 bytes smaller.
+  - `nginx -t` passes.
+
+**Backend** unchanged: `p3s3f1-c641a785-20261219`.
+
+**Config:** the frontend config diff is the image line only.
+
+**Smoke checks:**
+- `/`, `/auto-parts/catalog`, `/auto-parts/catalog?view=intake`, `/auto-parts/inventory` (the SPA serves it; the redirect to Intake runs in the browser), `/api/health`, the new `CatalogManager` chunk and the `/.well-known/oauth-authorization-server` forward all return 200.
+- No 4xx/5xx other than 401s in the frontend log.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3f2-4acb2d78-20261219/` (`rollback.sh` → frontend `p3s3e-ec342dd7-20261219`).
+
 ## Phase 3 slice 3f-1: Catalog search takes over the workbench data (2026-12-19 20:08 UTC, PR #79, main `c641a785`) — current backend
 
 **Backend `p3s3f1-c641a785-20261219`** (switched 20:08:10 UTC, healthy) = `aude-969787d7` + 17 compiled files.
@@ -33,7 +53,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-p3s3f1-c641a785-20261219/` (`rollback.sh` → backend `aude-969787d7-20261219`).
 
-## Phase 3 slice 3e: one product editor (2026-12-19 19:23 UTC, PR #77 + #78, main `ec342dd7`) — current frontend
+## Phase 3 slice 3e: one product editor (2026-12-19 19:23 UTC, PR #77 + #78, main `ec342dd7`) — superseded by p3s3f2-4acb2d78
 
 **Frontend `p3s3e-ec342dd7-20261219`** (switched 19:23:05 UTC) = `p3s3d-1880a246` image + a whole new dist.
 - **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76) plus the `src` diff `1880a246..ec342dd7`. That is PR #77, with LF line endings restored by PR #78.

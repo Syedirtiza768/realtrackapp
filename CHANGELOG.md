@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 3f-2: Catalog's Intake view replaces the Workbench tab (not released)
+## 2026-12-19 — Phase 3 slice 3f-2: Catalog's Intake view replaces the Workbench tab (released 20:26 UTC: main `4acb2d78`, frontend `p3s3f2-4acb2d78-20261219`)
 
 - **One list:** Catalog has two views, **All products** and **Intake** (`/auto-parts/catalog?view=intake`). Intake lists parts entered with Add part, with the Workbench's columns:
   - storage location, editable inline (one save through `PATCH /api/listings/:id/product`);
