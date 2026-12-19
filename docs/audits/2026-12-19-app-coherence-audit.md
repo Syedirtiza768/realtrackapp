@@ -384,8 +384,9 @@ Notes:
 
 ## 8. Consolidation plan
 
-> **Status 2026-12-19:** Phase 0 and the removals from decision 2 are on branch
-> `refactor/phase0-cleanup` and not yet released. See CHANGELOG "Phase 0 cleanup".
+> **Status 2026-12-19:** Phase 0 and the removals from decision 2 were merged as PR #64 (`caa1e521`)
+> and released to production at 13:21 UTC (`phase0-caa1e521-20261219`). See CHANGELOG "Phase 0 cleanup"
+> and docs/architecture/deployment.md.
 > Not done in that branch:
 > - The backup-table archive (decision 4; a separate ops step).
 > - Doc-set consolidation, and making the CLAUDE.md and AGENTS.md doc tables match.

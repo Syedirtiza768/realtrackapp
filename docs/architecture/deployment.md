@@ -1,6 +1,37 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM catalogue sync (2026-12-19 11:01 UTC, main `2b21d74a`; fix `554087c2` at 12:08) — current backend and frontend
+## Phase 0 cleanup (2026-12-19 13:21 UTC, PR #64, main `caa1e521`) — current backend and frontend
+
+**Cleanup only.** The owner chose to ship PR #64 alone. Item locations (`08fef6dc`) and the daily Trading liveness pass (PR #58) are still not live, so a whole-dist build of `main` would switch both on.
+
+**Backend `phase0-caa1e521-20261219`** (switched 13:21:12 UTC):
+- Built as live `pimsync2-554087c2-20261219`, minus the 165 compiled files of the removed modules, plus 58 changed or new files.
+- The 58 files come from builds of `08fef6dc` and `caa1e521`. Every live file the overlay replaces or deletes was first checked: md5-equal to the `08fef6dc` build.
+- The one exception was `integrations/ebay/ebay-integrations.module.js`. Live lacks the liveness pass's `EbayTradingQuotaService` export, so the release uses the live file with only PR #64's edit (two queue registrations removed).
+- Dist files: 2,563 → 2,404.
+- Migration `RemoveUnusedFeatures1794000000000` ran in the entrypoint:
+  - 10 permissions and their 56 role grants deleted.
+  - The 13 empty feature tables dropped.
+  - `ebay_category_mappings` (247 rows) kept.
+  - Permissions now 164, matching the registry.
+- The Studio queue was paused 36 s.
+
+**Frontend `phase0-caa1e521-20261219`** (13:21:26 UTC):
+- The live frontend's commit `2b21d74a` (a rebuild matched all 215 live bundle hashes) plus PR #64's `src` diff, as a whole dist of 204 assets. `nginx.conf` kept.
+- Live entry is `index-CbhrJZv9.js`: no "Systems Operational", the bell calls `/api/notifications/unread-count`, no item-locations UI.
+
+**Overrides** keep the 20,000 publish limit, `MCP_ACTIONS_ENABLED`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN` and the 1-minute order poll. The config diff is the image line only.
+
+**Smoke checks:**
+- Health 200, and no errors since the start.
+- Removed routes return 404: `/api/motors-intelligence`, `/api/ingestion`, `/api/automation-rules`, `/api/templates`, `/api/api/feature-flags` and `POST /api/catalog-import/clear-all`.
+- `/api/feature-flags` and the other routes still in use return 401 without a login.
+
+**Rollback:** dir `/home/ubuntu/realtrackapp-phase0-caa1e521-20261219/` (`precheck.sh`, `stage.sh`, `switch-backend.sh`, `switch-frontend.sh`, `smoke.sh`). `rollback.sh backend|frontend|both` goes back to pimsync2-554087c2 / pimsync-2b21d74a. Rolling back does not restore the dropped tables or the deleted permissions, and the old image does not need them.
+
+**Next release:** a later backend release must start from this image, or from a whole build of a `main` that contains `caa1e521`. An image built FROM `pimsync2-554087c2` would bring back the removed modules, whose tables no longer exist.
+
+## PIM catalogue sync (2026-12-19 11:01 UTC, main `2b21d74a`; fix `554087c2` at 12:08) — superseded by phase0-caa1e521
 
 Backend `pimsync-2b21d74a-20261219` (11:01:03 UTC) = live `mcp7-46802502-20261219` + 23 compiled files (`pim/` and `scripts/pim-run`; `pim-catalog-sync` new); the live copies of the 19 changed `.js`/`.map` files were md5-equal to a build of `8fad8fb3` (only two `.d.ts` files differed: earlier overlays never shipped declarations). Frontend `pimsync-2b21d74a-20261219` (11:01:17 UTC) = mcp6 image + whole dist; after hash normalisation only `PimPage` differs, and the live dist equals a build of `8fad8fb3`. Overrides keep `MCP_ACTIONS_ENABLED` and the 20,000 limit; config diff = image line only; Studio queue paused 58 s. Smoke checks pass; `/api/pim/overview` 401 without login; fashion_admin still holds `mcp.write` after the restart. Dir `/home/ubuntu/realtrackapp-pimsync-2b21d74a-20261219/` (`rollback.sh backend|frontend|both` → mcp7 / mcp6).
 

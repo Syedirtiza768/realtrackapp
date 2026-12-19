@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 0 cleanup: unused features removed, dead code and repo clutter out (not released)
+## 2026-12-19 — Phase 0 cleanup: unused features removed, dead code and repo clutter out (released 13:21 UTC: main `caa1e521`, backend and frontend `phase0-caa1e521-20261219`, cleanup only — item locations and the Trading liveness pass still not live)
 
 From the whole-app audit `docs/audits/2026-12-19-app-coherence-audit.md`. The owner chose the removals; each feature had 0 rows on production and no API traffic in 14 days.
 
