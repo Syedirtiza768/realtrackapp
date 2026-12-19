@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 3c: one save per field ownership (2026-12-19 16:28 UTC, PR #74, main `009a120b`) — current backend and frontend
+## AU/DE price conversion in inline enrichment (2026-12-19 16:37 UTC, PR #75, main `969787d7`) — current backend
+
+**Backend `aude-969787d7-20261219`** (switched 16:37:16 UTC, healthy) = `p3s3c-009a120b` + 5 compiled files.
+- `inventory/inventory-workbench.service.js` (+ map) and `listings/utils/marketplace-price.{js,js.map,d.ts}` from a `nest build` of `969787d7`.
+- The live copies differed from that build only by this change (text diff of the compiled JS). The image has 2,416 dist files, the same as live.
+- The inventory module loads with `--network none`; `marketplacePriceFields` gives AU 100 → 155, DE 19.99 → 18.39, US unchanged.
+- The switch script paused `fashion-batch-publish`, waited until no jobs were active, and resumed the queue. No migration.
+- Behaviour on prod is unchanged for now: inline enrichment only creates the US version (`MARKETPLACES = ['US']`).
+
+**Frontend** unchanged: `p3s3c-009a120b-20261219`.
+
+**Config:** the backend config diff is the image line only. `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON` and `MCP_ACTIONS_ENABLED` are present.
+
+**Smoke checks:** `/api/health` 200, `/api/listings` 401 without a token, no backend errors in the first minute.
+
+**Release dir:** `/home/ubuntu/realtrackapp-aude-969787d7-20261219/` (`rollback.sh` → backend `p3s3c-009a120b-20261219`).
+
+## Phase 3 slice 3c: one save per field ownership (2026-12-19 16:28 UTC, PR #74, main `009a120b`) — current frontend
 
 **Backend `p3s3c-009a120b-20261219`** (switched 16:28:01 UTC, healthy) = `p3s3a-38164438` + 24 compiled files.
 - New: `listings/dto/save-product.dto.*` and `listings/utils/marketplace-price.*`.
