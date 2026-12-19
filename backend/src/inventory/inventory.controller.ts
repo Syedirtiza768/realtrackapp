@@ -37,6 +37,7 @@ import {
   InventorySendToCatalogDto,
 } from './dto/inventory-workbench.dto.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
+import { InventoryAccessService } from './inventory-access.service.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 
@@ -48,6 +49,7 @@ export class InventoryController {
     private readonly workbench: InventoryWorkbenchService,
     private readonly autoTrigger: InventoryAutoTriggerService,
     private readonly retryService: EnrichmentRetryService,
+    private readonly access: InventoryAccessService,
   ) {}
 
   /* ── Workbench (must be registered before :listingId routes) ── */
@@ -60,7 +62,9 @@ export class InventoryController {
   })
   async getEnrichmentStatus(
     @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.autoTrigger.queryStatusWithStage(listingId);
   }
 
@@ -88,14 +92,22 @@ export class InventoryController {
   @RequirePermissions('inventory.delete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft-delete multiple inventory listings' })
-  bulkSoftDeleteListings(@Body() body: { ids: string[] }) {
+  async bulkSoftDeleteListings(
+    @Body() body: { ids: string[] },
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(body.ids ?? [], user);
     return this.workbench.bulkSoftDeleteListings(body.ids ?? []);
   }
 
   @Get('listings/:listingId/detail')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Full part detail for inventory workbench modal' })
-  getListingDetail(@Param('listingId', ParseUUIDPipe) listingId: string) {
+  async getListingDetail(
+    @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(listingId, user);
     return this.workbench.getListingDetail(listingId);
   }
 
@@ -106,7 +118,11 @@ export class InventoryController {
     summary:
       'Soft-delete an inventory listing (recoverable via listings restore)',
   })
-  softDeleteListing(@Param('listingId', ParseUUIDPipe) listingId: string) {
+  async softDeleteListing(
+    @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(listingId, user);
     return this.workbench.softDeleteListing(listingId);
   }
 
@@ -115,10 +131,12 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Attach uploaded photos to an inventory draft listing',
   })
-  updateListingImages(
+  async updateListingImages(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: UpdateListingImagesDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.workbench.updateListingImages(
       listingId,
       dto.imageUrls,
@@ -132,10 +150,12 @@ export class InventoryController {
     summary:
       'Reorder or remove images for a listing. Pass the complete desired URL array.',
   })
-  reorderImages(
+  async reorderImages(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: ReorderImagesDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.workbench.reorderListingImages(listingId, dto.imageUrls);
   }
 
@@ -145,10 +165,12 @@ export class InventoryController {
     summary:
       'Set the donor vehicle (VIN/Year/Make/Model) for a listing and re-run fitment + title optimization',
   })
-  updateDonorVehicle(
+  async updateDonorVehicle(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: UpdateDonorVehicleDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.workbench.updateDonorVehicle(listingId, dto);
   }
 
@@ -160,7 +182,11 @@ export class InventoryController {
     summary:
       'Vision-first fetch details for one inventory part (OEM + brand + photos → title, category, SEO notes)',
   })
-  lookupPart(@Body() dto: InventoryPartLookupDto) {
+  async lookupPart(
+    @Body() dto: InventoryPartLookupDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingId, user);
     return this.workbench.lookupPartForListing(dto.listingId);
   }
 
@@ -171,7 +197,11 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Vision-first fetch details for multiple inventory parts',
   })
-  bulkLookupParts(@Body() dto: InventoryBulkPartLookupDto) {
+  async bulkLookupParts(
+    @Body() dto: InventoryBulkPartLookupDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingIds, user);
     return this.workbench.bulkLookupParts(dto.listingIds);
   }
 
@@ -183,7 +213,11 @@ export class InventoryController {
     summary:
       'Enqueue background inline enrichment (vision lookup + AI + US/AU/DE). Poll enrichment-status for progress.',
   })
-  async inlineEnrich(@Body() dto: InventoryInlineEnrichDto) {
+  async inlineEnrich(
+    @Body() dto: InventoryInlineEnrichDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingId, user);
     const result = await this.autoTrigger.enqueueAutoEnrich(dto.listingId, {
       force: dto.force,
     });
@@ -198,7 +232,11 @@ export class InventoryController {
     summary:
       'Force re-enqueue inline enrichment for a stuck or incomplete listing',
   })
-  async retryEnrichment(@Param('listingId', ParseUUIDPipe) listingId: string) {
+  async retryEnrichment(
+    @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(listingId, user);
     const result = await this.autoTrigger.enqueueAutoEnrich(listingId, {
       force: true,
     });
@@ -213,7 +251,9 @@ export class InventoryController {
   })
   async getEnrichmentRetryStatus(
     @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     const status = await this.retryService.getRetryStatus(listingId);
     if (!status) {
       return { listingId, found: false };
@@ -231,7 +271,9 @@ export class InventoryController {
   })
   async resetEnrichmentRetry(
     @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     const reset = await this.retryService.overridePermanentFailure(listingId);
     return { listingId, reset };
   }
@@ -241,8 +283,8 @@ export class InventoryController {
   @Get('filters/brands')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Distinct brand values from listing records' })
-  getFilterBrands() {
-    return this.workbench.getFilterBrands();
+  getFilterBrands(@CurrentUser() user: User) {
+    return this.workbench.getFilterBrands(user);
   }
 
   @Get('filters/makes')
@@ -250,8 +292,8 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Distinct extracted make values from listing records',
   })
-  getFilterMakes() {
-    return this.workbench.getFilterMakes();
+  getFilterMakes(@CurrentUser() user: User) {
+    return this.workbench.getFilterMakes(user);
   }
 
   @Get('filters/models')
@@ -259,15 +301,18 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Distinct extracted model values, optionally filtered by make',
   })
-  getFilterModels(@Query('make') make?: string) {
-    return this.workbench.getFilterModels(make);
+  getFilterModels(
+    @CurrentUser() user: User,
+    @Query('make') make?: string,
+  ) {
+    return this.workbench.getFilterModels(make, user);
   }
 
   @Get('filters/categories')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Distinct category names from listing records' })
-  getFilterCategories() {
-    return this.workbench.getFilterCategories();
+  getFilterCategories(@CurrentUser() user: User) {
+    return this.workbench.getFilterCategories(user);
   }
 
   /* ── Send to Catalog ───────────────────────────────────── */
@@ -279,7 +324,11 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Create/update catalog products from enriched listing data',
   })
-  sendToCatalog(@Body() dto: InventorySendToCatalogDto) {
+  async sendToCatalog(
+    @Body() dto: InventorySendToCatalogDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingIds, user);
     return this.workbench.sendToCatalog(dto.listingIds);
   }
 
@@ -291,7 +340,11 @@ export class InventoryController {
     summary:
       'Send selected inventory parts to enrichment pipeline (one batch job, vision on photos)',
   })
-  sendToPipeline(@Body() dto: InventoryEnrichDto, @CurrentUser() user: User) {
+  async sendToPipeline(
+    @Body() dto: InventoryEnrichDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingIds, user);
     return this.workbench.sendToPipeline(dto.listingIds, user.id);
   }
 
@@ -300,7 +353,11 @@ export class InventoryController {
   @RequirePermissions('inventory.enrich')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Alias for send-to-pipeline (deprecated)' })
-  enrichListings(@Body() dto: InventoryEnrichDto, @CurrentUser() user: User) {
+  async enrichListings(
+    @Body() dto: InventoryEnrichDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingIds, user);
     return this.workbench.sendToPipeline(dto.listingIds, user.id);
   }
 
@@ -309,17 +366,23 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Get inventory ledger and recent events for a listing',
   })
-  getLedger(@Param('listingId', ParseUUIDPipe) listingId: string) {
+  async getLedger(
+    @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.getLedger(listingId);
   }
 
   @Post(':listingId/adjust')
   @RequirePermissions('inventory.adjust')
   @ApiOperation({ summary: 'Adjust inventory quantity (idempotent)' })
-  adjust(
+  async adjust(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: AdjustInventoryDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.adjustQuantity(
       listingId,
       dto.change,
@@ -332,10 +395,12 @@ export class InventoryController {
   @Post(':listingId/reserve')
   @RequirePermissions('inventory.allocate')
   @ApiOperation({ summary: 'Reserve inventory for a pending order' })
-  reserve(
+  async reserve(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: ReserveInventoryDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.reserveQuantity(
       listingId,
       dto.quantity,
@@ -346,10 +411,12 @@ export class InventoryController {
   @Post(':listingId/release')
   @RequirePermissions('inventory.allocate')
   @ApiOperation({ summary: 'Release a reservation (e.g. order cancelled)' })
-  release(
+  async release(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() dto: ReleaseInventoryDto,
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.releaseReservation(
       listingId,
       dto.quantity,
@@ -367,14 +434,19 @@ export class InventoryController {
   @Post('reconcile')
   @RequirePermissions('inventory.reconcile')
   @ApiOperation({ summary: 'Reconcile inventory for specified listings' })
-  reconcile(@Body() dto: ReconcileDto) {
+  async reconcile(@Body() dto: ReconcileDto, @CurrentUser() user: User) {
+    await this.access.assertAccessible(dto.listingIds, user);
     return this.inventoryService.reconcile(dto.listingIds);
   }
 
   @Get('events/log')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Query inventory events' })
-  events(@Query() dto: InventoryEventsQueryDto) {
+  async events(
+    @Query() dto: InventoryEventsQueryDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertAccessible(dto.listingId, user);
     return this.inventoryService.getEvents(
       dto.listingId,
       dto.type,
@@ -400,20 +472,24 @@ export class InventoryController {
   @Get(':listingId/allocations')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Get per-store allocations for a listing' })
-  getAllocations(
+  async getAllocations(
     @Param('listingId', ParseUUIDPipe) listingId: string,
+    @CurrentUser() user: User,
     @Query('storeId') storeId?: string,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.getAllocations(listingId, storeId);
   }
 
   @Post(':listingId/allocations')
   @RequirePermissions('inventory.allocate')
   @ApiOperation({ summary: 'Allocate inventory to a specific store' })
-  allocateToStore(
+  async allocateToStore(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() body: { storeId: string; quantity: number },
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.allocateToStore(
       listingId,
       body.storeId,
@@ -426,10 +502,12 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Reserve from store allocation (order placed on store)',
   })
-  reserveFromStore(
+  async reserveFromStore(
     @Param('listingId', ParseUUIDPipe) listingId: string,
     @Body() body: { storeId: string; quantity: number; orderId: string },
+    @CurrentUser() user: User,
   ) {
+    await this.access.assertAccessible(listingId, user);
     return this.inventoryService.reserveFromStore(
       listingId,
       body.storeId,

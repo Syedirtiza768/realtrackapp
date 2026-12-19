@@ -532,7 +532,7 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 
 | Method | Path | Description | Permission |
 |--------|------|-------------|------------|
-| GET | `/api/inventory/listings` | List workbench parts — one row per SKU (`page`, `limit`, `status`, `search`, `missingImages`, `dateAddedFrom`, `dateAddedTo`, `brand`, `make`, `model`, `category`). Photo identity failures with 2+ attached images report `needs_review`; missing-photo failures remain `failed` with `failureClass: needs_data`. | inventory.view |
+| GET | `/api/inventory/listings` | List workbench parts — one row per SKU, limited (since 2026-12-19) to the user's organizations, the automotive vertical and their stores like the Catalog list; every per-listing `/api/inventory` route answers 404 for a listing outside that scope (`InventoryAccessService`) (`page`, `limit`, `status`, `search`, `missingImages`, `dateAddedFrom`, `dateAddedTo`, `brand`, `make`, `model`, `category`). Photo identity failures with 2+ attached images report `needs_review`; missing-photo failures remain `failed` with `failureClass: needs_data`. | inventory.view |
 | GET | `/api/inventory/listings/:listingId/detail` | Full part detail for modal (fitments, US/AU/DE variants, pipeline job, enrichmentStage, failureReason, failureClass) | inventory.view |
 | GET | `/api/inventory/listings/:listingId/enrichment-status` | Poll enrichment progress — returns `{ status, stage }`; a photo identity mismatch with 2+ saved images reports `needs_review`. | inventory.view |
 | DELETE | `/api/inventory/listings/:listingId` | Soft-delete inventory listing | inventory.delete |

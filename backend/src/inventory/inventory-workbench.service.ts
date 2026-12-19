@@ -47,6 +47,7 @@ import {
   formatGermanPlacement,
 } from '../channels/ebay/ebay-german-listing.util.js';
 import { TeamsService } from '../teams/teams.service.js';
+import { InventoryAccessService } from './inventory-access.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import type { User } from '../auth/entities/user.entity.js';
 
@@ -271,6 +272,7 @@ export class InventoryWorkbenchService {
     private readonly listingOptimizationQueue: Queue,
     private readonly teamsService: TeamsService,
     private readonly rbac: RbacService,
+    private readonly access: InventoryAccessService,
   ) {}
 
   /**
@@ -313,6 +315,12 @@ export class InventoryWorkbenchService {
     const params: unknown[] = [];
     let paramIdx = 1;
     const whereClauses = ['l."deletedAt" IS NULL'];
+
+    // Organization / vertical / store boundary, the same as the Catalog list.
+    const accessScope = await this.access.rawScope(user, 'l', paramIdx);
+    whereClauses.push(...accessScope.clauses);
+    params.push(...accessScope.params);
+    paramIdx += accessScope.params.length;
 
     const teamScopeIds = await this.resolveTeamScopeIds(user, query.teamIds);
     if (teamScopeIds !== null) {
@@ -2417,31 +2425,33 @@ export class InventoryWorkbenchService {
 
   /* ── Filter metadata ─────────────────────────────────────── */
 
-  async getFilterBrands(): Promise<string[]> {
-    const rows = await this.listingRepo
+  async getFilterBrands(user?: User): Promise<string[]> {
+    const qb = this.listingRepo
       .createQueryBuilder('l')
       .select('DISTINCT l."cBrand"', 'brand')
       .where('l."cBrand" IS NOT NULL AND TRIM(l."cBrand") != \'\'')
       .andWhere('l."deletedAt" IS NULL')
-      .orderBy('l."cBrand"', 'ASC')
-      .getRawMany<{ brand: string }>();
+      .orderBy('l."cBrand"', 'ASC');
+    await this.access.applyToQueryBuilder(qb, user, 'l');
+    const rows = await qb.getRawMany<{ brand: string }>();
     return rows.map((r) => r.brand);
   }
 
-  async getFilterMakes(): Promise<string[]> {
-    const rows = await this.listingRepo
+  async getFilterMakes(user?: User): Promise<string[]> {
+    const qb = this.listingRepo
       .createQueryBuilder('l')
       .select('DISTINCT l."extractedMake"', 'make')
       .where(
         'l."extractedMake" IS NOT NULL AND TRIM(l."extractedMake") != \'\'',
       )
       .andWhere('l."deletedAt" IS NULL')
-      .orderBy('l."extractedMake"', 'ASC')
-      .getRawMany<{ make: string }>();
+      .orderBy('l."extractedMake"', 'ASC');
+    await this.access.applyToQueryBuilder(qb, user, 'l');
+    const rows = await qb.getRawMany<{ make: string }>();
     return rows.map((r) => r.make);
   }
 
-  async getFilterModels(make?: string): Promise<string[]> {
+  async getFilterModels(make?: string, user?: User): Promise<string[]> {
     const qb = this.listingRepo
       .createQueryBuilder('l')
       .select('DISTINCT l."extractedModel"', 'model')
@@ -2457,18 +2467,20 @@ export class InventoryWorkbenchService {
     }
 
     qb.orderBy('l."extractedModel"', 'ASC');
+    await this.access.applyToQueryBuilder(qb, user, 'l');
     const rows = await qb.getRawMany<{ model: string }>();
     return rows.map((r) => r.model);
   }
 
-  async getFilterCategories(): Promise<string[]> {
-    const rows = await this.listingRepo
+  async getFilterCategories(user?: User): Promise<string[]> {
+    const qb = this.listingRepo
       .createQueryBuilder('l')
       .select('DISTINCT l."categoryName"', 'category')
       .where('l."categoryName" IS NOT NULL AND TRIM(l."categoryName") != \'\'')
       .andWhere('l."deletedAt" IS NULL')
-      .orderBy('l."categoryName"', 'ASC')
-      .getRawMany<{ category: string }>();
+      .orderBy('l."categoryName"', 'ASC');
+    await this.access.applyToQueryBuilder(qb, user, 'l');
+    const rows = await qb.getRawMany<{ category: string }>();
     return rows.map((r) => r.category);
   }
 
@@ -2499,14 +2511,16 @@ export class InventoryWorkbenchService {
   }> {
     // Security scope (not a facet dimension — always applied, never excluded)
     const teamScopeIds = await this.resolveTeamScopeIds(user, query.teamIds);
+    // Organization / vertical / store boundary, numbered from $1 in every facet query.
+    const accessScope = await this.access.rawScope(user, 'l', 1);
 
     // Build WHERE clauses excluding a given dimension
     const buildWhere = (
       exclude?: string,
     ): { sql: string; params: unknown[] } => {
-      const clauses = ['l."deletedAt" IS NULL'];
-      const params: unknown[] = [];
-      let idx = 1;
+      const clauses = ['l."deletedAt" IS NULL', ...accessScope.clauses];
+      const params: unknown[] = [...accessScope.params];
+      let idx = 1 + accessScope.params.length;
 
       const addParam = (sql: string, val: unknown) => {
         clauses.push(sql.replace('$?', `$${idx++}`));
