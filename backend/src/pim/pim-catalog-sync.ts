@@ -104,7 +104,7 @@ const CANDIDATES_SQL = `
            source_updated_at, imported_at
     FROM pim_products
     ORDER BY upper(btrim(sku)), id)
-  SELECT c.id::text AS id, (p.id IS NULL) AS is_new
+  SELECT c.id::text AS id, (p.id IS NULL) AS is_new, p.sku AS pim_sku
   FROM c LEFT JOIN p ON p.k = c.k
   WHERE p.id IS NULL
      OR (${CATALOG_ORIGIN('p')}
@@ -112,16 +112,17 @@ const CANDIDATES_SQL = `
          AND date_trunc('milliseconds', c.updated_at) > coalesce(p.source_updated_at, p.imported_at))
   ORDER BY c.k`;
 
+/**
+ * The catalogue rows of one batch. The PIM spelling of each SKU comes from the
+ * candidate query (a hash join): looking it up here per row by upper(sku),
+ * which has no index, cost a full PIM scan per row (77 s a batch on production).
+ */
 const ROWS_SQL = `
-  SELECT c.id::text AS id, btrim(c.sku) AS sku, pp.sku AS pim_sku, c.title, c.description, c.brand, c.mpn,
+  SELECT c.id::text AS id, btrim(c.sku) AS sku, NULL::text AS pim_sku, c.title, c.description, c.brand, c.mpn,
          c.part_type, c.placement, c.material, c.features, c.country_of_origin, c.oem_part_number,
          c.price, c.quantity, c.condition_id, c.condition_label, c.category_id, c.category_name,
          c.image_urls, c.source_file, c."createdAt" AS created_at, c."updatedAt" AS updated_at
   FROM catalog_products c
-  LEFT JOIN LATERAL (
-    SELECT p.sku FROM pim_products p
-    WHERE upper(btrim(p.sku)) = upper(btrim(c.sku))
-    ORDER BY (p.sku = btrim(c.sku)) DESC, p.id LIMIT 1) pp ON true
   WHERE c.id = ANY($1::uuid[])`;
 
 /**
@@ -202,6 +203,8 @@ const WRITTEN = [
 ];
 
 const assignment = (column: string) => {
+  // The feed a product came from (catalog-db-…, catalog-sync) stays as it was.
+  if (column === 'source') return `source = pim_products.source`;
   // The stock bucket is the owner's call: set once, never replaced.
   if (column === 'stock_source')
     return `stock_source = coalesce(pim_products.stock_source, EXCLUDED.stock_source)`;
@@ -452,9 +455,11 @@ export async function syncCatalogToPim(
   let candidates = 0;
   try {
     const todo = await inTransaction((q) => q(CANDIDATES_SQL));
-    const ids = todo
-      .slice(0, options.limit ?? todo.length)
-      .map((r) => ({ id: String(r.id), isNew: r.is_new === true }));
+    const ids = todo.slice(0, options.limit ?? todo.length).map((r) => ({
+      id: String(r.id),
+      isNew: r.is_new === true,
+      pimSku: typeof r.pim_sku === 'string' ? r.pim_sku : null,
+    }));
     candidates = ids.length;
     log(
       `catalogue sync: ${ids.filter((i) => i.isNew).length} new SKUs, ${ids.filter((i) => !i.isNew).length} changed catalogue products`,
@@ -467,9 +472,12 @@ export async function syncCatalogToPim(
         const slice = ids.slice(i, i + batchSize);
         const isNew = new Set(slice.filter((x) => x.isNew).map((x) => x.id));
         await inTransaction(async (q) => {
-          const rows = (await q(ROWS_SQL, [
-            slice.map((x) => x.id),
-          ])) as unknown as CatalogRow[];
+          const pimSku = new Map(slice.map((x) => [x.id, x.pimSku]));
+          const rows = (
+            (await q(ROWS_SQL, [
+              slice.map((x) => x.id),
+            ])) as unknown as CatalogRow[]
+          ).map((r) => ({ ...r, pim_sku: pimSku.get(r.id) ?? null }));
           const products: NormalizedPimProduct[] = [];
           const records: Array<Record<string, unknown>> = [];
           const seen = new Set<string>();

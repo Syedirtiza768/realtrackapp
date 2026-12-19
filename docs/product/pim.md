@@ -300,8 +300,8 @@ refresh failed. `backend/src/pim/pim-catalog-sync.ts` (`syncCatalogToPim`) close
 - **Changed products:** products that came from the catalogue (source `catalog-sync`, or
   `catalog-db-…` from the 2026-12-14 copy) are rewritten when their catalogue row changed after
   PIM last took it (`source_updated_at`, else `imported_at`; compared to the millisecond). A
-  value marked in `enriched` (an applied suggestion or a by-hand fix) is kept, and an existing
-  stock bucket is never replaced.
+  value marked in `enriched` (an applied suggestion or a by-hand fix) is kept, an existing
+  stock bucket is never replaced, and the product keeps its feed (`source`).
 - **Not touched:** products of the export file. They get the catalogue's photos, condition,
   specifics, description and fitment through the source refresh, as before; their title and
   price stay those of the file.

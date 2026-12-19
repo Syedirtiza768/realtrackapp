@@ -229,8 +229,9 @@ suite('catalogue → PIM sync with PostgreSQL', () => {
     expect(numbers.n).toBeGreaterThan(0);
 
     const [old] = await q(
-      `SELECT title, price, item_condition, source_updated_at FROM pim_products WHERE sku = 'C-OLD-1'`,
+      `SELECT title, price, item_condition, source_updated_at, source FROM pim_products WHERE sku = 'C-OLD-1'`,
     );
+    expect(old.source).toBe('catalog-db-20261214'); // the feed stays
     expect(old.title).toBe('Fixed title'); // enriched value kept
     expect(Number(old.price)).toBe(77);
     expect(old.item_condition).toBe('used');
