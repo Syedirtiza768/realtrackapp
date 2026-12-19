@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 1: Bulk Actions folded into Catalog (not released)
+
+Plan: `docs/audits/2026-12-19-phase3-plan.md`.
+
+- **Catalog › select rows › Bulk edit**: price (set, markup %, markdown %), category and status. It works on any selection, not just the first 100 rows the old page loaded.
+- **`/auto-parts/bulk-actions` retired:** it redirects to Catalog and is gone from the menu and the role sidebar list.
+- **Fix:** markup/markdown % never worked. The page sent `_priceAdjust`, which the DTO rejected. `POST /api/listings/bulk` now takes `priceAdjust: { mode, percentage }` and prices each listing from its own current price, rounded to cents. A listing with no price is reported as not changed.
+- **Fix:** a bulk price or quantity change now behaves like a single edit. It updates `startPriceNum` in memory and copies the value to `catalog_products` and the SKU's US/AU/DE siblings. Bulk edits used to skip this, so the catalogue price and siblings fell behind.
+- **Bulk bar labels:** the "Edit" button, which opened the export-template dialog, is now "Export selected". The panel says plainly that these edits change Omni's records, not live eBay listings.
+- **Tests:** 3 new `bulkUpdate` tests and 4 price-maths tests. Listings and RBAC suites: 32/32. Both builds pass.
+- **Checked:** in a browser against a mock API, the 10% markup sends `priceAdjust` and shows the result, and the old URL redirects.
+
 ## 2026-12-19 — Phase 2 bug fixes (released 13:56 UTC: main `83caf6e0`, backend and frontend `phase2-83caf6e0-20261219`; 50 `EBAY-*` rows deleted, backup `vin_ebay_rows_backup_20261219`)
 
 From the audit's bug list (`docs/audits/2026-12-19-app-coherence-audit.md` §6):

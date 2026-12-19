@@ -45,7 +45,6 @@ const SIDEBAR_MODULES: Array<{ key: string; label: string }> = [
   { key: "published-listings", label: "Published Listings" },
   { key: "pipeline", label: "Pipeline" },
   { key: "preview", label: "eBay Preview" },
-  { key: "bulk-actions", label: "Bulk Actions" },
   { key: "orders", label: "Orders" },
   { key: "audit", label: "Audit Trail" },
   { key: "notifications", label: "Notifications" },

@@ -113,7 +113,7 @@ src/components/
 │   ├── CatalogBulkBar.tsx
 │   ├── TeamBadge.tsx
 │   ├── ListingStatusCell.tsx
-│   ├── BulkActionsPage.tsx
+│   ├── CatalogBulkEditPanel.tsx  # bulk price / category / status in Catalog (replaced BulkActionsPage 2026-12-19)
 │   ├── EbayPublishWizardPage.tsx
 │   └── PublishProgressPanel.tsx  # Inline publish progress + results (replaces modal publishing steps)
 ├── catalog-import/     # Catalog import

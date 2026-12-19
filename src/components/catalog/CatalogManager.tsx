@@ -25,9 +25,10 @@ import ExportTemplatesModal from './ExportTemplatesModal';
 import BulkPolicyEditModal from './BulkPolicyEditModal';
 import CatalogFilterBar from './CatalogFilterBar';
 import CatalogBulkBar from './CatalogBulkBar';
+import CatalogBulkEditPanel, { type BulkEditKind, type BulkEditRequest } from './CatalogBulkEditPanel';
 import CatalogTable from './CatalogTable';
 import { useSearch, useSummary, useDynamicFacets } from '../../lib/searchApi';
-import { deleteListing } from '../../lib/listingsApi';
+import { bulkUpdateListings, deleteListing } from '../../lib/listingsApi';
 import { useListingDetailQuery } from '../../lib/listingsQueryHooks';
 import type { SearchItem } from '../../types/search';
 import { authHeaders } from '../../lib/authApi';
@@ -80,6 +81,7 @@ export default function CatalogManager() {
   const { activeOrganizationId } = useAuth();
   const { has } = usePermissions();
   const canDeleteListings = has('listings.delete');
+  const canUpdateListings = has('listings.update');
   /* ── State (synced to URL) ─────────────────────────────── */
   const [urlState, setUrlState] = useUrlFilters({
     page: 0,
@@ -349,6 +351,35 @@ export default function CatalogManager() {
 
   const [exporting, setExporting] = useState(false);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+
+  /* Bulk price / category / status (was the separate Bulk Actions page). */
+  const [bulkEditKind, setBulkEditKind] = useState<BulkEditKind | null>(null);
+  const [bulkEditBusy, setBulkEditBusy] = useState(false);
+  const [bulkEditResult, setBulkEditResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const handleBulkEdit = useCallback(async (request: BulkEditRequest) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkEditBusy(true);
+    setBulkEditResult(null);
+    try {
+      const res = await bulkUpdateListings(ids, request.changes, undefined, request.priceAdjust);
+      const failed = res.failed ?? [];
+      const firstError = failed[0]?.error;
+      setBulkEditResult({
+        ok: failed.length === 0,
+        message:
+          failed.length === 0
+            ? `${request.summary} for ${res.updated} item${res.updated === 1 ? '' : 's'}.`
+            : `${request.summary} for ${res.updated}; ${failed.length} not changed${firstError ? ` (e.g. ${firstError})` : ''}.`,
+      });
+      if (failed.length === 0) setBulkEditKind(null);
+      refetch();
+    } catch (e) {
+      setBulkEditResult({ ok: false, message: e instanceof Error ? e.message : 'Bulk edit failed' });
+    } finally {
+      setBulkEditBusy(false);
+    }
+  }, [selectedIds, refetch]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const handleExportTemplates = useCallback(() => {
@@ -644,6 +675,7 @@ export default function CatalogManager() {
           onPublish={handleBulkPublish}
           onEditPolicies={handleBulkPolicyEdit}
           onExport={handleExportTemplates}
+          onBulkEdit={canUpdateListings ? () => { setBulkEditResult(null); setBulkEditKind((k) => k ?? 'price'); } : undefined}
           onMore={() => setMoreMenuOpen((v) => !v)}
           onClear={() => {
             setSelectedIds(new Set());
@@ -651,6 +683,26 @@ export default function CatalogManager() {
             setPublishBlockedMessage(null);
           }}
         />
+
+        {bulkEditKind && selectedIds.size > 0 && (
+          <CatalogBulkEditPanel
+            kind={bulkEditKind}
+            count={selectedIds.size}
+            processing={bulkEditBusy}
+            onKindChange={setBulkEditKind}
+            onApply={(request) => void handleBulkEdit(request)}
+            onClose={() => setBulkEditKind(null)}
+          />
+        )}
+
+        {bulkEditResult && (
+          <p
+            role={bulkEditResult.ok ? 'status' : 'alert'}
+            className={`mb-3 rounded-lg border px-3 py-2 text-sm ${bulkEditResult.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200' : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200'}`}
+          >
+            {bulkEditResult.message}
+          </p>
+        )}
 
         {publishBlockedMessage && (
           <p role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">

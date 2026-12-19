@@ -223,8 +223,10 @@ export async function bulkUpdateListings(
   ids: string[],
   changes: Partial<ListingRecordFull>,
   versions?: Record<string, number>,
+  /** % markup / markdown applied by the backend to each listing's own price. */
+  priceAdjust?: { mode: 'markup' | 'markdown'; percentage: number },
 ): Promise<BulkUpdateResponse> {
-  return apiMutate<BulkUpdateResponse>('/listings/bulk', 'POST', { ids, changes, versions });
+  return apiMutate<BulkUpdateResponse>('/listings/bulk', 'POST', { ids, changes, versions, ...(priceAdjust ? { priceAdjust } : {}) });
 }
 
 /** Bulk apply eBay business policies (POST /api/listings/bulk-profiles) */

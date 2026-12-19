@@ -42,7 +42,7 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | eBay/marketplace preview | `/preview` | `listings` | Implemented | Listing preview |
 | Channels (multi-marketplace) | — | `channels` | Partial | Shopify/Amazon/Walmart scaffolding |
 | AI enhancements (approve/apply) | — | `channels` (`ai-enhancement.controller`) | Partial | |
-| Bulk actions | `/bulk-actions` | `listings` | Partial | `listings.update` |
+| Bulk actions | Catalog › select rows › **Bulk edit** (old `/bulk-actions` redirects) | `listings` | Live | `listings.update` |
 | Automation rules | `/automation` | `automation` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md) |
 | Templates | `/templates` | `templates` | Removed 2026-12-19 | Never used in production; see [audit](../audits/2026-12-19-app-coherence-audit.md); `/api/listings/generate*` no longer takes `templateId` |
 | Pricing intelligence | — (settings) | `pricing-intelligence` | Partial | Pricing rules/insights |

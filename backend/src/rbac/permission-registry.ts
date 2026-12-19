@@ -881,7 +881,6 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   'published-listings': 'published_listings.view',
   pipeline: 'pipeline.view',
   preview: 'listings.view',
-  'bulk-actions': 'listings.update',
   orders: 'orders.view',
   'store-overview': 'dashboard.view',
   audit: 'audit.view',

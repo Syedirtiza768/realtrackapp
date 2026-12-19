@@ -83,7 +83,7 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
 | `/inventory` | `InventoryManager` | `inventory.view` | Inventory management; bulk eBay publish via `publishListingIdsToEbay()` → `POST /channels/ebay/publish-by-listings` |
-| `/bulk-actions` | `BulkActionsPage` | `listings.update` | Bulk operations |
+| `/bulk-actions` | redirect → `/auto-parts/catalog` | — | Bulk edits live in Catalog's bulk bar since 2026-12-19 |
 | `/orders` | `OrdersPage` | `orders.view` | Order management |
 | `/notifications` | `NotificationsPage` | `notifications.view` | Notifications (opened from the header bell, which shows the live unread count; no sidebar item since 2026-12-19) |
 | `/audit` | `AuditTrailPage` | `audit.view` | Audit trail |
@@ -162,7 +162,7 @@ src/components/
 │   └── RevisionHistory.tsx
 ├── catalog/            # Catalog
 │   ├── CatalogManager.tsx
-│   ├── BulkActionsPage.tsx
+│   ├── CatalogBulkEditPanel.tsx
 │   └── EbayPublishWizardPage.tsx
 ├── catalog-import/     # Catalog import
 │   ├── CatalogImportDashboard.tsx

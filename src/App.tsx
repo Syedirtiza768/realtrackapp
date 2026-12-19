@@ -29,7 +29,6 @@ const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'))
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
 const MyStorePage = lazy(() => import('./components/virtual-stores/MyStorePage'));
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
-const BulkActionsPage = lazy(() => import('./components/catalog/BulkActionsPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
 const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/CatalogMotorsFiltersPage'));
 const EbayPublishWizardPage = lazy(() => import('./components/catalog/EbayPublishWizardPage'));
@@ -162,7 +161,8 @@ function AutoPartsRoutes() {
         <Route path="stock" element={protect('stock.view', <StockWorkspace vertical="automotive" />)} />
         <Route path="published-listings" element={protect('published_listings.view', <PublishedListingsPage />)} />
         <Route path="published-listings/:id" element={protect('published_listings.view', <PublishedListingDetailPage />)} />
-        <Route path="bulk-actions" element={protect('listings.update', <BulkActionsPage />)} />
+        {/* Bulk price / category / status moved into Catalog's bulk bar (Phase 3 slice 1, 2026-12-19). */}
+        <Route path="bulk-actions" element={<Navigate to="/auto-parts/catalog" replace />} />
         <Route path="orders" element={protect('orders.view', <OrdersPage />)} />
         <Route path="settings" element={protect('settings.view', <SettingsPage />)} />
         <Route path="settings/client" element={protect('client_settings.view', <ClientSettingsPage />)} />
