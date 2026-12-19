@@ -9,9 +9,7 @@ import {
   Menu,
   X,
   ScrollText,
-  Upload,
   Cpu,
-  Workflow,
   Eye,
   Car,
   Filter,
@@ -49,6 +47,12 @@ type NavItem = {
   permission?: string;
   /** Key in the role sidebar config (SIDEBAR_MODULE_PERMISSIONS); unchanged when items move between groups. */
   moduleKey?: string;
+  /**
+   * One menu entry for several pages (e.g. "Add products"): it shows when any
+   * of them is allowed, links to the first allowed one, and is active on all of
+   * them. When set, path/permission/moduleKey above are ignored.
+   */
+  alternatives?: { path: string; permission?: string; moduleKey?: string }[];
   /** Path is outside /auto-parts (another workspace or portal); link to it as-is. */
   absolute?: boolean;
 };
@@ -82,18 +86,20 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Products",
     items: [
       { icon: Database, label: "Catalog", path: "/catalog", permission: "catalog.view", moduleKey: "catalog" },
+      // Add Part, Pipeline and CSV Import share one entry and one tab bar (Phase 3 slice 5).
+      {
+        icon: PlusCircle,
+        label: "Add products",
+        path: "/listings/new",
+        alternatives: [
+          { path: "/listings/new", permission: "listings.create", moduleKey: "listings/new" },
+          { path: "/pipeline", permission: "pipeline.view", moduleKey: "pipeline" },
+          { path: "/catalog/import", permission: "catalog.import", moduleKey: "catalog/import" },
+        ],
+      },
       { icon: Package, label: "Inventory", path: "/inventory", permission: "inventory.view", moduleKey: "inventory" },
       { icon: PackageSearch, label: "Product Info (PIM)", path: "/pim", permission: "pim.view", moduleKey: "pim" },
       { icon: ListChecks, label: "PIM Operations", path: "/catalog/pim", permission: "catalog.view", moduleKey: "catalog/pim" },
-    ],
-  },
-  {
-    id: "add",
-    label: "Add products",
-    items: [
-      { icon: PlusCircle, label: "Add Part", path: "/listings/new", permission: "listings.create", moduleKey: "listings/new" },
-      { icon: Workflow, label: "Pipeline", path: "/pipeline", permission: "pipeline.view", moduleKey: "pipeline" },
-      { icon: Upload, label: "CSV Import", path: "/catalog/import", permission: "catalog.import", moduleKey: "catalog/import" },
     ],
   },
   {
@@ -191,28 +197,49 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
     [sidebarModules],
   );
 
-  const isVisible = (item: NavItem) => {
+  const isVisible = (item: { permission?: string; moduleKey?: string }) => {
     if (item.permission && !has(item.permission)) return false;
     // If sidebarModules is empty (no config), show all items (permissive default)
     if (sidebarModuleSet.size > 0 && !sidebarModuleSet.has(item.moduleKey ?? "")) return false;
     return true;
   };
+  // Resolve each entry to what this user sees: a link target plus every target
+  // that should mark it active (several for entries with alternatives).
+  const resolve = (item: NavItem): (NavItem & { matchTargets: string[] }) | null => {
+    if (item.alternatives) {
+      const allowed = item.alternatives.filter(isVisible);
+      if (allowed.length === 0) return null;
+      const first = allowed[0];
+      return {
+        ...item,
+        path: first.path,
+        moduleKey: first.moduleKey,
+        matchTargets: allowed.map((alt) => navTarget({ ...item, path: alt.path, moduleKey: alt.moduleKey })),
+      };
+    }
+    return isVisible(item) ? { ...item, matchTargets: [navTarget(item)] } : null;
+  };
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(isVisible),
+    items: group.items.map(resolve).filter((item): item is NavItem & { matchTargets: string[] } => item !== null),
   })).filter((group) => group.items.length > 0);
 
   // The most specific matching item is active (so /catalog/import lights up
   // "CSV Import", not "Catalog" as well).
-  const activeTarget = (() => {
+  const activeLabel = (() => {
+    let bestLength = 0;
     let best = "";
     for (const group of visibleGroups) {
       for (const item of group.items) {
-        const target = navTarget(item);
-        const match =
-          location.pathname === target ||
-          (target !== "/auto-parts" && location.pathname.startsWith(`${target}/`));
-        if (match && target.length > best.length) best = target;
+        for (const target of item.matchTargets) {
+          const match =
+            location.pathname === target ||
+            (target !== "/auto-parts" && location.pathname.startsWith(`${target}/`));
+          if (match && target.length > bestLength) {
+            bestLength = target.length;
+            best = item.label;
+          }
+        }
       }
     }
     return best;
@@ -264,7 +291,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
 
       <nav aria-label="Auto Parts" className="flex-1 px-3 pb-2 overflow-y-auto">
         {visibleGroups.map((group) => {
-          const containsActive = group.items.some((item) => navTarget(item) === activeTarget);
+          const containsActive = group.items.some((item) => item.label === activeLabel);
           // Collapsible groups start closed; the group of the current page is always open.
           const open = !group.collapsible || containsActive || collapsed[group.id] === false;
           const listId = `nav-group-${group.id}`;
@@ -291,7 +318,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                 <div id={listId} className="space-y-0.5">
                   {group.items.map((item) => {
                     const targetPath = navTarget(item);
-                    const isActive = targetPath === activeTarget;
+                    const isActive = item.label === activeLabel;
                     return (
                       <Link
                         key={item.path}

@@ -7,6 +7,8 @@ import { BrandingProvider } from './contexts/BrandingContext';
 import { QueryProvider } from './lib/queryProvider';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import LandingPage from './components/landing/LandingPage';
+// Shared tab bar for the three Auto Parts intake pages (Phase 3 slice 5).
+import AddProductsLayout from './components/add-products/AddProductsLayout';
 
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
 // The shell, providers, auth guard and landing page stay in the entry bundle.
@@ -133,7 +135,7 @@ function AutoPartsRoutes() {
             : <Navigate to="/auto-parts/pim-stock" replace />} />
         <Route path="store-overview" element={protect('dashboard.view', <StoreOverviewPage vertical="automotive" />)} />
         <Route path="whatsapp" element={protect('whatsapp.view', <WhatsAppAssistantPage />)} />
-        <Route path="listings/new" element={protect('listings.create', <SingleListingPipeline />)} />
+        <Route path="listings/new" element={protect('listings.create', <AddProductsLayout><SingleListingPipeline /></AddProductsLayout>)} />
         <Route path="listings/:id/edit" element={protect('listings.update', <ListingEditor />)} />
         <Route path="listings/:id/history" element={protect('listings.view', <RevisionHistory />)} />
         {/* Ingestion, Motors Intel (+ review queue), Automation and Templates were removed on
@@ -149,7 +151,7 @@ function AutoPartsRoutes() {
         <Route path="pim-stock" element={protect('pim.stock.lookup', <PimStockPage />)} />
         {/* Personal virtual stores: PIM units a person holds and lists on their assigned eBay stores (/api/virtual-stores) */}
         <Route path="my-store" element={protect('pim.claim', <MyStorePage />)} />
-        <Route path="catalog/import" element={protect('catalog.import', <CatalogImportDashboard />)} />
+        <Route path="catalog/import" element={protect('catalog.import', <AddProductsLayout><CatalogImportDashboard /></AddProductsLayout>)} />
         {/* Product information (PIM): /api/pim, gated on pim.view */}
         <Route path="pim" element={protect('pim.view', <PimPage />)} />
         <Route path="catalog/motors-filters" element={protect('catalog.view', <CatalogMotorsFiltersPage />)} />
@@ -176,7 +178,7 @@ function AutoPartsRoutes() {
         <Route path="audit" element={protect('audit.view', <AuditTrailPage />)} />
         <Route path="notifications" element={protect('notifications.view', <NotificationsPage />)} />
         <Route path="sku/:id" element={protect('catalog.view', <SkuDetailPage />)} />
-        <Route path="pipeline" element={protect('pipeline.view', <PipelinePage />)} />
+        <Route path="pipeline" element={protect('pipeline.view', <AddProductsLayout><PipelinePage /></AddProductsLayout>)} />
         <Route path="image-drive" element={protect('image_drive.view', <ImageDrivePage />)} />
         <Route path="preview" element={protect('listings.view', <EbayPreviewPage />)} />
         <Route path="*" element={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Auto Parts page not found</div>} />

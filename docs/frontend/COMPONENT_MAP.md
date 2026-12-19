@@ -89,7 +89,7 @@ src/components/
 │   ├── ForgotPasswordPage.tsx
 │   └── ProtectedRoute.tsx
 ├── layout/             # Layout components
-│   ├── Shell.tsx       # Auto Parts app shell (grouped NAV_GROUPS menu, collapsible Tools/Admin, notifications bell)
+│   ├── Shell.tsx       # Auto Parts app shell (NavItem.alternatives: one menu entry for several pages) (grouped NAV_GROUPS menu, collapsible Tools/Admin, notifications bell)
 │   ├── VerticalWorkspaceShell.tsx  # Presentation-only vertical sidebar/drawer
 │   └── WorkspacePageHeader.tsx
 ├── ui/                 # Reusable UI components
