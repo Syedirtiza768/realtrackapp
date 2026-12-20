@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store default return policy wins (2026-12-20 13:30 UTC, PR #92, main `0bc0a9ca`) — current backend
+## Whole-SKU Catalog search (2026-12-20 15:16 UTC, PR #94, main `5f61a685`) — current backend
+
+**Backend `skufast-5f61a685-20261220`** (switched 15:16:11 UTC, healthy) = `retdef-0bc0a9ca-20261220` image + 9 compiled files: `listings/search.service` and the new `listings/utils/sku-fast-path` and migration `1794100000000-ListingRecordsLowerSkuIndex` (`.js`, `.js.map`, `.d.ts` each).
+- **Overlay check:** the live `search.service.js` differs from the new build only by the PR #94 change.
+- **Image:** 2,416 dist files (live 2,410 + 6 new); `app.module` loads; the search has the fast path; the migration class loads.
+- **Migration:** run with the staged image by `migrate.sh run` at 15:15:11 UTC, before the switch (only pending one; item-location migrations are not in the live dist). `idx_listing_records_lower_sku` built `CONCURRENTLY` in ~4 s: 2.9 MB, valid; `ANALYZE listing_records` after. The entrypoint found nothing left to run.
+- **Config:** image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON`, `MCP_ACTIONS_ENABLED` present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 15:15:37 with no job active, switched, resumed 15:16:12.
+- **Prod check (read-only):** the list query for BMW-X5-4619-EN-H uses the index and takes 2 ms (8.2 s on the fuzzy path earlier the same day); the SKU check 0.07 ms. `/api/health` 200; no backend errors after the switch. A signed-in search through the page was not timed.
+
+**Release dir:** `/home/ubuntu/realtrackapp-skufast-5f61a685-20261220/` (`rollback.sh` → backend `retdef-0bc0a9ca-20261220`; the index can stay, the old code ignores it). Frontend unchanged (`polauto-2a563ace-20261220`).
+
+## Store default return policy wins (2026-12-20 13:30 UTC, PR #92, main `0bc0a9ca`) — backend superseded by skufast-5f61a685
 
 **Backend `retdef-0bc0a9ca-20261220`** (switched 13:30:55 UTC, healthy) = `polauto-2a563ace-20261220` image + 2 compiled files: `listing-builder.service` (`.js`, `.js.map`).
 - **Overlay check:** the live `listing-builder.service.js` differs from the new build only by the PR #92 change (a local pre-change build was stale, so the live file was diffed directly).
