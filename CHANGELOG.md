@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Phase 3 slice 4: one Publish dialog for Auto Parts (not released)
+## 2026-12-20 — Phase 3 slice 4: one Publish dialog for Auto Parts (released 2026-12-20: main `ce652323`; backend `p3s4-ce652323-20261220` 04:10 UTC, frontend `p3s4-ce652323-20261220` 04:14 UTC)
 
 - **One dialog, one path:** Catalog's row and bulk Publish, the product editor and the old eBay wizard URL all open the same Publish dialog. Every eBay publish, for one listing or 500, runs as one durable job (`POST /api/ebay/listings/publish-bulk`).
   - The single-item direct path (`POST /api/channels/ebay/publish` from the browser) is no longer called by the app.

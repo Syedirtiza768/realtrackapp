@@ -1,6 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 3f-3: retire the workbench list and editor endpoints (2026-12-20 03:29 UTC, PR #81, main `166bf847`) — current backend
+## Phase 3 slice 4: one Publish dialog (2026-12-20 04:10 / 04:14 UTC, PR #82, main `ce652323`) — current backend and frontend
+
+**Backend `p3s4-ce652323-20261220`** (switched 04:10:49 UTC, healthy) = `p3s3f3-166bf847` image + 24 compiled files (multi-store controller, eBay DTOs, publish resolver, listing validation, multi-store listing service, listing builder, save-product DTO, listings service, `marketplace-price`).
+- **Overlay check:** the live image's copies of all 24 files matched the pre-merge build (`7914c3d8`).
+- **Image:** 2,407 dist files (unchanged count); `app.module` loads; `resolveForMarketplace` present; `EBAY_MOTORS_US` → `US`; 100 US → 155 AU; `listings/check` route present.
+- **Config:** image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON`, `MCP_ACTIONS_ENABLED` present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 04:10:05 with no job active, switched, resumed 04:10:51.
+- **Smoke:** `/api/health` 200; `POST /api/ebay/listings/check`, `/publish-bulk` and `/api/channels/ebay/publish` answer 401 without a token; the order import ran (its 5 errors are stores whose eBay login has expired).
+
+**Frontend `p3s4-ce652323-20261220`** (switched 04:14:27 UTC) = `p3s3f2-4acb2d78` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78, #80) plus the `src` diffs of PR #81 (`92cf07bd..166bf847`, a dead file) and PR #82 (`7914c3d8..ce652323`).
+- **Rebuild check:** the live source rebuilt to the same 190 asset names as the running image.
+- **Image:** 189 assets (the `EbayPublishWizardPage` chunk is gone); "Check before publishing" is in `PublishProgressPanel-*.js`; `nginx -t` passes.
+- **Smoke:** `/`, `/auto-parts/catalog`, the old wizard URL (the SPA serves it; the redirect runs in the browser), `/api/health`, the new chunk and `/.well-known/oauth-authorization-server` return 200; no 4xx/5xx in the frontend log.
+
+**Not yet verified:** a real publish through the new dialog. Publish one known SKU to an AU store and read it back with Browse / GetItem.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s4-ce652323-20261220/` (`rollback.sh` → backend `p3s3f3-166bf847-20261220`; `rollback-frontend.sh` → frontend `p3s3f2-4acb2d78-20261219`).
+
+## Phase 3 slice 3f-3: retire the workbench list and editor endpoints (2026-12-20 03:29 UTC, PR #81, main `166bf847`) — backend superseded by p3s4-ce652323
 
 **Backend `p3s3f3-166bf847-20261220`** (switched 03:29:02 UTC, healthy) = `p3s3f1-c641a785` image + 11 changed compiled files, with 12 compiled files removed by a `RUN rm -f` in the overlay Dockerfile.
 - **Changed:** `inventory.controller`, `inventory.module`, `inventory-workbench.service` and `dto/inventory-workbench.dto` (`.js`, `.js.map`, `.d.ts`).
@@ -22,7 +41,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-p3s3f3-166bf847-20261220/` (`rollback.sh` → backend `p3s3f1-c641a785-20261219`).
 
-## Phase 3 slice 3f-2: Catalog Intake view replaces the Workbench tab (2026-12-19 20:26 UTC, PR #80, main `4acb2d78`) — current frontend
+## Phase 3 slice 3f-2: Catalog Intake view replaces the Workbench tab (2026-12-19 20:26 UTC, PR #80, main `4acb2d78`) — frontend superseded by p3s4-ce652323
 
 **Frontend `p3s3f2-4acb2d78-20261219`** (switched 20:26:37 UTC) = `p3s3e-ec342dd7` image + a whole new dist.
 - **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78) plus PR #80's `src` diff (`76c4ec67..4acb2d78`).
