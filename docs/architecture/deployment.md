@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publish dialog policies on "Automatic" (2026-12-20 08:40 / 08:43 UTC, PR #89, main `2a563ace`) — current backend and frontend
+## Store default return policy wins (2026-12-20 13:30 UTC, PR #92, main `0bc0a9ca`) — current backend
+
+**Backend `retdef-0bc0a9ca-20261220`** (switched 13:30:55 UTC, healthy) = `polauto-2a563ace-20261220` image + 2 compiled files: `listing-builder.service` (`.js`, `.js.map`).
+- **Overlay check:** the live `listing-builder.service.js` differs from the new build only by the PR #92 change (a local pre-change build was stale, so the live file was diffed directly).
+- **Image:** 2,410 dist files (unchanged); `app.module` loads; the compiled builder has the store-default return check.
+- **Config:** image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON`, `MCP_ACTIONS_ENABLED` present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 13:30:08 with no job active, switched, resumed 13:30:57.
+- **Prod check (read-only, live policy rows):** K. Southern Cross Auto Parts - AU now resolves return `265123121017` "Salvage Auto Parts Return Policy (Free Domestic, Paid Intl)" for used and new parts, with or without a category; the old rule picked `262105763017` "(Free 4 Buyer - Temp- 1/5/26)". `/api/health` 200; no backend errors after the switch.
+
+**Release dir:** `/home/ubuntu/realtrackapp-retdef-0bc0a9ca-20261220/` (`rollback.sh` → backend `polauto-2a563ace-20261220`). Frontend unchanged (`polauto-2a563ace-20261220`).
+
+## Publish dialog policies on "Automatic" (2026-12-20 08:40 / 08:43 UTC, PR #89, main `2a563ace`) — backend superseded by retdef-0bc0a9ca; current frontend
 
 **Backend `polauto-2a563ace-20261220`** (switched 08:40:53 UTC, healthy) = `shipband-39d6929b-20261220` image + 8 compiled files: `stores.service` (`.js`, `.js.map`), `listing-builder.service` and `ebay-multi-store-listing.service` (`.js`, `.js.map`, `.d.ts`).
 - **Overlay check:** the live image's copies of all 8 files matched a build of the pre-merge main (`f8c94df3`, backend equal to `39d6929b`).
