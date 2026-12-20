@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 — Catalog search: a whole SKU is looked up directly (unreleased)
+
+- **Bug:** a typed Catalog search compares the text with every listing's title and SKU by fuzzy (trigram) similarity, which reads all ~102k `listing_records` rows, and the page sends three such requests per search (list, filter counts, suggestions). On 2026-12-20 a search for BMW-X5-4619-EN-H took 42 s (list), 41 s (counts) and 19 s (suggestions) while the server was short of CPU, so the list still showed the previous results when the user clicked Publish.
+- **Fix:** when the query is one token that is exactly an existing SKU (any listing not deleted), `SearchService.search`, `dynamicFacets` and `suggest` match only that SKU and SKUs that start with it (`listings/utils/sku-fast-path.ts`). New index `idx_listing_records_lower_sku` on `lower("customLabelSku") text_pattern_ops` (migration `1794100000000-ListingRecordsLowerSkuIndex`, `CONCURRENTLY`) serves the check and the match. Free text and partial SKUs keep the fuzzy search.
+- **Measured on prod data (read-only, before the index):** the list query for BMW-X5-4619-EN-H took 8.2 s on the fuzzy path and 0.14 s on the SKU path, returning the same listing.
+- **Tests:** `sku-fast-path.spec.ts`; `npx jest src/listings` passes.
+
 ## 2026-12-20 — Publishing keeps the store's default return policy (released 2026-12-20: main `0bc0a9ca`; backend `retdef-0bc0a9ca-20261220` 13:30 UTC)
 
 - **Bug:** when no return policy was asked for (no part profile, nothing picked in the Publish dialog), `ListingBuilderService` did not use the store's default return policy. It ran its own picker over all of the account's return policies and took eBay's default or the first one listed. On K. Southern Cross Auto Parts - AU the check showed "Salvage Auto Parts Return Policy (Free 4 Buyer - Temp- 1/5/26)" (seller pays return shipping) instead of the default set that morning, "(Free Domestic, Paid Intl)" (30 days, buyer pays). Every store and marketplace was affected where the default was not also the picker's first choice.

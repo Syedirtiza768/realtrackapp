@@ -8,6 +8,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { listingVerticalFilter } from './utils/listing-vertical-filter.js';
+import { looksLikeWholeSku, skuOnlyMatchWhere } from './utils/sku-fast-path.js';
 import { AutomotiveAccessScopeService } from '../auth/automotive-access-scope.service.js';
 import {
   computeMissingFields,
@@ -236,7 +237,10 @@ END`;
  * candidate rows to recheck, so a typed search was no faster. Making it fast
  * needs a search behaviour change (higher threshold or word similarity).
  */
-function textMatchWhere(q: string): {
+function textMatchWhere(
+  q: string,
+  skuOnly = false,
+): {
   sql: string;
   params: Record<string, string>;
 } {
@@ -246,6 +250,18 @@ function textMatchWhere(q: string): {
     .filter(Boolean)
     .map((t) => `${t}:*`)
     .join(' & ');
+  // The sort selects (relevance, SKU boost, title similarity) still use these.
+  const sortParams = {
+    q,
+    prefixQ: prefixTerms || q,
+    qPrefix: `${q}%`,
+    qContains: `%${escapeForLike(q)}%`,
+  };
+  if (skuOnly) {
+    // Whole-SKU fast path: index lookup instead of the fuzzy table scan.
+    const sku = skuOnlyMatchWhere(q);
+    return { sql: sku.sql, params: { ...sortParams, ...sku.params } };
+  }
   return {
     sql: `(
       r."searchVector" @@ websearch_to_tsquery('english', :q)
@@ -263,12 +279,7 @@ function textMatchWhere(q: string): {
         )
       )
     )`,
-    params: {
-      q,
-      prefixQ: prefixTerms || q,
-      qPrefix: `${q}%`,
-      qContains: `%${escapeForLike(q)}%`,
-    },
+    params: sortParams,
   };
 }
 
@@ -372,6 +383,20 @@ export class SearchService {
     private readonly automotiveScope: AutomotiveAccessScopeService,
   ) {}
 
+  /**
+   * True when the query is exactly an existing SKU (any listing, not deleted):
+   * the search then takes the whole-SKU fast path (`sku-fast-path.ts`).
+   * One index lookup on `idx_listing_records_lower_sku`.
+   */
+  private async isWholeSku(q: string): Promise<boolean> {
+    if (!looksLikeWholeSku(q)) return false;
+    const rows: unknown[] = await this.repo.query(
+      `SELECT 1 FROM listing_records WHERE LOWER("customLabelSku") = $1 AND "deletedAt" IS NULL LIMIT 1`,
+      [q.trim().toLowerCase()],
+    );
+    return rows.length > 0;
+  }
+
   /* ──────────────────────────────────────────────────────────
    * SEARCH — main search endpoint
    * Combines: FTS ranking, exact SKU boost, fuzzy fallback,
@@ -386,7 +411,7 @@ export class SearchService {
     const sort = dto.sort ?? (hasQuery ? 'relevance' : 'newest');
     const groupBySku = dto.groupBySku === '1';
     const includeIntake = dto.include === 'intake';
-    const text = hasQuery ? textMatchWhere(q) : null;
+    const text = hasQuery ? textMatchWhere(q, await this.isWholeSku(q)) : null;
     const needsPipelineJoin =
       splitFilter(dto.enrichment).length > 0 || sort.startsWith('enrichment_');
 
@@ -896,6 +921,34 @@ export class SearchService {
     // Pre-compute store filter for suggest queries
     const sf = await this.buildStoreFilterSql(user);
 
+    if (await this.isWholeSku(term)) {
+      // Whole-SKU fast path: suggest that SKU (and SKUs starting with it) only.
+      const sku = skuOnlyMatchWhere(term);
+      const qb = this.repo.createQueryBuilder('r');
+      if (sf) qb.andWhere(sf.sql, sf.params);
+      const rows = await qb
+        .select('r."customLabelSku"', 'value')
+        .addSelect('COUNT(*)', 'count')
+        .addSelect(`similarity(r."customLabelSku", :q)`, 'score')
+        .andWhere(sku.sql, sku.params)
+        .andWhere('r."deletedAt" IS NULL')
+        .groupBy('r."customLabelSku"')
+        .orderBy('score', 'DESC')
+        .limit(limitNum)
+        .setParameter('q', term)
+        .getRawMany<{ value: string; count: string; score: string }>();
+      return {
+        suggestions: rows.map((r) => ({
+          type: 'sku' as const,
+          value: r.value,
+          label: `SKU: ${r.value}`,
+          count: Number(r.count),
+          score: parseFloat(r.score) + 10,
+        })),
+        queryTimeMs: Date.now() - start,
+      };
+    }
+
     const applyStoreFilter = (
       qb: SelectQueryBuilder<ListingRecord>,
     ): SelectQueryBuilder<ListingRecord> => {
@@ -1077,6 +1130,7 @@ export class SearchService {
     const teamScopeIds = await this.resolveTeamScopeIds(dto, user);
 
     const needsPipelineJoin = splitFilter(dto.enrichment).length > 0;
+    const skuOnly = hasQuery && (await this.isWholeSku(q));
     // Build base WHERE — same text-match rules as SearchService.search (FTS + SKU + ILIKE when vector null)
     const buildBaseQb = () => {
       const base = this.repo.createQueryBuilder('r');
@@ -1086,7 +1140,10 @@ export class SearchService {
       base.where('r."deletedAt" IS NULL');
       // Intake filters (slice 3f) narrow the facets the same way as the list.
       this.applyIntakeFilters(base, dto);
-      if (hasQuery) {
+      if (hasQuery && skuOnly) {
+        const sku = skuOnlyMatchWhere(q);
+        base.andWhere(sku.sql, sku.params);
+      } else if (hasQuery) {
         const prefixTerms = q
           .replace(/[^\w\s-]/g, '')
           .split(/\s+/)

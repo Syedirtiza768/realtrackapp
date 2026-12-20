@@ -119,6 +119,8 @@ Grouped by module:
 
 #### `listing_records` (ListingRecord) — Primary table, 76+ columns
 
+Index `idx_listing_records_lower_sku` on `lower("customLabelSku") text_pattern_ops` (migration `1794100000000-ListingRecordsLowerSkuIndex`, created `CONCURRENTLY`, 2026-12-20). It serves the Catalog search's whole-SKU fast path (equality and prefix match).
+
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | uuid | PK |

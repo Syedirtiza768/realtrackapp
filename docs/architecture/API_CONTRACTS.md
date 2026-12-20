@@ -174,6 +174,7 @@ the hold before sending a marketplace request.
 - **One definition:** the rules live in `listings/utils/intake-fields.ts`, shared with the workbench service. The SQL and JS versions agreed on all 92,565 live rows of a prod copy.
 - **Speed:** the SKU-grouped path picks the page on narrow rows, then loads full columns and per-row status checks for the page's rows only. The default Auto Parts list took 4.7 s on prod before; the narrow query takes ~0.9 s.
 - **Unchanged:** results, totals and order are the same as before (24 request shapes compared on a prod copy). Text search is unchanged too.
+- **Whole-SKU fast path (2026-12-20):** when `q` is one token that is exactly an existing SKU, the search, `/search/facets` and `/search/suggest` match that SKU and SKUs starting with it only (index `idx_listing_records_lower_sku`); suggestions then list SKUs only. Any other `q` uses full text plus fuzzy similarity as before. See `docs/decisions.md`, 2026-12-20.
 
 ### Listings V2 (Cached)
 

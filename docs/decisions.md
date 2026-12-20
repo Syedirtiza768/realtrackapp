@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — A search that is exactly a SKU skips the fuzzy match
+
+- **What:** if the Catalog search text is one token (4–100 characters, no spaces) and some non-deleted listing has exactly that SKU (case-insensitive), the list, its filter counts and the suggestions match that SKU and SKUs starting with it only. Otherwise search behaves as before.
+- **Why:** owner chose this fix ("Fast SKU search", 2026-12-20) after a 42 s search for BMW-X5-4619-EN-H. The fuzzy title/SKU similarity cannot use an index at its 0.15 threshold (tried 2026-12-19), so the cheap win is to not run it when the user typed a whole SKU.
+- **Trade-off:** a whole-SKU search no longer also lists look-alike parts (similar titles or SKUs); type part of the SKU or words to get those. The existence check is not scoped to the user's stores: a SKU that exists only outside them gives an empty list instead of look-alikes.
+
 ## 2026-12-20 — The store's default return policy wins over the builder's own pick
 
 - **What:** `ListingBuilderService.build` keeps the marketplace row's `defaultReturnPolicyId` when no return policy was requested and that default is usable: in the local policy cache, on the target marketplace and, where eBay's US P&A rule applies, compliant (`pickReturnPolicyIdForListing` run on the default alone). Otherwise it picks one from all the account's return policies, as before.
