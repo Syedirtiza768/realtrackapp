@@ -685,6 +685,10 @@ export class PublishedListingsService {
       qb.andWhere('l.quantityAvailable <= 0');
     }
 
+    if (query.sku?.trim()) {
+      qb.andWhere('l.sku = :exactSku', { exactSku: query.sku.trim() });
+    }
+
     if (query.search?.trim()) {
       const term = `%${query.search.trim()}%`;
       qb.andWhere(

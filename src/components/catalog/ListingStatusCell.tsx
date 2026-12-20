@@ -1,9 +1,12 @@
+import type React from 'react';
 import { Check, ImageIcon, ShieldAlert, Upload } from 'lucide-react';
 import type { CatalogListingStatus } from '../../types/search';
 
 interface Props {
   status: CatalogListingStatus | undefined;
   onPublish?: () => void;
+  /** Published rows: show where the part is live (and publish to more stores). */
+  onShowLive?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 const CONFIG: Record<
@@ -36,20 +39,27 @@ const CONFIG: Record<
   },
 };
 
-export default function ListingStatusCell({ status, onPublish }: Props) {
+export default function ListingStatusCell({ status, onPublish, onShowLive }: Props) {
   const key = status ?? 'ready_to_publish';
   // API status values can reach the frontend before its type/config is updated.
   // Treat unknown values as review holds so the catalog stays usable and cannot
   // accidentally offer a publish action for a status it does not understand.
   const cfg = CONFIG[key] ?? CONFIG.needs_review;
   const Icon = cfg.icon;
-  const clickable = key === 'ready_to_publish' && onPublish;
+  const onClick =
+    key === 'ready_to_publish'
+      ? onPublish
+      : key === 'published'
+        ? onShowLive
+        : undefined;
+  const clickable = Boolean(onClick);
 
   return (
     <button
       type="button"
       disabled={!clickable}
-      onClick={clickable ? onPublish : undefined}
+      onClick={onClick}
+      title={key === 'published' && onShowLive ? 'Where it is live · publish to more stores' : undefined}
       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${cfg.className} ${
         clickable ? 'cursor-pointer' : 'cursor-default'
       } disabled:opacity-90`}

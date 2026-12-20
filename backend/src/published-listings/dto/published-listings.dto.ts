@@ -149,6 +149,12 @@ export class PublishedListingsQueryDto {
   @IsString()
   search?: string;
 
+  /** Exact SKU (as stored, trimmed): every listing of one part, via idx_epl_sku. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sku?: string;
+
   /** Include the linked RealTrackApp catalog product source projection. */
   @IsOptional()
   @IsIn(['true', 'false'])

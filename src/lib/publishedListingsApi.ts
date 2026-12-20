@@ -67,6 +67,8 @@ export interface PublishedListingsQuery {
   status?: string;
   format?: string;
   search?: string;
+  /** Exact SKU: every listing of one part. */
+  sku?: string;
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
   priceMin?: number;
