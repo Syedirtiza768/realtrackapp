@@ -495,11 +495,15 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Promotions on these accounts:** only order discounts (Primemotive) and paused volume discounts (Salvage). Neither changes the listing price. None of the 2,260 has a markdown on the listing, and on each one the current price equals the start price.
 - **Offer says ACTIVE, listing ended:** 1,846 offers still say ACTIVE (GMCadi 1,342, Salvage 21, Primemotive 483), but their listings ended on eBay outside Omni (GetItem: Completed, mid-November). They are not buyable, and the reset leaves them alone.
 - **Primewardrobeusa: no reset.** Its "10% Winter Markdown" (all inventory, price increases blocked) is still running and was extended to 2027-01-01. The PWUSA gap (live = offer × 0.90) is that markdown, so the offer holding the full price is correct. Resetting it could take another 10% off. The PWUSA full scan was stopped part-way.
-- **Prepared, not run:** `/home/ubuntu/r36-20261220/reset.cjs`.
-  - Every one of the 2,260 offers was re-read, re-checked against the scan, and backed up as full offer JSON (`check_<store>.out`, `BACKUP` lines).
-  - The write would be `bulk_update_price_quantity`, price only, setting each offer to its live start price. Quantity is never sent.
-  - Read-back would compare each offer with a fresh GetSellerList of the same SKUs.
-  - **Blocked:** auto mode refused the 3-offer pilot because the approval was relayed from another session. It waits for the owner's yes in the session that runs it.
+- **Reset done 2026-12-20, 16:04–16:39 UTC (owner's yes, in the R35 session: "Run the 2,260-offer price reset").** All 2,260 offers now equal their live listing price. No live price changed.
+  - **Script:** `/home/ubuntu/r36-20261220/reset.cjs`. It uses `bulk_update_price_quantity`, price only, setting each offer to its live start price. Quantity is never sent.
+  - **Before the write:** a fresh GetSellerList read of all 2,260 SKUs. All 2,260 were still Active at the target price, with stock and sold counts unchanged.
+  - **Pilot:** 3 offers, one per store, with GetItem checks before and after. Each offer reached the live price, and the live price, quantity and status were unchanged.
+  - **The other 2,257:** run with `LIVECHECK=none` to spare the shared Trading pool. Each was backed up as full offer JSON (`BACKUP` lines) before any write, and read back with GET offer. All 2,257 came back at the live price (HTTP 200).
+  - **Read-back:** a GetSellerList rescan (53 calls). All 2,260 are Active at the same live price as before.
+  - **Stock moved on 4 listings, not from this run:** CHEV-CAM-3152-BP2-J, TOY-CAM-9731-DR1-KIGBC, BLA-18564 and BLA-18835 (0→1, 1→0, 0→1, 1→2 available). Every other listing of those SKUs in the same account changed stock and price in the same window, including Trading listings this run never touched. Something else changed those SKUs.
+  - **Where things are:** server `/home/ubuntu/r36-20261220/reset_run/`. Local copies are in `outputs/r36-offer-reset-20261220/run/`. Earlier full-offer backup: `backups/offers_before_reset.jsonl`.
+  - **Operational lesson:** three backend redeploys by other sessions (15:15, 15:44 and 16:07 UTC) killed runs that used `docker exec` inside `realtrackapp-backend-1`. A one-off `docker run --rm` from the backend image survives a redeploy: use `--network realtrackapp_default`, an env file built from `docker inspect`, and `--entrypoint node`. Delete the env file afterwards.
 
 **Motors quantity test (owner: "Allow one quantity test on a Motors listing", 2026-12-20): not possible as specified.**
 - The test needs a Motors Inventory listing with more than 1 in stock and no price drift. There isn't one.

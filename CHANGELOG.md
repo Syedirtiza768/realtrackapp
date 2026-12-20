@@ -56,6 +56,12 @@
 - **Quantity:** the one prod use of `bulk_update_price_quantity` for quantity (2026-12-12 fashion takedown, 251 EBAY_US offers to 0) reached the live listings and they are still at 0. Omni's stock sync has never pushed (flag off) and the sale sync has only changed quantity through Trading so far. A bulk quantity change on an eBay Motors offer is untested.
 - **Price drift found:** offers and live listings disagree on about half of sampled GMCadiFordRover and Salvage Auto Parts Inventory listings (live 93.99, offer lower), some Primemotive and some Primewardrobeusa listings (live = offer × 0.90). A bulk call that eBay refused with 25019 still changed the offer. Any later `PUT /offer` would push those offer prices live.
 - Details, sample counts and the proposed read-back / `PUT /offer` fallback: KNOWN_ISSUES R36.
+- **Later the same day (owner's yes):** 2,260 drifted Inventory offers were set to their live listing price:
+  - Stores: GMCadiFordRover 416, Salvage Auto Parts 782, Primemotive 1,062.
+  - The update was price-only `bulk_update_price_quantity`, 16:04–16:39 UTC, with every offer backed up first. All 2,260 offers now match the live price.
+  - A GetSellerList rescan confirmed every live price unchanged.
+  - Primewardrobeusa was left out because its running markdown explains the gap.
+  - Nothing changed for buyers. A later `PUT /offer` re-save on these listings no longer changes their price.
 
 ## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (released 2026-12-20 07:47 UTC, backend `shipband-39d6929b-20261220`)
 
