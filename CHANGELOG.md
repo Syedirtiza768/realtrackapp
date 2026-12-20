@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — R36: eBay offer quantity updates are read back from the listing (not released)
+## 2026-12-20 — R36: eBay offer quantity updates are read back from the listing (released 2026-12-20: main `f94d5c20`; backend `qtyrb-f94d5c20-20261220` 18:58 UTC)
 
 - **Why:** `bulk_update_price_quantity` can answer 200, change the offer, and leave the live listing as it was (KNOWN_ISSUES R36). The cross-store sale sync and the stock push trusted the answer.
 - **Code:** new `setOfferQuantitiesVerified` (`backend/src/channels/ebay/ebay-offer-quantity.util.ts`), used by `CrossStoreSaleSyncService.setQuantity` and `ChannelStockSyncService.push`:
