@@ -382,7 +382,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **What:** 503 automotive products / 664 listing rows were stored as "Engines & Components" with id 33626, which eBay Motors and eBay AU call "Vacuum Pumps". Omni swapped them to 9886 at publish, and complete engines would have listed as vacuum pumps.
 - **Fixed in data** 16:29 UTC (see CHANGELOG and `docs/decisions.md`, 2026-12-20; backups `cat33626_cp_backup_20261220`, `cat33626_lr_backup_20261220`). The code that produced 33626 (AI category prompt, German mapper, generic-engine rule) is fixed in PR #104, live 16:37 UTC (backend `cat33626-d2c39097-20261220`).
 - **Still open:**
-  - Live eBay listings already in Vacuum Pumps (e.g. Outback AU 206753803429) and Southern Cross AU 820505458013 in 9886 keep their categories until revised (eBay writes, need a yes).
+  - Live eBay listings already in Vacuum Pumps (e.g. Outback AU 206753803429) keep their categories until revised (eBay writes, need a yes). Southern Cross AU 820505458013 was moved on owner request at 17:46 UTC (ReviseItem: PrimaryCategory 9886 → 179847 plus the same 79 AU fitment rows; read-back category 179847 "Wiring Harnesses, Cables & Connectors", 82 fitment rows, Active, unsold, AUD 464.98).
   - 280 catalogue products carry the name "Engines & Components" with no category id; the name-only generic-engine rule still sends their non-engine parts to 9886 at publish.
 
 ### R37: Southern Cross AU publishes rejected for an invalid shipping policy — RESOLVED 2026-12-20
