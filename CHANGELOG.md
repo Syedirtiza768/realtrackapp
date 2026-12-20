@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (not released)
+## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (released 2026-12-20 07:47 UTC, backend `shipband-39d6929b-20261220`)
 
 - **Cause:** every publish to K. Southern Cross Auto Parts - AU failed with eBay 21917327 "invalid shipping policy" (1,844 targets, 2026-12-12 to 12-14).
   - Its EBAY_AU default policies (`ebay_account_marketplaces`) were three ids copied from VW & RR's US account on 2026-07-20 (`250508275026` shipping, `245659297026` payment, `250507997026` return), which eBay rejects on that account.
@@ -9,7 +9,7 @@
   - A part heavier than every band on the account is **blocked** with a clear message instead of using a default (owner decision).
   - A profile with no weight in its name (e.g. "Flat: ExpeditedShippingFromOutsideUS $29.00") still uses the account default, as before.
   - Applies to every store; stores whose policy names match exactly are unchanged.
-- **Data (prod, after deploy):** Southern Cross's EBAY_AU defaults set to its own policies. Shipping becomes "BLAP shipping policy 3 KG / 7DC5 …" (AUD 70.79, the commonest band). Payment becomes "Salvage Auto Parts payment Policy". Return becomes "Salvage Auto Parts Return Policy (Free Domestic, Paid Intl)".
+- **Data (prod, done 07:49 UTC; backup table `sc_au_policy_backup_20261220`):** Southern Cross's EBAY_AU defaults set to its own policies. Shipping becomes "BLAP shipping policy 3 KG / 7DC5 …" (AUD 70.79, the commonest band). Payment becomes "Salvage Auto Parts payment Policy". Return becomes "Salvage Auto Parts Return Policy (Free Domestic, Paid Intl)".
 
 ## 2026-12-20 — R35 data fix: AU / DE listings repriced on eBay (no code change)
 
