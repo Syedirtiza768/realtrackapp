@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Nearest shipping weight band (2026-12-20 07:47 UTC, PR #84, main `39d6929b`) — current backend
+## Publish dialog policies on "Automatic" (2026-12-20 08:40 / 08:43 UTC, PR #89, main `2a563ace`) — current backend and frontend
+
+**Backend `polauto-2a563ace-20261220`** (switched 08:40:53 UTC, healthy) = `shipband-39d6929b-20261220` image + 8 compiled files: `stores.service` (`.js`, `.js.map`), `listing-builder.service` and `ebay-multi-store-listing.service` (`.js`, `.js.map`, `.d.ts`).
+- **Overlay check:** the live image's copies of all 8 files matched a build of the pre-merge main (`f8c94df3`, backend equal to `39d6929b`).
+- **Image:** 2,410 dist files (unchanged); `app.module` loads; the compiled store list uses the default-id names, the builder returns `policyNames`, the listing check returns them.
+- **Config:** image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON`, `MCP_ACTIONS_ENABLED` present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 08:40:08 with no job active, switched, resumed 08:40:55.
+
+**Frontend `polauto-2a563ace-20261220`** (switched 08:43:51 UTC) = `p3s4-ce652323-20261220` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78, #80, #81, #82) plus PR #89's `src` diff (`f8c94df3..2a563ace`).
+- **Rebuild check:** the live source rebuilt to the same 189 asset names as the running image.
+- **Image:** 189 assets; "Automatic uses the part" is in `PublishProgressPanel-*.js`; no wizard chunk; `nginx -t` passes.
+
+**Smoke:** `/`, `/auto-parts/catalog`, `/api/health` and the new chunk return 200; `/api/stores/by-channel/ebay` answers 401 without a token; no backend errors after the switch.
+
+**Release dir:** `/home/ubuntu/realtrackapp-polauto-2a563ace-20261220/` (`rollback.sh` → backend `shipband-39d6929b-20261220`; `rollback-frontend.sh` → frontend `p3s4-ce652323-20261220`).
+
+## Nearest shipping weight band (2026-12-20 07:47 UTC, PR #84, main `39d6929b`) — backend superseded by polauto-2a563ace
 
 **Backend `shipband-39d6929b-20261220`** (switched 07:47:54 UTC, healthy) = `p3s4-ce652323-20261220` image + 5 compiled files: `listing-builder.service` (`.js`, `.js.map`) and the new `shipping-weight-band.util` (`.js`, `.js.map`, `.d.ts`).
 - **Overlay check:** the live image's `listing-builder.service.js` and `.js.map` matched a build of `ce652323`'s source.
@@ -15,7 +32,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-shipband-39d6929b-20261220/` (`rollback.sh` → backend `p3s4-ce652323-20261220`).
 
-## Phase 3 slice 4: one Publish dialog (2026-12-20 04:10 / 04:14 UTC, PR #82, main `ce652323`) — current frontend; backend superseded by shipband-39d6929b
+## Phase 3 slice 4: one Publish dialog (2026-12-20 04:10 / 04:14 UTC, PR #82, main `ce652323`) — superseded by shipband-39d6929b (backend) and polauto-2a563ace (frontend)
 
 **Backend `p3s4-ce652323-20261220`** (switched 04:10:49 UTC, healthy) = `p3s3f3-166bf847` image + 24 compiled files (multi-store controller, eBay DTOs, publish resolver, listing validation, multi-store listing service, listing builder, save-product DTO, listings service, `marketplace-price`).
 - **Overlay check:** the live image's copies of all 24 files matched the pre-merge build (`7914c3d8`).

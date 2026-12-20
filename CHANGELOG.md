@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Publish dialog: policies start on "Automatic"; store default names fixed (not released)
+## 2026-12-20 — Publish dialog: policies start on "Automatic"; store default names fixed (released 2026-12-20: main `2a563ace`; backend `polauto-2a563ace-20261220` 08:40 UTC, frontend `polauto-2a563ace-20261220` 08:43 UTC)
 
 - **Bug:** the Auto Parts Publish dialog pre-selected shipping, return and payment policies and sent them as a fixed choice. When the part's own profile was not on the store, it used the store's "default" name, which `GET /api/stores/by-channel/ebay` took from whichever policy of each type was listed last. On K. Southern Cross Auto Parts - AU that meant "GearBox BLAP 800$" shipping (AUD 1,237.97) and "Auction Style Listing" payment, overriding the store defaults set that morning and the nearest-weight-band rule. Single-item publishes to any store were affected; bulk publishes send no names and were not.
 - **Fix:**

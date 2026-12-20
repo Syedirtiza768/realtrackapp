@@ -385,7 +385,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Code live 07:47 UTC (backend `shipband-39d6929b-20261220`, PR #84). Defaults changed 07:49 UTC: shipping `269767439017` (BLAP 3 KG), payment `262105760017`, return `265123121017`; old values in prod table `sc_au_policy_backup_20261220`.
   - Read-only simulation over the automotive catalogue's shipping profiles against this account's 39 AU policies: 2,714 rows match by name, 42,462 get a nearest band, 4,286 (no profile, or no weight in the name) use the 3 KG default, 1,300 (40, 50 and 60 KG profiles) are blocked.
   - The 1,844 failed targets were not retried; publish them again to use the fix. No real publish to this store has been checked since the fix.
-  - The first test attempt (2026-12-20, not sent) showed the Publish dialog pre-selecting "GearBox BLAP 800$" shipping and "Auction Style Listing" payment: the dialog sent arbitrary store policies as an explicit choice. Fixed by the "Automatic" change (see `docs/decisions.md`, 2026-12-20); until that is released, pick the policies by hand in the dialog.
+  - The first test attempt (2026-12-20, not sent) showed the Publish dialog pre-selecting "GearBox BLAP 800$" shipping and "Auction Style Listing" payment: the dialog sent arbitrary store policies as an explicit choice. Fixed by the "Automatic" change (see `docs/decisions.md`, 2026-12-20), live 08:43 UTC (PR #89).
 - **Still true:** parts over 30 KG cannot be published to this store until it has a heavier shipping policy on eBay.
 
 ### R35: AU / DE listings published from US rows at the US-dollar number — RESOLVED 2026-12-20
