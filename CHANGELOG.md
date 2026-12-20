@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — R36 investigation: bulk quantity updates vs live listings (docs only, no eBay writes)
+
+- **Quantity:** the one prod use of `bulk_update_price_quantity` for quantity (2026-12-12 fashion takedown, 251 EBAY_US offers to 0) reached the live listings and they are still at 0. Omni's stock sync has never pushed (flag off) and the sale sync has only changed quantity through Trading so far. A bulk quantity change on an eBay Motors offer is untested.
+- **Price drift found:** offers and live listings disagree on about half of sampled GMCadiFordRover and Salvage Auto Parts Inventory listings (live 93.99, offer lower), some Primemotive and some Primewardrobeusa listings (live = offer × 0.90). A bulk call that eBay refused with 25019 still changed the offer. Any later `PUT /offer` would push those offer prices live.
+- Details, sample counts and the proposed read-back / `PUT /offer` fallback: KNOWN_ISSUES R36.
+
 ## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (released 2026-12-20 07:47 UTC, backend `shipband-39d6929b-20261220`)
 
 - **Cause:** every publish to K. Southern Cross Auto Parts - AU failed with eBay 21917327 "invalid shipping policy" (1,844 targets, 2026-12-12 to 12-14).
