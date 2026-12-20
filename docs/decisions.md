@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — Publish dialog policies start on "Automatic"
+
+- **What:** the Auto Parts Publish dialog (`src/components/channels/PublishModal.tsx`) no longer pre-fills shipping, return and payment names. They start on **Automatic** and nothing is sent; each store's publish uses the part's own profile, else the nearest weight band (shipping), else the store's default. A name picked by hand is still sent to every selected store. "Check before publishing" now lists the policies each store would get (`policies` on `POST /api/ebay/listings/check`, from `ListingBuilderResult.policyNames`).
+- **Why:** the dialog filled the selectors from the part's profile, else the store's "default" name, else the first policy in the list, and sent the result as an explicit choice. The store "default" came from `StoresService.getStoresByChannel`, which kept whichever policy of each type was listed last, not the marketplace row's default ids. On K. Southern Cross Auto Parts - AU that pre-selected "GearBox BLAP 800$" shipping (AUD 1,237.97) and "Auction Style Listing" payment, overriding both the store defaults and the nearest-weight-band rule. `getStoresByChannel` now returns the names of the default ids.
+- **Trade-off:** the dialog no longer shows a policy before the check runs; the store's default shipping is shown under the selectors, and the check shows the rest.
+
 ## 2026-12-20 — Shipping policy falls to the nearest weight band up; heavier parts are blocked
 
 - **What:** when a part's shipping profile name is not on the target eBay account, `ListingBuilderService` uses the account's smallest weight band at or above the part's weight (`shipping-weight-band.util.ts`). Weights are read from policy names. Parts heavier than every band are blocked.

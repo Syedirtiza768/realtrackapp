@@ -475,6 +475,10 @@ describe('ListingBuilderService', () => {
         expect.stringContaining('nearest weight band up'),
       );
       expect(result.blockingErrors).toEqual([]);
+      // "Check before publishing" shows the chosen policy by name.
+      expect(result.policyNames?.shipping).toBe(
+        'BLAP shipping policy 15 KG / X15 / AE / Free/0d / A / 15',
+      );
     });
 
     it('blocks a part heavier than every band instead of guessing', async () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-20 — Publish dialog: policies start on "Automatic"; store default names fixed (not released)
+
+- **Bug:** the Auto Parts Publish dialog pre-selected shipping, return and payment policies and sent them as a fixed choice. When the part's own profile was not on the store, it used the store's "default" name, which `GET /api/stores/by-channel/ebay` took from whichever policy of each type was listed last. On K. Southern Cross Auto Parts - AU that meant "GearBox BLAP 800$" shipping (AUD 1,237.97) and "Auction Style Listing" payment, overriding the store defaults set that morning and the nearest-weight-band rule. Single-item publishes to any store were affected; bulk publishes send no names and were not.
+- **Fix:**
+  - `StoresService.getStoresByChannel` returns the names of the marketplace row's default policy ids.
+  - The dialog's three selectors start on **Automatic** and send nothing; the backend then uses the part's own profile, its nearest weight band (shipping) or the store default. A policy picked by hand is still sent.
+  - "Check before publishing" lists the shipping, return and payment policy each store would get (`policies` in the `POST /api/ebay/listings/check` result; `ListingBuilderResult.policyNames`).
+- **Tests:** `stores.service.by-channel.spec.ts` (default names), `listing-builder.service.spec.ts`, `ebay-multi-store-listing.service.spec.ts`. `stores.service.spec.ts` fails 10/10 on main before this change too (not touched).
+
 ## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (released 2026-12-20 07:47 UTC, backend `shipband-39d6929b-20261220`)
 
 - **Cause:** every publish to K. Southern Cross Auto Parts - AU failed with eBay 21917327 "invalid shipping policy" (1,844 targets, 2026-12-12 to 12-14).

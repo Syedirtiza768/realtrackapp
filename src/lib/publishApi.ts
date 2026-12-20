@@ -100,6 +100,12 @@ export interface ListingStoreCheck {
     quantity: number | null;
     categoryId: string | null;
   } | null;
+  /** Policies the listing would carry on this store (null = not known). */
+  policies?: {
+    shipping: string | null;
+    return: string | null;
+    payment: string | null;
+  } | null;
 }
 
 /**

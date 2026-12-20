@@ -187,16 +187,30 @@ export class StoresService {
           marketplaceId: mkt.marketplaceId,
         },
       });
-      const policyByName = new Map(
-        policies.map((p: EbayBusinessPolicy) => [p.policyType, p.name]),
-      );
+      // The names of the store's default policies (the ids on its
+      // marketplace row). Until 2026-12-20 this kept whichever policy of each
+      // type came last, so the Publish dialog showed an arbitrary policy as
+      // the store default.
+      const defaultName = (
+        type: EbayBusinessPolicy['policyType'],
+        id: string | null | undefined,
+      ): string | null =>
+        (id &&
+          policies.find(
+            (p: EbayBusinessPolicy) =>
+              p.policyType === type && p.ebayPolicyId === id,
+          )?.name) ||
+        null;
 
       eligible.push({
         ...store,
         marketplaceLabel: mkt.marketplaceId,
-        fulfillmentPolicyName: policyByName.get('fulfillment') ?? null,
-        paymentPolicyName: policyByName.get('payment') ?? null,
-        returnPolicyName: policyByName.get('return') ?? null,
+        fulfillmentPolicyName: defaultName(
+          'fulfillment',
+          mkt.defaultFulfillmentPolicyId,
+        ),
+        paymentPolicyName: defaultName('payment', mkt.defaultPaymentPolicyId),
+        returnPolicyName: defaultName('return', mkt.defaultReturnPolicyId),
         ...(opts.includeUnavailable
           ? {
               publishable: true,

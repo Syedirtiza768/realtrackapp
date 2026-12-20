@@ -37,7 +37,11 @@ const account = (storeId: string, extra: Row = {}, mkt: Row = {}): Row => ({
   ...extra,
 });
 
-function build(stores: Row[], accounts: Row[]): StoresService {
+function build(
+  stores: Row[],
+  accounts: Row[],
+  policies: Row[] = [],
+): StoresService {
   const repo = (rows: Row[]) => ({ find: jest.fn().mockResolvedValue(rows) });
   const storeAccess = {
     resolveStoreFilter: jest.fn().mockResolvedValue(undefined),
@@ -49,7 +53,7 @@ function build(stores: Row[], accounts: Row[]): StoresService {
     {} as any,
     {} as any,
     repo(accounts) as any,
-    repo([]) as any,
+    repo(policies) as any,
     {} as any,
     {} as any,
     { get: () => 'false' } as any,
@@ -116,5 +120,57 @@ describe('StoresService.getStoresByChannel', () => {
     });
     // Archived stores stay hidden.
     expect(byId.has('archived')).toBe(false);
+  });
+});
+
+describe('StoresService.getStoresByChannel default policy names (2026-12-20)', () => {
+  it("names the marketplace row's default policies, not whichever policy came last", async () => {
+    const policies = [
+      {
+        policyType: 'fulfillment',
+        ebayPolicyId: 'f',
+        name: 'BLAP shipping policy 3 KG',
+      },
+      {
+        policyType: 'fulfillment',
+        ebayPolicyId: 'f2',
+        name: 'GearBox BLAP 800$',
+      },
+      { policyType: 'payment', ebayPolicyId: 'p', name: 'Salvage payment' },
+      {
+        policyType: 'payment',
+        ebayPolicyId: 'p2',
+        name: 'Auction Style Listing',
+      },
+      {
+        policyType: 'return',
+        ebayPolicyId: 'r2',
+        name: 'BL Auto Return policy 1 Copy',
+      },
+      {
+        policyType: 'return',
+        ebayPolicyId: 'r',
+        name: 'Salvage return 30 days',
+      },
+    ];
+    const result = await build(
+      [store('ok')],
+      [account('ok')],
+      policies,
+    ).getStoresByChannel('ebay', { id: 'u1', storeAccessAll: true } as any);
+    expect(result[0]).toMatchObject({
+      fulfillmentPolicyName: 'BLAP shipping policy 3 KG',
+      paymentPolicyName: 'Salvage payment',
+      returnPolicyName: 'Salvage return 30 days',
+    });
+  });
+
+  it('gives null when the default id is not among the synced policies', async () => {
+    const result = await build(
+      [store('ok')],
+      [account('ok')],
+      [{ policyType: 'fulfillment', ebayPolicyId: 'other', name: 'Other' }],
+    ).getStoresByChannel('ebay', { id: 'u1', storeAccessAll: true } as any);
+    expect(result[0].fulfillmentPolicyName).toBeNull();
   });
 });

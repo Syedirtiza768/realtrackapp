@@ -83,6 +83,12 @@ export type ListingStoreCheck = {
     quantity: number | null;
     categoryId: string | null;
   } | null;
+  /** Policies the listing would carry on this store (names; null = unknown). */
+  policies: {
+    shipping: string | null;
+    return: string | null;
+    payment: string | null;
+  } | null;
 };
 
 @Injectable()
@@ -152,6 +158,7 @@ export class EbayMultiStoreListingService {
           errors: ['This store is not an active eBay store in this workspace'],
           warnings: [],
           listing: null,
+          policies: null,
         });
         continue;
       }
@@ -196,6 +203,7 @@ export class EbayMultiStoreListingService {
               categoryId: req.categoryId ?? null,
             }
           : null,
+        policies: req ? (built.policyNames ?? null) : null,
       });
     }
     return { results };
