@@ -375,7 +375,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Tried:** trigram GIN indexes do not help at a 0.15 threshold (~25k candidate rows to recheck).
 - **Options:** raise the threshold, or move fuzzy matching to `word_similarity` (`<%`, as PIM does). Both change which listings a search finds, so they need an owner decision.
 
-### R35: AU / DE listings published from US rows at the US-dollar number
+### R35: AU / DE listings published from US rows at the US-dollar number — RESOLVED 2026-12-20
 
 **Type**: Pricing (found while building slice 4)
 **Found**: 2026-12-20
@@ -385,6 +385,13 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - 1,416 US rows to eBay DE, 2026-12-07 to 12-17: ~9% over the ×0.92 DE rule.
   - 288 AU rows to eBay US, 2026-10-27 to 12-08, with the AU title (channel prices have changed since for most).
 - **Fixed going forward** by slice 4 (D6). The listings already live keep their prices until someone reprices them; check them live (Browse / GetItem) before changing anything.
+- **Live check 2026-12-20** (Trading GetSellerList by SKU; the weekly mirror and Browse were stale): of the 1,905 distinct eBay items behind those targets (including 3 AU rows sent to eBay DE), 1,083 had already ended on eBay (12-12, 12-15 and 12-18, outside Omni; the mirror still showed them active), 37 were not found or sold out, and 91 were already at the converted price.
+- **Repriced (owner's yes, 2026-12-20):** 285 listings revised with `ReviseFixedPriceItem` (price only) and read back from eBay at the target price:
+  - A: 199 on outbackprecisionspecialists AUS raised to USD base ×1.55 (AUD 20,244.10 → 31,377.50);
+  - B: 83 on K. Salvage Dismantlers - DE lowered to ×0.92 (EUR 24,145.81 → 22,214.08);
+  - D: 3 on Parts Bazar 360 (eBay US) lowered from the AU ×1.55 number to the USD base (USD 1,193.44 → 769.97).
+  - Backup and per-item result: prod table `r35_price_backup_20261220` (old price, target, live price after). Undo = revise each `item_id` back to `old_price`.
+- **Left as they are (not the conversion bug):** 231 DE listings someone repriced to 87.99 after publish (USD base 93.99, rule 86.47), and 178 US listings on BLACKLINEAUTOPARTS / Salvage Auto Parts at a flat 93.99 whatever the SKU's base. These were older US listings that an AU-row publish revised; they may still carry the AU title. Both are owner questions, not part of R35.
 
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 

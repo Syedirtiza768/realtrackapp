@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — R35 data fix: AU / DE listings repriced on eBay (no code change)
+
+- **What:** before slice 4, publishing sent a US row's US-dollar price to eBay AU and DE stores unconverted (KNOWN_ISSUES R35). With the owner's yes, the listings still live at the wrong price were revised on eBay to the shared USD base converted by the D1 rates (`listings/utils/marketplace-price.ts`).
+- **Done:** 285 listings, each read live first and back afterwards: 199 on outbackprecisionspecialists AUS (×1.55), 83 on K. Salvage Dismantlers - DE (×0.92), 3 on Parts Bazar 360 eBay US (AU number back to the USD base). 1,083 of the affected listings had already ended on eBay and were not touched.
+- **Backup:** prod table `r35_price_backup_20261220`.
+
 ## 2026-12-20 — Phase 3 slice 4: one Publish dialog for Auto Parts (released 2026-12-20: main `ce652323`; backend `p3s4-ce652323-20261220` 04:10 UTC, frontend `p3s4-ce652323-20261220` 04:14 UTC)
 
 - **One dialog, one path:** Catalog's row and bulk Publish, the product editor and the old eBay wizard URL all open the same Publish dialog. Every eBay publish, for one listing or 500, runs as one durable job (`POST /api/ebay/listings/publish-bulk`).
