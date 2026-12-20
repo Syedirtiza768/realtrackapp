@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — Publishing keeps the store's default return policy (unreleased)
+
+- **Bug:** when no return policy was asked for (no part profile, nothing picked in the Publish dialog), `ListingBuilderService` did not use the store's default return policy. It ran its own picker over all of the account's return policies and took eBay's default or the first one listed. On K. Southern Cross Auto Parts - AU the check showed "Salvage Auto Parts Return Policy (Free 4 Buyer - Temp- 1/5/26)" (seller pays return shipping) instead of the default set that morning, "(Free Domestic, Paid Intl)" (30 days, buyer pays). Every store and marketplace was affected where the default was not also the picker's first choice.
+- **Fix:** the store's default return policy is used whenever it is in the policy cache, on that marketplace and, where eBay's US P&A rule applies (new / new other parts on eBay US / Motors), compliant with it. Only otherwise does the builder pick one, as before. A named or hand-picked policy is unchanged.
+- **Tests:** `listing-builder.service.spec.ts` ("store default return policy": AU default kept, Motors used-part default kept, Motors new part still swapped to a compliant policy, picker used when the default is not cached).
+
 ## 2026-12-20 — Publish dialog: policies start on "Automatic"; store default names fixed (released 2026-12-20: main `2a563ace`; backend `polauto-2a563ace-20261220` 08:40 UTC, frontend `polauto-2a563ace-20261220` 08:43 UTC)
 
 - **Bug:** the Auto Parts Publish dialog pre-selected shipping, return and payment policies and sent them as a fixed choice. When the part's own profile was not on the store, it used the store's "default" name, which `GET /api/stores/by-channel/ebay` took from whichever policy of each type was listed last. On K. Southern Cross Auto Parts - AU that meant "GearBox BLAP 800$" shipping (AUD 1,237.97) and "Auction Style Listing" payment, overriding the store defaults set that morning and the nearest-weight-band rule. Single-item publishes to any store were affected; bulk publishes send no names and were not.

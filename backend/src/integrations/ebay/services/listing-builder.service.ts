@@ -567,9 +567,25 @@ export class ListingBuilderService {
     }
 
     const returnRows = policyRows.filter((r) => r.policyType === 'return');
+    // The store's own default return policy wins when it is usable here: on
+    // this marketplace and, where eBay's US P&A rule applies, compliant with
+    // it. Only otherwise does the builder pick one (owner decision
+    // 2026-12-20; it used to pick even over a usable default).
+    const defaultReturnRow = returnPolicyId
+      ? returnRows.find((r) => r.ebayPolicyId === returnPolicyId)
+      : undefined;
+    const storeDefaultReturnUsable =
+      !!defaultReturnRow &&
+      pickReturnPolicyIdForListing(
+        candidates([defaultReturnRow]),
+        params.marketplaceId,
+        categoryId,
+        condition,
+      ) === defaultReturnRow.ebayPolicyId;
     if (
       !explicitReturnPolicy &&
       !requestedReturnPolicyName &&
+      !storeDefaultReturnUsable &&
       returnRows.length
     ) {
       const compliantReturnId = pickReturnPolicyIdForListing(
