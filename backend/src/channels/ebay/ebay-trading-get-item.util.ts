@@ -8,7 +8,16 @@ export interface TradingItemDetails {
   conditionId: number | null;
   quantity: number | null;
   quantitySold: number | null;
+  /**
+   * Fixed price, or an auction's Buy It Now. eBay sends BuyItNowPrice 0.0 on
+   * fixed-price listings, so a zero BuyItNowPrice is skipped.
+   */
   price: number | null;
+  /**
+   * The listing's own price (StartPrice), before any markdown sale.
+   * CurrentPrice can be the discounted one, so read-backs compare this.
+   */
+  startPrice: number | null;
   currency: string | null;
   listingType: string | null;
   listingStatus: string | null;
@@ -170,8 +179,9 @@ export function parseTradingGetItemResponse(xml: string): TradingItemDetails {
     sellerProfilesBlock.match(
       /<SellerReturnProfile>[\s\S]*?<\/SellerReturnProfile>/i,
     )?.[0] ?? '';
+  const buyItNowRaw = tagValue(itemBlock, 'BuyItNowPrice');
   const priceRaw =
-    tagValue(itemBlock, 'BuyItNowPrice') ??
+    (buyItNowRaw != null && Number(buyItNowRaw) > 0 ? buyItNowRaw : null) ??
     tagValue(itemBlock, 'CurrentPrice') ??
     tagValue(itemBlock, 'StartPrice');
   const priceTag = itemBlock.match(
@@ -196,6 +206,7 @@ export function parseTradingGetItemResponse(xml: string): TradingItemDetails {
     quantity: numberOrNull(tagValue(itemBlock, 'Quantity')),
     quantitySold: numberOrNull(tagValue(itemBlock, 'QuantitySold')),
     price: numberOrNull(priceRaw),
+    startPrice: numberOrNull(tagValue(itemBlock, 'StartPrice')),
     currency,
     listingType: tagValue(itemBlock, 'ListingType'),
     listingStatus: tagValue(itemBlock, 'ListingStatus'),

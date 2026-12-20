@@ -227,7 +227,7 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 | POST | `/api/channels/ebay/publish` | Publish listing to one or more stores (full `PublishDto`) |
 | POST | `/api/channels/ebay/publish-batch` | Batch publish multiple fully-built publish payloads |
 | POST | `/api/channels/ebay/publish-by-listings` | Publish by `listingIds` + `storeIds`; server enriches SKU, images, condition, policies |
-| PATCH | `/api/channels/ebay/offers/price-quantity` | Update price/qty on live offers |
+| PATCH | `/api/channels/ebay/offers/price-quantity` | Update price/qty on live offers; each listing read back with GetItem, offer re-saved if the bulk call missed (R36). Returns `{ results }` or 502 |
 | DELETE | `/api/channels/ebay/offers/:offerId` | End listing (withdraw offer) |
 
 ---

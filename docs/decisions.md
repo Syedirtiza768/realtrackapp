@@ -13,6 +13,21 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — eBay price updates are read back as StartPrice; a refused price is set back on the offer
+
+- **What:**
+  - The R36 read-back now covers price updates: the published-listing edit and `PATCH /channels/ebay/offers/price-quantity`.
+  - Price is compared as GetItem `StartPrice`, not `CurrentPrice`.
+  - A re-save that changes price sends the offer's own quantity, or the live available quantity, so it cannot move stock.
+  - When the price still doesn't show, the offer is set back to the live price with a price-only bulk call.
+- **Why:**
+  - A markdown sale lowers `CurrentPrice`, so comparing that would turn every sale listing into a false miss.
+  - A published offer usually has no `availableQuantity`, and re-saving without one is not shown to keep the listing's quantity.
+  - The 25019 refusals of 2026-12-16 left offers holding a price their listings never took. That drift is what R36 then found on Primewardrobeusa, and setting the offer back prevents more of it.
+- **Trade-off:**
+  - One or two GetItem calls per price edit (three with a re-save), from the shared Trading pool.
+  - The endpoint now answers 502 instead of a 200 that hid the miss.
+
 ## 2026-12-20 — eBay offer quantity updates are read back; the fallback never copies the live price
 
 - **What:** after `bulk_update_price_quantity`, the sale sync and the stock push read each listing back with GetItem. If the quantity did not land, they re-save the offer with `PUT /offer`. The re-save runs only when the offer's price already equals the live price; otherwise the update fails for a person (`channels/ebay/ebay-offer-quantity.util.ts`).

@@ -1,9 +1,11 @@
 import {
   Injectable,
   Logger,
+  BadGatewayException,
   BadRequestException,
   Optional,
 } from '@nestjs/common';
+import { updateOffersVerified } from './ebay-offer-quantity.util.js';
 import type { ProductVertical } from '../../verticals/vertical.types.js';
 import { isDedicatedFashionStore } from '../../verticals/vertical.config.js';
 import { ConfigService } from '@nestjs/config';
@@ -4260,8 +4262,13 @@ export class EbayPublishService {
     return offer;
   }
 
+  /** Wait between offer read-backs; tests replace it. */
+  offerUpdateSleep?: (ms: number) => Promise<void>;
+
   /**
-   * Update price and quantity for an existing published listing.
+   * Update price and quantity for existing published listings. Each listing
+   * is read back with GetItem and the offer re-saved where the bulk call did
+   * not reach it (KNOWN_ISSUES R36). Returns one verified result per offer.
    */
   async updatePriceQuantity(
     storeId: string,
@@ -4272,18 +4279,26 @@ export class EbayPublishService {
       currency?: string;
     }[],
   ) {
-    return this.inventoryApi.bulkUpdatePriceQuantity(
-      storeId,
-      offers.map((o) => ({
-        offers: [
-          {
-            offerId: o.offerId,
-            price: { value: o.price.toFixed(2), currency: o.currency ?? 'USD' },
-            availableQuantity: o.quantity,
-          },
-        ],
-      })),
-    );
+    try {
+      const results = await updateOffersVerified(
+        {
+          inventory: this.inventoryApi,
+          trading: this.tradingApi,
+          sleep: this.offerUpdateSleep,
+        },
+        storeId,
+        offers.map((o) => ({
+          offerId: o.offerId,
+          price: { value: o.price.toFixed(2), currency: o.currency ?? 'USD' },
+          quantity: o.quantity,
+        })),
+      );
+      return { results };
+    } catch (err) {
+      throw new BadGatewayException(
+        `eBay did not apply every price/quantity change: ${(err as Error).message}`,
+      );
+    }
   }
 
   /**

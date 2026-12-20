@@ -137,7 +137,7 @@ describe('PublishedListingsService summary', () => {
 });
 
 describe('PublishedListingsActionService offer resolve', () => {
-  it('resolves missing offerId from listing channel before price revise', async () => {
+  function setup(opts: { bulkReaches?: boolean; livePrice?: number } = {}) {
     const listing = {
       id: 'pl-1',
       organizationId: 'org-1',
@@ -157,6 +157,11 @@ describe('PublishedListingsActionService offer resolve', () => {
       itemSpecifics: {},
       marketplaceId: 'EBAY_MOTORS_US',
     };
+    const live = {
+      quantity: 1,
+      quantitySold: 0,
+      startPrice: opts.livePrice ?? 100,
+    };
 
     const listingRepo = {
       findOne: jest.fn().mockResolvedValue(listing),
@@ -170,9 +175,45 @@ describe('PublishedListingsActionService offer resolve', () => {
     const inventoryApi = {
       getItem: jest.fn(),
       createOrReplaceItem: jest.fn(),
-      updateOffer: jest.fn(),
-      bulkUpdatePriceQuantity: jest.fn().mockResolvedValue({}),
+      getOffer: jest.fn().mockResolvedValue({
+        offerId: 'offer-99',
+        sku: 'BLA-18699',
+        marketplaceId: 'EBAY_MOTORS',
+        format: 'FIXED_PRICE',
+        categoryId: '33615',
+        pricingSummary: { price: { value: '100.00', currency: 'USD' } },
+        listing: { listingId: '307000000001', listingStatus: 'ACTIVE' },
+        status: 'PUBLISHED',
+      }),
+      updateOffer: jest.fn(
+        async (
+          _s: string,
+          _id: string,
+          body: { pricingSummary?: { price: { value: string } } },
+        ) => {
+          if (body.pricingSummary)
+            live.startPrice = Number(body.pricingSummary.price.value);
+        },
+      ),
+      bulkUpdatePriceQuantity: jest.fn(
+        async (
+          _s: string,
+          reqs: Array<{ offers: Array<{ price?: { value: string } }> }>,
+        ) => {
+          const p = reqs[0].offers[0].price;
+          if (p && opts.bulkReaches !== false)
+            live.startPrice = Number(p.value);
+          return { responses: [{ offerId: 'offer-99', statusCode: 200 }] };
+        },
+      ),
       getOffersBySku: jest.fn(),
+    };
+    const tradingApi = {
+      getItemDetails: jest.fn(async () => ({
+        ...live,
+        listingStatus: 'Active',
+        currency: 'USD',
+      })),
     };
     const sync = {
       syncListingById: jest.fn().mockResolvedValue(listing),
@@ -184,34 +225,82 @@ describe('PublishedListingsActionService offer resolve', () => {
       listingRepo as never,
       channelRepo as never,
       inventoryApi as never,
-      {} as never,
+      tradingApi as never,
       {} as never,
       {} as never,
       audit as never,
       actionLog as never,
       sync as never,
     );
+    svc.offerUpdateSleep = async () => undefined;
+    return {
+      svc,
+      listingRepo,
+      channelRepo,
+      inventoryApi,
+      tradingApi,
+      live,
+      sync,
+    };
+  }
 
-    await svc.revise('pl-1', 'org-1', { id: 'user-1' } as never, {
+  it('resolves missing offerId from listing channel before price revise', async () => {
+    const t = setup();
+    await t.svc.revise('pl-1', 'org-1', { id: 'user-1' } as never, {
       price: 59,
     });
 
-    expect(channelRepo.findOne).toHaveBeenCalled();
-    expect(listingRepo.update).toHaveBeenCalledWith('pl-1', {
+    expect(t.channelRepo.findOne).toHaveBeenCalled();
+    expect(t.listingRepo.update).toHaveBeenCalledWith('pl-1', {
       offerId: 'offer-99',
     });
-    expect(inventoryApi.bulkUpdatePriceQuantity).toHaveBeenCalledWith(
+    expect(t.inventoryApi.bulkUpdatePriceQuantity).toHaveBeenCalledWith(
       'store-1',
       [
         {
           offers: [
             {
               offerId: 'offer-99',
-              price: { value: '59', currency: 'USD' },
+              price: { value: '59.00', currency: 'USD' },
             },
           ],
         },
       ],
     );
+    // R36: the listing is read back (item number taken from the offer)
+    expect(t.tradingApi.getItemDetails).toHaveBeenCalledWith(
+      'store-1',
+      '307000000001',
+      'EBAY_MOTORS_US',
+    );
+    expect(t.inventoryApi.updateOffer).not.toHaveBeenCalled();
+  });
+
+  it('re-saves the offer when the bulk price update misses the listing (R36)', async () => {
+    const t = setup({ bulkReaches: false });
+    await t.svc.revise('pl-1', 'org-1', { id: 'user-1' } as never, {
+      price: 59,
+    });
+    expect(t.inventoryApi.updateOffer).toHaveBeenCalledWith(
+      'store-1',
+      'offer-99',
+      expect.objectContaining({
+        pricingSummary: { price: { value: '59.00', currency: 'USD' } },
+        availableQuantity: 1,
+      }),
+    );
+    expect(t.live.startPrice).toBe(59);
+    expect(t.sync.syncListingById).toHaveBeenCalled();
+  });
+
+  it('answers 502 when eBay never shows the new price', async () => {
+    const t = setup({ bulkReaches: false });
+    t.inventoryApi.updateOffer.mockRejectedValueOnce(
+      new Error('25019 part of a sale'),
+    );
+    await expect(
+      t.svc.revise('pl-1', 'org-1', { id: 'user-1' } as never, { price: 59 }),
+    ).rejects.toThrow(/eBay did not apply the price\/quantity change: .*25019/);
+    expect(t.sync.syncListingById).not.toHaveBeenCalled();
   });
 });

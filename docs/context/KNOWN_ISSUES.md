@@ -487,6 +487,19 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Stock sync: offer targets now carry the item number and marketplace. A failed offer fails the push, so the mirror is not updated and the sweep retries.
   - **Cost:** one or two GetItem calls per offer from the shared Trading pool (three with a re-save). The stock push is still off (`stock_channel_push`), and the sale sync lowers quantity rarely.
   - **Not covered:** the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`) still use the bulk call without a read-back.
+- **Price paths built 2026-12-21 (owner: "Add read-back to the price update paths"; branch `fix/r36-price-readback`, not deployed):**
+  - The helper becomes `updateOffersVerified`: a price and/or a quantity per offer. `setOfferQuantitiesVerified` stays as the quantity-only wrapper.
+  - Now used by `PublishedListingsActionService.revise` (price/quantity edit on a published listing) and `EbayPublishService.updatePriceQuantity` (`PATCH /api/channels/ebay/offers/price-quantity`).
+  - **Price is read back as GetItem `StartPrice`.** A markdown sale lowers `CurrentPrice`, so comparing that would look like a missed update.
+  - **A price re-save never changes quantity.** It sends the offer's own `availableQuantity`, or the live available quantity when the offer has none (published offers usually omit it), and checks the quantity after.
+  - **A refused update is undone on the offer.** When a requested price never shows on the listing (e.g. eBay refuses the re-save with 25019 during a markdown), the offer's price is set back to the live price with a price-only bulk call, so the offer and the listing don't disagree. That bulk call carries the price buyers already see, so it cannot change the listing.
+  - **Errors:** both endpoints answer **502** with eBay's reasons instead of reporting success. `PATCH …/offers/price-quantity` now returns `{ results: [...] }`, one verified result per offer, instead of eBay's raw bulk response. No frontend code reads it.
+- **Parser bug found and fixed:** `parseTradingGetItemResponse` returned `price` 0 for every fixed-price listing, because eBay sends `<BuyItNowPrice>0.0</BuyItNowPrice>` and the parser read that tag first (seen on live listings 2026-12-21). Two consequences:
+  - In the live R36 quantity code (`qtyrb-f94d5c20`), the "offer price equals live price" guard compared against 0, so the `PUT /offer` fallback could never run. It failed safe: the update failed for a person and no price changed.
+  - The relist path (`toTradingRelistInput`, `details.price ?? …`) would have relisted at price 0.
+  
+  A zero `BuyItNowPrice` is now skipped, and the parser returns a new `startPrice`.
+- **Seen in passing, not changed:** `PublishedListingsActionService.revise` sends `PUT /offer` with only `{ listingDescription }` when a description is edited. eBay's `updateOffer` replaces the whole offer, so that call may clear the offer's other fields. Needs a check before anyone uses description edits on Inventory listings.
 - **Still open:**
   - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
   - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.
