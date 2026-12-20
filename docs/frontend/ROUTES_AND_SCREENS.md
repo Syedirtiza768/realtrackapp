@@ -53,7 +53,7 @@ Client: `src/lib/aiApprovalsApi.ts`.
 | `/catalog/products/:id` | `CatalogProductDetail` | `catalog.view` (editing: `listings.update`; shared brand/part numbers: `catalog.update`) | **The one full product editor** (since slice 3e): WYSIWYG preview, one tab per marketplace version (US/AU/DE), per-version title, description, condition and policies, shared price/quantity/specifics, images, History link, publish. Accepts a listing id or a catalog product id |
 | `/catalog/import` | `CatalogImportDashboard` | `catalog.import` | CSV import with an explicit Automotive, Business & Industrial, or Fashion vertical selector; vertical is sent with the upload |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
-| `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
+| `/catalog/products/:productId/publish/ebay` | redirect → `/catalog/products/:productId?publish=1` (keeps `?storeId=`) | — | Retired 2026-12-20 (slice 4): the wizard page was removed; the product editor opens the one Publish dialog |
 | `/pipeline` | `PipelinePage` | `pipeline.view` | Team-scoped bulk upload (product vertical + condition + team), pipeline queue table (`UPL-*` IDs, status filter), job detail via `?job=` |
 | `/pipeline` (FEBEST mode) | `PipelinePage` | `pipeline.run` | Select `pre_enriched_febest_v1`; client checks exact Manifest/Products/Fitments sheet names and the server dry-run validator rechecks the workbook before enqueue |
 | `/fitment` | `FitmentPage` → `FitmentManager` | `fitment.view` | Fitment rows of one listing, via `?listing=<id>`. Without it, the page explains where fitment is set (donor vehicle, PIM, AI approvals). Not in the menu |

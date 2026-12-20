@@ -1,6 +1,6 @@
 # Decision log
 
-**Last reviewed:** 2026-12-19
+**Last reviewed:** 2026-12-20
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 Add an entry whenever a change is driven by something that isn't obvious from the
@@ -12,6 +12,19 @@ This is a lightweight, chronological companion to the older ADR-style records in
 and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md). Use
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
+
+## 2026-12-20 — Publishing picks each store's own marketplace version (Phase 3 slice 4)
+
+- **Owner decisions (2026-12-20):**
+  - **D6:** when an Auto Parts SKU is published to a store on another marketplace, send that SKU's row for the store's marketplace (its title, description and price in that currency). Without one, use the selected row and convert the price through the US-dollar base.
+  - **D7:** drop the per-store price / quantity / title overrides from the Publish dialog.
+  - **D8:** retire the eBay wizard page and move its pre-publish check into the dialog.
+- **Why D6:** the durable job copied the selected row to every store. Prod (60 days to 2026-12-20): 591 US rows published to eBay AU and 1,416 to eBay DE at the US-dollar number (AU ~35% under the ×1.55 rule, DE ~9% over ×0.92), and 288 AU rows to eBay US.
+  - The swap lives in `CatalogPublishResolverService.resolveForMarketplace`, so the worker's validation, the build and the dialog's check all use the same row.
+  - The item id is then recorded on the row that was published (the R31 class of error).
+- **Why D7:** price and quantity are shared per SKU (D1) and titles are per marketplace (D2), so a per-store override had no consistent place to live. Prod logs showed 0 calls to the direct single-item publish that carried them in the 14 days before.
+- **Scope:** Fashion and B&I keep their own source choice and pricing; their rows carry no marketplace.
+- **Left for later:** the `/api/channels/ebay/publish*` endpoints stay until their callers outside the app are checked (KNOWN_ISSUES R34). Listings already published at the wrong currency are R35.
 
 ## 2026-12-19 — One list: the Catalog search takes over the workbench columns; trigram indexes not added
 

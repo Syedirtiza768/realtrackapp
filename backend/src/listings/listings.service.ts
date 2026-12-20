@@ -740,6 +740,8 @@ export class ListingsService {
           masterPatch.returnProfile = saved.returnProfileName || null;
         if (listingFields.paymentProfileName !== undefined)
           masterPatch.paymentProfile = saved.paymentProfileName || null;
+        if (listingFields.categoryId !== undefined)
+          masterPatch.categoryId = saved.categoryId || null;
         if (Object.keys(masterPatch).length > 0) {
           await em.update(CatalogProduct, { sku, ...scope }, masterPatch);
         }

@@ -8,32 +8,6 @@ const BASE = '/api/channels/ebay';
 
 /* ── Types ── */
 
-export interface PublishRequest {
-  listingId: string;
-  storeIds: string[];
-  sku: string;
-  title: string;
-  description: string;
-  categoryId: string;
-  condition: string;
-  conditionDescription?: string;
-  price: number;
-  currency?: string;
-  quantity: number;
-  imageUrls: string[];
-  aspects: Record<string, string[]>;
-  compatibility?: unknown;
-  fulfillmentPolicyId?: string;
-  paymentPolicyId?: string;
-  returnPolicyId?: string;
-  merchantLocationKey?: string;
-  listingFormat?: 'FIXED_PRICE' | 'AUCTION';
-  listingDuration?: string;
-  requestedFulfillmentPolicyName?: string;
-  requestedReturnPolicyName?: string;
-  requestedPaymentPolicyName?: string;
-}
-
 export interface PublishResult {
   storeId: string;
   storeName: string;
@@ -41,11 +15,6 @@ export interface PublishResult {
   offerId?: string;
   listingId?: string;
   error?: string;
-}
-
-export interface BatchPublishResult {
-  listingId: string;
-  results: PublishResult[];
 }
 
 export interface DurableBulkPublishJob {
@@ -86,49 +55,68 @@ export interface DurableBulkPublishTarget {
 
 /* ── Endpoints ── */
 
-/**
- * Publish a listing to one or more eBay stores.
- */
-export function publishToEbay(req: PublishRequest): Promise<PublishResult[]> {
-  return authPost(`${BASE}/publish`, req);
+/** Shipping / return / payment profile names picked in the Publish dialog. */
+export interface PublishPolicyNames {
+  requestedFulfillmentPolicyName?: string;
+  requestedReturnPolicyName?: string;
+  requestedPaymentPolicyName?: string;
 }
 
 /**
- * Batch publish multiple listings.
+ * Every publish — one listing or many — goes through this durable job
+ * (Phase 3 slice 4, 2026-12-20). The server publishes each store's own
+ * marketplace version of the SKU (US / AU / DE) when it has one, and converts
+ * the price to the store's currency otherwise.
  */
-export function batchPublishToEbay(items: PublishRequest[]): Promise<BatchPublishResult[]> {
-  return authPost(`${BASE}/publish-batch`, { items });
-}
-
-/**
- * Publish listing records by ID with server-side enrichment.
- */
-export function publishListingIdsToEbay(
-  listingIds: string[],
-  storeIds: string[],
-  options?: {
-    fulfillmentPolicyId?: string;
-    paymentPolicyId?: string;
-    returnPolicyId?: string;
-    shippingProfileName?: string;
-    returnProfileName?: string;
-    paymentProfileName?: string;
-  },
-): Promise<BatchPublishResult[]> {
-  return authPost(`${BASE}/publish-by-listings`, { listingIds, storeIds, ...options });
-}
-
 export function createDurableBulkPublishJob(
   listingIds: string[],
   storeIds: string[],
   idempotencyKey: string,
   organizationId: string,
+  policies?: PublishPolicyNames,
 ): Promise<DurableBulkPublishJob> {
   return authPost('/api/ebay/listings/publish-bulk', {
     listingIds,
     storeIds,
     idempotencyKey,
     organizationId,
+    ...policies,
+  });
+}
+
+/** One store's result of the pre-publish check. */
+export interface ListingStoreCheck {
+  storeId: string;
+  marketplaceId: string | null;
+  status: 'ready' | 'warnings' | 'blocked';
+  errors: string[];
+  warnings: string[];
+  /** What the publish job would send to this store. */
+  listing: {
+    listingRecordId: string | null;
+    title: string | null;
+    price: number | null;
+    currency: string | null;
+    quantity: number | null;
+    categoryId: string | null;
+  } | null;
+}
+
+/**
+ * Check one listing for the chosen stores without publishing: the same
+ * validation and listing build the publish job runs, nothing sent to eBay.
+ */
+export function checkListingForStores(
+  listingId: string,
+  storeIds: string[],
+  organizationId: string,
+  policies?: PublishPolicyNames,
+): Promise<{ results: ListingStoreCheck[] }> {
+  return authPost('/api/ebay/listings/check', {
+    listingId,
+    storeIds,
+    organizationId,
+    ...policies,
   });
 }
 

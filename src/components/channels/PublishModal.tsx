@@ -1,5 +1,10 @@
 /* ─── PublishModal ──────────────────────────────────────────
- *  Multi-store publishing modal — destination selection only.
+ *  The one Publish dialog (Phase 3 slice 4, 2026-12-20). Catalog's row
+ *  and bulk Publish, the product editor and the old eBay wizard URL all
+ *  open it, and every eBay publish runs as one durable job
+ *  (/api/ebay/listings/publish-bulk). For one listing it can first run
+ *  "Check before publishing" (/api/ebay/listings/check): what each store
+ *  would get — its own marketplace version and price — and any blockers.
  *  Destinations: eBay stores (handed to CatalogManager, which
  *  shows an inline progress panel) from every workspace the user
  *  belongs to — each store is published under the workspace that
@@ -15,10 +20,10 @@ import {
   Send,
   AlertTriangle,
   Loader2,
-  ChevronDown,
-  ChevronUp,
   Store as StoreIcon,
   CheckCircle2,
+  XCircle,
+  SearchCheck,
 } from 'lucide-react';
 import { getEbayPublishStores, getStoreProfiles } from '../../lib/multiStoreApi';
 import { listEbayAccounts } from '../../lib/ebayIntegrationsApi';
@@ -32,22 +37,22 @@ import {
   defaultProfileSelection,
   type ProfileSelection,
 } from '../catalog/profileUtils';
-import type { StoreOverrides } from '../catalog/PublishProgressPanel';
+import { checkListingForStores, type ListingStoreCheck } from '../../lib/publishApi';
 import { useAuth } from '../auth/AuthContext';
 
 /* ── Types ────────────────────────────────────────────────── */
 
 export interface PublishStartParams {
-  mode: 'single' | 'bulk';
   /** Workspace the user had selected when publishing (fallback owner). */
   organizationId: string;
-  /** storeId → workspace that owns the store's eBay account. Bulk jobs are
+  /** storeId → workspace that owns the store's eBay account. Jobs are
    *  created once per workspace because the API checks stores against it. */
   storeOrganizationIds: Record<string, string>;
-  listing?: SearchItem;
-  listingIds?: string[];
+  /** One id for a single listing; every publish runs as the same job. */
+  listingIds: string[];
+  /** listingId → title, for the progress rows. */
+  listingNames?: Record<string, string>;
   stores: Store[];
-  overrides: Record<string, StoreOverrides>;
   profiles: ProfileSelection;
 }
 
@@ -68,6 +73,8 @@ type Props = (SingleProps | BulkProps) & {
   organizationId: string | null;
   onClose: () => void;
   onPublishStart: (params: PublishStartParams) => void;
+  /** Stores ticked when the dialog opens (e.g. ?storeId= on the old wizard URL). */
+  initialStoreIds?: string[];
 };
 
 /* ── Validation ───────────────────────────────────────────── */
@@ -92,6 +99,12 @@ function validateForPartsBazar(listing: SearchItem): string[] {
   return missing;
 }
 
+/** Currency a marketplace version's price is stored in (US / AU / DE rows). */
+function versionCurrency(marketplace: string | null | undefined): string {
+  const key = (marketplace ?? '').toUpperCase().replace(/^EBAY_(MOTORS_)?/, '');
+  return key === 'AU' ? 'AUD' : key === 'DE' ? 'EUR' : key === 'GB' || key === 'UK' ? 'GBP' : 'USD';
+}
+
 /** bulk-publish errors are "<listingId>@<channel>: <message>"; keep the message. */
 function cleanBulkError(error: string): string {
   return error.replace(/^[^@\s]+@partsbazar360:\s*/, '');
@@ -100,7 +113,7 @@ function cleanBulkError(error: string): string {
 /* ── Component ────────────────────────────────────────────── */
 
 export default function PublishModal(props: Props) {
-  const { open, organizationId, onClose, onPublishStart, mode } = props;
+  const { open, organizationId, onClose, onPublishStart, mode, initialStoreIds } = props;
   const listing = mode === 'single' ? props.listing : undefined;
   const listingIds = mode === 'bulk' ? props.listingIds : undefined;
 
@@ -205,24 +218,34 @@ export default function PublishModal(props: Props) {
   const [pbSelected, setPbSelected] = useState<Set<string>>(new Set());
   const [pbBusy, setPbBusy] = useState(false);
   const [pbResult, setPbResult] = useState<{ ok: boolean; lines: string[] } | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, StoreOverrides>>({});
-  const [expandedOverride, setExpandedOverride] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileSelection>(EMPTY_PROFILE_SELECTION);
   const [profileStoreId, setProfileStoreId] = useState<string>('');
+  const [checking, setChecking] = useState(false);
+  const [checkResults, setCheckResults] = useState<ListingStoreCheck[] | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   // Reset when modal opens
+  const initialStoresKey = (initialStoreIds ?? []).join(',');
   useEffect(() => {
     if (open) {
-      setSelected(new Set());
+      setSelected(new Set(initialStoresKey ? initialStoresKey.split(',') : []));
       setPbSelected(new Set());
       setPbBusy(false);
       setPbResult(null);
-      setOverrides({});
-      setExpandedOverride(null);
       setProfiles(EMPTY_PROFILE_SELECTION);
       setProfileStoreId('');
+      setCheckResults(null);
+      setCheckError(null);
     }
-  }, [open, organizationId]);
+  }, [open, organizationId, initialStoresKey]);
+
+  // A check describes one selection and one set of policies; drop it when
+  // either changes so stale results are never shown.
+  const selectedKey = Array.from(selected).sort().join(',');
+  useEffect(() => {
+    setCheckResults(null);
+    setCheckError(null);
+  }, [selectedKey, profiles.shippingProfileName, profiles.returnProfileName, profiles.paymentProfileName]);
 
   const profileSourceStoreId = useMemo(() => {
     if (profileStoreId) return profileStoreId;
@@ -306,26 +329,39 @@ export default function PublishModal(props: Props) {
     setSelected(new Set());
   }, []);
 
-  /* ── Override helpers ───────────────────────────────────── */
-  const setOverride = useCallback(
-    (storeId: string, field: keyof StoreOverrides, value: string) => {
-      setOverrides((prev) => {
-        const current = prev[storeId] ?? {};
-        let parsed: string | number | undefined;
-        if (value === '') {
-          parsed = undefined;
-        } else if (field === 'quantity') {
-          parsed = parseInt(value, 10);
-        } else if (field === 'price') {
-          parsed = parseFloat(value);
-        } else {
-          parsed = value;
-        }
-        return { ...prev, [storeId]: { ...current, [field]: parsed } };
-      });
-    },
-    [],
+  const policyNames = useMemo(
+    () => ({
+      requestedFulfillmentPolicyName: profiles.shippingProfileName || undefined,
+      requestedReturnPolicyName: profiles.returnProfileName || undefined,
+      requestedPaymentPolicyName: profiles.paymentProfileName || undefined,
+    }),
+    [profiles.shippingProfileName, profiles.returnProfileName, profiles.paymentProfileName],
   );
+
+  /* ── Check before publishing (one listing) ───────────────── */
+  const handleCheck = useCallback(async () => {
+    if (!listing || !organizationId || selected.size === 0) return;
+    setChecking(true);
+    setCheckError(null);
+    setCheckResults(null);
+    try {
+      const byOrg = new Map<string, string[]>();
+      for (const store of activeStores.filter((s) => selected.has(s.id))) {
+        const orgId = storeOrganizationIds[store.id] ?? organizationId;
+        byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), store.id]);
+      }
+      const results: ListingStoreCheck[] = [];
+      for (const [orgId, storeIds] of byOrg) {
+        const res = await checkListingForStores(listing.id, storeIds, orgId, policyNames);
+        results.push(...res.results);
+      }
+      setCheckResults(results);
+    } catch (err) {
+      setCheckError(err instanceof Error ? err.message : 'The check could not run');
+    } finally {
+      setChecking(false);
+    }
+  }, [listing, organizationId, selected, activeStores, storeOrganizationIds, policyNames]);
 
   /* ── Handler: hand off to parent ────────────────────────── */
   const handlePublish = useCallback(async () => {
@@ -377,16 +413,16 @@ export default function PublishModal(props: Props) {
       selectedOrganizations[store.id] = storeOrganizationIds[store.id] ?? organizationId;
     }
     onPublishStart({
-      mode,
       organizationId,
       storeOrganizationIds: selectedOrganizations,
-      listing,
-      listingIds,
+      listingIds: mode === 'single' ? (listing ? [listing.id] : []) : listingIds ?? [],
+      listingNames: listing?.title ? { [listing.id]: listing.title } : undefined,
       stores: selectedStores,
-      overrides,
-      profiles,
+      // Bulk keeps each listing's own policies (the dialog says so); only a
+      // single listing sends the profiles chosen here.
+      profiles: mode === 'single' ? profiles : EMPTY_PROFILE_SELECTION,
     });
-  }, [selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, overrides, profiles, organizationId, storeOrganizationIds, onPublishStart]);
+  }, [selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, profiles, organizationId, storeOrganizationIds, onPublishStart]);
 
   if (!open) return null;
 
@@ -432,7 +468,8 @@ export default function PublishModal(props: Props) {
               </div>
               {listing.startPrice && (
                 <span className="text-sm font-bold text-slate-600 dark:text-slate-200">
-                  ${parseFloat(listing.startPrice).toFixed(2)}
+                  {versionCurrency((listing as SearchItem & { marketplace?: string | null }).marketplace)}{' '}
+                  {parseFloat(listing.startPrice).toFixed(2)}
                 </span>
               )}
             </div>
@@ -635,80 +672,7 @@ export default function PublishModal(props: Props) {
                         </span>
                       )}
                       <span className="text-xs text-emerald-400 shrink-0">Active</span>
-
-                      {/* Override toggle */}
-                      {isChecked && mode === 'single' && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setExpandedOverride(
-                              expandedOverride === store.id ? null : store.id,
-                            );
-                          }}
-                          className="text-slate-500 dark:text-slate-400 hover:text-slate-500 dark:text-slate-300 p-0.5"
-                        >
-                          {expandedOverride === store.id ? (
-                            <ChevronUp size={14} />
-                          ) : (
-                            <ChevronDown size={14} />
-                          )}
-                        </button>
-                      )}
                     </button>
-
-                    {/* Per-store overrides */}
-                    {isChecked && expandedOverride === store.id && mode === 'single' && (
-                      <div className="border border-slate-200 dark:border-slate-800 border-t-0 rounded-b-lg p-3 bg-white/60 dark:bg-slate-900/60 space-y-2">
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                          Store-specific overrides (optional)
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
-                            <label className="text-[10px] text-slate-500 dark:text-slate-400 block mb-1">
-                              Price
-                            </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              placeholder={listing?.startPrice ?? ''}
-                              value={overrides[store.id]?.price ?? ''}
-                              onChange={(e) =>
-                                setOverride(store.id, 'price', e.target.value)
-                              }
-                              className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-600 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] text-slate-500 dark:text-slate-400 block mb-1">
-                              Quantity
-                            </label>
-                            <input
-                              type="number"
-                              placeholder={listing?.quantity?.toString() ?? ''}
-                              value={overrides[store.id]?.quantity ?? ''}
-                              onChange={(e) =>
-                                setOverride(store.id, 'quantity', e.target.value)
-                              }
-                              className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-600 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] text-slate-500 dark:text-slate-400 block mb-1">
-                              Title
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Custom title…"
-                              value={overrides[store.id]?.title ?? ''}
-                              onChange={(e) =>
-                                setOverride(store.id, 'title', e.target.value)
-                              }
-                              className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-600 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -823,10 +787,93 @@ export default function PublishModal(props: Props) {
               )}
             </div>
           )}
+
+          {/* Check before publishing: what each store would get */}
+          {checkError && (
+            <div role="alert" className="rounded-lg border border-red-800/60 bg-red-50 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300">
+              {checkError}
+            </div>
+          )}
+          {checkResults && (
+            <div className="space-y-2" aria-label="Check results">
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">
+                Check results — nothing was sent to eBay
+              </p>
+              {checkResults.map((r) => {
+                const store = activeStores.find((s) => s.id === r.storeId);
+                const mkt = (r.marketplaceId ?? '').replace(/^EBAY_(MOTORS_)?/, '') || '—';
+                const otherVersion =
+                  !!listing && !!r.listing?.listingRecordId && r.listing.listingRecordId !== listing.id;
+                return (
+                  <div
+                    key={r.storeId}
+                    className={`rounded-lg border p-3 text-xs space-y-1 ${
+                      r.status === 'blocked'
+                        ? 'border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/20'
+                        : r.status === 'warnings'
+                          ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/20'
+                          : 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/20'
+                    }`}
+                  >
+                    <p className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
+                      {r.status === 'blocked' ? (
+                        <XCircle size={13} className="text-red-500 shrink-0" />
+                      ) : r.status === 'warnings' ? (
+                        <AlertTriangle size={13} className="text-amber-500 shrink-0" />
+                      ) : (
+                        <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                      )}
+                      <span className="truncate">{store?.storeName ?? r.storeId}</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{mkt}</span>
+                      <span className="ml-auto shrink-0">
+                        {r.status === 'blocked' ? 'Will fail' : r.status === 'warnings' ? 'Ready, with notes' : 'Ready'}
+                      </span>
+                    </p>
+                    {r.listing && (
+                      <p className="text-slate-600 dark:text-slate-300">
+                        {r.listing.price != null && (
+                          <span className="font-mono">
+                            {r.listing.currency ?? ''} {r.listing.price.toFixed(2)}
+                          </span>
+                        )}
+                        {r.listing.title ? <> · {r.listing.title}</> : null}
+                        {otherVersion && (
+                          <span className="block text-[11px] text-blue-600 dark:text-blue-300">
+                            Uses this SKU&apos;s {mkt} version, not the one you opened.
+                          </span>
+                        )}
+                      </p>
+                    )}
+                    {r.errors.length > 0 && (
+                      <ul className="list-disc pl-4 text-red-700 dark:text-red-300">
+                        {r.errors.map((e) => <li key={e}>{e}</li>)}
+                      </ul>
+                    )}
+                    {r.warnings.length > 0 && (
+                      <ul className="list-disc pl-4 text-amber-700 dark:text-amber-300">
+                        {r.warnings.map((w) => <li key={w}>{w}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
+          {mode === 'single' && selected.size > 0 && (
+            <button
+              onClick={() => { void handleCheck(); }}
+              disabled={checking || storeScopeLoading || !organizationId}
+              className="mr-auto px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 flex items-center gap-1.5"
+              title="Runs the same checks and listing build as the publish job, per store, without sending anything to eBay"
+            >
+              {checking ? <Loader2 size={13} className="animate-spin" /> : <SearchCheck size={13} />}
+              Check before publishing
+            </button>
+          )}
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 transition-colors"

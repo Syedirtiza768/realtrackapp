@@ -64,7 +64,7 @@ describe('EbayListingValidationService', () => {
     resolveVertical: jest.Mock;
     buildPublishProjection: jest.Mock;
   };
-  let publishResolver: { resolve: jest.Mock };
+  let publishResolver: { resolve: jest.Mock; resolveForMarketplace: jest.Mock };
   let marketplaceConfig: { get: jest.Mock };
 
   const baseParams = {
@@ -87,7 +87,11 @@ describe('EbayListingValidationService', () => {
     inventoryApi = {
       ensureMerchantLocation: jest.fn().mockResolvedValue('loc-1'),
     };
-    publishResolver = { resolve: jest.fn().mockResolvedValue(mockSnapshot()) };
+    const resolve = jest.fn().mockResolvedValue(mockSnapshot());
+    publishResolver = {
+      resolve,
+      resolveForMarketplace: jest.fn((ref: string) => resolve(ref)),
+    };
     marketplaceConfig = {
       get: jest.fn().mockReturnValue({
         requiresLocalizedDescription: false,

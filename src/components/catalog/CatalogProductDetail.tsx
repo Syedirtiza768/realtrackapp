@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Send, Save, Loader2, Store as StoreIcon, Globe, CheckCircle2, XCircle, AlertTriangle, Pencil, GripVertical, X, Image as ImageIcon, History, RefreshCw } from 'lucide-react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Send, Save, Loader2, Store as StoreIcon, Globe, AlertTriangle, Pencil, GripVertical, X, Image as ImageIcon, History, RefreshCw } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable';
@@ -8,19 +8,19 @@ import { CSS } from '@dnd-kit/utilities';
 import { fetchWithAuth } from '../../lib/authApi';
 import { buildEbayPreview } from '../../lib/listingPreviewMapper';
 import { getStoresByChannel, getStoreProfiles } from '../../lib/multiStoreApi';
-import { publishToEbay, type PublishResult } from '../../lib/publishApi';
 import { getAllImageUrls } from '../../lib/listingsApi';
 import type { UploadedImage } from '../../lib/storageApi';
 import OptimizedImage from '../ui/OptimizedImage';
 import ImageUploadZone from '../listings/ImageUploadZone';
 import ImageZoom from '../ui/ImageZoom';
-import ProfileSelectors from './ProfileSelectors';
-import { EMPTY_PROFILE_SELECTION, defaultProfileSelection, type ProfileSelection } from './profileUtils';
 import type { EbayListing } from '../../lib/ebayFileExchangeParser';
-import { CONDITION_MAP, conditionLabel, type ListingDetail } from '../../types/search';
+import { CONDITION_MAP, conditionLabel, type ListingDetail, type SearchItem } from '../../types/search';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { Store } from '../../types/multiStore';
 import { EbayListingPreview } from '../preview/EbayPreviewPage';
+import PublishModal, { type PublishStartParams } from '../channels/PublishModal';
+import PublishProgressPanel, { type PublishJob } from './PublishProgressPanel';
+import { useAuth } from '../auth/AuthContext';
 
 /* ── Category suggestion helper ──────────────────────────── */
 
@@ -209,16 +209,23 @@ export default function CatalogProductDetail() {
   const { has: hasPermission } = usePermissions();
   const canEditListing = hasPermission('listings.update');
   const canEditCatalog = hasPermission('catalog.update');
+  const canPublish = hasPermission('ebay.publish');
+  const { activeOrganizationId } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  /** Store whose policy lists the edit form offers (not a publish target). */
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
   const [editMode, setEditMode] = useState(false);
   const [editedFields, setEditedFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveConflict, setSaveConflict] = useState(false);
-  const [publishState, setPublishState] = useState<'idle' | 'publishing' | 'success' | 'failed'>('idle');
-  const [publishError, setPublishError] = useState<string | null>(null);
-  const [publishResult, setPublishResult] = useState<PublishResult | null>(null);
-  const [profiles, setProfiles] = useState<ProfileSelection>(EMPTY_PROFILE_SELECTION);
+  // Publishing (Phase 3 slice 4): the one Publish dialog, then one durable job.
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishStoreIds, setPublishStoreIds] = useState<string[]>([]);
+  const [publishJob, setPublishJob] = useState<PublishJob | null>(null);
+  const [categoryDraft, setCategoryDraft] = useState('');
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const { data, isLoading } = useListingDetail(id!);
   const listing = data?.listing;
@@ -315,9 +322,9 @@ export default function CatalogProductDetail() {
   }, [catalogProduct?.id, localImages, qc, id, sku]);
 
   const { data: mktData, isLoading: mktLoading } = useMarketplaceListings(sku ?? null);
-  const { data: stores = [], isLoading: storesLoading } = useEligibleStores();
+  const { data: stores = [] } = useEligibleStores();
 
-  // Fetch available profiles when a store is selected
+  // Policy lists for the edit form, from the chosen store
   const { data: storeProfiles } = useQuery({
     queryKey: ['store-profiles', selectedStoreId],
     queryFn: () => getStoreProfiles(selectedStoreId),
@@ -344,50 +351,49 @@ export default function CatalogProductDetail() {
     return mktData?.listings?.[selectedMktTab] ?? listing ?? null;
   }, [mktData, selectedMktTab, listing]);
 
-  // Initialize override category from listing, reset on store change
-  const [overrideCategoryId, setOverrideCategoryId] = useState('');
-  const [categorySearch, setCategorySearch] = useState('');
-  useEffect(() => {
-    const init = listing?.categoryId || catalogProduct?.categoryId || currentListing?.categoryId || '';
-    setOverrideCategoryId(init);
-    setCategorySearch('');
-  }, [listing?.categoryId, catalogProduct?.categoryId, currentListing?.categoryId, selectedStoreId]);
 
   // Auto-fetch category suggestions when category is missing
-  const searchTerm = listing?.categoryName || catalogProduct?.categoryName || currentListing?.categoryName || listing?.title || '';
+  // Suggestions for the open version when it has no category of its own. They
+  // come from eBay's US (Motors) category tree, so only the US version gets them.
+  const searchTerm = currentListing?.categoryName || listing?.categoryName || catalogProduct?.categoryName || currentListing?.title || listing?.title || '';
   const { data: categorySuggestions = [] } = useQuery({
     queryKey: ['category-suggestions', searchTerm],
     queryFn: () => fetchCategorySuggestions(searchTerm),
-    enabled: !listing?.categoryId && !catalogProduct?.categoryId && !currentListing?.categoryId && searchTerm.length > 0,
+    enabled: selectedMktTab === 'US' && !currentListing?.categoryId && searchTerm.length > 0,
     staleTime: 300_000,
   });
 
-  // Resolve selected store object
-  const selectedStore = useMemo<Store | null>(() => {
-    if (!selectedStoreId) return null;
-    return stores.find((s) => s.id === selectedStoreId) ?? null;
-  }, [stores, selectedStoreId]);
-
-  // Initialize profiles when storeProfiles or store changes
+  // The edit form's policy lists come from a store on the open tab's
+  // marketplace; the user can pick another in the edit banner.
   useEffect(() => {
-    if (!storeProfiles || !selectedStore) {
-      setProfiles(EMPTY_PROFILE_SELECTION);
-      return;
-    }
-    const listingProfiles = listing ? {
-      shippingProfileName: listing.shippingProfileName ?? null,
-      returnProfileName: listing.returnProfileName ?? null,
-      paymentProfileName: listing.paymentProfileName ?? null,
-    } : null;
-    setProfiles(defaultProfileSelection(storeProfiles, selectedStore, listingProfiles));
-  }, [storeProfiles, selectedStore, listing]);
+    if (!stores.length) return;
+    setSelectedStoreId((prev) => {
+      const current = stores.find((s) => s.id === prev);
+      const tabOf = (store: Store) => marketplaceIdToTab(store.marketplaceLabel ?? store.ebayMarketplaceId);
+      if (current && tabOf(current) === selectedMktTab) return prev;
+      return (stores.find((s) => tabOf(s) === selectedMktTab) ?? current ?? stores[0]).id;
+    });
+  }, [stores, selectedMktTab]);
 
-  // Derive active marketplace tab from store (used for profiles / publish), but
-  // the preview/edit tab is controlled independently via selectedMktTab.
-  const storeMktTab = useMemo<string>(() => {
-    if (!selectedStore) return 'US';
-    return marketplaceIdToTab(selectedStore.marketplaceLabel ?? selectedStore.ebayMarketplaceId);
-  }, [selectedStore]);
+  // The version's eBay category (per marketplace: category ids differ by site).
+  useEffect(() => {
+    setCategoryDraft(currentListing?.categoryId ?? '');
+    setCategoryError(null);
+  }, [currentListing?.id, currentListing?.categoryId]);
+
+  // ?publish=1 (old eBay wizard URL, PIM "Validate for eBay") opens the dialog.
+  useEffect(() => {
+    if (searchParams.get('publish') !== '1' || !currentListing) return;
+    const storeId = searchParams.get('storeId');
+    setPublishStoreIds(storeId ? [storeId] : []);
+    if (canPublish) setPublishOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('publish');
+    next.delete('storeId');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, currentListing, canPublish]);
+
+
 
   // The marketplace context shown in the preview header (derived from the tab)
   const previewMarketplace = selectedMktTab;
@@ -398,16 +404,61 @@ export default function CatalogProductDetail() {
     return buildEbayPreview(currentListing, mktData?.catalogProduct ?? catalogProduct ?? null);
   }, [currentListing, mktData, catalogProduct]);
 
-  // Validation
-  const validationErrors = useMemo<string[]>(() => {
-    const errors: string[] = [];
-    if (!selectedStore) errors.push('No store selected');
-    if (!currentListing?.title) errors.push('Missing title');
-    if (!currentListing?.startPrice) errors.push('Missing price');
-    if (!currentListing?.quantity) errors.push('Missing quantity');
-    if (!getAllImageUrls(currentListing?.itemPhotoUrl).length) errors.push('No images');
-    return errors;
-  }, [selectedStore, currentListing]);
+  // Gaps that will stop a publish; the dialog's check reports the rest.
+  const publishGaps = useMemo<string[]>(() => {
+    const gaps: string[] = [];
+    if (!currentListing?.title) gaps.push('Missing title');
+    if (!currentListing?.startPrice) gaps.push('Missing price');
+    if (!currentListing?.quantity) gaps.push('Missing quantity');
+    if (!currentListing?.categoryId) gaps.push('No eBay category');
+    if (!getAllImageUrls(currentListing?.itemPhotoUrl).length) gaps.push('No images');
+    return gaps;
+  }, [currentListing]);
+
+  const publishListing = useMemo<SearchItem | null>(
+    () => (currentListing ? ({ ...currentListing } as unknown as SearchItem) : null),
+    [currentListing],
+  );
+
+  const handlePublishStart = useCallback((params: PublishStartParams) => {
+    setPublishOpen(false);
+    setPublishJob({
+      id: `pub-${Date.now()}`,
+      organizationId: params.organizationId,
+      storeOrganizationIds: params.storeOrganizationIds,
+      listingIds: params.listingIds,
+      listingNames: params.listingNames,
+      stores: params.stores,
+      profiles: params.profiles,
+    });
+  }, []);
+
+  const handleSaveCategory = async () => {
+    if (!currentListing) return;
+    const value = categoryDraft.trim();
+    if (!/^\d{1,10}$/.test(value)) {
+      setCategoryError('Enter an eBay category number, e.g. 33637.');
+      return;
+    }
+    setCategorySaving(true);
+    setCategoryError(null);
+    try {
+      await fetchWithAuth(`/api/listings/${currentListing.id}/product`, {
+        method: 'PATCH',
+        body: JSON.stringify({ version: currentListing.version, listing: { categoryId: value } }),
+      });
+      qc.invalidateQueries({ queryKey: ['listing', id] });
+      qc.invalidateQueries({ queryKey: ['marketplace-listings', sku] });
+    } catch (err) {
+      setCategoryError(
+        (err as { status?: number }).status === 409
+          ? 'This version changed since the page loaded. Reload it, then set the category again.'
+          : err instanceof Error ? err.message : 'Could not save the category',
+      );
+    } finally {
+      setCategorySaving(false);
+    }
+  };
 
   // Track inline edit field changes
   const handleFieldChange = (field: string, value: string) => {
@@ -503,47 +554,6 @@ export default function CatalogProductDetail() {
   const hasUnsavedEdits = editMode && Object.keys(editedFields).length > 0;
   const editedConditionId = editedFields.conditionId ?? currentListing?.conditionId ?? '';
 
-  const handlePublish = async () => {
-    if (!selectedStore || !currentListing || !id) return;
-    setPublishState('publishing');
-    setPublishError(null);
-    setPublishResult(null);
-
-    try {
-      const res = await publishToEbay({
-        listingId: id,
-        storeIds: [selectedStore.id],
-        sku: currentListing.customLabelSku ?? id,
-        title: currentListing.title ?? '',
-        description: currentListing.description ?? '',
-        categoryId: overrideCategoryId || currentListing.categoryId || '',
-        condition: currentListing.conditionId ?? '3000',
-        price: parseFloat(currentListing.startPrice ?? '0'),
-        quantity: parseInt(currentListing.quantity ?? '0', 10),
-        imageUrls: getAllImageUrls(currentListing.itemPhotoUrl),
-        aspects: {},
-        fulfillmentPolicyId: profiles.fulfillmentPolicyId ?? selectedStore.fulfillmentPolicyId ?? undefined,
-        paymentPolicyId: profiles.paymentPolicyId ?? selectedStore.paymentPolicyId ?? undefined,
-        returnPolicyId: profiles.returnPolicyId ?? selectedStore.returnPolicyId ?? undefined,
-        merchantLocationKey: selectedStore.locationKey ?? undefined,
-        requestedFulfillmentPolicyName: profiles.shippingProfileName || undefined,
-        requestedReturnPolicyName: profiles.returnProfileName || undefined,
-        requestedPaymentPolicyName: profiles.paymentProfileName || undefined,
-      });
-
-      const first = res?.[0];
-      if (first?.success) {
-        setPublishState('success');
-        setPublishResult(first);
-      } else {
-        setPublishState('failed');
-        setPublishError(first?.error ?? 'Publish failed');
-      }
-    } catch (err: unknown) {
-      setPublishState('failed');
-      setPublishError(err instanceof Error ? err.message : 'Unknown error');
-    }
-  };
 
   if (isLoading) {
     return (
@@ -593,6 +603,14 @@ export default function CatalogProductDetail() {
         )}
       </div>
 
+      {publishJob && (
+        <PublishProgressPanel
+          key={publishJob.id}
+          job={publishJob}
+          onDismiss={() => setPublishJob(null)}
+        />
+      )}
+
       <div className="flex gap-4">
         <div className="flex-1 min-w-0">
           {/* Marketplace tab switcher + Edit toggle */}
@@ -603,12 +621,7 @@ export default function CatalogProductDetail() {
                   key={mkt}
                   disabled={hasUnsavedEdits && mkt !== selectedMktTab}
                   title={hasUnsavedEdits && mkt !== selectedMktTab ? `Save or cancel your ${selectedMktTab} edits first` : `${mkt} version`}
-                  onClick={() => {
-                    setSelectedMktTab(mkt);
-                    setPublishState('idle');
-                    setPublishError(null);
-                    setPublishResult(null);
-                  }}
+                  onClick={() => setSelectedMktTab(mkt)}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     selectedMktTab === mkt
                       ? 'bg-blue-600 text-white shadow-sm'
@@ -648,16 +661,6 @@ export default function CatalogProductDetail() {
             </div>
           ) : preview ? (
             <>
-              {selectedStore && !editMode && (
-                <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50">
-                  <StoreIcon size={14} className="text-blue-400" />
-                  <span className="text-sm text-slate-700 dark:text-slate-200 font-medium">{selectedStore.storeName}</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300">
-                    <Globe size={10} />
-                    {marketplaceBadge(selectedStore.marketplaceLabel ?? selectedStore.ebayMarketplaceId)}
-                  </span>
-                </div>
-              )}
               {editMode && (
                 <div className="mb-3 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/20 px-3 py-2.5 space-y-2">
                   <p className="text-xs text-slate-700 dark:text-slate-300">
@@ -684,6 +687,23 @@ export default function CatalogProductDetail() {
                       ))}
                     </select>
                   </label>
+                  {stores.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                      Policy lists from
+                      <select
+                        value={selectedStoreId}
+                        onChange={(e) => setSelectedStoreId(e.target.value)}
+                        className="bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
+                        title="Which store's shipping, return and payment policies the policy fields offer"
+                      >
+                        {stores.map((store) => (
+                          <option key={store.id} value={store.id}>
+                            {store.storeName} ({marketplaceBadge(store.marketplaceLabel ?? store.ebayMarketplaceId)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
               )}
               <EbayListingPreview
@@ -743,27 +763,10 @@ export default function CatalogProductDetail() {
           ) : (
             <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-8 text-center text-slate-500 dark:text-slate-400">
               <StoreIcon size={32} className="mx-auto mb-3 text-slate-400 dark:text-slate-600" />
-              <p className="text-sm">Select a store from the sidebar to preview and publish</p>
+              <p className="text-sm">No listing data to preview</p>
             </div>
           )}
 
-          {/* Publish result */}
-          {publishState === 'success' && publishResult && (
-            <div className="mt-3 flex items-center gap-2 px-4 py-3 rounded-lg border border-emerald-800/60 bg-emerald-950/20 text-sm">
-              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-              <span className="text-emerald-300">
-                Published to {selectedStore?.storeName}
-                {publishResult.offerId ? ` (Offer: ${publishResult.offerId})` : ''}
-                {publishResult.listingId ? ` · Listing: ${publishResult.listingId}` : ''}
-              </span>
-            </div>
-          )}
-          {publishState === 'failed' && (
-            <div className="mt-3 flex items-center gap-2 px-4 py-3 rounded-lg border border-red-800/60 bg-red-950/20 text-sm">
-              <XCircle size={16} className="text-red-400 shrink-0" />
-              <span className="text-red-300">{publishError || 'Publish failed'}</span>
-            </div>
-          )}
         </div>
 
         {/* Right sidebar */}
@@ -824,71 +827,42 @@ export default function CatalogProductDetail() {
           </div>
 
           <div className="rounded-lg border border-slate-200 dark:border-slate-700/50 bg-white dark:bg-transparent p-4 space-y-3">
-            {/* Store Selector */}
-            <div>
-              <label className="text-xs text-slate-600 dark:text-slate-400 font-medium uppercase tracking-wider mb-1.5 block">
-                Target Store
-              </label>
-              {storesLoading ? (
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-2">
-                  <Loader2 size={12} className="animate-spin" />
-                  Loading stores...
-                </div>
-              ) : stores.length === 0 ? (
-                <div className="text-xs text-amber-400 py-1">
-                  No eligible eBay stores found. Connect a store via Settings → Integrations.
-                </div>
-              ) : (
-                <select
-                  value={selectedStoreId}
-                  onChange={(e) => {
-                    setSelectedStoreId(e.target.value);
-                    setPublishState('idle');
-                    setPublishError(null);
-                    setPublishResult(null);
-                  }}
-                  className="w-full bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded px-2 py-2 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                >
-                  <option value="">— Select a store —</option>
-                  {stores.map((store) => {
-                    const badge = marketplaceBadge(store.marketplaceLabel ?? store.ebayMarketplaceId);
-                    return (
-                      <option key={store.id} value={store.id}>
-                        {store.storeName} ({badge})
-                      </option>
-                    );
-                  })}
-                </select>
-              )}
-            </div>
-
-            {/* Profiles from selected store / listing override */}
-            {selectedStore && (
-              <div className="space-y-2 border-t border-slate-200/30 dark:border-slate-700/30 pt-3">
-                <ProfileSelectors
-                  profiles={storeProfiles}
-                  loading={false}
-                  storeLabel={selectedStore.storeName}
-                  value={profiles}
-                  onChange={setProfiles}
-                />
-              </div>
-            )}
-
-            {/* Validation warnings */}
-            {selectedStore && validationErrors.length > 0 && publishState === 'idle' && (
-              <div className="border border-amber-800/60 bg-amber-950/30 rounded-lg p-3 flex items-start gap-2">
-                <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-[10px] text-amber-300 font-medium">Validation</p>
-                  <ul className="text-[10px] text-amber-400/70 mt-0.5 list-disc pl-3">
-                    {validationErrors.map((e) => (
-                      <li key={e}>{e}</li>
-                    ))}
+            {/* Publish (Phase 3 slice 4): the one Publish dialog, for the version on the open tab */}
+            <div className="space-y-2">
+              <p className="text-xs text-slate-600 dark:text-slate-400 font-medium uppercase tracking-wider">
+                Publish to eBay
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Publishes the {selectedMktTab} version. A store on another marketplace gets that marketplace&apos;s
+                version of this SKU when there is one; otherwise the price is converted to the store&apos;s currency.
+              </p>
+              {publishGaps.length > 0 && (
+                <div className="border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 rounded-lg p-2.5 flex items-start gap-2">
+                  <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                  <ul className="text-[11px] text-amber-700 dark:text-amber-300 list-disc pl-3">
+                    {publishGaps.map((g) => <li key={g}>{g}</li>)}
                   </ul>
                 </div>
-              </div>
-            )}
+              )}
+              <button
+                onClick={() => { setPublishStoreIds([]); setPublishOpen(true); }}
+                disabled={!canPublish || !currentListing || hasUnsavedEdits}
+                title={
+                  !canPublish
+                    ? 'Publishing needs the eBay publish permission'
+                    : hasUnsavedEdits
+                      ? `Save or cancel your ${selectedMktTab} edits first`
+                      : `Choose stores, check and publish the ${selectedMktTab} version`
+                }
+                className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+              >
+                <Send size={14} />
+                Publish {selectedMktTab} version…
+              </button>
+              {hasUnsavedEdits && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Save or cancel your edits before publishing.</p>
+              )}
+            </div>
 
             {/* Listing info */}
             <div className="border-t border-slate-200/30 dark:border-slate-700/30 pt-3 space-y-2">
@@ -898,7 +872,7 @@ export default function CatalogProductDetail() {
               </div>
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Marketplace</p>
-                <p className="text-sm text-slate-700 dark:text-slate-200">{selectedStore ? storeMktTab : '—'}</p>
+                <p className="text-sm text-slate-700 dark:text-slate-200">{selectedMktTab}</p>
               </div>
               {listing.sourceFileName && (
                 <div>
@@ -918,72 +892,62 @@ export default function CatalogProductDetail() {
               )}
             </div>
 
-            {/* Category ID override */}
-            {selectedStore && (
-              <div className="border-t border-slate-200/30 dark:border-slate-700/30 pt-3">
-                <label className="text-xs text-slate-600 dark:text-slate-400 font-medium uppercase tracking-wider mb-1.5 block">
-                  eBay Category ID
-                </label>
-                <div className="relative">
+            {/* eBay category of this version (category ids differ per eBay site) */}
+            <div className="border-t border-slate-200/30 dark:border-slate-700/30 pt-3 space-y-1.5">
+              <label htmlFor="version-category" className="text-xs text-slate-600 dark:text-slate-400 font-medium uppercase tracking-wider block">
+                eBay category ({selectedMktTab})
+              </label>
+              {canEditListing ? (
+                <div className="flex gap-1.5">
                   <input
+                    id="version-category"
                     type="text"
-                    value={overrideCategoryId}
-                    onChange={(e) => setOverrideCategoryId(e.target.value)}
-                    placeholder={currentListing?.categoryId || categorySuggestions[0]?.id || 'e.g. 80764'}
-                    className="w-full bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded px-2 py-2 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                    list="category-suggestions"
+                    inputMode="numeric"
+                    value={categoryDraft}
+                    onChange={(e) => setCategoryDraft(e.target.value)}
+                    placeholder={categorySuggestions[0]?.id || 'e.g. 33637'}
+                    className="min-w-0 flex-1 bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50"
                   />
-                  {categorySuggestions.length > 0 && (
-                    <datalist id="category-suggestions">
-                      {categorySuggestions.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name} ({s.id})</option>
-                      ))}
-                    </datalist>
-                  )}
+                  <button
+                    onClick={() => { void handleSaveCategory(); }}
+                    disabled={categorySaving || categoryDraft.trim() === (currentListing?.categoryId ?? '')}
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40"
+                  >
+                    {categorySaving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                    Save
+                  </button>
                 </div>
-                {!overrideCategoryId && !currentListing?.categoryId && (
-                  <div className="mt-1.5 space-y-1">
-                    {categorySuggestions.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {categorySuggestions.slice(0, 4).map((s) => (
-                          <button
-                            key={s.id}
-                            onClick={() => setOverrideCategoryId(s.id)}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/50 hover:bg-blue-600/30 text-slate-300 hover:text-blue-300 transition-colors"
-                          >
-                            {s.name} ({s.id})
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[10px] text-amber-400">Required before publishing. Enter an eBay category ID.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Publish Button */}
-            <button
-              onClick={handlePublish}
-              disabled={!selectedStore || publishState === 'publishing'}
-              className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
-            >
-              {publishState === 'publishing' ? (
-                <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Send size={14} />
+                <p className="text-sm text-slate-700 dark:text-slate-200">{currentListing?.categoryId || 'Not set'}</p>
               )}
-              {publishState === 'publishing'
-                ? `Publishing to ${selectedStore?.storeName ?? '...'}`
-                : selectedStore
-                  ? `Publish to ${selectedStore.storeName}`
-                  : 'Select a store to publish'}
-            </button>
-
+              {canEditListing && !currentListing?.categoryId && categorySuggestions.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {categorySuggestions.slice(0, 4).map((sug) => (
+                    <button
+                      key={sug.id}
+                      onClick={() => setCategoryDraft(sug.id)}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/50 hover:bg-blue-100 dark:hover:bg-blue-600/30 text-slate-600 dark:text-slate-300"
+                    >
+                      {sug.name} ({sug.id})
+                    </button>
+                  ))}
+                </div>
+              )}
+              {categoryError && <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{categoryError}</p>}
+            </div>
           </div>
         </div>
       </div>
+
+      <PublishModal
+        mode="single"
+        organizationId={activeOrganizationId}
+        listing={publishListing ?? ({ id: id ?? '', title: null, customLabelSku: null } as SearchItem)}
+        open={publishOpen && !!publishListing}
+        initialStoreIds={publishStoreIds}
+        onClose={() => setPublishOpen(false)}
+        onPublishStart={handlePublishStart}
+      />
 
       {zoomIndex !== null && (
         <ImageZoom

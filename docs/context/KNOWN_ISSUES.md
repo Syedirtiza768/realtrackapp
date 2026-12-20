@@ -375,13 +375,32 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Tried:** trigram GIN indexes do not help at a 0.15 threshold (~25k candidate rows to recheck).
 - **Options:** raise the threshold, or move fuzzy matching to `word_similarity` (`<%`, as PIM does). Both change which listings a search finds, so they need an owner decision.
 
-### R31: Product editor publish sends the opened row's id on every marketplace tab
+### R35: AU / DE listings published from US rows at the US-dollar number
+
+**Type**: Pricing (found while building slice 4)
+**Found**: 2026-12-20
+- **What:** until slice 4 the durable publish job sent the selected row's price to every store unconverted (only GB was converted).
+- **Prod, 60 days to 2026-12-20 (successful targets):**
+  - 591 US rows to eBay AU, 2026-12-12 to 12-14, at the US-dollar number: ~35% under the ×1.55 AU rule.
+  - 1,416 US rows to eBay DE, 2026-12-07 to 12-17: ~9% over the ×0.92 DE rule.
+  - 288 AU rows to eBay US, 2026-10-27 to 12-08, with the AU title (channel prices have changed since for most).
+- **Fixed going forward** by slice 4 (D6). The listings already live keep their prices until someone reprices them; check them live (Browse / GetItem) before changing anything.
+
+### R34: Direct single-item publish endpoints have no app caller since slice 4
+
+**Type**: Dead code
+**Found**: 2026-12-20
+- **Endpoints:** `POST /api/channels/ebay/publish`, `/publish-batch` and `/publish-by-listings`. The app now publishes only through `POST /api/ebay/listings/publish-bulk`.
+- **Before removing:** check prod access logs and other callers (MCP tools, PartsBazar360, scripts) the way slice 3f-3 did.
+
+### R31: Product editor publish sends the opened row's id on every marketplace tab — RESOLVED 2026-12-20
 
 **Type**: Data integrity (slice 4)
 **Found**: 2026-12-20, building Phase 3 slice 3e
 - **What:** `CatalogProductDetail.handlePublish` sends `listingId: id`, the row the page was opened with (usually the US version), while the title, description and price come from the tab shown.
 - **Effect:** publishing from the AU tab can stamp the AU item id on the US row. This is how 339 AU rows came to carry US item ids, cleared 2026-12-20 with backup `au_item_clear_backup_20261220`.
 - **Fix:** slice 4 (one Publish dialog) should publish the tab's own listing id.
+- **Resolved (slice 4):** the editor opens the Publish dialog with the open tab's row, and the job picks each store's own marketplace row (D6), so the item id lands on the row that was published.
 
 ### R32: Backend editor endpoints have no UI caller since slice 3e — RESOLVED 2026-12-19
 

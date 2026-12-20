@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter as Router, Routes, Route, Outlet, Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet, Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Shell from './components/layout/Shell';
 import { AuthProvider, useAuth } from './components/auth/AuthContext';
@@ -19,6 +19,18 @@ import AutoPartsStockLayout from './components/stock/AutoPartsStockLayout';
 function RedirectToProductEditor() {
   const { id } = useParams<{ id: string }>();
   return <Navigate to={id ? `/auto-parts/catalog/products/${encodeURIComponent(id)}` : '/auto-parts/catalog'} replace />;
+}
+
+/** The old eBay publish wizard (retired in Phase 3 slice 4, 2026-12-20) opens
+ *  the product editor with the one Publish dialog, keeping a ?storeId= pick. */
+function RedirectToPublishDialog() {
+  const { productId } = useParams<{ productId: string }>();
+  const [search] = useSearchParams();
+  if (!productId) return <Navigate to="/auto-parts/catalog" replace />;
+  const next = new URLSearchParams({ publish: '1' });
+  const storeId = search.get('storeId');
+  if (storeId) next.set('storeId', storeId);
+  return <Navigate to={`/auto-parts/catalog/products/${encodeURIComponent(productId)}?${next}`} replace />;
 }
 
 // Every route screen is a separate chunk so a visit downloads only the code it renders.
@@ -43,7 +55,6 @@ const MyStorePage = lazy(() => import('./components/virtual-stores/MyStorePage')
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
 const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/CatalogMotorsFiltersPage'));
-const EbayPublishWizardPage = lazy(() => import('./components/catalog/EbayPublishWizardPage'));
 const CatalogProductDetail = lazy(() => import('./components/catalog/CatalogProductDetail'));
 const OrdersPage = lazy(() => import('./components/orders/OrdersPage'));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage'));
@@ -167,7 +178,8 @@ function AutoPartsRoutes() {
         <Route path="pim" element={protect('pim.view', <ProductDataLayout><PimPage /></ProductDataLayout>)} />
         <Route path="catalog/motors-filters" element={protect('catalog.view', <ProductDataLayout><CatalogMotorsFiltersPage /></ProductDataLayout>)} />
         <Route path="catalog/products/:id" element={protect('catalog.view', <CatalogProductDetail />)} />
-        <Route path="catalog/products/:productId/publish/ebay" element={protect('ebay.publish', <EbayPublishWizardPage />)} />
+        {/* The eBay publish wizard became the product editor's Publish dialog (Phase 3 slice 4). */}
+        <Route path="catalog/products/:productId/publish/ebay" element={<RedirectToPublishDialog />} />
         {/* The Inventory workbench became Catalog's Intake view (Phase 3 slice 3f). */}
         <Route path="inventory" element={<Navigate to="/auto-parts/catalog?view=intake" replace />} />
         <Route path="inventory/:id/edit" element={<RedirectToProductEditor />} />

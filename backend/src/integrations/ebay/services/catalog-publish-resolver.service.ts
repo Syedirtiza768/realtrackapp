@@ -2,6 +2,10 @@ import type { ProductVertical } from '../../../verticals/vertical.types.js';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  marketplaceKeyForEbay,
+  normaliseMarketplace,
+} from '../../../listings/utils/marketplace-price.js';
 import { CatalogProduct } from '../../../catalog-import/entities/catalog-product.entity.js';
 import { ListingRecord } from '../../../listings/listing-record.entity.js';
 import { ImageAsset } from '../../../storage/entities/image-asset.entity.js';
@@ -39,6 +43,12 @@ export interface CatalogPublishSnapshot {
   mpn: string | null;
   partType: string | null;
   price: number | null;
+  /**
+   * Marketplace whose currency `price` is in: the listing row's marketplace
+   * (US / AU / DE) when the price came from the row, `US` when it came from
+   * the catalogue's US-dollar base price.
+   */
+  priceMarketplace?: string;
   quantity: number | null;
   categoryId: string | null;
   conditionId: string | null;
@@ -171,6 +181,13 @@ export class CatalogPublishResolverService {
       ? listingSku || catalogSku
       : catalogSku || listingSku;
 
+    const listingPrice = listingRecord?.startPriceNum ?? null;
+    const catalogPrice =
+      catalogProduct?.price != null ? Number(catalogProduct.price) : null;
+    const priceFromListing = resolvedFromListingId
+      ? listingPrice != null
+      : catalogPrice == null && listingPrice != null;
+
     const snapshot: CatalogPublishSnapshot = {
       catalogProductId: catalogProduct!.id,
       listingRecordId: listingRecord?.id ?? null,
@@ -197,10 +214,10 @@ export class CatalogPublishResolverService {
         listingRecord?.cType,
         catalogProduct?.partType,
       ),
-      price: preferListing(
-        listingRecord?.startPriceNum,
-        catalogProduct?.price != null ? Number(catalogProduct.price) : null,
-      ),
+      price: preferListing(listingPrice, catalogPrice),
+      priceMarketplace: priceFromListing
+        ? normaliseMarketplace(listingRecord?.marketplace)
+        : 'US',
       quantity: preferListing(
         listingRecord?.quantityNum,
         catalogProduct?.quantity,
@@ -225,6 +242,86 @@ export class CatalogPublishResolverService {
       warnings,
       fromListingRecord: resolvedFromListingId,
     };
+  }
+
+  /**
+   * Resolve the publish source for one target marketplace.
+   *
+   * Owner decision D6 (Phase 3 slice 4, 2026-12-20): an auto-parts SKU keeps
+   * one listing row per marketplace (US / AU / DE), each with its own title
+   * and description and its price in that marketplace's currency. Publishing
+   * to a store on another marketplace uses the SKU's row for that marketplace
+   * when one exists, so an AU store gets the AU row and its AUD price instead
+   * of a copy of whichever row was selected. Without such a row the selected
+   * source is kept; the listing builder then converts its price.
+   *
+   * Fashion and Business & Industrial are left as they are: their rows carry
+   * no marketplace and their publish flows choose their own source.
+   */
+  async resolveForMarketplace(
+    productRefId: string,
+    marketplaceId: string,
+  ): Promise<ResolvedCatalogPublishSource | null> {
+    const resolved = await this.resolve(productRefId);
+    if (!resolved) return null;
+
+    const vertical = resolved.snapshot.vertical ?? null;
+    if (vertical && vertical !== 'automotive') return resolved;
+
+    const target = marketplaceKeyForEbay(marketplaceId);
+    const row = resolved.listingRecord;
+    const current =
+      resolved.fromListingRecord && row
+        ? normaliseMarketplace(row.marketplace)
+        : 'US';
+    if (current === target) return resolved;
+
+    const sku =
+      row?.customLabelSku?.trim() || resolved.catalogProduct?.sku?.trim();
+    if (!sku) return resolved;
+
+    const sibling = await this.findMarketplaceRow(
+      sku,
+      target,
+      row?.organizationId ?? resolved.catalogProduct?.organizationId ?? null,
+    );
+    if (!sibling || sibling.id === row?.id) return resolved;
+
+    const swapped = await this.resolve(sibling.id);
+    if (!swapped) return resolved;
+    swapped.warnings.push(
+      `Publishing the SKU's ${target} version (listing ${sibling.id}) to this ${target} store`,
+    );
+    return swapped;
+  }
+
+  /** The SKU's live (not deleted) auto-parts row for one marketplace key. */
+  private async findMarketplaceRow(
+    sku: string,
+    marketplaceKey: string,
+    organizationId: string | null,
+  ): Promise<{ id: string } | null> {
+    const qb = this.listingRepo
+      .createQueryBuilder('l')
+      .select(['l.id'])
+      .where('l.customLabelSku = :sku', { sku })
+      .andWhere("(l.vertical IS NULL OR l.vertical = 'automotive')")
+      .andWhere('l.organizationId IS NOT DISTINCT FROM :org', {
+        org: organizationId,
+      });
+    if (marketplaceKey === 'US') {
+      qb.andWhere(
+        "(l.marketplace IS NULL OR upper(regexp_replace(l.marketplace, '^EBAY_', '')) IN ('', 'US'))",
+      );
+    } else {
+      qb.andWhere("upper(regexp_replace(l.marketplace, '^EBAY_', '')) = :mkt", {
+        mkt: marketplaceKey,
+      });
+    }
+    return qb
+      .orderBy('l.publishedAt', 'DESC', 'NULLS LAST')
+      .addOrderBy('l.updatedAt', 'DESC')
+      .getOne();
   }
 
   private async resolveImageUrls(

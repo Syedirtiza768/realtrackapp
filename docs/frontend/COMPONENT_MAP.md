@@ -115,7 +115,7 @@ src/components/
 │   ├── TeamBadge.tsx
 │   ├── ListingStatusCell.tsx
 │   ├── CatalogBulkEditPanel.tsx  # bulk price / category / status in Catalog (replaced BulkActionsPage 2026-12-19)
-│   ├── EbayPublishWizardPage.tsx
+│   ├── (EbayPublishWizardPage.tsx removed 2026-12-20, slice 4: the Publish dialog replaces it)
 │   └── PublishProgressPanel.tsx  # Inline publish progress + results (replaces modal publishing steps)
 ├── catalog-import/     # Catalog import
 │   ├── CatalogImportDashboard.tsx

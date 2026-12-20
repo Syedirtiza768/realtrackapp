@@ -171,7 +171,7 @@ export default function PimDraftBatches({ org, storeId, skus }: { org: string; s
             </li>)}</ul>
           </>}
         </section>}
-        {has('ebay.publish') && <Link className={link} to={`/auto-parts/catalog/products/${draft.id}/publish/ebay?storeId=${storeId}`}>Validate against selected store</Link>}
+        {has('ebay.publish') && <Link className={link} to={`/auto-parts/catalog/products/${draft.id}?publish=1&storeId=${encodeURIComponent(storeId)}`}>Validate against selected store</Link>}
         <label className="block font-medium">Review notes
           <textarea className={field} rows={4} value={note} disabled={!canEdit || busy} maxLength={1200}
             placeholder="Record price evidence, first-photo findings or why this SKU should be excluded." onChange={(event) => setNote(event.target.value)} />
