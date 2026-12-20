@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Catalog: Published rows get a visible Publish button (unreleased)
+## 2026-12-20 — Catalog: Published rows get a visible Publish button (released 2026-12-20: main `d94b6aff`; frontend `pubbtn-d94b6aff-20261220` 16:18 UTC)
 
 - **Problem:** after the "Published" panel went live (16:11 UTC) the user still could not see how to publish a part that is live elsewhere: the badge looked the same as before and nothing marked it as clickable.
 - **Change:** published rows show a separate **Publish** button next to the badge that opens the Publish dialog directly; the badge gets a ▾ and still opens the "where it is live" panel (`ListingStatusCell`, `CatalogTable`).

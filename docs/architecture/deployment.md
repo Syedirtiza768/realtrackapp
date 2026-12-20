@@ -1,6 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Catalog "Published" panel (2026-12-20 16:08 / 16:11 UTC, PR #99, main `3b814a54`) — current backend and frontend
+## Publish button on Published rows (2026-12-20 16:18 UTC, PR #101, main `d94b6aff`) — current frontend
+
+**Frontend `pubbtn-d94b6aff-20261220`** (switched 16:18:43 UTC) = `liveon-3b814a54-20261220` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78, #80, #81, #82, #89, #99) plus PR #101's `src` diff (`3b814a54..d94b6aff`).
+- **Rebuild check:** the live source rebuilt to the same 189 asset names as the running image. With #101: 189 assets, the row Publish button and the live-on panel present, Automatic-policies text kept, no wizard chunk, `nginx -t` passes, config differs only in the image line.
+- **Smoke:** `/`, `/auto-parts/catalog`, `/api/health` and the new `CatalogManager` chunk return 200; the served page loads entry `index-CvySemEg.js`.
+
+**Release dir:** `/home/ubuntu/realtrackapp-pubbtn-d94b6aff-20261220/` (`rollback-frontend.sh` → `liveon-3b814a54-20261220`). Backend unchanged (`liveon-3b814a54-20261220`).
+
+## Catalog "Published" panel (2026-12-20 16:08 / 16:11 UTC, PR #99, main `3b814a54`) — current backend; frontend superseded by pubbtn-d94b6aff
 
 **Backend `liveon-3b814a54-20261220`** (switched 16:08:04 UTC, healthy) = `bandall-91b805b8-20261220` image + 3 files: `published-listings.service` (`.js`, `.js.map`) from the build, and `published-listings.dto.js` = **the live file plus only the new `sku` field**. main's built DTO also carries the liveness-pass `trading` field (PR #58), which is not on prod, so it was not shipped.
 - **Image:** 2,416 dist files (unchanged); `app.module` loads; the service has the `sku` filter; `{ sku, storeSlug: 'all', status: 'active' }` validates with whitelist + forbidNonWhitelisted; no `trading` in the DTO.
