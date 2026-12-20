@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Whole-SKU Catalog search (2026-12-20 15:16 UTC, PR #94, main `5f61a685`) — current backend
+## Weight band across all policies (2026-12-20 15:44 UTC, PR #96, main `91b805b8`) — current backend
+
+**Backend `bandall-91b805b8-20261220`** (switched 15:44:38 UTC, healthy) = `skufast-5f61a685-20261220` image + 2 compiled files: `shipping-weight-band.util` (`.js`, `.js.map`).
+- **Overlay check:** the live file differs from the new build only by the PR #96 change.
+- **Image:** 2,416 dist files (unchanged); `app.module` loads; a 10 KG profile picks the 9.5–10.5 KG band over a lone 9 KG same-family band.
+- **Config:** image line only; required env present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 15:44:03 with no job active, switched, resumed 15:44:39.
+- **Prod check (read-only, Southern Cross's 22 real AU shipping policies):** 10 KG → "Salvage Speedpak shipping policy - 9.5 to 10.5 KG" (AUD 138), 3 KG → "2.1 to 4 KG" (AUD 84), 15 KG → "14 to 15 KG", 2 KG → "0.1 to 2 KG Copy", 40 KG blocked. Automotive catalogue: 2,714 exact, 42,462 band, 1,300 too heavy, 2,436 no weight (store default). `/api/health` 200; no backend errors.
+
+**Release dir:** `/home/ubuntu/realtrackapp-bandall-91b805b8-20261220/` (`rollback.sh` → backend `skufast-5f61a685-20261220`). Frontend unchanged (`polauto-2a563ace-20261220`).
+
+## Whole-SKU Catalog search (2026-12-20 15:16 UTC, PR #94, main `5f61a685`) — backend superseded by bandall-91b805b8
 
 **Backend `skufast-5f61a685-20261220`** (switched 15:16:11 UTC, healthy) = `retdef-0bc0a9ca-20261220` image + 9 compiled files: `listings/search.service` and the new `listings/utils/sku-fast-path` and migration `1794100000000-ListingRecordsLowerSkuIndex` (`.js`, `.js.map`, `.d.ts` each).
 - **Overlay check:** the live `search.service.js` differs from the new build only by the PR #94 change.
