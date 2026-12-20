@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Catalog search: a whole SKU is looked up directly (unreleased)
+## 2026-12-20 — Catalog search: a whole SKU is looked up directly (released 2026-12-20: main `5f61a685`; backend `skufast-5f61a685-20261220` 15:16 UTC; index built 15:15 UTC)
 
 - **Bug:** a typed Catalog search compares the text with every listing's title and SKU by fuzzy (trigram) similarity, which reads all ~102k `listing_records` rows, and the page sends three such requests per search (list, filter counts, suggestions). On 2026-12-20 a search for BMW-X5-4619-EN-H took 42 s (list), 41 s (counts) and 19 s (suggestions) while the server was short of CPU, so the list still showed the previous results when the user clicked Publish.
 - **Fix:** when the query is one token that is exactly an existing SKU (any listing not deleted), `SearchService.search`, `dynamicFacets` and `suggest` match only that SKU and SKUs that start with it (`listings/utils/sku-fast-path.ts`). New index `idx_listing_records_lower_sku` on `lower("customLabelSku") text_pattern_ops` (migration `1794100000000-ListingRecordsLowerSkuIndex`, `CONCURRENTLY`) serves the check and the match. Free text and partial SKUs keep the fuzzy search.
