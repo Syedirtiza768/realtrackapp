@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (not released)
+
+- **Cause:** every publish to K. Southern Cross Auto Parts - AU failed with eBay 21917327 "invalid shipping policy" (1,844 targets, 2026-12-12 to 12-14).
+  - Its EBAY_AU default policies (`ebay_account_marketplaces`) were three ids copied from VW & RR's US account on 2026-07-20 (`250508275026` shipping, `245659297026` payment, `250507997026` return), which eBay rejects on that account.
+  - Parts could not use their own shipping profile either: Omni matched names exactly, and Southern Cross only has eBay's renamed copies ("BLAP shipping policy 3 KG / 7DC5 / AE / Free/0d / A / 0F3FC0").
+- **Code (`ListingBuilderService`, new `shipping-weight-band.util.ts`):** when a part's shipping profile is not on the account by name, the account's **nearest weight band at or above** the part's weight is used. The band is read from the policy name (e.g. "3 KG", "2.1 to 4 KG", "1-1.99kg"), preferring the same family ("BLAP shipping policy …"). The chosen policy's own name is passed to the eBay call.
+  - A part heavier than every band on the account is **blocked** with a clear message instead of using a default (owner decision).
+  - A profile with no weight in its name (e.g. "Flat: ExpeditedShippingFromOutsideUS $29.00") still uses the account default, as before.
+  - Applies to every store; stores whose policy names match exactly are unchanged.
+- **Data (prod, after deploy):** Southern Cross's EBAY_AU defaults set to its own policies. Shipping becomes "BLAP shipping policy 3 KG / 7DC5 …" (AUD 70.79, the commonest band). Payment becomes "Salvage Auto Parts payment Policy". Return becomes "Salvage Auto Parts Return Policy (Free Domestic, Paid Intl)".
+
 ## 2026-12-20 — R35 data fix: AU / DE listings repriced on eBay (no code change)
 
 - **What:** before slice 4, publishing sent a US row's US-dollar price to eBay AU and DE stores unconverted (KNOWN_ISSUES R35). With the owner's yes, the listings still live at the wrong price were revised on eBay to the shared USD base converted by the D1 rates (`listings/utils/marketplace-price.ts`).
