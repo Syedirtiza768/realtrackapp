@@ -400,7 +400,19 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - B: 83 on K. Salvage Dismantlers - DE lowered to ×0.92 (EUR 24,145.81 → 22,214.08);
   - D: 3 on Parts Bazar 360 (eBay US) lowered from the AU ×1.55 number to the USD base (USD 1,193.44 → 769.97).
   - Backup and per-item result: prod table `r35_price_backup_20261220` (old price, target, live price after). Undo = revise each `item_id` back to `old_price`.
-- **Left as they are (not the conversion bug):** 231 DE listings someone repriced to 87.99 after publish (USD base 93.99, rule 86.47), and 178 US listings on BLACKLINEAUTOPARTS / Salvage Auto Parts at a flat 93.99 whatever the SKU's base. These were older US listings that an AU-row publish revised; they may still carry the AU title. Both are owner questions, not part of R35.
+- **US flat 93.99 (owner's yes, 2026-12-20):** 178 older US listings on BLACKLINEAUTOPARTS (134) and Salvage Auto Parts (44) that an AU-row publish had revised sat at a flat 93.99 whatever the SKU's base. All lowered to the USD base (USD 16,730.22 → 11,845.78) and read back at target; same backup table, group `E`.
+  - 77 were Trading listings (`ReviseFixedPriceItem`).
+  - 101 BLACKLINE listings are Inventory API listings (Trading answers 21919474). `bulk_update_price_quantity` set the offer price but the live listing stayed at 93.99; re-saving each offer unchanged with `PUT /sell/inventory/v1/offer/{offerId}` revised the listing. Each offer was saved before (server `/home/ubuntu/r35-20261220/offers_backup/`), and all 100 re-saved listings kept their title. See R36.
+  - They may still carry the AU title (not checked).
+- **Left as they are:** 231 DE listings someone repriced to 87.99 after publish (USD base 93.99, rule 86.47).
+
+### R36: Inventory API bulk price update did not reach live BLACKLINE listings
+
+**Type**: eBay sync (found during the R35 repricing)
+**Found**: 2026-12-20
+- **What:** for 101 Inventory API listings on BLACKLINEAUTOPARTS, `POST /sell/inventory/v1/bulk_update_price_quantity` returned 200 per offer and the offer showed the new price, but GetSellerList and Browse still showed the old listing price 5+ minutes later. 4 of those offers already had a different price from their listing before the run. `PUT /offer/{offerId}` with the same offer revised the listing within a minute.
+- **Why it matters:** `EbayInventoryApiService.bulkUpdatePriceQuantity` is what the cross-store sale sync (`orders/cross-store-sale-sync.service.ts`), stock sync (`stock/channel-stock-sync.service.ts`), published-listings actions and `ebay-publish.service.ts` use. If quantity updates also stop at the offer, a sold item can stay buyable on other stores.
+- **Not yet known:** whether quantity behaves the same, whether other stores are affected, and why (eBay gives no error). Check one listing's quantity after a bulk update before relying on it.
 
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 

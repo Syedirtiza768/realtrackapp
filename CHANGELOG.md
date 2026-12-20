@@ -16,6 +16,7 @@
 - **What:** before slice 4, publishing sent a US row's US-dollar price to eBay AU and DE stores unconverted (KNOWN_ISSUES R35). With the owner's yes, the listings still live at the wrong price were revised on eBay to the shared USD base converted by the D1 rates (`listings/utils/marketplace-price.ts`).
 - **Done:** 285 listings, each read live first and back afterwards: 199 on outbackprecisionspecialists AUS (×1.55), 83 on K. Salvage Dismantlers - DE (×0.92), 3 on Parts Bazar 360 eBay US (AU number back to the USD base). 1,083 of the affected listings had already ended on eBay and were not touched.
 - **Backup:** prod table `r35_price_backup_20261220`.
+- **Later the same day (owner's yes):** 178 older US listings on BLACKLINEAUTOPARTS and Salvage Auto Parts at a flat 93.99 were lowered to the USD base (USD 16,730.22 → 11,845.78), all verified live. 101 of them are Inventory API listings that only took the price when the offer was re-saved (`PUT /offer`); `bulk_update_price_quantity` left them unchanged (new KNOWN_ISSUES R36).
 
 ## 2026-12-20 — Phase 3 slice 4: one Publish dialog for Auto Parts (released 2026-12-20: main `ce652323`; backend `p3s4-ce652323-20261220` 04:10 UTC, frontend `p3s4-ce652323-20261220` 04:14 UTC)
 
