@@ -97,7 +97,7 @@ describe('shipping weight bands', () => {
     });
   });
 
-  it('uses the nearest band up within the same family', () => {
+  it('uses the nearest band up, the same family winning a tie', () => {
     expect(
       pickNearestWeightBandPolicy('BLAP shipping policy 10 KG', southernCross),
     ).toMatchObject({ kind: 'band', policy: { ebayPolicyId: 'p15' } });
@@ -119,6 +119,90 @@ describe('shipping weight bands', () => {
         southernCross,
       ),
     ).toMatchObject({ kind: 'band', bandKg: 2 });
+  });
+
+  // The account's real AU list after it deleted most BLAP bands (eBay, 2026-12-20 15:38 UTC).
+  const southernCrossAfter = [
+    { ebayPolicyId: '262105791017', name: 'Shipping Policy 0.1 - 2KG' },
+    {
+      ebayPolicyId: '262106324017',
+      name: 'Salvage Speedpak shipping policy - 0.1 to 2 KG Copy',
+    },
+    {
+      ebayPolicyId: '262105806017',
+      name: 'Salvage Speedpak shipping policy - 2.1 to 4KG',
+    },
+    { ebayPolicyId: '265482794017', name: 'BLAP shipping policy 9 KG' },
+    {
+      ebayPolicyId: '262105823017',
+      name: 'Salvage Speedpak shipping policy - 9.5 to 10.5 KG',
+    },
+    {
+      ebayPolicyId: '262106200017',
+      name: 'Salvage Speedpak shipping policy - 11 to 12 KG',
+    },
+    {
+      ebayPolicyId: '262106228017',
+      name: 'Salvage Speedpak shipping policy - 14 to 15 KG',
+    },
+    {
+      ebayPolicyId: '262106436017',
+      name: 'Salvage Speedpak shipping policy - 29 to 30 KG',
+    },
+    { ebayPolicyId: '262105900017', name: '$1000 Shipping Policy' },
+  ];
+
+  it('looks past a family that has no band heavy enough', () => {
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 10 KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({
+      kind: 'band',
+      bandKg: 10.5,
+      policy: { ebayPolicyId: '262105823017' },
+    });
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 15KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({
+      kind: 'band',
+      bandKg: 15,
+      policy: { ebayPolicyId: '262106228017' },
+    });
+  });
+
+  it('does not send a light part on a heavier same-family band', () => {
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 2 KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({ kind: 'band', bandKg: 2 });
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 3 KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({ kind: 'band', policy: { ebayPolicyId: '262105806017' } });
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 9 KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({ kind: 'band', policy: { ebayPolicyId: '265482794017' } });
+  });
+
+  it('is too heavy only above every band on the account', () => {
+    expect(
+      pickNearestWeightBandPolicy(
+        'BLAP shipping policy 40 KG',
+        southernCrossAfter,
+      ),
+    ).toMatchObject({ kind: 'too_heavy', heaviestKg: 30 });
   });
 
   it('refuses a part heavier than every band', () => {

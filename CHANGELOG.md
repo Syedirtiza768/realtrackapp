@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 — Shipping weight band: the part's own policy family only breaks ties (unreleased)
+
+- **Bug:** `pickNearestWeightBandPolicy` searched only the requested profile's own name family ("BLAP shipping policy …") whenever the account had any policy of that family. K. Southern Cross Auto Parts - AU deleted all but one of its BLAP bands on eBay on 2026-12-20 (9 KG kept), so after a re-sync every part over 9 KG would have been blocked as too heavy and 2–3 KG parts sent on the 9 KG policy (AUD 153.70).
+- **Fix:** the smallest band at or above the part's weight across all the account's weight-banded policies; the same family only wins between bands of equal weight. Too heavy now means heavier than every band on the account.
+- **Data (prod, Southern Cross EBAY_AU, 15:38 UTC; backups `sc_au_policy_backup2_20261220`, `sc_au_mp_backup2_20261220`):** a test publish of BMW-X5-4619-EN-H at 15:28 UTC failed with eBay 21917327 because Omni's policy copy (synced 00:01 UTC) still held 17 shipping policies eBay no longer has, including the 15 KG band used and the 3 KG store default set at 07:49. Re-synced from eBay's Account API (39 → 22 shipping, 2 payment, 4 return unchanged) and default shipping set to 262105806017 "Salvage Speedpak shipping policy - 2.1 to 4KG" (AUD 70, owner choice).
+- **Tests:** `shipping-weight-band.util.spec.ts` (3 new, on the account's real list; they fail on the old rule); `npx jest src/integrations/ebay` 223/223.
+
 ## 2026-12-20 — Catalog search: a whole SKU is looked up directly (released 2026-12-20: main `5f61a685`; backend `skufast-5f61a685-20261220` 15:16 UTC; index built 15:15 UTC)
 
 - **Bug:** a typed Catalog search compares the text with every listing's title and SKU by fuzzy (trigram) similarity, which reads all ~102k `listing_records` rows, and the page sends three such requests per search (list, filter counts, suggestions). On 2026-12-20 a search for BMW-X5-4619-EN-H took 42 s (list), 41 s (counts) and 19 s (suggestions) while the server was short of CPU, so the list still showed the previous results when the user clicked Publish.

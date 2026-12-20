@@ -48,9 +48,15 @@ export function policyNameFamily(name: string): string {
 }
 
 /**
- * The policy for a requested shipping profile by weight band. Prefers the
- * requested profile's own family (e.g. other "BLAP shipping policy" bands);
- * uses every weight-banded policy when the account has none of that family.
+ * The policy for a requested shipping profile by weight band: the smallest
+ * band at or above the part's weight across every weight-banded policy on
+ * the account. Among bands of the same weight, the requested profile's own
+ * family wins (e.g. "BLAP shipping policy"), then the name.
+ *
+ * The family is only a tie-break (2026-12-20): Southern Cross deleted most of
+ * its "BLAP shipping policy" bands that day and kept one (9 KG), and limiting
+ * the pick to that family made every part over 9 KG "too heavy" and sent
+ * 2 KG parts on the 9 KG policy.
  * Returns null when the requested name or the account's policies carry no weight.
  */
 export function pickNearestWeightBandPolicy<T extends WeightBandPolicy>(
@@ -59,23 +65,24 @@ export function pickNearestWeightBandPolicy<T extends WeightBandPolicy>(
 ): WeightBandPick<T> | null {
   const weightKg = weightKgFromPolicyName(requestedName);
   if (weightKg == null) return null;
+  const family = policyNameFamily(requestedName);
   const banded = policies
     .map((policy) => ({
       policy,
       bandKg: weightKgFromPolicyName(policy.name),
-      family: policyNameFamily(policy.name),
+      sameFamily: policyNameFamily(policy.name) === family,
     }))
     .filter(
-      (row): row is { policy: T; bandKg: number; family: string } =>
+      (row): row is { policy: T; bandKg: number; sameFamily: boolean } =>
         row.bandKg != null,
     );
   if (!banded.length) return null;
 
-  const family = policyNameFamily(requestedName);
-  const sameFamily = banded.filter((row) => row.family === family);
-  const pool = sameFamily.length ? sameFamily : banded;
-  const byBand = [...pool].sort(
-    (a, b) => a.bandKg - b.bandKg || a.policy.name.localeCompare(b.policy.name),
+  const byBand = [...banded].sort(
+    (a, b) =>
+      a.bandKg - b.bandKg ||
+      Number(b.sameFamily) - Number(a.sameFamily) ||
+      a.policy.name.localeCompare(b.policy.name),
   );
   const fit = byBand.find((row) => row.bandKg + 1e-9 >= weightKg);
   if (fit)
