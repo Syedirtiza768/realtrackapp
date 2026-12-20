@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-19 — Phase 3 slice 3f-3: retire the workbench list and editor endpoints (not released)
+
+- **Removed backend routes** (they now answer 404; `GET /api/inventory/listings` answers 400 because the path falls through to `GET :listingId`):
+  - `GET /api/inventory/listings` and `/listings/facets`;
+  - `GET /api/inventory/filters/{brands,makes,models,categories}`;
+  - `DELETE /api/inventory/listings/:listingId` and `POST /api/inventory/listings/bulk-delete`;
+  - `GET/PUT /api/inventory/:id/editor` and `POST /api/inventory/:id/publish`.
+- **Removed backend code:**
+  - `InventoryEditorController`, `InventoryEditorService` and `InventoryPublishService`;
+  - the workbench service's list, facets, filter-value and delete methods with their helpers (the service is 1,029 lines shorter);
+  - `InventoryListingsQueryDto` and its sort constants.
+- **Removed frontend code:** the unused `src/lib/inventoryPublishApi.ts`. It had no importer, so the shipped bundle does not change.
+- **Why it is safe:**
+  - Catalog's Intake view (3f-2) replaced the list, and the 3e editor replaced the editor.
+  - Prod logs over the 14 days before removal: list 93 and facets 94 calls, all from the old Workbench page and none after the Intake view went live. Every other removed route: 0.
+  - Closes KNOWN_ISSUES R32.
+- **Kept:** the detail, image, enrichment, part-lookup, send-to-catalog/pipeline and stock-ledger routes.
+- **`inventory.delete`:** stays in the permission registry but no longer guards a route.
+- **Checked:**
+  - Backend typecheck and frontend typecheck.
+  - Inventory and listings tests: 77 passed. Full backend jest: no new failures (the same 6 suites fail on main).
+  - **Boot test against prod's schema:** the app starts and maps 27 inventory routes, none of the retired ones; each retired route answers 404/400; the detail route and `GET /api/listings/search?origin=add_part&include=intake` still answer.
+
 ## 2026-12-19 — Phase 3 slice 3f-2: Catalog's Intake view replaces the Workbench tab (released 20:26 UTC: main `4acb2d78`, frontend `p3s3f2-4acb2d78-20261219`)
 
 - **One list:** Catalog has two views, **All products** and **Intake** (`/auto-parts/catalog?view=intake`). Intake lists parts entered with Add part, with the Workbench's columns:

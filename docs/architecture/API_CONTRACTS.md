@@ -546,13 +546,18 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 
 **Base**: `/api/inventory` | `inventory.*`
 
+> **Retired 2026-12-19 (Phase 3 slice 3f-3):** these routes now answer 404. Catalog's Intake view lists and filters these rows through `GET /api/listings/search` (`origin=add_part&include=intake`), and deletes go through `/api/listings`.
+> - `GET /api/inventory/listings` (now 400: the path falls through to `GET :listingId`) and `GET /api/inventory/listings/facets`;
+> - `GET /api/inventory/filters/{brands,makes,models,categories}`;
+> - `DELETE /api/inventory/listings/:listingId` and `POST /api/inventory/listings/bulk-delete`;
+> - `GET/PUT /api/inventory/:id/editor` and `POST /api/inventory/:id/publish` (`InventoryEditorController`, `InventoryEditorService`, `InventoryPublishService`).
+>
+> **Traffic on prod over the 14 days before removal:** list 93 calls and facets 94, all from the old Workbench page and none after the Intake view went live. Every other route here: 0. Per-listing routes keep the organization/vertical/store scope from slice 3a.
+
 | Method | Path | Description | Permission |
 |--------|------|-------------|------------|
-| GET | `/api/inventory/listings` | List workbench parts — one row per SKU, limited (since 2026-12-19) to the user's organizations, the automotive vertical and their stores like the Catalog list; every per-listing `/api/inventory` route answers 404 for a listing outside that scope (`InventoryAccessService`) (`page`, `limit`, `status`, `search`, `missingImages`, `dateAddedFrom`, `dateAddedTo`, `brand`, `make`, `model`, `category`). Photo identity failures with 2+ attached images report `needs_review`; missing-photo failures remain `failed` with `failureClass: needs_data`. | inventory.view |
 | GET | `/api/inventory/listings/:listingId/detail` | Full part detail for modal (fitments, US/AU/DE variants, pipeline job, enrichmentStage, failureReason, failureClass) | inventory.view |
 | GET | `/api/inventory/listings/:listingId/enrichment-status` | Poll enrichment progress — returns `{ status, stage }`; a photo identity mismatch with 2+ saved images reports `needs_review`. | inventory.view |
-| DELETE | `/api/inventory/listings/:listingId` | Soft-delete inventory listing | inventory.delete |
-| POST | `/api/inventory/listings/bulk-delete` | Soft-delete multiple inventory listings (`{ ids }`) | inventory.delete |
 | PATCH | `/api/inventory/listings/:listingId/images` | Attach uploaded photo URLs to a draft listing; at least two photos queue enrichment (unless `autoEnrich: false`, which the Catalog detail panel sends), and new photos can rerun completed enrichment. Since 2026-12-19 the photo list is also written to `catalog_products.imageUrls` and every other version of the SKU. | listings.update |
 | PATCH | `/api/inventory/listings/:listingId/images/reorder` | Reorder or remove the complete image URL array for an automotive listing; the first image is primary | listings.update |
 | POST | `/api/inventory/part-lookup` | Fetch details for one listing; Add Part requires 2+ photos, reads private S3 images into bounded vision inputs, ignores stale `cType` prompt hints, requires the supplied MPN in visible label text plus complete label/overall coverage, fails closed when evidence is inconclusive, and syncs successful photo identity fields and normalized title to its CatalogProduct | inventory.enrich |
@@ -564,10 +569,6 @@ Full integration guide: `docs/integrations/partsbazar360-trading-enrichment.md`
 | POST | `/api/inventory/part-lookup/bulk` | Fetch details for multiple listings using photo-first lookup and exact-MPN/vehicle-make checks | inventory.enrich |
 | POST | `/api/inventory/inline-enrich` | Enqueue photo-first inline enrichment when at least two photos are present. New image evidence can rerun a completed job. Failed validation preserves photo-derived identity and leaves the draft for review. | inventory.enrich |
 | POST | `/api/inventory/send-to-catalog` | **Send to catalog:** Create or update `CatalogProduct` records from enriched listing data (title, brand, price, images, fitments) | inventory.enrich |
-| GET | `/api/inventory/filters/brands` | Distinct brand values (`cBrand`) for filter dropdown | inventory.view |
-| GET | `/api/inventory/filters/makes` | Distinct extracted make values for filter dropdown | inventory.view |
-| GET | `/api/inventory/filters/models?make=X` | Distinct extracted model values, optionally filtered by make | inventory.view |
-| GET | `/api/inventory/filters/categories` | Distinct category names for filter dropdown | inventory.view |
 | GET | `/api/inventory/:listingId` | Get inventory ledger for a listing | inventory.view |
 | POST | `/api/inventory/:listingId/adjust` | Adjust quantity | inventory.adjust |
 | POST | `/api/inventory/:listingId/allocations` | Per-store allocation | inventory.allocate |

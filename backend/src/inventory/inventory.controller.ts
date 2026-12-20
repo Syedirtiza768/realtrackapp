@@ -3,7 +3,6 @@ import {
   Get,
   Post,
   Patch,
-  Delete,
   Body,
   Param,
   Query,
@@ -26,7 +25,6 @@ import {
   InventoryEventsQueryDto,
 } from './dto/inventory.dto.js';
 import {
-  InventoryListingsQueryDto,
   InventoryPartLookupDto,
   InventoryBulkPartLookupDto,
   InventoryEnrichDto,
@@ -52,7 +50,11 @@ export class InventoryController {
     private readonly access: InventoryAccessService,
   ) {}
 
-  /* ── Workbench (must be registered before :listingId routes) ── */
+  /* ── Workbench (must be registered before :listingId routes) ──
+   * The workbench list, its facets, filter values and its two delete routes
+   * were retired in Phase 3 slice 3f-3 (2026-12-19): Catalog's Intake view
+   * lists these rows through GET /api/listings/search, and deletes go through
+   * /api/listings. */
 
   @Get('listings/:listingId/enrichment-status')
   @RequirePermissions('inventory.view')
@@ -68,38 +70,6 @@ export class InventoryController {
     return this.autoTrigger.queryStatusWithStage(listingId);
   }
 
-  @Get('listings')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({ summary: 'List catalog listings for inventory workbench' })
-  listWorkbenchListings(
-    @Query() query: InventoryListingsQueryDto,
-    @CurrentUser() user: User,
-  ) {
-    return this.workbench.listListings(query, user);
-  }
-
-  @Get('listings/facets')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({ summary: 'Dynamic facet counts for inventory filters' })
-  listFacets(
-    @Query() query: InventoryListingsQueryDto,
-    @CurrentUser() user: User,
-  ) {
-    return this.workbench.listFacets(query, user);
-  }
-
-  @Post('listings/bulk-delete')
-  @RequirePermissions('inventory.delete')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Soft-delete multiple inventory listings' })
-  async bulkSoftDeleteListings(
-    @Body() body: { ids: string[] },
-    @CurrentUser() user: User,
-  ) {
-    await this.access.assertAccessible(body.ids ?? [], user);
-    return this.workbench.bulkSoftDeleteListings(body.ids ?? []);
-  }
-
   @Get('listings/:listingId/detail')
   @RequirePermissions('inventory.view')
   @ApiOperation({ summary: 'Full part detail for inventory workbench modal' })
@@ -109,21 +79,6 @@ export class InventoryController {
   ) {
     await this.access.assertAccessible(listingId, user);
     return this.workbench.getListingDetail(listingId);
-  }
-
-  @Delete('listings/:listingId')
-  @RequirePermissions('inventory.delete')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary:
-      'Soft-delete an inventory listing (recoverable via listings restore)',
-  })
-  async softDeleteListing(
-    @Param('listingId', ParseUUIDPipe) listingId: string,
-    @CurrentUser() user: User,
-  ) {
-    await this.access.assertAccessible(listingId, user);
-    return this.workbench.softDeleteListing(listingId);
   }
 
   @Patch('listings/:listingId/images')
@@ -277,43 +232,6 @@ export class InventoryController {
     await this.access.assertAccessible(listingId, user);
     const reset = await this.retryService.overridePermanentFailure(listingId);
     return { listingId, reset };
-  }
-
-  /* ── Filter metadata ───────────────────────────────────── */
-
-  @Get('filters/brands')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({ summary: 'Distinct brand values from listing records' })
-  getFilterBrands(@CurrentUser() user: User) {
-    return this.workbench.getFilterBrands(user);
-  }
-
-  @Get('filters/makes')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({
-    summary: 'Distinct extracted make values from listing records',
-  })
-  getFilterMakes(@CurrentUser() user: User) {
-    return this.workbench.getFilterMakes(user);
-  }
-
-  @Get('filters/models')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({
-    summary: 'Distinct extracted model values, optionally filtered by make',
-  })
-  getFilterModels(
-    @CurrentUser() user: User,
-    @Query('make') make?: string,
-  ) {
-    return this.workbench.getFilterModels(make, user);
-  }
-
-  @Get('filters/categories')
-  @RequirePermissions('inventory.view')
-  @ApiOperation({ summary: 'Distinct category names from listing records' })
-  getFilterCategories(@CurrentUser() user: User) {
-    return this.workbench.getFilterCategories(user);
   }
 
   /* ── Send to Catalog ───────────────────────────────────── */
