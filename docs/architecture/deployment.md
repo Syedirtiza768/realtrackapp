@@ -15,7 +15,11 @@
 - **Image:** 189 assets (the `EbayPublishWizardPage` chunk is gone); "Check before publishing" is in `PublishProgressPanel-*.js`; `nginx -t` passes.
 - **Smoke:** `/`, `/auto-parts/catalog`, the old wizard URL (the SPA serves it; the redirect runs in the browser), `/api/health`, the new chunk and `/.well-known/oauth-authorization-server` return 200; no 4xx/5xx in the frontend log.
 
-**Not yet verified:** a real publish through the new dialog. Publish one known SKU to an AU store and read it back with Browse / GetItem.
+**Verified live (2026-12-20 04:26 UTC):** the owner published BLA-18647 (Mercedes-Benz S550 blower motor) from the product editor's US tab to `outbackprecisionspecialists AUS` through the new dialog (check at 04:21, job `1b9f8e51`).
+- The target's note reads "Publishing the SKU's AU version (listing 2f7d43b1…) to this AU store" (D6).
+- eBay AU item `206780430961`, read back with Browse: the AU title ("…Blower Fan Motor A2218380006 OEM Used"), **AUD 92.98** (= US $59.99 × 1.55), category HVAC Blower Motors & Wheels, 12 photos, quantity 1.
+- Omni stored the item id on the AU row only; both US-side rows kept their own item ids. `catalog_products.ebay_item_id` now holds the AU item: it is a last-published-anywhere pointer that both publish paths have always overwritten.
+- Side note: this SKU has two US-side rows (`marketplace = 'US'` and one with no marketplace). The editor's US tab opened the second one, which is why the job's `sourceListingId` is `c538e86d…`.
 
 **Release dir:** `/home/ubuntu/realtrackapp-p3s4-ce652323-20261220/` (`rollback.sh` → backend `p3s3f3-166bf847-20261220`; `rollback-frontend.sh` → frontend `p3s3f2-4acb2d78-20261219`).
 
