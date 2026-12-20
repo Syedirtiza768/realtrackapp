@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20 — R36: eBay offer quantity updates are read back from the listing (not released)
+
+- **Why:** `bulk_update_price_quantity` can answer 200, change the offer, and leave the live listing as it was (KNOWN_ISSUES R36). The cross-store sale sync and the stock push trusted the answer.
+- **Code:** new `setOfferQuantitiesVerified` (`backend/src/channels/ebay/ebay-offer-quantity.util.ts`), used by `CrossStoreSaleSyncService.setQuantity` and `ChannelStockSyncService.push`:
+  - It sends the bulk call (quantity only) and reads every listing back with Trading GetItem.
+  - Where the quantity did not land, it re-saves the offer with `PUT /offer`, then reads the listing back again.
+  - It never re-saves an offer whose price differs from the live price, because that would change the price. The update fails with a clear message instead.
+- **Tests:** new `ebay-offer-quantity.util.spec.ts` and `channel-stock-sync.service.spec.ts`; three Inventory-offer cases added to `cross-store-sale-sync.service.spec.ts`.
+- **Cost:** one or two Trading GetItem calls per offer update (three with a re-save). Stock push is still off.
+- **Not changed:** the price paths still use the bulk call without a read-back.
+
 ## 2026-12-20 — eBay AU listings get fitment: US rows translated to AU vehicle variants (released 2026-12-20: main `eaf67a23`; backend `aufit-eaf67a23-20261220` 17:30 UTC)
 
 - **Bug:** every Omni publish to an eBay AU store went up without vehicle fitment. Omni sends US Motors-style rows (Year, Make, Model, plus Trim/Engine; trimmed to Make/Model/Year by `toCoreCompatibilityPayload`), and eBay AU rejects them all: 21916723 "Specify, at least Make, Model, Variant for each compatibility", then 21917122 "All compatibilities are invalid"; AddItem then retries without fitment. Seen on the Southern Cross AU test listing 820505458013 (82 rows dropped).

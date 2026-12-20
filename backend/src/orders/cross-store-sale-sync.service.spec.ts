@@ -341,6 +341,113 @@ describe('CrossStoreSaleSyncService', () => {
     expect(t.live['200'].quantity - t.live['200'].quantitySold).toBe(9);
   });
 
+  describe('Inventory API copies (R36 read-back)', () => {
+    function offerSetup(opts: { bulkReaches: boolean; livePrice: number }) {
+      const t = setup({
+        line: { sku: 'TAB-497', external_listing_id: '100', quantity: 1 },
+        targets: [
+          target({ id: 'pl-b', ebay_item_id: '200', offer_id: 'off-1' }),
+        ],
+        live: { '200': { quantity: 3, quantitySold: 0 } },
+      });
+      t.service.offerQuantitySleep = async () => undefined;
+      t.trading.getItemDetails.mockImplementation(
+        async (_s: string, id: string) => ({
+          quantity: t.live[id].quantity,
+          quantitySold: t.live[id].quantitySold,
+          listingStatus: 'Active',
+          price: opts.livePrice,
+          currency: 'USD',
+        }),
+      );
+      t.inventory.bulkUpdatePriceQuantity.mockImplementation(
+        async (
+          _s: string,
+          reqs: Array<{
+            offers: Array<{ offerId: string; availableQuantity: number }>;
+          }>,
+        ) => {
+          if (opts.bulkReaches)
+            t.live['200'].quantity = reqs[0].offers[0].availableQuantity;
+          return { responses: [{ offerId: 'off-1', statusCode: 200 }] };
+        },
+      );
+      t.inventory.getOffer.mockResolvedValue({
+        offerId: 'off-1',
+        sku: 'TAB-497',
+        marketplaceId: 'EBAY_MOTORS',
+        format: 'FIXED_PRICE',
+        categoryId: '33615',
+        listingDescription: '<p>d</p>',
+        pricingSummary: { price: { value: '82.99', currency: 'USD' } },
+        listing: { listingId: '200', listingStatus: 'ACTIVE' },
+        status: 'PUBLISHED',
+      });
+      const updateOffer = jest.fn(
+        async (
+          _s: string,
+          _id: string,
+          body: { availableQuantity: number },
+        ) => {
+          t.live['200'].quantity = body.availableQuantity;
+        },
+      );
+      (t.inventory as Record<string, unknown>).updateOffer = updateOffer;
+      return { ...t, updateOffer };
+    }
+
+    it('lowers the offer and confirms it on the live listing', async () => {
+      const t = offerSetup({ bulkReaches: true, livePrice: 82.99 });
+      const [r] = await t.service.syncOrder('order-1');
+      expect(r).toEqual(
+        expect.objectContaining({ action: 'set_quantity', status: 'done' }),
+      );
+      expect(t.inventory.bulkUpdatePriceQuantity).toHaveBeenCalledWith(
+        'store-b',
+        [{ offers: [{ offerId: 'off-1', availableQuantity: 2 }] }],
+      );
+      expect(t.updateOffer).not.toHaveBeenCalled();
+      expect(t.trading.reviseFixedPriceItem).not.toHaveBeenCalled();
+      expect(t.live['200'].quantity).toBe(2);
+    });
+
+    it('re-saves the offer when the bulk update does not reach the listing', async () => {
+      const t = offerSetup({ bulkReaches: false, livePrice: 82.99 });
+      const [r] = await t.service.syncOrder('order-1');
+      expect(r.status).toBe('done');
+      expect(t.updateOffer).toHaveBeenCalledWith(
+        'store-b',
+        'off-1',
+        expect.objectContaining({
+          availableQuantity: 2,
+          pricingSummary: { price: { value: '82.99', currency: 'USD' } },
+        }),
+      );
+      expect(t.trading.reviseFixedPriceItem).not.toHaveBeenCalled();
+      expect(t.live['200'].quantity).toBe(2);
+    });
+
+    it('records a failure rather than move a live price', async () => {
+      const t = offerSetup({ bulkReaches: false, livePrice: 93.99 });
+      // Inventory API listings refuse Trading revises.
+      t.trading.reviseFixedPriceItem.mockRejectedValueOnce(
+        new Error('ReviseFixedPriceItem failed (21919474)'),
+      );
+      await expect(t.service.syncOrder('order-1')).rejects.toThrow(
+        /would change the live price 93.99 to the offer price 82.99.*21919474/,
+      );
+      expect(t.updateOffer).not.toHaveBeenCalled();
+      expect(t.recorded()).toEqual([
+        {
+          targetKey: 'pl-b',
+          status: 'failed',
+          action: 'set_quantity',
+          reason: null,
+        },
+      ]);
+    });
+  });
+
   it('skips copies already ended on eBay and fixes the mirror', async () => {
     const t = setup({
       targets: [target({ id: 'pl-b', ebay_item_id: '200' })],

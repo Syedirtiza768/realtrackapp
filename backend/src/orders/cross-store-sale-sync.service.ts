@@ -6,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { FeatureFlagService } from '../common/feature-flags/feature-flag.service.js';
 import { EbayTradingApiService } from '../channels/ebay/ebay-trading-api.service.js';
 import { EbayInventoryApiService } from '../channels/ebay/ebay-inventory-api.service.js';
+import { setOfferQuantitiesVerified } from '../channels/ebay/ebay-offer-quantity.util.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   CROSS_STORE_SALE_SYNC_FLAG,
@@ -101,6 +102,8 @@ const LIVE_LOOKUP_MEMO_MAX = 2_000;
 @Injectable()
 export class CrossStoreSaleSyncService {
   private readonly logger = new Logger(CrossStoreSaleSyncService.name);
+  /** Wait between offer-quantity read-backs; tests replace it. */
+  offerQuantitySleep?: (ms: number) => Promise<void>;
   /**
    * Successful live SKU lookups per order line, by store. A retried job (one
    * store's lookup or one revise failed) only asks eBay again for the stores
@@ -649,28 +652,49 @@ export class CrossStoreSaleSyncService {
   ): Promise<void> {
     if (t.offer_id) {
       try {
-        const res = await this.inventory.bulkUpdatePriceQuantity(t.store_id, [
-          { offers: [{ offerId: t.offer_id, availableQuantity: remaining }] },
-        ]);
-        const bad = (res?.responses ?? []).filter((x) => x.statusCode >= 400);
-        if (!bad.length) return;
-        if (!t.ebay_item_id)
-          throw new Error(
-            bad
-              .map(
-                (b) =>
-                  b.errors?.map((e) => e.message).join('; ') ||
-                  `HTTP ${b.statusCode}`,
-              )
-              .join(' | '),
-          );
+        // Bulk update, then GetItem read-back; re-saves the offer if the bulk
+        // call did not reach the listing (KNOWN_ISSUES R36).
+        await setOfferQuantitiesVerified(
+          {
+            inventory: this.inventory,
+            trading: this.trading,
+            sleep: this.offerQuantitySleep,
+          },
+          t.store_id,
+          [
+            {
+              offerId: t.offer_id,
+              itemId: t.ebay_item_id,
+              marketplaceId: t.marketplace_id,
+            },
+          ],
+          remaining,
+        );
+        return;
       } catch (err) {
         if (!t.ebay_item_id) throw err;
         this.logger.warn(
           `Offer quantity update ${t.offer_id} failed (${(err as Error).message}); revising item ${t.ebay_item_id} instead`,
         );
+        try {
+          await this.reviseTradingQuantity(t, remaining, quantitySold);
+          return;
+        } catch (tradingErr) {
+          throw new Error(
+            `Offer ${t.offer_id}: ${(err as Error).message}; Trading revise of ${t.ebay_item_id}: ${(tradingErr as Error).message}`,
+          );
+        }
       }
     }
+    await this.reviseTradingQuantity(t, remaining, quantitySold);
+  }
+
+  /** Trading-API listing: ReviseFixedPriceItem, read back and corrected. */
+  private async reviseTradingQuantity(
+    t: TargetRow,
+    remaining: number,
+    quantitySold: number,
+  ): Promise<void> {
     const itemId = t.ebay_item_id as string;
     await this.trading.reviseFixedPriceItem(
       t.store_id,

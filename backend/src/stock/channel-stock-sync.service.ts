@@ -9,6 +9,7 @@ import { FeatureFlagService } from '../common/feature-flags/feature-flag.service
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { EbayInventoryApiService } from '../channels/ebay/ebay-inventory-api.service.js';
 import { EbayTradingApiService } from '../channels/ebay/ebay-trading-api.service.js';
+import { setOfferQuantitiesVerified } from '../channels/ebay/ebay-offer-quantity.util.js';
 import { ChannelSyncStatus } from './entities/index.js';
 import { STOCK_CHANGED_EVENT } from './stock-ledger.service.js';
 import { StockScope } from './stock-access.service.js';
@@ -25,7 +26,7 @@ interface PartsBazarQuantityPush {
 }
 
 export type ChannelTarget =
-  | { kind: 'ebay_offer'; offerId: string; sku: string | null; publishedListingId: string; channelQty: number }
+  | { kind: 'ebay_offer'; offerId: string; sku: string | null; itemId?: string | null; marketplaceId?: string | null; publishedListingId: string; channelQty: number }
   | { kind: 'ebay_item'; itemId: string; marketplaceId: string; publishedListingId: string; channelQty: number }
   | { kind: 'pb360'; connectionId: string; listingId: string; channelQty: number | null };
 
@@ -52,6 +53,8 @@ type SyncRow = { store_id: string; inventory_item_id: string; organization_id: s
 @Injectable()
 export class ChannelStockSyncService {
   private readonly logger = new Logger(ChannelStockSyncService.name);
+  /** Wait between offer-quantity read-backs; tests replace it. */
+  offerQuantitySleep?: (ms: number) => Promise<void>;
 
   constructor(
     private readonly db: DataSource,
@@ -154,7 +157,7 @@ export class ChannelStockSyncService {
     )) as Array<{ id: string; offer_id: string | null; ebay_item_id: string | null; sku: string | null; marketplace_id: string; quantity_available: number }>;
     return rows.flatMap<ChannelTarget>((r) =>
       r.offer_id
-        ? [{ kind: 'ebay_offer', offerId: r.offer_id, sku: r.sku, publishedListingId: r.id, channelQty: r.quantity_available }]
+        ? [{ kind: 'ebay_offer', offerId: r.offer_id, sku: r.sku, itemId: r.ebay_item_id, marketplaceId: r.marketplace_id, publishedListingId: r.id, channelQty: r.quantity_available }]
         : r.ebay_item_id
           ? [{ kind: 'ebay_item', itemId: r.ebay_item_id, marketplaceId: r.marketplace_id, publishedListingId: r.id, channelQty: r.quantity_available }]
           : [],
@@ -231,15 +234,15 @@ export class ChannelStockSyncService {
 
   private async push(storeId: string, targets: ChannelTarget[], qty: number) {
     const offers = targets.filter((t): t is Extract<ChannelTarget, { kind: 'ebay_offer' }> => t.kind === 'ebay_offer');
-    for (let i = 0; i < offers.length; i += 25) {
-      const chunk = offers.slice(i, i + 25);
-      const res = await this.ebayInventory.bulkUpdatePriceQuantity(storeId, [
-        { offers: chunk.map((o) => ({ offerId: o.offerId, availableQuantity: qty })) },
-      ]);
-      const failures = (res?.responses ?? []).filter((x) => x.statusCode >= 400);
-      if (failures.length)
-        throw new Error(failures.map((f) => f.errors?.map((e) => e.message).join('; ') || `HTTP ${f.statusCode}`).join(' | '));
-    }
+    if (offers.length)
+      // Bulk update, then GetItem read-back; re-saves an offer whose listing
+      // did not take the quantity (KNOWN_ISSUES R36). Throws per failed offer.
+      await setOfferQuantitiesVerified(
+        { inventory: this.ebayInventory, trading: this.ebayTrading, sleep: this.offerQuantitySleep },
+        storeId,
+        offers.map((o) => ({ offerId: o.offerId, itemId: o.itemId, marketplaceId: o.marketplaceId })),
+        qty,
+      );
     for (const t of targets) {
       if (t.kind === 'ebay_item') await this.reviseTradingQuantity(storeId, t.itemId, qty, t.marketplaceId);
       if (t.kind === 'pb360') {
