@@ -415,7 +415,55 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 **Found**: 2026-12-20
 - **What:** for 101 Inventory API listings on BLACKLINEAUTOPARTS, `POST /sell/inventory/v1/bulk_update_price_quantity` returned 200 per offer and the offer showed the new price, but GetSellerList and Browse still showed the old listing price 5+ minutes later. 4 of those offers already had a different price from their listing before the run. `PUT /offer/{offerId}` with the same offer revised the listing within a minute.
 - **Why it matters:** `EbayInventoryApiService.bulkUpdatePriceQuantity` is what the cross-store sale sync (`orders/cross-store-sale-sync.service.ts`), stock sync (`stock/channel-stock-sync.service.ts`), published-listings actions and `ebay-publish.service.ts` use. If quantity updates also stop at the offer, a sold item can stay buyable on other stores.
-- **Not yet known:** whether quantity behaves the same, whether other stores are affected, and why (eBay gives no error). Check one listing's quantity after a bulk update before relying on it.
+- **Not yet known (at logging):** whether quantity behaves the same, whether other stores are affected, and why (eBay gives no error). Check one listing's quantity after a bulk update before relying on it.
+- **Numbering:** PR #84 also used R36 (Southern Cross AU shipping, above). This entry keeps R36 because CHANGELOG, memory notes and the R35 record point here.
+
+**Investigation 2026-12-20 (read-only; no eBay writes).** Offers and inventory items read with `GET /offer/{id}` and `GET /inventory_item/{sku}`; live listings read with Trading `GetSellerList` (SKUArray) and confirmed with `GetItem`. Scripts and raw output are on the server in `/home/ubuntu/r36-20261220/` (`cmp.cjs`, `cmp.out`, `gi.out`).
+
+- **Quantity through the bulk call does reach live listings, as far as anyone has used it.**
+  - The only prod use so far: the 2026-12-12 fashion takedown sent `availableQuantity: 0` for 251 offers on Artistic Haul, Primewardrobeusa and The Fashion Story (EBAY_US). 250 went out of stock, read back with `GetItem` that day.
+  - Re-read today: every one still active is at 0 (34 AH, 25 PWUSA, 21 TFS). The rest have ended.
+  - `GetSellerList` showed 1 for 5 PWUSA listings that `GetItem` shows at 0: the known lag on GetSellerList, not drift. Confirm quantity with `GetItem`.
+  - **Untested:** a bulk quantity change on an eBay Motors offer (`EBAY_MOTORS`). That is the marketplace where the price change failed.
+- **Omni's own syncs have never used the bulk call for quantity in production:**
+  - Stock sync: flag `stock_channel_push` is off and no store has `store_stock_policies.push_enabled`. Every `channel_stock_sync_state` row is `shadow`, `no_target` or `pending`.
+  - Cross-store sale sync (`ebay_cross_store_sale_syncs`, 2026-11-20 to 12-20):
+    - All 86 `set_quantity` rows went through Trading `ReviseFixedPriceItem`, with a `GetItem` read-back. Their mirror rows had no `offer_id`.
+    - The 17 `end` rows that had an offer used `withdrawOffer`. A sale that leaves 0 always ends the listing; it never sends quantity 0.
+  - Exposure: about 11,400 mirror rows on Motors stores now carry an `offer_id` (BLACKLINE, Primemotive, Salvage, GMCadi). A partial sale (quantity above 1) of one of those SKUs would take the unverified bulk path in `CrossStoreSaleSyncService.setQuantity`.
+- **Offer price differs from the live price on other stores too.** Random sample of 40 active Inventory listings per store and marketplace; `GetItem` confirmed every mismatch:
+
+  | Store (marketplace) | Active in sample | Offer ≠ live price | Pattern |
+  |---|---|---|---|
+  | GMCadiFordRover4*4 Parts (Motors) | 38 | 24 | live 93.99, offer 69.99–89.99 (one 134.46 vs 94.99) |
+  | Salvage Auto Parts (Motors) | 40 | 20 | live 93.99, offer 79.99–91.99 |
+  | Primemotive (Motors) | 40 | 7 | live 93.99, offer 59–89.48 |
+  | Primewardrobeusa (US) | 40 (12 with an offer price) | 8 of 12 | live = offer × 0.90 |
+  | BLACKLINEAUTOPARTS (Motors and US) | 79 | 0 | the 101 were re-saved by `PUT /offer` today |
+  | Artistic Haul, The Fashion Story (US) | 80 | not comparable | published offers return an empty `pricingSummary` |
+
+  - Rough scale, if the sample holds: about 400 of 663 GMCadi, 700 of 1,431 Salvage and 850 of 4,879 Primemotive offer rows. Not counted in full.
+  - Business & Industrial eBay store was not read: its eBay authorization has expired (reconnect needed).
+  - **The Motors 93.99 listings show the R36 pattern.** The listing went out at 93.99 (mirror price 93.99), and the offer later took a lower price that never reached the listing. Omni has no log of which call changed those offers: `ebay_api_audit_logs` is empty.
+  - **A refused bulk call still changes the offer.** PWUSA ran a "10% Winter Markdown" with `blockPriceIncreaseInItemRevision` until 2026-12-19 07:59 UTC. On 2026-12-16 the MergeKart floor raised AVP-MTH-6063-S from 20.99 to 65 by bulk call; eBay refused it with 25019 (`/home/ubuntu/karachi-browse-20261216/floor_locked.jsonl`). Today its offer says 65.00 and the listing is still 20.99.
+    - The other 19 PWUSA gaps are not on the Karachi lists. Their live price is exactly 90% of the offer, with no discount on the listing now. Those offers most likely took a raise during the sale that the listing refused. Not proven.
+- **Quantity drift seen once, not from Omni's bulk call:** GMCadi `CHEV-CAM-3152-EN-K` (item 287519231977).
+  - Inventory item quantity is 0 and the offer reports the listing `OUT_OF_STOCK`.
+  - `GetItem` says Active, quantity 1, sold 0, not hidden.
+  - That was 1 of about 400 active listings compared for quantity. Who set the item to 0 is unknown.
+- **Why it matters beyond syncs:** any later `PUT /offer` re-save puts the offer's stored price live. That includes Studio create-or-update, a description edit through `updateOffer`, and a retry. On the stores above, that would silently:
+  - lower many Motors listings from 93.99 to the offer price;
+  - raise PWUSA listings by about 11%.
+  
+  Under the owner's rule, each of those is a price change that needs approval. Nothing was changed.
+- **Proposed code change (not made; needs the owner's yes):**
+  - In `CrossStoreSaleSyncService.setQuantity` and `ChannelStockSyncService.push`, read the listing back after a bulk call, the way the Trading path already does with `GetItem`.
+  - If the live quantity did not change, re-save the offer with `PUT /offer/{offerId}`, sending the new `availableQuantity`. Before sending, set the offer's price to the live price, so the re-save cannot change the price.
+  - Treat any per-offer 4xx (e.g. 25019) as "the offer may have changed anyway": re-read the offer, and record the gap.
+  - Same for the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`).
+- **Still open:**
+  - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
+  - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.
 
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 
