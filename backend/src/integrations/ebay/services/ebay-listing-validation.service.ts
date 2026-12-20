@@ -202,8 +202,10 @@ export class EbayListingValidationService {
       }
     }
 
-    const resolved = await this.publishResolver.resolve(
+    // Validate the row the builder will publish for this marketplace (D6).
+    const resolved = await this.publishResolver.resolveForMarketplace(
       params.catalogProductId,
+      params.marketplaceId,
     );
     if (!resolved) {
       errors.push('Catalog product or listing record not found');

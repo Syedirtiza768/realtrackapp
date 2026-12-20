@@ -1,6 +1,8 @@
 import {
+  convertMarketplacePrice,
   fromBasePrice,
   isPrimaryMarketplace,
+  marketplaceKeyForEbay,
   marketplaceMultiplier,
   marketplacePriceFields,
   normaliseMarketplace,
@@ -66,5 +68,20 @@ describe('marketplace price conversion', () => {
       startPrice: null,
       startPriceNum: null,
     });
+  });
+
+  it('maps eBay marketplace ids to listing-row keys', () => {
+    expect(marketplaceKeyForEbay('EBAY_MOTORS_US')).toBe('US');
+    expect(marketplaceKeyForEbay('EBAY_US')).toBe('US');
+    expect(marketplaceKeyForEbay('EBAY_AU')).toBe('AU');
+    expect(marketplaceKeyForEbay('EBAY_DE')).toBe('DE');
+    expect(marketplaceKeyForEbay('EBAY_GB')).toBe('GB');
+  });
+
+  it('restates a price between marketplaces through the US-dollar base', () => {
+    expect(convertMarketplacePrice(100, 'US', 'AU')).toBe(155);
+    expect(convertMarketplacePrice(155, 'AU', 'US')).toBe(100);
+    expect(convertMarketplacePrice(155, 'AU', 'DE')).toBe(92);
+    expect(convertMarketplacePrice(100, 'US', 'GB')).toBeNull();
   });
 });

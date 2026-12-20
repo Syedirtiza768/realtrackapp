@@ -454,3 +454,92 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     }));
   });
 });
+
+describe('EbayMultiStoreListingService.checkListingForStores (slice 4)', () => {
+  function setup() {
+    const accountRepo = {
+      find: jest.fn().mockResolvedValue([
+        {
+          id: 'account-au',
+          primaryStoreId: 'store-au',
+          primaryStore: { ebayMarketplaceId: 'EBAY_AU', config: {} },
+        },
+      ]),
+    };
+    const validation = {
+      validatePublish: jest.fn().mockResolvedValue({
+        status: 'valid',
+        errors: [],
+        warnings: ['Policy default used'],
+      }),
+    };
+    const builder = {
+      build: jest.fn().mockResolvedValue({
+        blockingErrors: [],
+        warnings: [
+          'Price converted from the US version (100) to 155 for EBAY_AU',
+        ],
+        publishRequest: {
+          listingId: 'row-au',
+          title: 'AU title',
+          price: 155,
+          currency: 'AUD',
+          quantity: 2,
+          categoryId: '33637',
+        },
+      }),
+    };
+    const service = new EbayMultiStoreListingService(
+      {} as any,
+      {} as any,
+      accountRepo as any,
+      { get: jest.fn((_key, fallback) => fallback) } as any,
+      validation as any,
+      {
+        resolve: jest.fn(async () => ({
+          snapshot: { catalogProductId: 'cp-1' },
+        })),
+      } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      builder as any,
+    );
+    return { service, validation, builder };
+  }
+
+  it('runs the worker validation and a read-only build per store', async () => {
+    const { service, validation, builder } = setup();
+    const { results } = await service.checkListingForStores({
+      organizationId: 'org-1',
+      listingId: 'row-us',
+      storeIds: ['store-au', 'store-gone'],
+      policyOverrides: { requestedFulfillmentPolicyName: 'Free 7-day' },
+    });
+
+    expect(validation.validatePublish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        catalogProductId: 'cp-1',
+        marketplaceId: 'EBAY_AU',
+      }),
+    );
+    expect(builder.build).toHaveBeenCalledWith(
+      expect.objectContaining({
+        catalogProductId: 'cp-1',
+        sourceListingId: 'row-us',
+        marketplaceId: 'EBAY_AU',
+        readOnly: true,
+        policyOverrides: { requestedFulfillmentPolicyName: 'Free 7-day' },
+      }),
+    );
+    expect(results[0]).toMatchObject({
+      storeId: 'store-au',
+      status: 'warnings',
+      listing: { listingRecordId: 'row-au', price: 155, currency: 'AUD' },
+    });
+    expect(results[1]).toMatchObject({
+      storeId: 'store-gone',
+      status: 'blocked',
+    });
+  });
+});

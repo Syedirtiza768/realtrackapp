@@ -78,7 +78,7 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/catalog` | `CatalogManager` | `catalog.view` | Catalog browser |
 | `/catalog/import` | `CatalogImportDashboard` in `AddProductsLayout` | `catalog.import` | Add products › Catalogue file import |
 | `/catalog/motors-filters` | `CatalogMotorsFiltersPage` | `catalog.view` | Motors filters |
-| `/catalog/products/:productId/publish/ebay` | `EbayPublishWizardPage` | `ebay.publish` | Publish to eBay |
+| `/catalog/products/:productId/publish/ebay` | redirect → `/catalog/products/:productId?publish=1` | — | Retired 2026-12-20 (Phase 3 slice 4); the product editor opens the Publish dialog |
 | `/pipeline` | `PipelinePage` in `AddProductsLayout` | `pipeline.view` | Add products › Spreadsheet pipeline (`?job=` opens a job) |
 | `/fitment` | `FitmentManager` | `fitment.view` | Fitment management |
 | `/fitment/vin` | `VinListingsPage` | `fitment.view` | VIN lookup |
@@ -162,7 +162,7 @@ src/components/
 ├── catalog/            # Catalog
 │   ├── CatalogManager.tsx
 │   ├── CatalogBulkEditPanel.tsx
-│   └── EbayPublishWizardPage.tsx
+│   └── (EbayPublishWizardPage.tsx removed 2026-12-20, slice 4)
 ├── catalog-import/     # Catalog import
 │   ├── CatalogImportDashboard.tsx
 │   └── CatalogMotorsFiltersPage.tsx

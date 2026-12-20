@@ -136,6 +136,34 @@ export class EbayBulkPublishJobDto {
   idempotencyKey?: string;
 }
 
+/** Pre-publish check of one listing for the chosen stores (slice 4). */
+export class EbayListingCheckDto {
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string;
+
+  @IsUUID()
+  listingId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @IsUUID(undefined, { each: true })
+  storeIds!: string[];
+
+  @IsOptional()
+  @IsString()
+  requestedFulfillmentPolicyName?: string;
+
+  @IsOptional()
+  @IsString()
+  requestedPaymentPolicyName?: string;
+
+  @IsOptional()
+  @IsString()
+  requestedReturnPolicyName?: string;
+}
+
 export class EbayBulkPublishStorePolicyDto {
   @IsUUID()
   storeId!: string;

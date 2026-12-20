@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-20 — Phase 3 slice 4: one Publish dialog for Auto Parts (not released)
+
+- **One dialog, one path:** Catalog's row and bulk Publish, the product editor and the old eBay wizard URL all open the same Publish dialog. Every eBay publish, for one listing or 500, runs as one durable job (`POST /api/ebay/listings/publish-bulk`).
+  - The single-item direct path (`POST /api/channels/ebay/publish` from the browser) is no longer called by the app.
+  - The wizard page (`/auto-parts/catalog/products/:id/publish/ebay`) is retired. Its URL, and PIM's "Validate for eBay" and the SKU page's "Publish to eBay" links, open the product editor with the dialog (`?publish=1`, keeping `?storeId=`).
+- **Each store gets its own marketplace version (owner decision D6):** for Auto Parts, a store on another marketplace now gets that SKU's AU / DE / US row, with its own title and its price in that currency (`CatalogPublishResolverService.resolveForMarketplace`).
+  - When the SKU has no row for that marketplace, the selected row is used and its price is converted through the US-dollar base (AU ×1.55, DE ×0.92; GB still uses `EBAY_FX_USD_GBP`).
+  - **Before:** the selected row went out to every store unconverted. Over the 60 days to 2026-12-20, 591 US rows went to eBay AU and 1,416 to eBay DE at their US-dollar number, and 288 AU rows went to eBay US. See KNOWN_ISSUES R35.
+  - Fashion and Business & Industrial pricing is unchanged.
+- **R31 fixed:** the product editor publishes the version on the open tab, not the row the page was opened with.
+- **Per-store price, quantity and title overrides removed from the dialog (D7):** they went against the shared price/quantity rule (D1) and were not used.
+- **Check before publishing (D8):** for one listing, the dialog runs `POST /api/ebay/listings/check`. That is the publish worker's validation and a read-only listing build per store, and it shows what each store would get (version, title, price and currency) and any blockers. Nothing is sent to eBay.
+- **Bug fix:** `publish-bulk` dropped the dialog's shipping / return / payment choices (`requested*PolicyName`, `storePolicies`). It now passes them to the job, as the Fashion and B&I endpoints already did. Bulk publishes from Catalog still send none, so each listing keeps its own policies.
+- **Editor:** each version's eBay category is saved on that version (`PATCH /api/listings/:id/product` accepts `listing.categoryId`; the US version also sets the product master). Before, the editor's category box applied only to that one publish. The editor's store picker now only chooses which store's policy lists the edit form offers.
+
 ## 2026-12-19 — Phase 3 slice 3f-3: retire the workbench list and editor endpoints (released 2026-12-20 03:29 UTC: main `166bf847`, backend `p3s3f3-166bf847-20261220`)
 
 - **Removed backend routes** (they now answer 404; `GET /api/inventory/listings` answers 400 because the path falls through to `GET :listingId`):

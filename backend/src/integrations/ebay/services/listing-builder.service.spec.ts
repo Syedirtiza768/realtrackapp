@@ -28,7 +28,7 @@ describe('ListingBuilderService', () => {
   let mpRepo: ReturnType<typeof createRepo<EbayAccountMarketplace>>;
   let policyRepo: ReturnType<typeof createRepo<EbayBusinessPolicy>>;
   let accountRepo: ReturnType<typeof createRepo<ConnectedEbayAccount>>;
-  let publishResolver: { resolve: jest.Mock };
+  let publishResolver: { resolve: jest.Mock; resolveForMarketplace: jest.Mock };
   let marketplaceConfig: { require: jest.Mock; get: jest.Mock };
   let inventoryApi: { ensureMerchantLocation: jest.Mock };
 
@@ -37,7 +37,11 @@ describe('ListingBuilderService', () => {
     mpRepo = createRepo<EbayAccountMarketplace>();
     policyRepo = createRepo<EbayBusinessPolicy>();
     accountRepo = createRepo<ConnectedEbayAccount>();
-    publishResolver = { resolve: jest.fn() };
+    const resolve = jest.fn();
+    publishResolver = {
+      resolve,
+      resolveForMarketplace: jest.fn((ref: string) => resolve(ref)),
+    };
     marketplaceConfig = {
       require: jest.fn().mockReturnValue({
         currency: 'USD',
@@ -756,6 +760,103 @@ describe('ListingBuilderService', () => {
     });
 
     expect(result.publishRequest.currency).toBe('EUR');
+  });
+
+  describe('marketplace price (slice 4, D1/D6)', () => {
+    const snap = (over: Record<string, unknown> = {}) => ({
+      snapshot: {
+        catalogProductId: 'cp-1',
+        listingRecordId: 'lr-1',
+        sku: 'SKU-001',
+        title: 'Brake Pad',
+        description: '<p>Desc</p>',
+        brand: 'TRW',
+        price: 100,
+        quantity: 5,
+        categoryId: '6028',
+        imageUrls: ['https://img.example.com/1.jpg'],
+        ...over,
+      },
+      warnings: [],
+    });
+    const build = (marketplaceId: string) =>
+      svc.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId,
+        listingRecordId: 'lr-1',
+        storeId: 'store-1',
+      });
+
+    it('converts a US-dollar price for an AU store', async () => {
+      publishResolver.resolve.mockResolvedValue(snap());
+      const result = await build('EBAY_AU');
+      expect(publishResolver.resolveForMarketplace).toHaveBeenCalledWith(
+        'cp-1',
+        'EBAY_AU',
+      );
+      expect(result.publishRequest.price).toBe(155);
+      expect(result.warnings).toContainEqual(
+        expect.stringContaining('Price converted'),
+      );
+    });
+
+    it('converts a US-dollar price for a DE store', async () => {
+      publishResolver.resolve.mockResolvedValue(snap());
+      const result = await build('EBAY_DE');
+      expect(result.publishRequest.price).toBe(92);
+    });
+
+    it('keeps the price of the marketplace row it publishes', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap({ price: 155, priceMarketplace: 'AU' }),
+      );
+      const result = await build('EBAY_AU');
+      expect(result.publishRequest.price).toBe(155);
+      expect(result.warnings).not.toContainEqual(
+        expect.stringContaining('Price converted'),
+      );
+    });
+
+    it('restates an AU price for an eBay Motors US store', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap({ price: 155, priceMarketplace: 'AU' }),
+      );
+      const result = await build('EBAY_MOTORS_US');
+      expect(result.publishRequest.price).toBe(100);
+    });
+
+    it('takes a store price override as entered', async () => {
+      publishResolver.resolve.mockResolvedValue(snap());
+      overrideRepo.findOne = jest
+        .fn()
+        .mockResolvedValue({ priceOverride: '120' });
+      const result = await build('EBAY_AU');
+      expect(result.publishRequest.price).toBe(120);
+    });
+
+    it('blocks a price in a currency without a rate', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap({ priceMarketplace: 'CA' }),
+      );
+      const result = await build('EBAY_AU');
+      expect(result.blockingErrors).toContainEqual(
+        expect.stringContaining('no conversion rate'),
+      );
+    });
+
+    it('leaves fashion prices unchanged', async () => {
+      publishResolver.resolve.mockResolvedValue(snap({ vertical: 'fashion' }));
+      const result = await svc.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId: 'EBAY_AU',
+        listingRecordId: 'lr-1',
+        storeId: 'store-1',
+        vertical: 'fashion',
+      });
+      expect(result.publishRequest.price).toBe(100);
+    });
   });
 
   describe('Fashion projection source', () => {

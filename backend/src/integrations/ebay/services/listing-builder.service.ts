@@ -16,6 +16,12 @@ import type { PublishRequest } from '../../../channels/ebay/ebay-publish.service
 
 import { EbayMarketplaceConfigService } from './ebay-marketplace-config.service.js';
 import { convertUsdToCurrency } from './ebay-fx-rate.util.js';
+import {
+  marketplaceKeyForEbay,
+  marketplaceMultiplier,
+  toBasePrice,
+  fromBasePrice,
+} from '../../../listings/utils/marketplace-price.js';
 
 import { ConnectedEbayAccount } from '../entities/connected-ebay-account.entity.js';
 
@@ -110,8 +116,11 @@ export class ListingBuilderService {
 
     const blockingErrors: string[] = [];
 
-    let resolved = await this.publishResolver.resolve(
+    // D6 (slice 4): the SKU's row for the target marketplace wins over the
+    // selected source row (see CatalogPublishResolverService.resolveForMarketplace).
+    let resolved = await this.publishResolver.resolveForMarketplace(
       params.sourceListingId ?? params.catalogProductId,
+      params.marketplaceId,
     );
 
     // Durable jobs intentionally retain the reviewed source listing ID, but a
@@ -126,7 +135,10 @@ export class ListingBuilderService {
       warnings.push(
         'Stored source listing was not found; fell back to the canonical catalog product',
       );
-      resolved = await this.publishResolver.resolve(params.catalogProductId);
+      resolved = await this.publishResolver.resolveForMarketplace(
+        params.catalogProductId,
+        params.marketplaceId,
+      );
     }
 
     if (!resolved) {
@@ -559,13 +571,46 @@ export class ListingBuilderService {
       );
     }
 
+    // Auto parts (owner decision D1/D6, slice 4): the snapshot price is in the
+    // source row's currency (`priceMarketplace`). When that is not the target
+    // marketplace, restate it through the US-dollar base at the shared rates
+    // (AU x1.55, DE x0.92). Until 2026-12-20 a US row sent to an AU or DE
+    // store went out at its US-dollar number. A store price override is taken
+    // as entered. Fashion and B&I prices are unchanged here.
+    let basePrice = price;
+    let offerPrice = price;
+    const targetKey = marketplaceKeyForEbay(params.marketplaceId);
+    const priceMarketplace = snapshot.priceMarketplace ?? 'US';
+    if (
+      vertical === 'automotive' &&
+      ov?.priceOverride == null &&
+      priceMarketplace !== targetKey
+    ) {
+      const base = toBasePrice(price, priceMarketplace);
+      if (base == null) {
+        blockingErrors.push(
+          `The price is stored in ${priceMarketplace} currency, which has no conversion rate; set the price for this SKU before publishing to ${params.marketplaceId}`,
+        );
+      } else {
+        basePrice = base;
+        offerPrice =
+          marketplaceMultiplier(targetKey) != null
+            ? (fromBasePrice(base, targetKey) ?? base)
+            : base;
+        if (offerPrice !== price) {
+          warnings.push(
+            `Price converted from the ${priceMarketplace} version (${price}) to ${offerPrice} for ${params.marketplaceId}`,
+          );
+        }
+      }
+    }
+
     // Catalogue prices are USD. GBP listings (EBAY_GB) need the configured USD to GBP rate;
     // an explicit price override is taken as entered in GBP. Other currencies are unchanged.
     // Ported from production hotfix fx-rate-20261117, which was never committed.
-    let offerPrice = price;
     if (currency === 'GBP' && ov?.priceOverride == null) {
       try {
-        offerPrice = convertUsdToCurrency(price, currency);
+        offerPrice = convertUsdToCurrency(basePrice, currency);
       } catch (error) {
         blockingErrors.push((error as Error).message);
       }

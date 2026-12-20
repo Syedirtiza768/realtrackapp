@@ -127,7 +127,7 @@ export default function SkuDetailPage() {
           </h1>
         </div>
         <Link
-          to={`/auto-parts/catalog/products/${listing.id}/publish/ebay`}
+          to={`/auto-parts/catalog/products/${listing.id}?publish=1`}
           className="px-3 py-1.5 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors"
         >
           Publish to eBay

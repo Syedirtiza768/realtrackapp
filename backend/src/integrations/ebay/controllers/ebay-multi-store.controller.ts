@@ -22,7 +22,10 @@ import { EbayIntegrationPermissionsService } from '../services/ebay-integration-
 import { EbayListingChannel } from '../entities/ebay-listing-channel.entity.js';
 import { EbayApiError } from '../entities/ebay-api-error.entity.js';
 import { ListingActionLog } from '../entities/listing-action-log.entity.js';
-import { EbayBulkPublishJobDto } from '../dto/ebay-integrations.dto.js';
+import {
+  EbayBulkPublishJobDto,
+  EbayListingCheckDto,
+} from '../dto/ebay-integrations.dto.js';
 import { Throttle } from '@nestjs/throttler';
 import { VirtualStorePublishGuard } from '../../../virtual-stores/virtual-store-publish.guard.js';
 
@@ -98,11 +101,33 @@ export class EbayMultiStoreController {
     this.permissions.assertCanPublish(member.role);
     await this.virtualStores.assertStores(user, dto.storeIds);
     await this.virtualStores.assertOutsideVirtualStore(user, dto.listingIds);
+    // Policy choices from the Publish dialog. Until 2026-12-20 (slice 4) this
+    // controller dropped them, so bulk jobs always used the stored defaults.
+    const policyNames = (row: {
+      requestedFulfillmentPolicyName?: string;
+      requestedPaymentPolicyName?: string;
+      requestedReturnPolicyName?: string;
+    }) => ({
+      requestedFulfillmentPolicyName: row.requestedFulfillmentPolicyName,
+      requestedPaymentPolicyName: row.requestedPaymentPolicyName,
+      requestedReturnPolicyName: row.requestedReturnPolicyName,
+    });
     const result = await this.listings.createBulkPublishJob({
       organizationId,
       requestedByUserId: user.id,
       listingIds: dto.listingIds,
       storeIds: dto.storeIds,
+      policyOverrides: policyNames(dto),
+      policyOverridesByStore: dto.storePolicies
+        ? Object.fromEntries(
+            dto.storePolicies.map((row) => [row.storeId, policyNames(row)]),
+          )
+        : undefined,
+      marketplaceByStore: Object.fromEntries(
+        (dto.storePolicies ?? []).flatMap(({ storeId, marketplaceId }) =>
+          marketplaceId ? [[storeId, marketplaceId]] : [],
+        ),
+      ),
       idempotencyKey: dto.idempotencyKey,
     });
     return {
@@ -114,6 +139,34 @@ export class EbayMultiStoreController {
       dailyRemaining: Math.max(0, result.dailyLimit - result.dailyUsed),
       skipped: result.skipped,
     };
+  }
+
+  @Post('listings/check')
+  @RequirePermissions('ebay.publish')
+  @ApiOperation({
+    summary:
+      'Check one listing for the chosen stores without publishing (what each store would get)',
+  })
+  async checkListing(
+    @Body() dto: EbayListingCheckDto,
+    @CurrentUser() user: User,
+  ) {
+    const { organizationId } = await this.permissions.resolveOrganization(
+      user.id,
+      dto.organizationId,
+    );
+    await this.virtualStores.assertStores(user, dto.storeIds);
+    await this.virtualStores.assertOutsideVirtualStore(user, [dto.listingId]);
+    return this.listings.checkListingForStores({
+      organizationId,
+      listingId: dto.listingId,
+      storeIds: dto.storeIds,
+      policyOverrides: {
+        requestedFulfillmentPolicyName: dto.requestedFulfillmentPolicyName,
+        requestedPaymentPolicyName: dto.requestedPaymentPolicyName,
+        requestedReturnPolicyName: dto.requestedReturnPolicyName,
+      },
+    });
   }
 
   @Get('listing-jobs/:id')

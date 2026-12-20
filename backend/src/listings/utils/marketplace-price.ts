@@ -24,6 +24,31 @@ export function normaliseMarketplace(
   return key || 'US';
 }
 
+/**
+ * The listing-row marketplace key for an eBay marketplace id: `EBAY_AU` is
+ * `AU`, and both `EBAY_US` and `EBAY_MOTORS_US` are the US version.
+ */
+export function marketplaceKeyForEbay(
+  marketplaceId: string | null | undefined,
+): string {
+  const key = normaliseMarketplace(marketplaceId);
+  return key === 'MOTORS_US' ? 'US' : key;
+}
+
+/**
+ * A price stored in one marketplace's currency, restated in another's
+ * through the US-dollar base (AU x1.55, DE x0.92). Returns null when either
+ * marketplace has no known rate.
+ */
+export function convertMarketplacePrice(
+  price: number | null | undefined,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): number | null {
+  const base = toBasePrice(price, from);
+  return base == null ? null : fromBasePrice(base, to);
+}
+
 /** Currency multiplier from US dollars, or null when the marketplace is unknown. */
 export function marketplaceMultiplier(
   marketplace: string | null | undefined,

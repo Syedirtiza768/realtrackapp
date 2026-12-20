@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -15,6 +16,7 @@ import { CatalogPublishResolverService } from './catalog-publish-resolver.servic
 import { ConnectedEbayAccount } from '../entities/connected-ebay-account.entity.js';
 import { EbayTradingQuotaService } from './ebay-trading-quota.service.js';
 import { EbayListingChannel } from '../entities/ebay-listing-channel.entity.js';
+import { ListingBuilderService } from './listing-builder.service.js';
 
 const MAX_BULK_LISTINGS = 500;
 // Omni's own cap on listing/store publish targets per organization per UTC
@@ -65,6 +67,24 @@ function targetPolicyOverrides(target: Partial<PublishTargetInput>): Record<stri
   ) as Record<string, string>;
 }
 
+/** One store's result from `checkListingForStores`. */
+export type ListingStoreCheck = {
+  storeId: string;
+  marketplaceId: string | null;
+  status: 'ready' | 'warnings' | 'blocked';
+  errors: string[];
+  warnings: string[];
+  /** What the worker would send: the row it publishes, title and price. */
+  listing: {
+    listingRecordId: string | null;
+    title: string | null;
+    price: number | null;
+    currency: string | null;
+    quantity: number | null;
+    categoryId: string | null;
+  } | null;
+};
+
 @Injectable()
 export class EbayMultiStoreListingService {
   constructor(
@@ -81,7 +101,105 @@ export class EbayMultiStoreListingService {
     private readonly tradingQuota: EbayTradingQuotaService,
     @InjectRepository(EbayListingChannel)
     private readonly channelRepo: Repository<EbayListingChannel>,
+    @Optional() private readonly builder?: ListingBuilderService,
   ) {}
+
+  /**
+   * Pre-publish check for one listing and the chosen stores (Phase 3 slice 4,
+   * owner decision D8, 2026-12-20). Runs what the publish worker runs for
+   * each target — validation against the catalogue product, then a read-only
+   * listing build from the selected row — and returns what each store would
+   * get. Nothing is written to eBay and no job is created.
+   */
+  async checkListingForStores(input: {
+    organizationId: string;
+    listingId: string;
+    storeIds: string[];
+    policyOverrides?: Pick<
+      PublishTargetInput,
+      | 'requestedFulfillmentPolicyName'
+      | 'requestedPaymentPolicyName'
+      | 'requestedReturnPolicyName'
+    >;
+  }): Promise<{ results: ListingStoreCheck[] }> {
+    if (!this.builder) throw new Error('Listing builder is not available');
+    const resolved = await this.publishResolver.resolve(input.listingId);
+    if (!resolved) {
+      throw new NotFoundException(
+        'Catalog product or listing record not found',
+      );
+    }
+    const catalogProductId = resolved.snapshot.catalogProductId;
+    const storeIds = [...new Set(input.storeIds)];
+    const accounts = await this.accountRepo.find({
+      where: {
+        organizationId: input.organizationId,
+        primaryStoreId: In(storeIds),
+        connectionStatus: 'active',
+      },
+      relations: ['primaryStore', 'marketplaces'],
+    });
+    const policyOverrides = targetPolicyOverrides(input.policyOverrides ?? {});
+
+    const results: ListingStoreCheck[] = [];
+    for (const storeId of storeIds) {
+      const account = accounts.find((a) => a.primaryStoreId === storeId);
+      if (!account) {
+        results.push({
+          storeId,
+          marketplaceId: null,
+          status: 'blocked',
+          errors: ['This store is not an active eBay store in this workspace'],
+          warnings: [],
+          listing: null,
+        });
+        continue;
+      }
+      const marketplaceId = this.accountMarketplace(account);
+      const v = await this.validation.validatePublish({
+        organizationId: input.organizationId,
+        catalogProductId,
+        ebayAccountId: account.id,
+        marketplaceId,
+        policyOverrides,
+      });
+      const built = await this.builder.build({
+        catalogProductId,
+        sourceListingId: input.listingId,
+        ebayAccountId: account.id,
+        marketplaceId,
+        listingRecordId: input.listingId,
+        storeId,
+        policyOverrides,
+        readOnly: true,
+      });
+      const errors = [...new Set([...v.errors, ...built.blockingErrors])];
+      const warnings = [...new Set([...v.warnings, ...built.warnings])];
+      const req = built.publishRequest;
+      results.push({
+        storeId,
+        marketplaceId,
+        status: errors.length
+          ? 'blocked'
+          : warnings.length
+            ? 'warnings'
+            : 'ready',
+        errors,
+        warnings,
+        listing: req
+          ? {
+              listingRecordId: req.listingId ?? null,
+              title: req.title ?? null,
+              price: req.price ?? null,
+              currency: req.currency ?? null,
+              quantity: req.quantity ?? null,
+              categoryId: req.categoryId ?? null,
+            }
+          : null,
+      });
+    }
+    return { results };
+  }
 
   private dailyTargetLimit(): number {
     const configured = Number(

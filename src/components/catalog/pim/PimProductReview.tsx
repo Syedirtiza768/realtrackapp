@@ -60,7 +60,7 @@ export default function PimProductReview({ org, item, onClose, onSaved }: {
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap gap-3">
         <Link to={`/auto-parts/catalog/products/${item.id}`} className={link}>Open photos and product details</Link>
-        {has('ebay.publish') && <Link to={`/auto-parts/catalog/products/${item.id}/publish/ebay`} className={link}>Validate for eBay</Link>}
+        {has('ebay.publish') && <Link to={`/auto-parts/catalog/products/${item.id}?publish=1`} className={link}>Validate for eBay</Link>}
       </div>
       <form className="space-y-3" onSubmit={submit}>
         <fieldset disabled={!canEdit || busy} className="grid gap-3 sm:grid-cols-2">

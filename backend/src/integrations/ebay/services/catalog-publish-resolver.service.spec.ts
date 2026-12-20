@@ -134,3 +134,124 @@ describe('CatalogPublishResolverService', () => {
     ]);
   });
 });
+
+describe('CatalogPublishResolverService.resolveForMarketplace (slice 4, D6)', () => {
+  const usRow = {
+    id: '11111111-1111-4111-8111-111111111111',
+    customLabelSku: 'SKU-M',
+    title: 'US title',
+    marketplace: 'US',
+    organizationId: 'org-1',
+    itemPhotoUrl: 'https://cdn.example.com/a.jpg',
+    startPriceNum: 100,
+    quantityNum: 2,
+  } as unknown as ListingRecord;
+  const auRow = {
+    ...usRow,
+    id: '22222222-2222-4222-8222-222222222222',
+    title: 'AU title',
+    marketplace: 'AU',
+    startPriceNum: 155,
+  } as unknown as ListingRecord;
+  const product = {
+    id: '33333333-3333-4333-8333-333333333333',
+    sku: 'SKU-M',
+    price: 100,
+    imageUrls: ['https://cdn.example.com/a.jpg'],
+    organizationId: 'org-1',
+  } as unknown as CatalogProduct;
+
+  function makeService(
+    opts: { sibling?: ListingRecord | null; vertical?: string } = {},
+  ) {
+    const rows = [usRow, auRow].map((r) => ({
+      ...r,
+      vertical: opts.vertical ?? null,
+    }));
+    const qb = {
+      select: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      getOne: jest.fn(async () =>
+        opts.sibling ? { id: opts.sibling.id } : null,
+      ),
+    };
+    const catalogRepo = {
+      findOne: jest.fn(async ({ where }: { where: Record<string, string> }) =>
+        where.id === product.id || where.sku === product.sku
+          ? { ...product, vertical: opts.vertical ?? null }
+          : null,
+      ),
+      save: jest.fn(async (p: CatalogProduct) => p),
+      create: jest.fn((p: Partial<CatalogProduct>) => p),
+    };
+    const listingRepo = {
+      findOne: jest.fn(
+        async ({ where }: { where: Record<string, string> }) =>
+          rows.find((r) => r.id === where.id) ??
+          (where.customLabelSku ? rows[0] : null),
+      ),
+      createQueryBuilder: jest.fn(() => qb),
+    };
+    const service = new CatalogPublishResolverService(
+      catalogRepo as never,
+      listingRepo as never,
+      { find: jest.fn(async () => []) } as never,
+      { getPreferredImageUrl: async (url: string) => url } as never,
+    );
+    return { service, qb };
+  }
+
+  it('publishes the SKU AU row to an AU store', async () => {
+    const { service, qb } = makeService({ sibling: auRow });
+    const result = await service.resolveForMarketplace(usRow.id, 'EBAY_AU');
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('= :mkt'),
+      { mkt: 'AU' },
+    );
+    expect(result!.snapshot.listingRecordId).toBe(auRow.id);
+    expect(result!.snapshot.title).toBe('AU title');
+    expect(result!.snapshot.price).toBe(155);
+    expect(result!.snapshot.priceMarketplace).toBe('AU');
+    expect(result!.warnings).toContainEqual(
+      expect.stringContaining('AU version'),
+    );
+  });
+
+  it('keeps the selected row when the store is on its marketplace', async () => {
+    const { service, qb } = makeService({ sibling: auRow });
+    const result = await service.resolveForMarketplace(
+      usRow.id,
+      'EBAY_MOTORS_US',
+    );
+    expect(qb.getOne).not.toHaveBeenCalled();
+    expect(result!.snapshot.listingRecordId).toBe(usRow.id);
+    expect(result!.snapshot.priceMarketplace).toBe('US');
+  });
+
+  it('keeps the selected row (price in its own currency) when the SKU has no row for the store', async () => {
+    const { service } = makeService({ sibling: null });
+    const result = await service.resolveForMarketplace(auRow.id, 'EBAY_US');
+    expect(result!.snapshot.listingRecordId).toBe(auRow.id);
+    expect(result!.snapshot.priceMarketplace).toBe('AU');
+  });
+
+  it('starts from the US master when given a catalog product id for a US store', async () => {
+    const { service, qb } = makeService({ sibling: auRow });
+    const result = await service.resolveForMarketplace(product.id, 'EBAY_US');
+    expect(qb.getOne).not.toHaveBeenCalled();
+    expect(result!.snapshot.priceMarketplace).toBe('US');
+  });
+
+  it('leaves non-automotive rows alone', async () => {
+    const { service, qb } = makeService({
+      sibling: auRow,
+      vertical: 'fashion',
+    });
+    const result = await service.resolveForMarketplace(usRow.id, 'EBAY_AU');
+    expect(qb.getOne).not.toHaveBeenCalled();
+    expect(result!.snapshot.listingRecordId).toBe(usRow.id);
+  });
+});

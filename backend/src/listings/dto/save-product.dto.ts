@@ -14,6 +14,13 @@ export class SaveProductListingFieldsDto {
   @IsOptional() @IsString() @MaxLength(80) title?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() conditionId?: string;
+  /** eBay category ids are per site, so each marketplace version keeps its own (slice 4). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,10}$/, {
+    message: 'categoryId must be an eBay category number',
+  })
+  categoryId?: string;
   @IsOptional() @IsString() location?: string;
   @IsOptional() @IsString() customLabelSku?: string;
   @IsOptional() @IsString() shippingProfileName?: string;
