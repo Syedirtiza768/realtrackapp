@@ -294,6 +294,7 @@ Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-co
 | `stores.service.ts` | Store logic |
 | `ai-enhancement.service.ts` | AI enhancement logic |
 | `ebay-publish.service.ts` | eBay publish logic |
+| `ebay/au-fitment-translator.ts` | US fitment rows → eBay AU Make/Model/Year/Variant rows (engine size + fuel), used by `ebay-publish.service.ts` for EBAY_AU (2026-12-20) |
 | `processors/channel-publish.processor.ts` | Publish processor |
 | `entities/channel-connection.entity.ts` | Channel connection |
 | `entities/channel-listing.entity.ts` | Channel listing |

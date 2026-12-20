@@ -110,6 +110,10 @@ import {
   toCoreCompatibilityPayload,
 } from '../../fitment/fitment-mvl.util.js';
 import { EbayMvlService } from '../../fitment/ebay-mvl.service.js';
+import {
+  EBAY_AU_CATEGORY_TREE_ID,
+  translateToAuFitment,
+} from './au-fitment-translator.js';
 import { conflictSafeSkuFor } from './ebay-sku.util.js';
 
 /** Filter out S3 temp-path URLs that may have been cleaned up. */
@@ -344,6 +348,70 @@ export class EbayPublishService {
     @Optional()
     private readonly compatibilityReconciler?: EbayCompatibilityReconciliationService,
   ) {}
+
+  /** eBay AU vehicle lists (make / model / variant), cached for a day per process. */
+  private readonly auVehicleCache = new Map<
+    string,
+    { at: number; value: Promise<string[]> }
+  >();
+
+  private auVehicleValues(
+    categoryId: string,
+    property: string,
+    filter?: Record<string, string>,
+  ): Promise<string[]> {
+    const key = `${categoryId}|${property}|${JSON.stringify(filter ?? {})}`;
+    const hit = this.auVehicleCache.get(key);
+    if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.value;
+    const value = this.taxonomyApi
+      .getCompatibilityPropertyValues(
+        EBAY_AU_CATEGORY_TREE_ID,
+        categoryId,
+        property,
+        filter,
+      )
+      .then((rows) => rows.map((r) => r.value));
+    value.catch(() => this.auVehicleCache.delete(key));
+    if (this.auVehicleCache.size > 5000) this.auVehicleCache.clear();
+    this.auVehicleCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  /**
+   * US fitment rows → eBay AU Make/Model/Year/Variant rows
+   * (`au-fitment-translator.ts`). Never blocks a publish: if nothing matches
+   * or eBay's vehicle list cannot be read, the listing goes up without
+   * fitment, as before.
+   */
+  private async toAuFitment(
+    req: PublishRequest,
+    storeName: string,
+  ): Promise<PublishRequest['compatibility']> {
+    const categoryId = req.categoryId?.trim();
+    if (!categoryId) return undefined;
+    try {
+      const result = await translateToAuFitment(req.compatibility, categoryId, {
+        makes: (cat) => this.auVehicleValues(cat, 'Make'),
+        models: (cat, make) =>
+          this.auVehicleValues(cat, 'Model', { Make: make }),
+        variants: (cat, make, model, year) =>
+          this.auVehicleValues(cat, 'Variant', {
+            Make: make,
+            Model: model,
+            Year: year,
+          }),
+      });
+      this.logger.log(
+        `AU fitment for SKU ${req.sku} on "${storeName}": ${result.inputRows} US row(s) → ${result.outputRows} AU variant row(s), ${result.unmatchedRows} unmatched`,
+      );
+      return result.payload;
+    } catch (err: unknown) {
+      this.logger.warn(
+        `AU fitment translation failed for SKU ${req.sku} on "${storeName}"; publishing without fitment: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return undefined;
+    }
+  }
 
   /**
    * Ensure a category ID is a leaf on the eBay Motors tree.
@@ -1630,6 +1698,16 @@ export class EbayPublishService {
         `Omitting structured Motors fitment for ${marketplaceId} on "${store.storeName}"`,
       );
       req = { ...req, compatibility: undefined };
+    }
+    if (
+      marketplaceId === 'EBAY_AU' &&
+      req.compatibility?.compatibleProducts?.length
+    ) {
+      // eBay AU needs a Variant on every fitment row (2026-12-20).
+      req = {
+        ...req,
+        compatibility: await this.toAuFitment(req, store.storeName),
+      };
     }
     if (marketplaceId === 'EBAY_MOTORS_US') {
       const currentCategoryId = req.categoryId?.trim() ?? '';

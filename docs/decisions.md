@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — eBay AU fitment: translate US rows to AU variants by engine size and fuel
+
+- **What:** for EBAY_AU publishes, each stored US fitment row becomes the eBay AU variants of the same make, model and year whose engine size and fuel match; a row without engine detail becomes every variant of that year. Rows eBay AU cannot place are dropped, never guessed.
+- **Why:** owner chose "Start AU fitment fix" (2026-12-20) after eBay AU rejected all 82 rows of the Southern Cross test listing for lacking a Variant. Engine size and fuel are the fields both catalogues share; AU variants also carry kW and engine codes, which US rows do not.
+- **Trade-off:** a US 3.0L petrol row maps to every AU 3.0L petrol variant of that year (e.g. both 168 kW and 170 kW M54), slightly broader than the US trim. GB and DE keep publishing without fitment until their own field sets are mapped.
+
 ## 2026-12-20 — A search that is exactly a SKU skips the fuzzy match
 
 - **What:** if the Catalog search text is one token (4–100 characters, no spaces) and some non-deleted listing has exactly that SKU (case-insensitive), the list, its filter counts and the suggestions match that SKU and SKUs starting with it only. Otherwise search behaves as before.

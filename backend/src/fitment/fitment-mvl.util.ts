@@ -481,8 +481,12 @@ export function toCoreCompatibilityPayload(
     const model = propertyByName(row, 'Model');
     const year = propertyByName(row, 'Year');
     if (!make || !model || !year) continue;
+    // eBay AU rows (au-fitment-translator.ts) need their Variant: AU rejects
+    // Make/Model/Year alone. US Motors rows carry no Variant, so they are
+    // unchanged.
+    const variant = propertyByName(row, 'Variant');
 
-    const rowKey = `make:${make.toLowerCase()}|model:${model.toLowerCase()}|year:${year.toLowerCase()}`;
+    const rowKey = `make:${make.toLowerCase()}|model:${model.toLowerCase()}|year:${year.toLowerCase()}|variant:${variant.toLowerCase()}`;
     if (seenRows.has(rowKey)) continue;
     seenRows.add(rowKey);
     compatibleProducts.push({
@@ -490,6 +494,7 @@ export function toCoreCompatibilityPayload(
         { name: 'Make', value: make },
         { name: 'Model', value: model },
         { name: 'Year', value: year },
+        ...(variant ? [{ name: 'Variant', value: variant }] : []),
       ],
     });
   }
