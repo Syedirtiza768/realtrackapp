@@ -485,6 +485,16 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Read-back would compare each offer with a fresh GetSellerList of the same SKUs.
   - **Blocked:** auto mode refused the 3-offer pilot because the approval was relayed from another session. It waits for the owner's yes in the session that runs it.
 
+**Motors quantity test (owner: "Allow one quantity test on a Motors listing", 2026-12-20): not possible as specified.**
+- The test needs a Motors Inventory listing with more than 1 in stock and no price drift. There isn't one.
+- All 8,206 live Inventory listings on GMCadi, Salvage and Primemotive have 1 available (or 0).
+- The mirror shows no active Motors offer listing above 1 on any store, BLACKLINE included.
+- **Other ways to test (owner to choose):**
+  - **1 → 0 → 1:** the listing is out of stock for a minute or two. If the account's out-of-stock control is off, eBay ends the GTC listing instead, and that cannot be undone. Check the setting first.
+  - **1 → 2 → 1:** two show as available for a minute or two. A buyer could order two of a single used part.
+  - **Wait** until a Motors listing with stock above 1 exists.
+- No eBay write was made.
+
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 
 **Type**: Dead code
