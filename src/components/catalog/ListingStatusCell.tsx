@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Check, ImageIcon, ShieldAlert, Upload } from 'lucide-react';
+import { Check, ChevronDown, ImageIcon, ShieldAlert, Upload } from 'lucide-react';
 import type { CatalogListingStatus } from '../../types/search';
 
 interface Props {
@@ -54,7 +54,7 @@ export default function ListingStatusCell({ status, onPublish, onShowLive }: Pro
         : undefined;
   const clickable = Boolean(onClick);
 
-  return (
+  const badge = (
     <button
       type="button"
       disabled={!clickable}
@@ -66,6 +66,27 @@ export default function ListingStatusCell({ status, onPublish, onShowLive }: Pro
     >
       <Icon size={12} />
       {cfg.label}
+      {key === 'published' && onShowLive ? <ChevronDown size={12} /> : null}
     </button>
   );
+
+  // A part live on one store can still go to others: published rows get their
+  // own Publish button next to the badge (the badge lists where it is live).
+  if (key === 'published' && onPublish) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {badge}
+        <button
+          type="button"
+          onClick={onPublish}
+          title="Publish to more stores"
+          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40"
+        >
+          <Upload size={12} />
+          Publish
+        </button>
+      </span>
+    );
+  }
+  return badge;
 }

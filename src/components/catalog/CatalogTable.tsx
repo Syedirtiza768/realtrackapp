@@ -354,7 +354,7 @@ export default function CatalogTable({
                     <ListingStatusCell
                       status={item.catalogStatus}
                       onPublish={
-                        item.catalogStatus === 'ready_to_publish' && onPublish
+                        (item.catalogStatus === 'ready_to_publish' || item.catalogStatus === 'published') && onPublish
                           ? () => onPublish(item.id)
                           : undefined
                       }

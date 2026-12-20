@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — Catalog: Published rows get a visible Publish button (unreleased)
+
+- **Problem:** after the "Published" panel went live (16:11 UTC) the user still could not see how to publish a part that is live elsewhere: the badge looked the same as before and nothing marked it as clickable.
+- **Change:** published rows show a separate **Publish** button next to the badge that opens the Publish dialog directly; the badge gets a ▾ and still opens the "where it is live" panel (`ListingStatusCell`, `CatalogTable`).
+- **Checks:** mock-API browser check (both buttons render; Publish opens the dialog); frontend `tsc` clean.
+
 ## 2026-12-20 — Catalog: a "Published" part shows where it is live and can go to more stores (released 2026-12-20: main `3b814a54`; backend + frontend `liveon-3b814a54-20261220`, 16:08 / 16:11 UTC)
 
 - **Problem:** in the Auto Parts Catalog list the status badge was the row's Publish button only while it read "Ready to publish". Once a part was live on any store it read "Published" and the row offered no way to publish it elsewhere or see where it was live; the eBay column links only one item.
