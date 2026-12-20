@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Catalog: a "Published" part shows where it is live and can go to more stores (unreleased)
+## 2026-12-20 — Catalog: a "Published" part shows where it is live and can go to more stores (released 2026-12-20: main `3b814a54`; backend + frontend `liveon-3b814a54-20261220`, 16:08 / 16:11 UTC)
 
 - **Problem:** in the Auto Parts Catalog list the status badge was the row's Publish button only while it read "Ready to publish". Once a part was live on any store it read "Published" and the row offered no way to publish it elsewhere or see where it was live; the eBay column links only one item.
 - **Change:** clicking a "Published" badge opens a small panel (`LiveStoresPopover`, drawn in a portal so the table's scroll box cannot clip it) listing every active eBay listing of the SKU in the stores the user can see — store, price, link to the item on its eBay site — and a **Publish to more stores** button that opens the Publish dialog for that row.
