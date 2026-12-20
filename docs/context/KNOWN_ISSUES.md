@@ -477,6 +477,16 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - If the live quantity did not change, re-save the offer with `PUT /offer/{offerId}`, sending the new `availableQuantity`. Before sending, set the offer's price to the live price, so the re-save cannot change the price.
   - Treat any per-offer 4xx (e.g. 25019) as "the offer may have changed anyway": re-read the offer, and record the gap.
   - Same for the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`).
+- **Built 2026-12-20 for the quantity paths (owner: "Build the bulk update read-back fallback"; PR on branch `fix/r36-bulk-readback`, not deployed):**
+  - New `setOfferQuantitiesVerified` (`channels/ebay/ebay-offer-quantity.util.ts`), used by `CrossStoreSaleSyncService.setQuantity` and `ChannelStockSyncService.push`.
+  - It sends the bulk call (quantity only, 25 offers per call), then reads each listing back with GetItem after 3 s and again after 10 s.
+  - A 4xx on an offer is kept but still verified, because eBay may have applied it anyway.
+  - If the listing still shows another quantity, the offer is re-read and re-saved with `PUT /offer` (the GET body without `offerId`, `listing` and `status`, plus the new `availableQuantity`), then read back once more.
+  - **Changed from the proposal:** the re-save does not rewrite the offer's price to the live price. Under a markdown sale, GetItem's price may already be the discounted one, so copying it could stack the discount. Instead the re-save runs only when the offer's price equals the live price. Otherwise the call fails with "would change the live price …", and the listing is left for a person.
+  - Sale sync: when the offer path fails on a listing that has an item number, it still tries the Trading revise, as before. For an Inventory listing that revise fails (21919474), and the recorded error carries both messages.
+  - Stock sync: offer targets now carry the item number and marketplace. A failed offer fails the push, so the mirror is not updated and the sweep retries.
+  - **Cost:** one or two GetItem calls per offer from the shared Trading pool (three with a re-save). The stock push is still off (`stock_channel_push`), and the sale sync lowers quantity rarely.
+  - **Not covered:** the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`) still use the bulk call without a read-back.
 - **Still open:**
   - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
   - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.

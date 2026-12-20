@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — eBay offer quantity updates are read back; the fallback never copies the live price
+
+- **What:** after `bulk_update_price_quantity`, the sale sync and the stock push read each listing back with GetItem. If the quantity did not land, they re-save the offer with `PUT /offer`. The re-save runs only when the offer's price already equals the live price; otherwise the update fails for a person (`channels/ebay/ebay-offer-quantity.util.ts`).
+- **Why:** on 2026-12-20 the bulk call answered 200 for 101 BLACKLINE Motors offers but left the listings unchanged, and a `PUT /offer` re-save fixed them (KNOWN_ISSUES R36). A re-save sends the offer's stored price, and price changes need the owner. The proposal was to copy the live price into the offer first. That was dropped: under a markdown sale, GetItem's price may already be discounted, so copying it could stack the discount.
+- **Trade-off:** one or two extra Trading GetItem calls per offer update, from the shared 5,000/day pool. A listing whose offer and live prices differ needs a person to lower its quantity.
+
 ## 2026-12-20 — eBay AU fitment: translate US rows to AU variants by engine size and fuel
 
 - **What:** for EBAY_AU publishes, each stored US fitment row becomes the eBay AU variants of the same make, model and year whose engine size and fuel match; a row without engine detail becomes every variant of that year. Rows eBay AU cannot place are dropped, never guessed.
