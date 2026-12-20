@@ -38,6 +38,34 @@ describe('ebay-trading-get-item.util', () => {
   </Item>
 </GetItemResponse>`;
 
+  it('skips the BuyItNowPrice 0.0 eBay sends on fixed-price listings', () => {
+    // As returned by GetItem for a live Motors listing, 2026-12-21.
+    const xml = `<GetItemResponse><Item><ItemID>287511196311</ItemID>
+      <ListingType>FixedPriceItem</ListingType>
+      <BuyItNowPrice currencyID="USD">0.0</BuyItNowPrice>
+      <SellingStatus>
+        <ConvertedCurrentPrice currencyID="USD">93.99</ConvertedCurrentPrice>
+        <CurrentPrice currencyID="USD">89.29</CurrentPrice>
+      </SellingStatus>
+      <StartPrice currencyID="USD">93.99</StartPrice>
+    </Item></GetItemResponse>`;
+    const d = parseTradingGetItemResponse(xml);
+    expect(d.price).toBe(89.29);
+    expect(d.startPrice).toBe(93.99);
+    expect(d.currency).toBe('USD');
+  });
+
+  it('keeps an auction Buy It Now price', () => {
+    const xml = `<GetItemResponse><Item><ItemID>1</ItemID>
+      <BuyItNowPrice currencyID="USD">120.0</BuyItNowPrice>
+      <SellingStatus><CurrentPrice currencyID="USD">50.0</CurrentPrice></SellingStatus>
+      <StartPrice currencyID="USD">40.0</StartPrice>
+    </Item></GetItemResponse>`;
+    const d = parseTradingGetItemResponse(xml);
+    expect(d.price).toBe(120);
+    expect(d.startPrice).toBe(40);
+  });
+
   it('parses all gallery image URLs', () => {
     const parsed = parseTradingGetItemResponse(sampleXml);
     expect(parsed.imageUrls).toEqual([

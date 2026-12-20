@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (not released)
+
+- **Code:**
+  - The R36 helper becomes `updateOffersVerified` (`backend/src/channels/ebay/ebay-offer-quantity.util.ts`), which takes a price and/or quantity per offer.
+  - It is now also used by the published-listing price/quantity edit (`PublishedListingsActionService.revise`) and `PATCH /api/channels/ebay/offers/price-quantity` (`EbayPublishService.updatePriceQuantity`).
+  - Each listing is read back with GetItem. Price is compared as `StartPrice`, so a markdown sale isn't taken for a missed update.
+  - Where the change did not land, the offer is re-saved with `PUT /offer`, keeping its quantity.
+  - A price that still doesn't show is set back on the offer, so offer and listing agree, and the call answers 502.
+- **Fix:** `parseTradingGetItemResponse` read eBay's `BuyItNowPrice 0.0` on fixed-price listings as the price (0).
+  - The live quantity read-back could therefore never use its `PUT /offer` fallback (it failed safe).
+  - The relist path would have used price 0.
+  - The parser now skips a zero `BuyItNowPrice` and also returns `startPrice`.
+- **API:** `PATCH /api/channels/ebay/offers/price-quantity` returns `{ results: [...] }` (one verified result per offer) or 502, instead of eBay's raw bulk response.
+- **Tests:**
+  - 7 price cases in `ebay-offer-quantity.util.spec.ts` and 2 parser cases.
+  - New `ebay-publish-price-quantity.spec.ts`.
+  - The published-listing revise test updated, plus two R36 cases.
+
 ## 2026-12-20 — R36: eBay offer quantity updates are read back from the listing (released 2026-12-20: main `f94d5c20`; backend `qtyrb-f94d5c20-20261220` 18:58 UTC)
 
 - **Why:** `bulk_update_price_quantity` can answer 200, change the offer, and leave the live listing as it was (KNOWN_ISSUES R36). The cross-store sale sync and the stock push trusted the answer.

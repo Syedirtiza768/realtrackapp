@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import { Repository } from 'typeorm';
 import { User } from '../../auth/entities/user.entity.js';
 import { EbayInventoryApiService } from '../../channels/ebay/ebay-inventory-api.service.js';
 import { EbayPublishService } from '../../channels/ebay/ebay-publish.service.js';
+import { updateOffersVerified } from '../../channels/ebay/ebay-offer-quantity.util.js';
 import {
   EbayTradingApiService,
   type TradingFixedPriceItemInput,
@@ -32,6 +34,8 @@ import { PublishedListingsSyncService } from './published-listings-sync.service.
 @Injectable()
 export class PublishedListingsActionService {
   private readonly logger = new Logger(PublishedListingsActionService.name);
+  /** Wait between offer read-backs; tests replace it. */
+  offerUpdateSleep?: (ms: number) => Promise<void>;
 
   constructor(
     @InjectRepository(EbayPublishedListing)
@@ -180,26 +184,38 @@ export class PublishedListingsActionService {
           'Listing has no offer ID for price/qty update — sync Inventory offers for this SKU first',
         );
       }
-      await this.inventoryApi.bulkUpdatePriceQuantity(storeId, [
-        {
-          offers: [
+      // Bulk update, then GetItem read-back; re-saves the offer if the bulk
+      // call did not reach the listing (KNOWN_ISSUES R36).
+      try {
+        await updateOffersVerified(
+          {
+            inventory: this.inventoryApi,
+            trading: this.tradingApi,
+            sleep: this.offerUpdateSleep,
+          },
+          storeId,
+          [
             {
               offerId,
+              itemId: listing.ebayItemId,
+              marketplaceId: listing.marketplaceId,
               ...(dto.price != null
                 ? {
                     price: {
-                      value: String(dto.price),
+                      value: Number(dto.price).toFixed(2),
                       currency: listing.currency ?? 'USD',
                     },
                   }
                 : {}),
-              ...(dto.quantity != null
-                ? { availableQuantity: dto.quantity }
-                : {}),
+              ...(dto.quantity != null ? { quantity: dto.quantity } : {}),
             },
           ],
-        },
-      ]);
+        );
+      } catch (err) {
+        throw new BadGatewayException(
+          `eBay did not apply the price/quantity change: ${(err as Error).message}`,
+        );
+      }
     }
 
     await this.sync.syncListingById(listing.id, organizationId);

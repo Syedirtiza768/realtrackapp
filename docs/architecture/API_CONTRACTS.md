@@ -316,7 +316,7 @@ the hold before sending a marketplace request.
 | POST | `/api/channels/ebay/publish` | Publish listing to one or more stores (full PublishDto). No app caller since Phase 3 slice 4 (2026-12-20); KNOWN_ISSUES R34 |
 | POST | `/api/channels/ebay/publish-batch` | Batch publish multiple payloads |
 | POST | `/api/channels/ebay/publish-by-listings` | Publish by listingIds + storeIds; server enriches |
-| PATCH | `/api/channels/ebay/offers/price-quantity` | Update price/qty on live offers |
+| PATCH | `/api/channels/ebay/offers/price-quantity` | Update price/qty on live offers; each listing read back with GetItem, offer re-saved if the bulk call missed (R36). Returns `{ results }` or 502 |
 | DELETE | `/api/channels/ebay/offers/:offerId` | End listing (withdraw offer) |
 
 ### PartsBazar360 (push channel)
