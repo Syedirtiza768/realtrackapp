@@ -487,6 +487,11 @@ describe('EbayMultiStoreListingService.checkListingForStores (slice 4)', () => {
           quantity: 2,
           categoryId: '33637',
         },
+        policyNames: {
+          shipping: 'BLAP shipping policy 15KG / 0823',
+          return: 'Salvage return',
+          payment: 'Salvage payment',
+        },
       }),
     };
     const service = new EbayMultiStoreListingService(
@@ -536,10 +541,16 @@ describe('EbayMultiStoreListingService.checkListingForStores (slice 4)', () => {
       storeId: 'store-au',
       status: 'warnings',
       listing: { listingRecordId: 'row-au', price: 155, currency: 'AUD' },
+      policies: {
+        shipping: 'BLAP shipping policy 15KG / 0823',
+        return: 'Salvage return',
+        payment: 'Salvage payment',
+      },
     });
     expect(results[1]).toMatchObject({
       storeId: 'store-gone',
       status: 'blocked',
+      policies: null,
     });
   });
 });

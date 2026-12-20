@@ -34,7 +34,6 @@ import { getAllImageUrls } from '../../lib/listingsApi';
 import ProfileSelectors from '../catalog/ProfileSelectors';
 import {
   EMPTY_PROFILE_SELECTION,
-  defaultProfileSelection,
   type ProfileSelection,
 } from '../catalog/profileUtils';
 import { checkListingForStores, type ListingStoreCheck } from '../../lib/publishApi';
@@ -274,18 +273,15 @@ export default function PublishModal(props: Props) {
     ) === 0;
   }, [storeProfiles]);
 
+  // Policies start on Automatic (no names sent): each store's publish then
+  // uses the part's own profile, its nearest weight band, or the store's
+  // default. Until 2026-12-20 the dialog pre-filled names here, often an
+  // arbitrary policy, and that choice overrode all three. A name picked
+  // below is sent to every selected store; it is reset when the profile
+  // source store changes, since names differ between stores.
   useEffect(() => {
-    if (!storeProfiles || !profileSourceStore) return;
-    const listingProfiles =
-      mode === 'single' && listing
-        ? {
-            shippingProfileName: (listing as SearchItem & { shippingProfileName?: string | null }).shippingProfileName,
-            returnProfileName: (listing as SearchItem & { returnProfileName?: string | null }).returnProfileName,
-            paymentProfileName: (listing as SearchItem & { paymentProfileName?: string | null }).paymentProfileName,
-          }
-        : null;
-    setProfiles(defaultProfileSelection(storeProfiles, profileSourceStore, listingProfiles));
-  }, [storeProfiles, profileSourceStore, mode, listing]);
+    setProfiles(EMPTY_PROFILE_SELECTION);
+  }, [profileSourceStoreId]);
 
   /* ── Validation (single mode only) ─────────────────────── */
   const validation = useMemo(() => {
@@ -761,7 +757,17 @@ export default function PublishModal(props: Props) {
                     value={profiles}
                     onChange={setProfiles}
                     disabled={!profileSourceStoreId}
+                    emptyOptionLabel="Automatic"
                   />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Automatic uses the part&apos;s own profile on each store, else its nearest weight band
+                    (shipping), else the store&apos;s default. Run Check before publishing to see what each store gets.
+                    {profileSourceStore?.fulfillmentPolicyName && (
+                      <span className="block mt-0.5">
+                        Store default shipping: {profileSourceStore.fulfillmentPolicyName}
+                      </span>
+                    )}
+                  </p>
                   {hasNoPolicies && (
                     <div className="border border-red-800/60 bg-red-950/30 rounded-lg p-3 flex items-start gap-2">
                       <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
@@ -843,6 +849,16 @@ export default function PublishModal(props: Props) {
                           </span>
                         )}
                       </p>
+                    )}
+                    {r.policies && (
+                      <dl className="grid grid-cols-[auto,1fr] gap-x-2 text-[11px] text-slate-600 dark:text-slate-300">
+                        <dt className="text-slate-500 dark:text-slate-400">Shipping</dt>
+                        <dd className="truncate" title={r.policies.shipping ?? undefined}>{r.policies.shipping ?? 'Checked on eBay at publish'}</dd>
+                        <dt className="text-slate-500 dark:text-slate-400">Return</dt>
+                        <dd className="truncate" title={r.policies.return ?? undefined}>{r.policies.return ?? 'Checked on eBay at publish'}</dd>
+                        <dt className="text-slate-500 dark:text-slate-400">Payment</dt>
+                        <dd className="truncate" title={r.policies.payment ?? undefined}>{r.policies.payment ?? 'Checked on eBay at publish'}</dd>
+                      </dl>
                     )}
                     {r.errors.length > 0 && (
                       <ul className="list-disc pl-4 text-red-700 dark:text-red-300">

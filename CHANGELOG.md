@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-20 — Publish dialog: policies start on "Automatic"; store default names fixed (not released)
+
+- **Bug:** the Auto Parts Publish dialog pre-selected shipping, return and payment policies and sent them as a fixed choice. When the part's own profile was not on the store, it used the store's "default" name, which `GET /api/stores/by-channel/ebay` took from whichever policy of each type was listed last. On K. Southern Cross Auto Parts - AU that meant "GearBox BLAP 800$" shipping (AUD 1,237.97) and "Auction Style Listing" payment, overriding the store defaults set that morning and the nearest-weight-band rule. Single-item publishes to any store were affected; bulk publishes send no names and were not.
+- **Fix:**
+  - `StoresService.getStoresByChannel` returns the names of the marketplace row's default policy ids.
+  - The dialog's three selectors start on **Automatic** and send nothing; the backend then uses the part's own profile, its nearest weight band (shipping) or the store default. A policy picked by hand is still sent.
+  - "Check before publishing" lists the shipping, return and payment policy each store would get (`policies` in the `POST /api/ebay/listings/check` result; `ListingBuilderResult.policyNames`).
+- **Tests:** `stores.service.by-channel.spec.ts` (default names), `listing-builder.service.spec.ts`, `ebay-multi-store-listing.service.spec.ts`. `stores.service.spec.ts` fails 10/10 on main before this change too (not touched).
+
 ## 2026-12-20 — R36 investigation: bulk quantity updates vs live listings (docs only, no eBay writes)
 
 - **Quantity:** the one prod use of `bulk_update_price_quantity` for quantity (2026-12-12 fashion takedown, 251 EBAY_US offers to 0) reached the live listings and they are still at 0. Omni's stock sync has never pushed (flag off) and the sale sync has only changed quantity through Trading so far. A bulk quantity change on an eBay Motors offer is untested.

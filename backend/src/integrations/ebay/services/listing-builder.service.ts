@@ -70,6 +70,17 @@ export interface ListingBuilderResult {
   warnings: string[];
 
   blockingErrors: string[];
+
+  /**
+   * Names of the policies the request carries, looked up by id in the
+   * store's synced policies (null when the id is not in the local cache).
+   * Shown by "Check before publishing".
+   */
+  policyNames?: {
+    shipping: string | null;
+    return: string | null;
+    payment: string | null;
+  };
 }
 
 @Injectable()
@@ -827,7 +838,26 @@ export class ListingBuilderService {
       merchantLocationKey,
     };
 
-    return { publishRequest, warnings, blockingErrors };
+    const policyNameById = (
+      policyType: EbayBusinessPolicy['policyType'],
+      id: string | undefined,
+    ): string | null =>
+      (id &&
+        policyRows.find(
+          (row) => row.policyType === policyType && row.ebayPolicyId === id,
+        )?.name) ||
+      null;
+
+    return {
+      publishRequest,
+      warnings,
+      blockingErrors,
+      policyNames: {
+        shipping: policyNameById('fulfillment', fulfillmentPolicyId),
+        return: policyNameById('return', returnPolicyId),
+        payment: policyNameById('payment', paymentPolicyId),
+      },
+    };
   }
 
   private emptyResult(

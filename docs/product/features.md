@@ -37,7 +37,7 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | Orders | `/orders` | `orders` | Implemented | eBay order import |
 | eBay store integration | `/settings/integrations/ebay` | `integrations/ebay` | Implemented | Multi-account/multi-store OAuth. Per-seller **Reconnect**; signing in again with an already-connected (or disconnected) seller re-authorizes its existing store instead of creating one (2026-11-18) |
 | eBay store detail / policies | `/settings/integrations/ebay/:id[/policies]` | `integrations/ebay` | Partial | Business-policy mapping/sync |
-| Publish dialog (was the eBay publish wizard) | Catalog row/bulk Publish, product editor; `/catalog/products/:id/publish/ebay` redirects | `integrations/ebay` (durable job) | Implemented | Phase 3 slice 4 (2026-12-20): one dialog, one durable job, per-store marketplace version (D6), "Check before publishing" |
+| Publish dialog (was the eBay publish wizard) | Catalog row/bulk Publish, product editor; `/catalog/products/:id/publish/ebay` redirects | `integrations/ebay` (durable job) | Implemented | Phase 3 slice 4 (2026-12-20): one dialog, one durable job, per-store marketplace version (D6), "Check before publishing"; 2026-12-20: policies start on Automatic and the check lists each store's policies |
 | eBay OAuth callback | `/channels/ebay/callback` | `integrations/ebay` | Implemented | Public callback |
 | eBay/marketplace preview | `/preview` | `listings` | Implemented | Listing preview |
 | Channels (multi-marketplace) | — | `channels` | Partial | Shopify/Amazon/Walmart scaffolding |

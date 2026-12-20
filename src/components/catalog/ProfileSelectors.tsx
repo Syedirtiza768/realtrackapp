@@ -9,6 +9,8 @@ interface Props {
   value: ProfileSelection;
   onChange: (next: ProfileSelection) => void;
   disabled?: boolean;
+  /** Label of the empty choice (default "— Select —"). */
+  emptyOptionLabel?: string;
 }
 
 export default function ProfileSelectors({
@@ -18,6 +20,7 @@ export default function ProfileSelectors({
   value,
   onChange,
   disabled,
+  emptyOptionLabel = '— Select —',
 }: Props) {
   const setField = (
     field: 'shippingProfileName' | 'returnProfileName' | 'paymentProfileName',
@@ -95,7 +98,7 @@ export default function ProfileSelectors({
             disabled={disabled || profiles.shippingProfiles.length === 0}
             className={selectClass}
           >
-            <option value="">— Select —</option>
+            <option value="">{emptyOptionLabel}</option>
             {profiles.shippingProfiles.map((p) => (
               <option key={p.id} value={p.name}>
                 {p.name}{p.shippingCost != null ? ` (${p.currency || 'USD'} ${p.shippingCost})` : ''}
@@ -113,7 +116,7 @@ export default function ProfileSelectors({
             disabled={disabled || profiles.returnProfiles.length === 0}
             className={selectClass}
           >
-            <option value="">— Select —</option>
+            <option value="">{emptyOptionLabel}</option>
             {profiles.returnProfiles.map((p) => (
               <option key={p.id} value={p.name}>
                 {p.name}
@@ -131,7 +134,7 @@ export default function ProfileSelectors({
             disabled={disabled || profiles.paymentProfiles.length === 0}
             className={selectClass}
           >
-            <option value="">— Select —</option>
+            <option value="">{emptyOptionLabel}</option>
             {profiles.paymentProfiles.map((p) => (
               <option key={p.id} value={p.name}>
                 {p.name}
