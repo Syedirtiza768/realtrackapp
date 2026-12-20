@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — eBay AU listings get fitment: US rows translated to AU vehicle variants (unreleased)
+## 2026-12-20 — eBay AU listings get fitment: US rows translated to AU vehicle variants (released 2026-12-20: main `eaf67a23`; backend `aufit-eaf67a23-20261220` 17:30 UTC)
 
 - **Bug:** every Omni publish to an eBay AU store went up without vehicle fitment. Omni sends US Motors-style rows (Year, Make, Model, plus Trim/Engine; trimmed to Make/Model/Year by `toCoreCompatibilityPayload`), and eBay AU rejects them all: 21916723 "Specify, at least Make, Model, Variant for each compatibility", then 21917122 "All compatibilities are invalid"; AddItem then retries without fitment. Seen on the Southern Cross AU test listing 820505458013 (82 rows dropped).
 - **Fix:** new `channels/ebay/au-fitment-translator.ts`. For EBAY_AU targets `EbayPublishService` turns each US row into eBay AU rows `Make / Model / Year / Variant`, using eBay AU's vehicle list (Taxonomy `get_compatibility_property_values`, tree 15, cached a day per process): makes matched by name, models by name or rule (BMW "328i" → "3 Series", Mercedes "C300" → "C-Class", longest AU prefix), variants by engine size and fuel ("3.0L … GAS" → "AWD Petrol 3.0L …"); a row with no engine detail maps to all variants of that year. Unmatched rows are dropped and logged; if nothing matches or the lookup fails, the listing goes up without fitment as before. `toCoreCompatibilityPayload` keeps a row's Variant. Max 3,000 rows.

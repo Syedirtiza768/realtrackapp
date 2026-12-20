@@ -1,6 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Category 33626 fix (2026-12-20 16:37 UTC, PR #104, main `d2c39097`) — current backend
+## eBay AU fitment variants (2026-12-20 17:30 UTC, PR #107, main `eaf67a23`) — current backend
+
+**Backend `aufit-eaf67a23-20261220`** (switched 17:30:14 UTC, healthy) = `cat33626-d2c39097-20261220` image + 7 files: `ebay-publish.service` and `fitment-mvl.util` (`.js`, `.js.map`), new `au-fitment-translator` (`.js`, `.js.map`, `.d.ts`).
+- **Overlay check:** the live `ebay-publish.service.js` and `fitment-mvl.util.js` differ from the new build only by the PR #107 change.
+- **Image:** 2,419 dist files (live 2,416 + 3 new); `app.module` loads; a 3.0L petrol US row matches only the petrol AU variant; `toCoreCompatibilityPayload` keeps the Variant; the publish service calls the translator for EBAY_AU.
+- **Config:** image line only; required env present; `order-poll-1min` kept. **Switch:** `fashion-batch-publish` paused 17:29:42, resumed 17:30:15. `/api/health` 200; no backend errors.
+- No real AU publish has used it yet; the translation was checked on BMW-X5-4619-EN-H data with eBay VerifyAddItem before merge (82 → 79 rows accepted).
+
+**Release dir:** `/home/ubuntu/realtrackapp-aufit-eaf67a23-20261220/` (`rollback.sh` → backend `cat33626-d2c39097-20261220`). Frontend unchanged (`pubbtn-d94b6aff-20261220`).
+
+## Category 33626 fix (2026-12-20 16:37 UTC, PR #104, main `d2c39097`) — backend superseded by aufit-eaf67a23
 
 **Backend `cat33626-d2c39097-20261220`** (switched 16:37:03 UTC, healthy) = `liveon-3b814a54-20261220` image + 6 compiled files: `ebay-publish-category.util`, `ebay-german-listing.util`, `ebay-compliance.service` (`.js`, `.js.map`).
 - **Overlay check:** the three live `.js` files differ from the new build only by the PR #104 change.
