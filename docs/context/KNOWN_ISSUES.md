@@ -514,6 +514,11 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - **1 → 2 → 1:** two show as available for a minute or two. A buyer could order two of a single used part.
   - **Wait** until a Motors listing with stock above 1 exists.
 - No eBay write was made.
+- **Owner's decision (2026-12-20): "Wait for a Motors listing with stock above 1".** Don't run 1→0→1 or 1→2→1. The test is still open. Run it once a live Motors Inventory listing has more than 1 in stock:
+  - one quantity change, owner's yes in the session that runs it;
+  - back the offer up first;
+  - check with GetItem;
+  - put the quantity back and verify.
 
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 
