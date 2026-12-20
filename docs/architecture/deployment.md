@@ -1,5 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Category 33626 fix (2026-12-20 16:37 UTC, PR #104, main `d2c39097`) — current backend
+
+**Backend `cat33626-d2c39097-20261220`** (switched 16:37:03 UTC, healthy) = `liveon-3b814a54-20261220` image + 6 compiled files: `ebay-publish-category.util`, `ebay-german-listing.util`, `ebay-compliance.service` (`.js`, `.js.map`).
+- **Overlay check:** the three live `.js` files differ from the new build only by the PR #104 change.
+- **Image:** 2,416 dist files (unchanged); `app.module` loads; 33626 is kept for a vacuum pump; the German mapper sends "Engine Wiring Harness" to 179847; the AI prompt no longer names 33626 as engines.
+- **Config:** image line only; required env present; `order-poll-1min` kept. **Switch:** `fashion-batch-publish` paused 16:36:27, resumed 16:37:05. `/api/health` 200; no backend errors.
+- The data part of the fix (498 products, 654 listing rows) was applied at 16:29 UTC; see CHANGELOG and KNOWN_ISSUES R38.
+
+**Release dir:** `/home/ubuntu/realtrackapp-cat33626-d2c39097-20261220/` (`rollback.sh` → backend `liveon-3b814a54-20261220`). Frontend unchanged (`pubbtn-d94b6aff-20261220`).
+
 ## Publish button on Published rows (2026-12-20 16:18 UTC, PR #101, main `d94b6aff`) — current frontend
 
 **Frontend `pubbtn-d94b6aff-20261220`** (switched 16:18:43 UTC) = `liveon-3b814a54-20261220` image + a whole new dist.
@@ -9,7 +19,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-pubbtn-d94b6aff-20261220/` (`rollback-frontend.sh` → `liveon-3b814a54-20261220`). Backend unchanged (`liveon-3b814a54-20261220`).
 
-## Catalog "Published" panel (2026-12-20 16:08 / 16:11 UTC, PR #99, main `3b814a54`) — current backend; frontend superseded by pubbtn-d94b6aff
+## Catalog "Published" panel (2026-12-20 16:08 / 16:11 UTC, PR #99, main `3b814a54`) — backend superseded by cat33626-d2c39097; frontend superseded by pubbtn-d94b6aff
 
 **Backend `liveon-3b814a54-20261220`** (switched 16:08:04 UTC, healthy) = `bandall-91b805b8-20261220` image + 3 files: `published-listings.service` (`.js`, `.js.map`) from the build, and `published-listings.dto.js` = **the live file plus only the new `sku` field**. main's built DTO also carries the liveness-pass `trading` field (PR #58), which is not on prod, so it was not shipped.
 - **Image:** 2,416 dist files (unchanged); `app.module` loads; the service has the `sku` filter; `{ sku, storeSlug: 'all', status: 'active' }` validates with whitelist + forbidNonWhitelisted; no `trading` in the DTO.

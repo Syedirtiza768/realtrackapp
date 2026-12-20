@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Category 33626 is "Vacuum Pumps": 498 parts recategorised, three code paths fixed (code unreleased; data done)
+## 2026-12-20 — Category 33626 is "Vacuum Pumps": 498 parts recategorised, three code paths fixed (released 2026-12-20: data 16:29 UTC; main `d2c39097`, backend `cat33626-d2c39097-20261220` 16:37 UTC)
 
 - **Bug:** eBay category 33626 is "Vacuum Pumps" on eBay Motors and eBay AU, but Omni treated it as "Engines & Components". 503 automotive catalogue products (664 listing rows), stored with the name "Engines & Components", only 7 of them vacuum pumps: engine mounts, ECUs, wiring harnesses, complete engines, fuse boxes and more. `resolveSafePublishCategory` listed 33626 as a "generic engine" id and swapped non-engine parts to the catch-all 9886 (BMW-X5-4619-EN-H went to Southern Cross AU that way), while complete engines kept 33626 and would list as vacuum pumps. Outback AU's listing 206753803429 of the same harness is live under Vacuum Pumps.
 - **Sources of the wrong id:** the AI category prompt in `EbayComplianceService.suggestCategory` ("33626: Engines & Components"; its other ids were wrong too: 33631, 174104 and 33611 do not exist on eBay Motors, 33612 is "Engines & Engine Parts", 33602 is "Radiators"), and the German listing mapper (`ebay-german-listing.util.ts`, any part type with "engine" → 33626).
