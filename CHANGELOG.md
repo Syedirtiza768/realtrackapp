@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-19 — Phase 3 slice 3f-3: retire the workbench list and editor endpoints (not released)
+## 2026-12-19 — Phase 3 slice 3f-3: retire the workbench list and editor endpoints (released 2026-12-20 03:29 UTC: main `166bf847`, backend `p3s3f3-166bf847-20261220`)
 
 - **Removed backend routes** (they now answer 404; `GET /api/inventory/listings` answers 400 because the path falls through to `GET :listingId`):
   - `GET /api/inventory/listings` and `/listings/facets`;

@@ -1,5 +1,27 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Phase 3 slice 3f-3: retire the workbench list and editor endpoints (2026-12-20 03:29 UTC, PR #81, main `166bf847`) — current backend
+
+**Backend `p3s3f3-166bf847-20261220`** (switched 03:29:02 UTC, healthy) = `p3s3f1-c641a785` image + 11 changed compiled files, with 12 compiled files removed by a `RUN rm -f` in the overlay Dockerfile.
+- **Changed:** `inventory.controller`, `inventory.module`, `inventory-workbench.service` and `dto/inventory-workbench.dto` (`.js`, `.js.map`, `.d.ts`).
+- **Removed:** `inventory-editor.controller`, `inventory-editor.service`, `inventory-publish.service` and `dto/inventory-editor.dto` (`.js`, `.js.map`, `.d.ts`).
+- **Overlay check:** the live image's copies of all 15 files matched the pre-merge build (`92cf07bd`), whose backend equals the live `c641a785` backend.
+- **Image:** 2,407 dist files (live 2,419 − 12); none of the retired files left; `app.module` loads; `InventoryModule` has only `InventoryController`, with none of the retired routes.
+
+**Frontend** unchanged: `p3s3f2-4acb2d78-20261219`. The deleted `src/lib/inventoryPublishApi.ts` had no importer, so the bundle is the same.
+
+**Config:** the backend config diff is the image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON` and `MCP_ACTIONS_ENABLED` are present; `order-poll-1min` stays in the chain.
+
+**Switch:** `fashion-batch-publish` paused at 03:28:27 with no job active, switched, healthy, resumed at 03:29:04.
+
+**Smoke checks (no token, from inside the container):**
+- `/api/health` 200; 27 `/api/inventory` routes mapped.
+- `/api/inventory/listings/facets`, `POST /api/inventory/listings/bulk-delete`, `/api/inventory/filters/brands` and `/api/inventory/editor/:id` return 404.
+- `GET /api/inventory/listings` returns 401: the path now falls through to the part-detail route `inventory/:listingId`, as in the local boot test.
+- No errors in the backend log; order import is running.
+
+**Release dir:** `/home/ubuntu/realtrackapp-p3s3f3-166bf847-20261220/` (`rollback.sh` → backend `p3s3f1-c641a785-20261219`).
+
 ## Phase 3 slice 3f-2: Catalog Intake view replaces the Workbench tab (2026-12-19 20:26 UTC, PR #80, main `4acb2d78`) — current frontend
 
 **Frontend `p3s3f2-4acb2d78-20261219`** (switched 20:26:37 UTC) = `p3s3e-ec342dd7` image + a whole new dist.
@@ -20,7 +42,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-p3s3f2-4acb2d78-20261219/` (`rollback.sh` → frontend `p3s3e-ec342dd7-20261219`).
 
-## Phase 3 slice 3f-1: Catalog search takes over the workbench data (2026-12-19 20:08 UTC, PR #79, main `c641a785`) — current backend
+## Phase 3 slice 3f-1: Catalog search takes over the workbench data (2026-12-19 20:08 UTC, PR #79, main `c641a785`) — backend superseded by p3s3f3-166bf847
 
 **Backend `p3s3f1-c641a785-20261219`** (switched 20:08:10 UTC, healthy) = `aude-969787d7` + 17 compiled files.
 - **Files:**
