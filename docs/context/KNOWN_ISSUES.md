@@ -487,8 +487,8 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Sale sync: when the offer path fails on a listing that has an item number, it still tries the Trading revise, as before. For an Inventory listing that revise fails (21919474), and the recorded error carries both messages.
   - Stock sync: offer targets now carry the item number and marketplace. A failed offer fails the push, so the mirror is not updated and the sweep retries.
   - **Cost:** one or two GetItem calls per offer from the shared Trading pool (three with a re-save). The stock push is still off (`stock_channel_push`), and the sale sync lowers quantity rarely.
-  - **Not covered:** the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`) still use the bulk call without a read-back.
-- **Price paths built 2026-12-21 (owner: "Add read-back to the price update paths"; branch `fix/r36-price-readback`, not deployed):**
+  - **Not covered at first:** the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`) still used the bulk call without a read-back. PR #115 below covers them.
+- **Price paths built 2026-12-21 (owner: "Add read-back to the price update paths"; PR #115 from `fix/r36-price-readback`, merged `48c53406`, live 2026-12-20 19:24 UTC as backend `pricerb-48c53406-20261220`):**
   - The helper becomes `updateOffersVerified`: a price and/or a quantity per offer. `setOfferQuantitiesVerified` stays as the quantity-only wrapper.
   - Now used by `PublishedListingsActionService.revise` (price/quantity edit on a published listing) and `EbayPublishService.updatePriceQuantity` (`PATCH /api/channels/ebay/offers/price-quantity`).
   - **Price is read back as GetItem `StartPrice`.** A markdown sale lowers `CurrentPrice`, so comparing that would look like a missed update.

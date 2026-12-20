@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (not released)
+## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (released 2026-12-20: main `48c53406`; backend `pricerb-48c53406-20261220` 19:24 UTC)
 
 - **Code:**
   - The R36 helper becomes `updateOffersVerified` (`backend/src/channels/ebay/ebay-offer-quantity.util.ts`), which takes a price and/or quantity per offer.

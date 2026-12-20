@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## R36 offer quantity read-back (2026-12-20 18:58 UTC, PR #112, main `f94d5c20`) — current backend
+## R36 price read-back + GetItem price fix (2026-12-20 19:24 UTC, PR #115, main `48c53406`) — current backend
+
+**Backend `pricerb-48c53406-20261220`** (switched 19:24:30 UTC, healthy) = `qtyrb-f94d5c20-20261220` image + 13 files: `channels/ebay/ebay-offer-quantity.util`, `ebay-publish.service`, `ebay-trading-get-item.util` and `published-listings/services/published-listings-action.service` (`.js`, `.js.map`, `.d.ts` each), plus `ebay-publish.controller.d.ts`.
+- **Overlay check:** the four live `.js` files are byte-identical to an LF `nest build` of the parent commit `2248035c`. A whole-dist md5 diff between builds of `2248035c` and `48c53406` shows exactly these 13 files (plus `tsbuildinfo`, not shipped).
+- **Image:** 2,422 dist files, the same count as live, because the `.d.ts` files replace existing ones. The smoke test, with no network, shows:
+  - `app.module` loads;
+  - a GetItem with `BuyItNowPrice` 0.0 parses as 93.99, and `startPrice` is set;
+  - a price update that lands is verified without a re-save;
+  - both price paths call `updateOffersVerified`.
+- **Config:** only the image line changes; the required env vars are present and `order-poll-1min` is kept.
+- **Switch:** `fashion-batch-publish` paused at 19:23:53, no job active, switched, resumed at 19:24:31. Backend logs show no errors.
+- **Live check (read-only, one GetItem):** GMCadi item 287511202610 returns raw `BuyItNowPrice` 0.0 and `StartPrice` 93.99. The deployed parser now gives `price` 93.99 and `startPrice` 93.99; it gave 0 before. The PR #112 quantity re-save can now run, because its "offer price equals live price" check no longer compares against 0.
+
+**Release dir:** `/home/ubuntu/realtrackapp-pricerb-48c53406-20261220/` (`rollback.sh` → backend `qtyrb-f94d5c20-20261220`). Frontend unchanged (`pubbtn-d94b6aff-20261220`). An unused staging dir `realtrackapp-r36rb-f94d5c20-20261220` (`NOT-USED.txt`) was left by a parallel attempt at the qtyrb release; its image was removed.
+
+## R36 offer quantity read-back (2026-12-20 18:58 UTC, PR #112, main `f94d5c20`) — backend superseded by pricerb-48c53406
 
 **Backend `qtyrb-f94d5c20-20261220`** (switched 18:58:50 UTC, healthy) = `aufit-eaf67a23-20261220` image + 7 files: `orders/cross-store-sale-sync.service` and `stock/channel-stock-sync.service` (`.js`, `.js.map`), new `channels/ebay/ebay-offer-quantity.util` (`.js`, `.js.map`, `.d.ts`).
 - **Overlay check:** the two live service files differ from the new build only by the PR #112 change; their constructors are unchanged (the Trading and Inventory clients were already injected). main's other backend files equal the live build since `eaf67a23`.
