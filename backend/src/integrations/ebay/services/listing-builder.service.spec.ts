@@ -417,6 +417,86 @@ describe('ListingBuilderService', () => {
     expect(result.blockingErrors).toEqual([]);
   });
 
+  describe('nearest shipping weight band (2026-12-20)', () => {
+    const snap = (shippingProfileName: string) => ({
+      snapshot: {
+        catalogProductId: 'cp-1',
+        listingRecordId: 'lr-1',
+        sku: 'SKU-001',
+        title: 'Gearbox',
+        description: '<p>Desc</p>',
+        brand: 'TRW',
+        price: 100,
+        priceMarketplace: 'AU',
+        quantity: 1,
+        categoryId: '9886',
+        conditionId: '3000',
+        imageUrls: ['https://img.example.com/1.jpg'],
+      },
+      listingRecord: { shippingProfileName },
+      catalogProduct: {},
+      warnings: [],
+    });
+    const bands = [3, 15, 30].map((kg) => ({
+      policyType: 'fulfillment',
+      name: `BLAP shipping policy ${kg} KG / X${kg} / AE / Free/0d / A / ${kg}`,
+      ebayPolicyId: `3000000000${kg}`,
+      isDefault: false,
+      rawPayload: {},
+    }));
+    beforeEach(() => {
+      mpRepo.findOne = jest.fn().mockResolvedValue({
+        defaultFulfillmentPolicyId: '10000000001',
+        defaultReturnPolicyId: '10000000002',
+        defaultPaymentPolicyId: '10000000003',
+        defaultInventoryLocationKey: 'loc-1',
+      });
+      policyRepo.find = jest.fn().mockResolvedValue(bands);
+    });
+    const build = () =>
+      svc.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId: 'EBAY_AU',
+        listingRecordId: 'lr-1',
+        storeId: 'store-1',
+      });
+
+    it('uses the nearest band up and passes its own name on', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap('BLAP shipping policy 10 KG'),
+      );
+      const result = await build();
+      expect(result.publishRequest.fulfillmentPolicyId).toBe('300000000015');
+      expect(result.publishRequest.requestedFulfillmentPolicyName).toBe(
+        'BLAP shipping policy 15 KG / X15 / AE / Free/0d / A / 15',
+      );
+      expect(result.warnings).toContainEqual(
+        expect.stringContaining('nearest weight band up'),
+      );
+      expect(result.blockingErrors).toEqual([]);
+    });
+
+    it('blocks a part heavier than every band instead of guessing', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap('BLAP shipping policy 50 KG'),
+      );
+      const result = await build();
+      expect(result.blockingErrors).toContainEqual(
+        expect.stringContaining('heavier than this account'),
+      );
+    });
+
+    it('keeps the default for a profile with no weight', async () => {
+      publishResolver.resolve.mockResolvedValue(
+        snap('Flat: ExpeditedShippingFromOutsideUS $29.00'),
+      );
+      const result = await build();
+      expect(result.publishRequest.fulfillmentPolicyId).toBe('10000000001');
+      expect(result.blockingErrors).toEqual([]);
+    });
+  });
+
   it('adds blocking error for missing images', async () => {
     publishResolver.resolve.mockResolvedValue({
       snapshot: {

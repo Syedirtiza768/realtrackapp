@@ -375,6 +375,15 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Tried:** trigram GIN indexes do not help at a 0.15 threshold (~25k candidate rows to recheck).
 - **Options:** raise the threshold, or move fuzzy matching to `word_similarity` (`<%`, as PIM does). Both change which listings a search finds, so they need an owner decision.
 
+### R36: Southern Cross AU publishes rejected for an invalid shipping policy — RESOLVED 2026-12-20
+
+**Type**: Configuration + matching
+**Found**: 2026-12-20
+- **What:** all 1,844 publish targets to K. Southern Cross Auto Parts - AU (2026-12-12 to 12-14) failed with eBay 21917327.
+- **Cause:** its EBAY_AU defaults were VW & RR's US policy ids, copied on 2026-07-20. The parts' own profile names did not match the account's eBay-renamed policies.
+- **Fix:** defaults set to the account's own AU policies, and a nearest-weight-band fallback for shipping (see `docs/decisions.md`, 2026-12-20).
+- **Still true:** parts over 30 KG cannot be published to this store until it has a heavier shipping policy on eBay.
+
 ### R35: AU / DE listings published from US rows at the US-dollar number — RESOLVED 2026-12-20
 
 **Type**: Pricing (found while building slice 4)

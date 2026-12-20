@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — Shipping policy falls to the nearest weight band up; heavier parts are blocked
+
+- **What:** when a part's shipping profile name is not on the target eBay account, `ListingBuilderService` uses the account's smallest weight band at or above the part's weight (`shipping-weight-band.util.ts`). Weights are read from policy names. Parts heavier than every band are blocked.
+- **Why:** K. Southern Cross Auto Parts - AU had only 2, 3, 9, 15, 25 and 30 KG bands under eBay-renamed names, while parts carry many bands (1–70 KG). Falling back to one default policy would charge the wrong postage. The owner chose "nearest band up, over the heaviest fails" over a single default rate or creating the missing bands on eBay.
+- **Trade-off:** if a store's local policy cache is behind eBay (a policy created since the last sync), the band pick wins over the old "refresh from eBay by name" path. Policy sync runs daily.
+
 ## 2026-12-20 — Publishing picks each store's own marketplace version (Phase 3 slice 4)
 
 - **Owner decisions (2026-12-20):**

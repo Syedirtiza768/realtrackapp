@@ -22,6 +22,7 @@ import {
   toBasePrice,
   fromBasePrice,
 } from '../../../listings/utils/marketplace-price.js';
+import { pickNearestWeightBandPolicy } from './shipping-weight-band.util.js';
 
 import { ConnectedEbayAccount } from '../entities/connected-ebay-account.entity.js';
 
@@ -502,8 +503,28 @@ export class ListingBuilderService {
         'fulfillment',
         requestedFulfillmentPolicyName,
       );
+      const band = resolvedId
+        ? null
+        : pickNearestWeightBandPolicy(
+            requestedFulfillmentPolicyName,
+            policyRows.filter((row) => row.policyType === 'fulfillment'),
+          );
       if (resolvedId) fulfillmentPolicyId = resolvedId;
-      else {
+      else if (band?.kind === 'band') {
+        // Not on this account by name: its nearest weight band at or above
+        // the part's weight (owner decision 2026-12-20). The chosen policy's
+        // own name is passed on, so the eBay call does not look the
+        // requested name up again.
+        fulfillmentPolicyId = band.policy.ebayPolicyId;
+        explicitFulfillmentPolicy = true;
+        warnings.push(
+          `Shipping profile "${requestedFulfillmentPolicyName}" is not on this account; using its nearest weight band up, "${band.policy.name}" (${band.bandKg} kg).`,
+        );
+      } else if (band?.kind === 'too_heavy') {
+        blockingErrors.push(
+          `Shipping profile "${requestedFulfillmentPolicyName}" (${band.weightKg} kg) is heavier than this account's heaviest shipping band, "${band.heaviest.name}" (${band.heaviestKg} kg). Add a heavier shipping policy to this store on eBay, or publish it to a store that has one.`,
+        );
+      } else {
         warnings.push(
           `Shipping profile "${requestedFulfillmentPolicyName}" is not in the local policy cache; it will be refreshed and verified against eBay before publishing.`,
         );
