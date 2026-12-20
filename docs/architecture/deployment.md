@@ -1,6 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## eBay AU fitment variants (2026-12-20 17:30 UTC, PR #107, main `eaf67a23`) — current backend
+## R36 offer quantity read-back (2026-12-20 18:58 UTC, PR #112, main `f94d5c20`) — current backend
+
+**Backend `qtyrb-f94d5c20-20261220`** (switched 18:58:50 UTC, healthy) = `aufit-eaf67a23-20261220` image + 7 files: `orders/cross-store-sale-sync.service` and `stock/channel-stock-sync.service` (`.js`, `.js.map`), new `channels/ebay/ebay-offer-quantity.util` (`.js`, `.js.map`, `.d.ts`).
+- **Overlay check:** the two live service files differ from the new build only by the PR #112 change; their constructors are unchanged (the Trading and Inventory clients were already injected). main's other backend files equal the live build since `eaf67a23`.
+- **Image:** 2,422 dist files (live 2,419 + 3 new); `app.module` loads; both syncs call `setOfferQuantitiesVerified`.
+- **Config:** image line only; required env present; `order-poll-1min` kept. **Switch:** `fashion-batch-publish` paused 18:58:00, one job active for 7 s, switched, resumed 18:58:51. `/api/health` 200; no backend errors. The first order poll after the switch reported 5 errors, all expired eBay logins (Business & Industrial, Brit Auto Depot UK, Euro Japan Auto Parts, Prime Wardrobe De, prime motive), not from this release.
+
+**Release dir:** `/home/ubuntu/realtrackapp-qtyrb-f94d5c20-20261220/` (`rollback.sh` → backend `aufit-eaf67a23-20261220`). Frontend unchanged (`pubbtn-d94b6aff-20261220`).
+
+## eBay AU fitment variants (2026-12-20 17:30 UTC, PR #107, main `eaf67a23`) — backend superseded by qtyrb-f94d5c20
 
 **Backend `aufit-eaf67a23-20261220`** (switched 17:30:14 UTC, healthy) = `cat33626-d2c39097-20261220` image + 7 files: `ebay-publish.service` and `fitment-mvl.util` (`.js`, `.js.map`), new `au-fitment-translator` (`.js`, `.js.map`, `.d.ts`).
 - **Overlay check:** the live `ebay-publish.service.js` and `fitment-mvl.util.js` differ from the new build only by the PR #107 change.

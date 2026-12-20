@@ -477,7 +477,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - If the live quantity did not change, re-save the offer with `PUT /offer/{offerId}`, sending the new `availableQuantity`. Before sending, set the offer's price to the live price, so the re-save cannot change the price.
   - Treat any per-offer 4xx (e.g. 25019) as "the offer may have changed anyway": re-read the offer, and record the gap.
   - Same for the price paths (`published-listings-action.service.ts`, `EbayPublishService.updatePriceQuantity`).
-- **Built 2026-12-20 for the quantity paths (owner: "Build the bulk update read-back fallback"; PR on branch `fix/r36-bulk-readback`, not deployed):**
+- **Built 2026-12-20 for the quantity paths (owner: "Build the bulk update read-back fallback"; PR #112 from `fix/r36-bulk-readback`, merged `f94d5c20`, live 2026-12-20 18:58 UTC as backend `qtyrb-f94d5c20-20261220`):**
   - New `setOfferQuantitiesVerified` (`channels/ebay/ebay-offer-quantity.util.ts`), used by `CrossStoreSaleSyncService.setQuantity` and `ChannelStockSyncService.push`.
   - It sends the bulk call (quantity only, 25 offers per call), then reads each listing back with GetItem after 3 s and again after 10 s.
   - A 4xx on an offer is kept but still verified, because eBay may have applied it anyway.
