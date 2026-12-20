@@ -375,12 +375,12 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
 - **Tried:** trigram GIN indexes do not help at a 0.15 threshold (~25k candidate rows to recheck).
 - **Options:** raise the threshold, or move fuzzy matching to `word_similarity` (`<%`, as PIM does). Both change which listings a search finds, so they need an owner decision.
 
-### R38: Category 33626 used for engine parts (it is eBay's "Vacuum Pumps") — DATA FIXED 2026-12-20, code fix pending deploy
+### R38: Category 33626 used for engine parts (it is eBay's "Vacuum Pumps") — FIXED 2026-12-20 (data 16:29 UTC, code live 16:37 UTC)
 
 **Type**: Data + mapping
 **Found**: 2026-12-20 (Southern Cross AU test publish)
 - **What:** 503 automotive products / 664 listing rows were stored as "Engines & Components" with id 33626, which eBay Motors and eBay AU call "Vacuum Pumps". Omni swapped them to 9886 at publish, and complete engines would have listed as vacuum pumps.
-- **Fixed in data** 16:29 UTC (see CHANGELOG and `docs/decisions.md`, 2026-12-20; backups `cat33626_cp_backup_20261220`, `cat33626_lr_backup_20261220`). The code that produced 33626 (AI category prompt, German mapper, generic-engine rule) is fixed on its PR, not yet deployed.
+- **Fixed in data** 16:29 UTC (see CHANGELOG and `docs/decisions.md`, 2026-12-20; backups `cat33626_cp_backup_20261220`, `cat33626_lr_backup_20261220`). The code that produced 33626 (AI category prompt, German mapper, generic-engine rule) is fixed in PR #104, live 16:37 UTC (backend `cat33626-d2c39097-20261220`).
 - **Still open:**
   - Live eBay listings already in Vacuum Pumps (e.g. Outback AU 206753803429) and Southern Cross AU 820505458013 in 9886 keep their categories until revised (eBay writes, need a yes).
   - 280 catalogue products carry the name "Engines & Components" with no category id; the name-only generic-engine rule still sends their non-engine parts to 9886 at publish.
