@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Shipping weight band: the part's own policy family only breaks ties (unreleased)
+## 2026-12-20 — Shipping weight band: the part's own policy family only breaks ties (released 2026-12-20: main `91b805b8`; backend `bandall-91b805b8-20261220` 15:44 UTC)
 
 - **Bug:** `pickNearestWeightBandPolicy` searched only the requested profile's own name family ("BLAP shipping policy …") whenever the account had any policy of that family. K. Southern Cross Auto Parts - AU deleted all but one of its BLAP bands on eBay on 2026-12-20 (9 KG kept), so after a re-sync every part over 9 KG would have been blocked as too heavy and 2–3 KG parts sent on the 9 KG policy (AUD 153.70).
 - **Fix:** the smallest band at or above the part's weight across all the account's weight-banded policies; the same family only wins between bands of equal weight. Too heavy now means heavier than every band on the account.
