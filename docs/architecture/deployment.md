@@ -1,6 +1,20 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Weight band across all policies (2026-12-20 15:44 UTC, PR #96, main `91b805b8`) — current backend
+## Catalog "Published" panel (2026-12-20 16:08 / 16:11 UTC, PR #99, main `3b814a54`) — current backend and frontend
+
+**Backend `liveon-3b814a54-20261220`** (switched 16:08:04 UTC, healthy) = `bandall-91b805b8-20261220` image + 3 files: `published-listings.service` (`.js`, `.js.map`) from the build, and `published-listings.dto.js` = **the live file plus only the new `sku` field**. main's built DTO also carries the liveness-pass `trading` field (PR #58), which is not on prod, so it was not shipped.
+- **Image:** 2,416 dist files (unchanged); `app.module` loads; the service has the `sku` filter; `{ sku, storeSlug: 'all', status: 'active' }` validates with whitelist + forbidNonWhitelisted; no `trading` in the DTO.
+- **Config:** image line only; required env present; `order-poll-1min` kept. **Switch:** `fashion-batch-publish` paused 16:07:13, resumed 16:08:06.
+
+**Frontend `liveon-3b814a54-20261220`** (switched 16:11:47 UTC) = `polauto-2a563ace-20261220` image + a whole new dist.
+- **Source:** the live source (`2b21d74a` + `src` diffs of PR #64–#71, #73, #74, #76, #77/#78, #80, #81, #82, #89) plus PR #99's `src` diff (`2a563ace..3b814a54`, the only `src` change since #89).
+- **Rebuild check:** the live source rebuilt to the same 189 asset names as the running image. With #99: 189 assets (names re-hashed), "Publish to more stores" in one chunk, the Automatic-policies text kept, no wizard chunk, `nginx -t` passes.
+
+**Smoke:** `/`, `/auto-parts/catalog`, `/api/health` and the new `CatalogManager` chunk return 200; `/api/published-listings?sku=…` answers 401 without a token; no backend errors. The SKU lookup uses `idx_epl_sku` (15 ms for BMW-X5-4619-EN-H, 11 rows). The signed-in panel was checked only against a mock API.
+
+**Release dir:** `/home/ubuntu/realtrackapp-liveon-3b814a54-20261220/` (`rollback.sh` → backend `bandall-91b805b8-20261220`; `rollback-frontend.sh` → frontend `polauto-2a563ace-20261220`).
+
+## Weight band across all policies (2026-12-20 15:44 UTC, PR #96, main `91b805b8`) — backend superseded by liveon-3b814a54
 
 **Backend `bandall-91b805b8-20261220`** (switched 15:44:38 UTC, healthy) = `skufast-5f61a685-20261220` image + 2 compiled files: `shipping-weight-band.util` (`.js`, `.js.map`).
 - **Overlay check:** the live file differs from the new build only by the PR #96 change.
