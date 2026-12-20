@@ -407,7 +407,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - 77 were Trading listings (`ReviseFixedPriceItem`).
   - 101 BLACKLINE listings are Inventory API listings (Trading answers 21919474). `bulk_update_price_quantity` set the offer price but the live listing stayed at 93.99; re-saving each offer unchanged with `PUT /sell/inventory/v1/offer/{offerId}` revised the listing. Each offer was saved before (server `/home/ubuntu/r35-20261220/offers_backup/`), and all 100 re-saved listings kept their title. See R36.
   - They may still carry the AU title (not checked).
-- **Left as they are:** 231 DE listings someone repriced to 87.99 after publish (USD base 93.99, rule 86.47).
+- **DE at 87.99 (owner's yes, 2026-12-20):** 231 K. Salvage Dismantlers - DE listings that someone had repriced to 87.99 after publish (USD base 93.99) were lowered to the rule price 86.47 EUR (EUR 20,325.69 → 19,974.57). All are Trading listings, all revised OK and read back live at 86.47; same backup table, group `C`. Nothing from R35 is left unrepriced.
 
 ### R36: Inventory API bulk price update did not reach live BLACKLINE listings
 
