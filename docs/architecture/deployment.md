@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Phase 3 slice 4: one Publish dialog (2026-12-20 04:10 / 04:14 UTC, PR #82, main `ce652323`) — current backend and frontend
+## Nearest shipping weight band (2026-12-20 07:47 UTC, PR #84, main `39d6929b`) — current backend
+
+**Backend `shipband-39d6929b-20261220`** (switched 07:47:54 UTC, healthy) = `p3s4-ce652323-20261220` image + 5 compiled files: `listing-builder.service` (`.js`, `.js.map`) and the new `shipping-weight-band.util` (`.js`, `.js.map`, `.d.ts`).
+- **Overlay check:** the live image's `listing-builder.service.js` and `.js.map` matched a build of `ce652323`'s source.
+- **Image:** 2,410 dist files (live 2,407 + 3); `app.module` loads; a 10 KG profile picks the 15 KG band and a 40 KG one is `too_heavy` against Southern Cross's names.
+- **Config:** image line only; `EBAY_DAILY_PUBLISH_TARGET_LIMIT`, `ANTHROPIC_API_KEY`, `EBAY_VERIFICATION_TOKEN`, `ORDER_IMPORT_CRON`, `MCP_ACTIONS_ENABLED` present; `order-poll-1min` kept.
+- **Switch:** `fashion-batch-publish` paused 07:46:58 with no job active, switched, resumed 07:47:55.
+- **Smoke:** `/api/health` 200; the order import ran with 0 errors on the stores it reached.
+
+**Data (07:49 UTC):** K. Southern Cross Auto Parts - AU (`ebay_account_marketplaces` row `a5a2699f…`, EBAY_AU) defaults changed from VW & RR's US ids (`250508275026` / `245659297026` / `250507997026`) to its own: shipping `269767439017`, payment `262105760017`, return `265123121017`. Backup: prod table `sc_au_policy_backup_20261220`. Undo = set the three columns back from that table.
+
+**Frontend** unchanged: `p3s4-ce652323-20261220`.
+
+**Release dir:** `/home/ubuntu/realtrackapp-shipband-39d6929b-20261220/` (`rollback.sh` → backend `p3s4-ce652323-20261220`).
+
+## Phase 3 slice 4: one Publish dialog (2026-12-20 04:10 / 04:14 UTC, PR #82, main `ce652323`) — current frontend; backend superseded by shipband-39d6929b
 
 **Backend `p3s4-ce652323-20261220`** (switched 04:10:49 UTC, healthy) = `p3s3f3-166bf847` image + 24 compiled files (multi-store controller, eBay DTOs, publish resolver, listing validation, multi-store listing service, listing builder, save-product DTO, listings service, `marketplace-price`).
 - **Overlay check:** the live image's copies of all 24 files matched the pre-merge build (`7914c3d8`).
