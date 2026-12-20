@@ -209,17 +209,33 @@ export const CATEGORY_KEYWORD_ROWS: Array<{
     id: '174907',
     name: 'Nuts, Bolts & Fasteners',
   },
+  // 2026-12-20: these used 33626, which is eBay's "Vacuum Pumps". Category ids
+  // checked against the eBay Motors taxonomy that day.
   {
     kw: [
-      'engine',
       'complete engine',
       'motor assembly',
       'engine assembly',
       'motor block',
       'engine block',
     ],
-    id: '33626',
-    name: 'Engines & Components',
+    id: '33615',
+    name: 'Engines',
+  },
+  {
+    kw: ['engine mount', 'motor mount', 'engine mounting'],
+    id: '50454',
+    name: 'Engine Mounts',
+  },
+  {
+    kw: ['wiring harness', 'wire harness'],
+    id: '179847',
+    name: 'Wiring Harnesses, Cables & Connectors',
+  },
+  {
+    kw: ['engine'],
+    id: '61304',
+    name: 'Other Engine Parts',
   },
 ];
 
