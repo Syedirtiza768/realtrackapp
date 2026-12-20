@@ -746,15 +746,23 @@ export class EbayComplianceService {
   } | null> {
     try {
       const response = await this.openai.chat({
-        systemPrompt: `You are an eBay Motors category specialist. Given auto part info, suggest the best eBay Motors category. Return JSON: {"id":"<ebay_category_id>","name":"<category_name>","confidence":0.0-1.0}. Common categories:
-- 33631: Car & Truck Parts & Accessories
-- 174104: Brakes & Brake Parts
-- 33626: Engines & Components
-- 33612: Exterior Parts & Accessories
-- 33694: Interior Parts & Accessories
-- 33602: Lighting & Lamps
-- 33611: Suspension & Steering
-Return ONLY JSON.`,
+        // 2026-12-20: the old list had wrong ids (33626 is "Vacuum Pumps"; 33631,
+        // 174104 and 33611 do not exist on eBay Motors; 33602 is "Radiators").
+        // These are leaf categories checked against the eBay Motors taxonomy.
+        systemPrompt: `You are an eBay Motors category specialist. Given auto part info, suggest the best eBay Motors LEAF category. Return JSON: {"id":"<ebay_category_id>","name":"<category_name>","confidence":0.0-1.0}. Examples of leaf categories:
+- 33615: Engines (complete engines only)
+- 50454: Engine Mounts
+- 61304: Other Engine Parts
+- 33596: ECUs & Computer Modules
+- 179847: Wiring Harnesses, Cables & Connectors
+- 262221: Fuses & Fuse Boxes
+- 33604: Water Pumps
+- 33601: Coolant Hoses
+- 33602: Radiators
+- 33555: Fuel Pumps & Sending Units
+- 33710: Headlight Assemblies
+- 9886: Other Car & Truck Parts & Accessories (only when nothing else fits)
+Never use 33626 (Vacuum Pumps) unless the part is a vacuum pump. Return ONLY JSON.`,
         userPrompt: `Part: ${product.title}\nBrand: ${product.brand || 'N/A'}\nType: ${product.partType || 'N/A'}\nMPN: ${product.mpn || 'N/A'}`,
         maxTokens: 150,
         temperature: 0.1,

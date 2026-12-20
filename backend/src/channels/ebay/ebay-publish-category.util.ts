@@ -2,7 +2,9 @@ export const SAFE_PUBLISH_FALLBACK_CATEGORY_ID = '9886';
 export const SAFE_PUBLISH_FALLBACK_CATEGORY_NAME =
   'Other Car & Truck Parts & Accessories';
 
-const GENERIC_ENGINE_CATEGORY_IDS = new Set(['33615', '33626', '1260189']);
+// 33626 is eBay's "Vacuum Pumps" (Motors and AU), not an engine category; it
+// was listed here by mistake and moved real parts to 9886 (fixed 2026-12-20).
+const GENERIC_ENGINE_CATEGORY_IDS = new Set(['33615', '1260189']);
 const GENERIC_ENGINE_CATEGORY_NAMES =
   /^(?:engine|engines)(?:\s*&\s*components)?$/i;
 const GENERIC_FLUID_CATEGORY_IDS = new Set(['179501']);

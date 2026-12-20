@@ -24,6 +24,16 @@ describe('ebay-publish-category.util', () => {
     ).toEqual({ categoryId: '33615', changed: false });
   });
 
+  it('leaves 33626 (eBay "Vacuum Pumps") alone: it is not an engine category', () => {
+    expect(
+      resolveSafePublishCategory({
+        categoryId: '33626',
+        categoryName: 'Vacuum Pumps',
+        listingText: 'BMW X5 Brake Booster Vacuum Pump',
+      }),
+    ).toEqual({ categoryId: '33626', changed: false });
+  });
+
   it('handles a name-only generic engine category', () => {
     expect(
       resolveSafePublishCategory({

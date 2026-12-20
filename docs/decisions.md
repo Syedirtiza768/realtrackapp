@@ -19,6 +19,12 @@ needs that level of ceremony.
 - **Why:** owner chose this fix ("Fast SKU search", 2026-12-20) after a 42 s search for BMW-X5-4619-EN-H. The fuzzy title/SKU similarity cannot use an index at its 0.15 threshold (tried 2026-12-19), so the cheap win is to not run it when the user typed a whole SKU.
 - **Trade-off:** a whole-SKU search no longer also lists look-alike parts (similar titles or SKUs); type part of the SKU or words to get those. The existence check is not scoped to the user's stores: a SKU that exists only outside them gives an empty list instead of look-alikes.
 
+## 2026-12-20 — Parts filed under 33626 "Vacuum Pumps" recategorised by title rules, then eBay's suggestion
+
+- **What:** the 496 non-vacuum-pump automotive products in 33626 (and their listing rows) were recategorised: keyword rules on the title first, else eBay's Taxonomy category suggestion when it is a real leaf on eBay AU and not a catch-all, else 61304 "Other Engine Parts" (the leaf under the "Engines & Components" they were meant to be in). 33626 is no longer treated as an engine category anywhere in code.
+- **Why:** owner chose "Fix categories first" (2026-12-20) after a Southern Cross AU test listing went to the catch-all 9886 because its stored 33626 was swapped. eBay's own suggestions were about 80% right on a sample and skewed by mis-filed listings (45 titles only got "Vacuum Pumps"), so explicit rules come first.
+- **Trade-off:** some rows land in a near category (e.g. an engine cover under "Rocker & Valve Covers"); backups allow undoing per row. Listings already live on eBay keep their old category until revised, which needs a separate yes.
+
 ## 2026-12-20 — The store's default return policy wins over the builder's own pick
 
 - **What:** `ListingBuilderService.build` keeps the marketplace row's `defaultReturnPolicyId` when no return policy was requested and that default is usable: in the local policy cache, on the target marketplace and, where eBay's US P&A rule applies, compliant (`pickReturnPolicyIdForListing` run on the default alone). Otherwise it picks one from all the account's return policies, as before.

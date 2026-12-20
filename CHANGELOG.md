@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-20 — Category 33626 is "Vacuum Pumps": 498 parts recategorised, three code paths fixed (code unreleased; data done)
+
+- **Bug:** eBay category 33626 is "Vacuum Pumps" on eBay Motors and eBay AU, but Omni treated it as "Engines & Components". 503 automotive catalogue products (664 listing rows), stored with the name "Engines & Components", only 7 of them vacuum pumps: engine mounts, ECUs, wiring harnesses, complete engines, fuse boxes and more. `resolveSafePublishCategory` listed 33626 as a "generic engine" id and swapped non-engine parts to the catch-all 9886 (BMW-X5-4619-EN-H went to Southern Cross AU that way), while complete engines kept 33626 and would list as vacuum pumps. Outback AU's listing 206753803429 of the same harness is live under Vacuum Pumps.
+- **Sources of the wrong id:** the AI category prompt in `EbayComplianceService.suggestCategory` ("33626: Engines & Components"; its other ids were wrong too: 33631, 174104 and 33611 do not exist on eBay Motors, 33612 is "Engines & Engine Parts", 33602 is "Radiators"), and the German listing mapper (`ebay-german-listing.util.ts`, any part type with "engine" → 33626).
+- **Code fix:** 33626 removed from the generic-engine ids; the AI prompt lists eBay-verified leaf categories and forbids 33626 except for vacuum pumps; the German mapper sends complete engines to 33615 Engines, engine mounts to 50454, wiring harnesses to 179847 and other engine parts to 61304 Other Engine Parts.
+- **Data fix (prod, done 16:29 UTC; backups `cat33626_cp_backup_20261220`, `cat33626_lr_backup_20261220`):** each title categorised by keyword rules first (engine mount, wiring harness, engine assembly, ECU, fuse box, water pump, …: 891 rows), else eBay's Taxonomy suggestion when it is a real leaf on eBay AU (213), else 61304 Other Engine Parts (63); every row of a SKU takes its catalogue product's category. 498 catalogue products and 654 listing rows changed; the 15 real vacuum-pump rows keep 33626. Mapping file kept with the session scratchpad. Live eBay listings were not changed.
+- **Tests:** `ebay-publish-category.util.spec.ts` (33626 kept for a vacuum pump), `ebay-german-listing.util.spec.ts` (engine parts never map to 33626); `npx jest src/channels/ebay/ebay-german-listing src/channels/ebay/ebay-publish-category src/catalog-import` pass; `tsc` clean.
+
 ## 2026-12-20 — Catalog: Published rows get a visible Publish button (released 2026-12-20: main `d94b6aff`; frontend `pubbtn-d94b6aff-20261220` 16:18 UTC)
 
 - **Problem:** after the "Published" panel went live (16:11 UTC) the user still could not see how to publish a part that is live elsewhere: the badge looked the same as before and nothing marked it as clickable.

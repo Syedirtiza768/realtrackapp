@@ -69,6 +69,29 @@ describe('ebay-german-listing.util', () => {
     });
   });
 
+  it('never maps engine parts to 33626 (eBay "Vacuum Pumps")', () => {
+    expect(
+      resolveMotorsCategoryFromPart('Engine Assembly', 'Audi 2.0 TDI'),
+    ).toEqual({
+      categoryId: '33615',
+      categoryName: 'Engines',
+    });
+    expect(resolveMotorsCategoryFromPart('Engine Mount', 'left')).toEqual({
+      categoryId: '50454',
+      categoryName: 'Engine Mounts',
+    });
+    expect(
+      resolveMotorsCategoryFromPart('Engine Wiring Harness', null),
+    ).toEqual({
+      categoryId: '179847',
+      categoryName: 'Wiring Harnesses, Cables & Connectors',
+    });
+    expect(resolveMotorsCategoryFromPart('Engine Cover', null)).toEqual({
+      categoryId: '61304',
+      categoryName: 'Other Engine Parts',
+    });
+  });
+
   it('builds a substantive German description with buyer verification', () => {
     const html = buildGermanListingDescription(sampleInput);
     expect(html).toMatch(/Teilenummer/);
