@@ -467,6 +467,36 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
   - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.
 
+**Full enumeration 2026-12-20 (read-only).** The owner chose, in the R35 session: "Set the drifted offers back to the live price". Every Inventory offer on the three Motors stores was compared with its live listing:
+- **Method:** list every inventory item, then `GET /offer?sku=`, then GetSellerList by SKU.
+- **Trading calls:** 28 (GMCadi), 57 (Salvage), 117 (Primemotive).
+
+| Store | Offers with a listing | Live and equal | Live, offer ≠ live price | Of which live 93.99 | Listing ended or not live |
+|---|---|---|---|---|---|
+| GMCadiFordRover4*4 Parts | 2,762 | 231 | **416** | 387 | 2,115 |
+| Salvage Auto Parts | 4,748 | 953 | **782** | 782 | 3,013 |
+| Primemotive | 7,700 | 4,764 | **1,062** | 906 | 1,874 |
+| **Total** | 15,210 | 5,948 | **2,260** | 2,075 | 7,002 |
+
+- **Promotions on these accounts:** only order discounts (Primemotive) and paused volume discounts (Salvage). Neither changes the listing price. None of the 2,260 has a markdown on the listing, and on each one the current price equals the start price.
+- **Offer says ACTIVE, listing ended:** 1,846 offers still say ACTIVE (GMCadi 1,342, Salvage 21, Primemotive 483), but their listings ended on eBay outside Omni (GetItem: Completed, mid-November). They are not buyable, and the reset leaves them alone.
+- **Primewardrobeusa: no reset.** Its "10% Winter Markdown" (all inventory, price increases blocked) is still running and was extended to 2027-01-01. The PWUSA gap (live = offer × 0.90) is that markdown, so the offer holding the full price is correct. Resetting it could take another 10% off. The PWUSA full scan was stopped part-way.
+- **Prepared, not run:** `/home/ubuntu/r36-20261220/reset.cjs`.
+  - Every one of the 2,260 offers was re-read, re-checked against the scan, and backed up as full offer JSON (`check_<store>.out`, `BACKUP` lines).
+  - The write would be `bulk_update_price_quantity`, price only, setting each offer to its live start price. Quantity is never sent.
+  - Read-back would compare each offer with a fresh GetSellerList of the same SKUs.
+  - **Blocked:** auto mode refused the 3-offer pilot because the approval was relayed from another session. It waits for the owner's yes in the session that runs it.
+
+**Motors quantity test (owner: "Allow one quantity test on a Motors listing", 2026-12-20): not possible as specified.**
+- The test needs a Motors Inventory listing with more than 1 in stock and no price drift. There isn't one.
+- All 8,206 live Inventory listings on GMCadi, Salvage and Primemotive have 1 available (or 0).
+- The mirror shows no active Motors offer listing above 1 on any store, BLACKLINE included.
+- **Other ways to test (owner to choose):**
+  - **1 → 0 → 1:** the listing is out of stock for a minute or two. If the account's out-of-stock control is off, eBay ends the GTC listing instead, and that cannot be undone. Check the setting first.
+  - **1 → 2 → 1:** two show as available for a minute or two. A buyer could order two of a single used part.
+  - **Wait** until a Motors listing with stock above 1 exists.
+- No eBay write was made.
+
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 
 **Type**: Dead code
