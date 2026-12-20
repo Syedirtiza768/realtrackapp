@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-20 — Publishing keeps the store's default return policy (unreleased)
+## 2026-12-20 — Publishing keeps the store's default return policy (released 2026-12-20: main `0bc0a9ca`; backend `retdef-0bc0a9ca-20261220` 13:30 UTC)
 
 - **Bug:** when no return policy was asked for (no part profile, nothing picked in the Publish dialog), `ListingBuilderService` did not use the store's default return policy. It ran its own picker over all of the account's return policies and took eBay's default or the first one listed. On K. Southern Cross Auto Parts - AU the check showed "Salvage Auto Parts Return Policy (Free 4 Buyer - Temp- 1/5/26)" (seller pays return shipping) instead of the default set that morning, "(Free Domestic, Paid Intl)" (30 days, buyer pays). Every store and marketplace was affected where the default was not also the picker's first choice.
 - **Fix:** the store's default return policy is used whenever it is in the policy cache, on that marketplace and, where eBay's US P&A rule applies (new / new other parts on eBay US / Motors), compliant with it. Only otherwise does the builder pick one, as before. A named or hand-picked policy is unchanged.
