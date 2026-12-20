@@ -417,6 +417,92 @@ describe('ListingBuilderService', () => {
     expect(result.blockingErrors).toEqual([]);
   });
 
+  describe('store default return policy (2026-12-20)', () => {
+    const snap = (conditionId: string) => ({
+      snapshot: {
+        catalogProductId: 'cp-1',
+        listingRecordId: 'lr-1',
+        sku: 'SKU-001',
+        title: 'Gearbox',
+        description: '<p>Desc</p>',
+        brand: 'TRW',
+        price: 100,
+        quantity: 1,
+        categoryId: '33726',
+        conditionId,
+        imageUrls: ['https://img.example.com/1.jpg'],
+      },
+      listingRecord: {},
+      catalogProduct: {},
+      warnings: [],
+    });
+    const returnRow = (
+      ebayPolicyId: string,
+      name: string,
+      payer: 'BUYER' | 'SELLER',
+    ) => ({
+      policyType: 'return',
+      name,
+      ebayPolicyId,
+      isDefault: false,
+      rawPayload: {
+        returnsAccepted: true,
+        returnPeriod: { unit: 'DAY', value: 30 },
+        returnShippingCostPayer: payer,
+      },
+    });
+    // Listed first, so the old picker took it over the store default.
+    const sellerPays = returnRow(
+      '20000000009',
+      'Free 4 Buyer - Temp',
+      'SELLER',
+    );
+    const buyerPays = returnRow('10000000002', 'Buyer pays 30 days', 'BUYER');
+    const build = (marketplaceId: string) =>
+      svc.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId,
+        listingRecordId: 'lr-1',
+        storeId: 'store-1',
+      });
+    beforeEach(() => {
+      mpRepo.findOne = jest.fn().mockResolvedValue({
+        defaultFulfillmentPolicyId: '10000000001',
+        defaultReturnPolicyId: '10000000002',
+        defaultPaymentPolicyId: '10000000003',
+        defaultInventoryLocationKey: 'loc-1',
+      });
+      policyRepo.find = jest.fn().mockResolvedValue([sellerPays, buyerPays]);
+    });
+
+    it('keeps the store default on a marketplace outside the US P&A rule', async () => {
+      publishResolver.resolve.mockResolvedValue(snap('1000'));
+      const result = await build('EBAY_AU');
+      expect(result.publishRequest.returnPolicyId).toBe('10000000002');
+      expect(result.policyNames?.return).toBe('Buyer pays 30 days');
+    });
+
+    it('keeps a buyer-paid store default for used parts on eBay Motors', async () => {
+      publishResolver.resolve.mockResolvedValue(snap('3000'));
+      const result = await build('EBAY_MOTORS_US');
+      expect(result.publishRequest.returnPolicyId).toBe('10000000002');
+    });
+
+    it('still swaps a non-compliant default for new parts on eBay Motors', async () => {
+      publishResolver.resolve.mockResolvedValue(snap('1000'));
+      const result = await build('EBAY_MOTORS_US');
+      expect(result.publishRequest.returnPolicyId).toBe('20000000009');
+    });
+
+    it('picks one itself when the store default is not in the policy cache', async () => {
+      policyRepo.find = jest.fn().mockResolvedValue([sellerPays]);
+      publishResolver.resolve.mockResolvedValue(snap('1000'));
+      const result = await build('EBAY_AU');
+      expect(result.publishRequest.returnPolicyId).toBe('20000000009');
+    });
+  });
+
   describe('nearest shipping weight band (2026-12-20)', () => {
     const snap = (shippingProfileName: string) => ({
       snapshot: {

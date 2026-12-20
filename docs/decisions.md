@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — The store's default return policy wins over the builder's own pick
+
+- **What:** `ListingBuilderService.build` keeps the marketplace row's `defaultReturnPolicyId` when no return policy was requested and that default is usable: in the local policy cache, on the target marketplace and, where eBay's US P&A rule applies, compliant (`pickReturnPolicyIdForListing` run on the default alone). Otherwise it picks one from all the account's return policies, as before.
+- **Why:** the picker ran even over a usable default and took eBay's default or the first-listed policy. Southern Cross AU would have published with a temporary seller-paid policy instead of the owner's "30-day, buyer pays" default (owner: "Fix it first", 2026-12-20).
+- **Trade-off:** a store default that is valid but not the one eBay marks as default is now used as is; change the store's default to change it.
+
 ## 2026-12-20 — Publish dialog policies start on "Automatic"
 
 - **What:** the Auto Parts Publish dialog (`src/components/channels/PublishModal.tsx`) no longer pre-fills shipping, return and payment names. They start on **Automatic** and nothing is sent; each store's publish uses the part's own profile, else the nearest weight band (shipping), else the store's default. A name picked by hand is still sent to every selected store. "Check before publishing" now lists the policies each store would get (`policies` on `POST /api/ebay/listings/check`, from `ListingBuilderResult.policyNames`).
