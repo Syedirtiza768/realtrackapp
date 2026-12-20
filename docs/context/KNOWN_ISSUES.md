@@ -465,6 +465,26 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
   - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.
 
+**Full enumeration 2026-12-20 (read-only).** The owner chose, in the R35 session: "Set the drifted offers back to the live price". Every Inventory offer on the three Motors stores was compared with its live listing:
+- **Method:** list every inventory item, then `GET /offer?sku=`, then GetSellerList by SKU.
+- **Trading calls:** 28 (GMCadi), 57 (Salvage), 117 (Primemotive).
+
+| Store | Offers with a listing | Live and equal | Live, offer ≠ live price | Of which live 93.99 | Listing ended or not live |
+|---|---|---|---|---|---|
+| GMCadiFordRover4*4 Parts | 2,762 | 231 | **416** | 387 | 2,115 |
+| Salvage Auto Parts | 4,748 | 953 | **782** | 782 | 3,013 |
+| Primemotive | 7,700 | 4,764 | **1,062** | 906 | 1,874 |
+| **Total** | 15,210 | 5,948 | **2,260** | 2,075 | 7,002 |
+
+- **Promotions on these accounts:** only order discounts (Primemotive) and paused volume discounts (Salvage). Neither changes the listing price. None of the 2,260 has a markdown on the listing, and on each one the current price equals the start price.
+- **Offer says ACTIVE, listing ended:** 1,846 offers still say ACTIVE (GMCadi 1,342, Salvage 21, Primemotive 483), but their listings ended on eBay outside Omni (GetItem: Completed, mid-November). They are not buyable, and the reset leaves them alone.
+- **Primewardrobeusa: no reset.** Its "10% Winter Markdown" (all inventory, price increases blocked) is still running and was extended to 2027-01-01. The PWUSA gap (live = offer × 0.90) is that markdown, so the offer holding the full price is correct. Resetting it could take another 10% off. The PWUSA full scan was stopped part-way.
+- **Prepared, not run:** `/home/ubuntu/r36-20261220/reset.cjs`.
+  - Every one of the 2,260 offers was re-read, re-checked against the scan, and backed up as full offer JSON (`check_<store>.out`, `BACKUP` lines).
+  - The write would be `bulk_update_price_quantity`, price only, setting each offer to its live start price. Quantity is never sent.
+  - Read-back would compare each offer with a fresh GetSellerList of the same SKUs.
+  - **Blocked:** auto mode refused the 3-offer pilot because the approval was relayed from another session. It waits for the owner's yes in the session that runs it.
+
 ### R34: Direct single-item publish endpoints have no app caller since slice 4
 
 **Type**: Dead code
