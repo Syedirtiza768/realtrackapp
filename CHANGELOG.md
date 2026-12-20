@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-20 — Catalog: a "Published" part shows where it is live and can go to more stores (unreleased)
+
+- **Problem:** in the Auto Parts Catalog list the status badge was the row's Publish button only while it read "Ready to publish". Once a part was live on any store it read "Published" and the row offered no way to publish it elsewhere or see where it was live; the eBay column links only one item.
+- **Change:** clicking a "Published" badge opens a small panel (`LiveStoresPopover`, drawn in a portal so the table's scroll box cannot clip it) listing every active eBay listing of the SKU in the stores the user can see — store, price, link to the item on its eBay site — and a **Publish to more stores** button that opens the Publish dialog for that row.
+- **API:** `GET /api/published-listings` accepts `sku` (exact match on the stored SKU, served by `idx_epl_sku`). The panel calls it with `storeSlug=all&status=active`; without `storeSlug=all` the list is limited to Blackline + Salvage.
+- **Limits:** the panel reads the published-listings mirror, which syncs weekly, so a listing made in the last few days may not be in it yet.
+- **Checks:** browser check against a mock API (panel lists two stores with links on their own eBay sites; "Publish to more stores" opens the Publish dialog); `tsc` clean for frontend and backend.
+
 ## 2026-12-20 — Shipping weight band: the part's own policy family only breaks ties (released 2026-12-20: main `91b805b8`; backend `bandall-91b805b8-20261220` 15:44 UTC)
 
 - **Bug:** `pickNearestWeightBandPolicy` searched only the requested profile's own name family ("BLAP shipping policy …") whenever the account had any policy of that family. K. Southern Cross Auto Parts - AU deleted all but one of its BLAP bands on eBay on 2026-12-20 (9 KG kept), so after a re-sync every part over 9 KG would have been blocked as too heavy and 2–3 KG parts sent on the 9 KG policy (AUD 153.70).

@@ -113,7 +113,8 @@ src/components/
 │   ├── CatalogFilterBar.tsx
 │   ├── CatalogBulkBar.tsx
 │   ├── TeamBadge.tsx
-│   ├── ListingStatusCell.tsx
+│   ├── ListingStatusCell.tsx   # "Published" badge opens LiveStoresPopover (2026-12-20)
+│   ├── LiveStoresPopover.tsx   # where a SKU is live (published-listings `sku`) + Publish to more stores; portal, fixed position
 │   ├── CatalogBulkEditPanel.tsx  # bulk price / category / status in Catalog (replaced BulkActionsPage 2026-12-19)
 │   ├── (EbayPublishWizardPage.tsx removed 2026-12-20, slice 4: the Publish dialog replaces it)
 │   └── PublishProgressPanel.tsx  # Inline publish progress + results (replaces modal publishing steps)

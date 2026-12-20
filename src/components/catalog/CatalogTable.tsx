@@ -6,6 +6,7 @@ import type { EnrichmentStatus, SearchItem, SortMode } from '../../types/search'
 import { conditionLabel } from '../../types/search';
 import TeamBadge from './TeamBadge';
 import ListingStatusCell from './ListingStatusCell';
+import LiveStoresPopover from './LiveStoresPopover';
 import OptimizedImage from '../ui/OptimizedImage';
 import SortHeader from '../ui/SortHeader';
 import { nextSortMode, sortDirectionFor, type SortColumn } from './catalogSort';
@@ -158,6 +159,7 @@ export default function CatalogTable({
   intake = false,
   onSaveLocation,
 }: Props) {
+  const [liveFor, setLiveFor] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : page * pageSize + 1;
   const to = Math.min(total, (page + 1) * pageSize);
@@ -348,7 +350,7 @@ export default function CatalogTable({
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
                     {formatDate(item.importedAt)}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                     <ListingStatusCell
                       status={item.catalogStatus}
                       onPublish={
@@ -356,7 +358,23 @@ export default function CatalogTable({
                           ? () => onPublish(item.id)
                           : undefined
                       }
+                      onShowLive={
+                        item.catalogStatus === 'published' && item.customLabelSku
+                          ? (e) => {
+                              const anchor = e.currentTarget;
+                              setLiveFor((cur) => (cur?.id === item.id ? null : { id: item.id, anchor }));
+                            }
+                          : undefined
+                      }
                     />
+                    {liveFor?.id === item.id && item.customLabelSku ? (
+                      <LiveStoresPopover
+                        sku={item.customLabelSku}
+                        anchor={liveFor.anchor}
+                        onClose={() => setLiveFor(null)}
+                        onPublish={onPublish ? () => onPublish(item.id) : undefined}
+                      />
+                    ) : null}
                   </td>
                   <td className="px-3 py-3 text-center">
                     {item.ebayListingId ? (
