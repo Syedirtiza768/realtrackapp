@@ -1,6 +1,6 @@
 # Listing design per store
 
-**Status:** live since 2026-12-21 12:16 UTC as release 4 of [store lists](store-lists.md). Not tried on a real eBay listing yet. · **Where:** Store lists → a store → "Listing design" · **API:** `/api/store-lists/:storeId/designs` · **Code:** `backend/src/channels/ebay/store-design.util.ts` (rendering), `store-designs.service.ts` (publishing), `backend/src/store-lists/store-list-designs.service.ts` (managing), `src/components/store-lists/StoreDesigns.tsx`
+**Status:** live since 2026-12-21 12:16 UTC as release 4 of [store lists](store-lists.md). Tried on one real listing the same day (see "Tried on eBay" below). · **Where:** Store lists → a store → "Listing design" · **API:** `/api/store-lists/:storeId/designs` · **Code:** `backend/src/channels/ebay/store-design.util.ts` (rendering), `store-designs.service.ts` (publishing), `backend/src/store-lists/store-list-designs.service.ts` (managing), `src/components/store-lists/StoreDesigns.tsx`
 
 ## Why
 
@@ -49,3 +49,15 @@ Reading and previewing need `pim.claim` and view access to the store. Changing n
 - Applying a design to listings that are already live.
 - A design chosen for one single part.
 - A title pattern per store. Default policies and the price rule are set where they were before.
+
+## Tried on eBay (2026-12-21)
+
+One part, `BMW-8214-WHITE-D5-H`, was published from Store lists to Salvage Auto Parts at 12:30 UTC with the "Store header" design, tied to category 179850: eBay item 920278992376. Compared on eBay's own page:
+
+- The header, title, photo (from eBay's own picture address), product text, item specifics, vehicles, own text, shipping and returns all show, on desktop and at phone width.
+- Handling time ("within 3 business days") and returns (14 days, buyer pays) match the listing's policies. The preview had shown the store default's 30 days (rule 7).
+- eBay holds 72 compatible vehicles. Its public page showed them only about ten minutes after publishing, so a missing compatibility table right after a publish is not a fault.
+
+Not tried on eBay yet: a logo or banner, a German listing, own HTML, and a publish through the Inventory API (this one went through the Trading API).
+
+Seen, not fixed: the vehicle table can end with a row without trim and engine (here "2006 BMW 325i") although fuller rows cover that year.
