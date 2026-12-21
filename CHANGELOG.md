@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: "Chevy" is not a model
+
+- eBay's vehicle list has a model "Chevy" (a small car sold in Mexico). The word in sellers' titles was read as that model: seven unpublished listings, corrected the same day. Other models that are ordinary words in parts titles (Volt, Bolt, Spark, Classic, Premier, Limited, City, One) are no longer read from titles either; Claude can still find them.
+- Vehicles for older listings (backend `photoold-1c7d1a51-20261221`, live 11:48 UTC): 228 of 242 filled, no title changed.
+
 ## 2026-12-21 — The weekly read of every eBay store finishes again (not released yet)
 
 - **What was wrong:** the read of BLACKLINE, GMCadi, Primemotive, VW & RR and Artistic Haul failed or never finished. It took many hours, every backend restart (15 on 2026-12-20) started the store again from page one, and the second restart dropped it while its log stayed on "running". A whole store was also held in memory, and one failed eBay call made it fall back to a list that eBay stops at 25,000 items.

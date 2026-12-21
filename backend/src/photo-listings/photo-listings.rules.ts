@@ -336,9 +336,12 @@ const MAKE_WORDS: Record<string, string> = {
   chevy: 'Chevrolet',
   'range rover': 'Land Rover',
 };
-/** Models that are ordinary words in a parts title. */
+/**
+ * Models that are ordinary words in a parts title. "Chevy" is a small car sold
+ * in Mexico, and in every other title just Chevrolet.
+ */
 const WORD_MODELS = new Set(
-  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base'.split(
+  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base chevy volt bolt spark classic premier limited city one'.split(
     ' ',
   ),
 );
