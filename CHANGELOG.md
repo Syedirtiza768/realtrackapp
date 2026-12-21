@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Store lists release 6: overview for managers, My Store removed (not released yet)
+## 2026-12-21 — Store lists release 6: overview for managers, My Store removed (released 2026-12-21 15:31 UTC, PR #175; `stover-1b3ca586-20261221`)
 
 - **Overview** in Store lists: parts per stage now, and what was added, published, sold, not published and handled in the last 24 hours, 7, 30 or 90 days, per store and per person. Numbers open the parts behind them.
 - **Who sees what:** managers and up see each person; others see their own numbers and everyone else's as one total.
