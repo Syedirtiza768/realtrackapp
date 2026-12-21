@@ -1,6 +1,6 @@
 # Google Drive → Image Drive photo sync
 
-**Last reviewed:** 2026-12-21 · **Status:** live since 2026-12-21 04:39 UTC, switched off until the service account key is on the server
+**Last reviewed:** 2026-12-21 · **Status:** live; copying since 2026-12-21 06:20 UTC
 
 The photo studio saves part photos in a private Google Drive folder ("STUDIO
 IMAGES"), usually as `shift / date / part number / photos`. Every ten minutes the

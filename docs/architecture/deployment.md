@@ -1,10 +1,38 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Listings from photos (2026-12-21 05:55 UTC, PR #129, main `a36830b6`) — current backend and frontend
+## Listings from photos: fixes from the first results (2026-12-21, PRs #133–#139, main `7b4fba10`) — current backend
+
+Four small overlays, each on the one before; the live files matched the parent build every time. The chain is unchanged (it still needs `photo-listings.yml` and `google-drive-sync.yml`). Each release dir `/home/ubuntu/realtrackapp-<name>/` has a `rollback.sh` to the image before it.
+
+| Backend image | Live (UTC) | What |
+|---|---|---|
+| `photocat-e4296f4c-20261221` | 06:31 | eBay's plain model names; category by what most sellers use for the part name |
+| `newest-ebce91ec-20261221` | 06:36 | Newest folders first (migration `1794500000000`, `photo_listing_jobs.added_at`) |
+| `mixfold-bff2d6ab-20261221` | 06:43 | Two items in one folder kept apart; title years follow eBay's list; Audi Quattro |
+| `dfirst2-7b4fba10-20261221` | 07:09 | Only Google Drive folders, the rest on hold (migration `1794600000000`); vehicles from the MVL list first; price rule; 1,400 eBay searches a day, then the queue waits; part numbers read from titles |
+
+- **Not used:** `searchlim-0640b90d-20261221` was built and staged, never switched on. Its change is in `dfirst2`, like that of `drivefirst-59491633-20261221`, also staged only.
+- **Queue:** the 4,897 older folders were queued at the owner's request, then put on hold the same morning: about 160 had been read. The PC may make 1,500 Claude runs a day (Haiku 5.5, medium effort).
+- **Repaired by hand:** BU1-19652 (vehicles), BU1-19626 (category), BU1-20994 (Jaguar, not Ford), BU1-21052, BU1-21002, BU1-20999 (years), and BU1-21000: its sticker names an air guide, the part is module 4H0907064GF. It stays a draft.
+- **Prices corrected:** BU1-21035 (amplifier) 93.99 → 272.99, BU1-21027 (Bentley trim, draft) 93.99 → 262.99. A recount of all listings made so far found no others.
+- **Switch between Drive copy runs** (every ten minutes, up to eight minutes long). A restart cuts a run off; the next one carries on, but the page says "running" until then.
+
+## Google Drive copy switched on (2026-12-21 06:10 UTC, PR #132, main `9c009b6e`)
+
+**Backend `gdrivon-9c009b6e-20261221`** (switched 06:09:32 UTC, healthy 06:10:07) = `photolst-a36830b6-20261221` image + 5 files of `image-drive-sync/` (plan and service). The live files were byte-identical to the build of the parent. 2,485 dist files, no migration.
+- **Config:** the chain has one more file, `/home/ubuntu/.config/realtrack/google-drive-sync.yml`, which loads `google-drive-sync.env` (mode 600) with the service account key and the folder id. **Keep it and `photo-listings.yml` in later chains.**
+- **Before the first copy:** STUDIO IMAGES held 54,021 photos (6.0 GB) in 6,445 folders. 36,905 were already in Image Drive by name and size; 17,116 (1.7 GB) were missing, 1,322 part folders entirely.
+- **To switch it off:** drop `google-drive-sync.yml` from the chain and recreate the backend.
+
+**First real listing (06:01 UTC):** BU1-18779, a new part, made by the PC worker with Claude Haiku 5.5. Part, side, vehicles (13 checked rows) and category were right; the other side's part number was removed by hand and by a new rule.
+
+**Release dir:** `/home/ubuntu/realtrackapp-gdrivon-9c009b6e-20261221/` (`rollback.sh` → `photolst-a36830b6-20261221`). Frontend unchanged.
+
+## Listings from photos (2026-12-21 05:55 UTC, PR #129, main `a36830b6`) — current frontend, backend superseded
 
 PR #127 (PIM "date added" filter) is still on main but not live.
 
-**Backend `photolst-a36830b6-20261221`** (switched 05:54:20 UTC, healthy 05:54:56) = `stlists-c8e853da-20261221` image + 41 files (18 new): `photo-listings/`, `image-drive-sync/`, `storage/` (image-drive controller, service, folder entity, folder-upload util), `pim/pim.service` and `pim-catalog-sync`, `app.module`, migration `1794410000000`.
+**Backend `photolst-a36830b6-20261221`** (switched 05:54:20 UTC, healthy 05:54:56) = `stlists-c8e853da-20261221` image + 41 files (18 new): `photo-listings/`, `image-drive-sync/`, `storage/` (image-drive controller, service, folder entity, folder-upload util), `pim/pim.service` and `pim-catalog-sync`, `app.module`, migration `1794400000000`.
 - **Overlay check:** the 23 existing live files were byte-identical to a `nest build` of the parent `e22c94ce`. 2,485 dist files (2,467 + 18). The running files match; no errors in the log.
 - **Migration:** `1794400000000` was the only one pending and was run with the staged image before the switch.
 - **Config:** the chain has one more file, `/home/ubuntu/.config/realtrack/photo-listings.yml`, which loads `photo-listings.env` (mode 600) with `PHOTO_LISTINGS_WORKER_TOKEN`. **Keep it in later chains**, or the PC worker is locked out.
