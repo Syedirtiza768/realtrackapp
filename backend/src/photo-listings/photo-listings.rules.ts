@@ -269,6 +269,24 @@ export function plainModel(model: string): string | null {
   return changed && plain.length >= 2 ? plain : null;
 }
 
+/**
+ * Model names to try in eBay's vehicle list, best first. Audi's all-wheel-drive
+ * cars are separate models there ("A8" ends where only "A8 Quattro" was sold),
+ * and a part fits both.
+ */
+export function listedModels(
+  vehicle: Pick<PhotoVehicle, 'make' | 'model'>,
+): string[][] {
+  const plain = plainModel(vehicle.model);
+  return [vehicle.model, plain]
+    .filter((model): model is string => Boolean(model))
+    .map((model) =>
+      /^audi$/i.test(vehicle.make) && !/quattro/i.test(model)
+        ? [model, `${model} Quattro`]
+        : [model],
+    );
+}
+
 /** Why an item cannot become a listing by itself; empty when it can. */
 export function blockingReasons(item: PhotoItem): string[] {
   const reasons: string[] = [];

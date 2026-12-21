@@ -6,6 +6,7 @@ import {
   composeTitle,
   fitmentRows,
   HOUSE_PRICE,
+  listedModels,
   marketCategory,
   plainModel,
   readinessGaps,
@@ -163,6 +164,14 @@ describe('photo listing rules', () => {
   ])('eBay’s plain name for %s is %s', (model, plain) =>
     expect(plainModel(model)).toBe(plain),
   );
+
+  it('also tries Audi’s Quattro models', () => {
+    expect(listedModels({ make: 'Audi', model: 'A8 D4' })).toEqual([
+      ['A8 D4', 'A8 D4 Quattro'],
+      ['A8', 'A8 Quattro'],
+    ]);
+    expect(listedModels({ make: 'Jaguar', model: 'XF' })).toEqual([['XF']]);
+  });
 
   it('escapes what came from photos and notes', () => {
     const html = buildDescriptionHtml(

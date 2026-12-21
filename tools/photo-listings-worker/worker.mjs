@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SIGNED_OUT,
+  addMissing,
   knownItem,
   numbersFromCodes,
   photoSeries,
@@ -54,7 +55,20 @@ function log(message) {
   fs.appendFileSync(LOG, line);
 }
 
+/** A server restart lasts under a minute; a finished answer must survive it. */
 async function api(route, body) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call(route, body);
+    } catch (err) {
+      const down = !err.status || [502, 503, 504].includes(err.status);
+      if (!down || attempt >= 8) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+    }
+  }
+}
+
+async function call(route, body) {
   const res = await fetch(`${config.server}/api/photo-listings/worker/${route}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
@@ -63,7 +77,7 @@ async function api(route, body) {
   });
   const text = await res.text();
   if (!res.ok) {
-    const error = new Error(`${route}: ${res.status} ${text.slice(0, 300)}`);
+    const error = new Error(`${route}: ${res.status} ${text.replace(/<[^>]+>|\s+/g, ' ').slice(0, 300)}`);
     error.status = res.status;
     throw error;
   }
@@ -226,14 +240,16 @@ async function processFolder(job) {
     } else {
       // 3. New: gather what others sell under this number and describe it.
       const { market, siblings } = await ask(true);
-      writeJob({ market, siblings });
+      const stickers = skus.map((sku) => ({ sku, alreadyListed: known.includes(sku) }));
+      writeJob({ stickers, market, siblings });
       const answer = await runClaude(dir, 'enrich.md', ENRICH, 'Read,WebSearch');
-      items = tidyItems(answer, { photos, market });
+      items = tidyItems(answer, { photos, market, skus });
       // Photos beyond the ones looked at still belong to a single item.
       if (items.length === 1) {
         const extra = allIds.filter((id) => !photos.some((p) => p.id === id));
         items[0].photoIds.push(...extra);
       }
+      items = addMissing(items, skus, known, job.partNumber);
     }
     const { outcomes } = await api(`jobs/${job.id}/result`, {
       claimToken: job.claimToken,
