@@ -10,5 +10,6 @@ import { PimService } from './pim.service.js';
   imports: [AuthModule, ChannelsModule, FitmentModule, StockModule],
   controllers: [PimController],
   providers: [PimService],
+  exports: [PimService],
 })
 export class PimOperationsModule {}

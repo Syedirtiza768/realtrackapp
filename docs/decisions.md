@@ -21,6 +21,14 @@ needs that level of ceremony.
   - The sticker's SKU, not the folder's part number, names the listing: 1,142 part numbers in the catalogue belong to several SKUs, and one folder can hold two items.
   - Spot checks found live SKUs whose catalogue part differs from the part on the shelf (BU1-17425, BU1-17673). Which one is right needs a person, so nothing is overwritten.
   - The market may raise the house price but not lower it: used parts sell for less in the US, and ours ship worldwide from Dubai for free.
+## 2026-12-21 — Store lists reserve nothing; a team's stores give real store access
+
+- **What:** a store list is a set of parts per eBay store. The same part can be in many lists (owner's decision). `team_stores` rows count as `operate` access in `StoreAccessService`, so they apply to publishing, listings, orders and dashboards too.
+- **Why:**
+  - 43,989 of 50,924 auto parts have one unit, and 29,629 of those are already live in two or more stores. My Store's exclusive units contradicted that and had no users.
+  - One access rule in one place keeps the list, the Publish dialog and the API in agreement. Copying team stores into `user_store_assignments` would have left stale rows when someone leaves a team.
+- **Consequence:** adding someone to a team that has stores grants access, so it needs admin access to those stores.
+- **Kept:** the permission key `pim.claim`, so customised production roles need no grant.
 
 ## 2026-12-21 — Google Drive sync signs in as a service account and never deletes
 

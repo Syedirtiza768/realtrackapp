@@ -6,8 +6,23 @@
 - **PC worker:** `tools/photo-listings-worker`, scheduled every five minutes, uses Claude Code on the owner's PC.
 - **Image Drive:** `.txt` files in a part folder are kept as notes, from uploads and from the Google Drive sync. The page header wraps on narrow screens.
 - **PIM:** `PimService.syncCatalogProducts` brings chosen products in at once.
-- **Migration** `1794300000000`; **env** `PHOTO_LISTINGS_WORKER_TOKEN`.
+- **Migration** `1794400000000`; **env** `PHOTO_LISTINGS_WORKER_TOKEN`.
 - **Tests:** `photo-listings.rules.spec.ts`, worker `lib.test.mjs`. Full local run with recorded Claude and eBay answers.
+## 2026-12-21 — Store lists: each eBay store's team picks its parts from PIM (release 1; released 2026-12-21: PR #126, main `929b0927`; backend and frontend `stlists-c8e853da-20261221` 05:29 UTC)
+
+- **New page** Selling → Store lists (`/auto-parts/store-lists`): one list per eBay store with stage counts, search, "Bring in live listings" and Remove. It replaces My Store (`/auto-parts/my-store` redirects).
+- **Picking:** "Add to store list" in the Catalog's bulk bar and in Product data → Review & stock (one part, ticked parts, or everything a filter matches, up to 5,000). The same part can be in several lists; stock is shared.
+- **Teams own stores:** Settings → Teams has a Stores button. Members of the team get `operate` access to those stores across the app (`StoreAccessService`, MCP profile included). Changing a team's stores or people needs admin access to the stores.
+- **Publish rule relaxed:** people limited to assigned stores may publish auto parts from the Catalog to those stores; they no longer have to use My Store.
+- **Database:** migrations `1794300000000-CreateStoreLists` (`team_stores`, `store_list_items`, `store_list_events`) and `1794300000001-PublishedListingsStoreSkuIndex`.
+- **Tests:** `store-lists.int.spec.ts` (11 cases on PostgreSQL).
+- Rules and API: `docs/product/store-lists.md`.
+
+## 2026-12-21 — PIM catalogue: filter by date added
+
+- The PIM catalogue has **Date added from** and **Date added through** filters. They match when a product entered the catalogue (`catalog_products.created_at`), with both ends inclusive by calendar day.
+- `GET /api/pim-operations/products` takes `dateAddedFrom` and `dateAddedTo` (`YYYY-MM-DD`). A reversed range or a non-date value returns 400, as the stock-date filter does.
+- Not deployed.
 
 ## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
 

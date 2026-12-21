@@ -17,8 +17,9 @@ import { StoreAccessService } from '../channels/store-access.service.js';
  * 2. Virtual-store stock (automotive products only, like pimPublishBlock):
  *    once any units of a product are claimed into a virtual store, that
  *    product is published only from My Store, so the claim split is never
- *    overwritten with the full catalog quantity. Users limited to assigned
- *    stores always publish automotive stock from My Store.
+ *    overwritten with the full catalog quantity. (Until 2026-12-21 users
+ *    limited to assigned stores also had to publish from My Store. Store
+ *    lists reserve nothing, so check 1 is enough for them.)
  */
 @Injectable()
 export class VirtualStorePublishGuard {
@@ -82,10 +83,6 @@ export class VirtualStorePublishGuard {
       [ids],
     );
     if (!rows.length) return;
-    if (!user.storeAccessAll)
-      throw new ForbiddenException(
-        `Publish auto parts stock from My Store: add ${rows.length === 1 ? `SKU ${rows[0].sku}` : `these ${rows.length} SKUs`} to your store first.`,
-      );
     const held = rows.filter((r) => r.held > 0);
     if (held.length)
       throw new ConflictException(

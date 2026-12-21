@@ -386,16 +386,12 @@ describe('MCP server', () => {
         {
           provide: getRepositoryToken(UserStoreAssignment),
           useValue: {
-            find: async ({ where }: { where: { userId: string } }) =>
-              where.userId === scoped.id
-                ? [
-                    {
-                      userId: scoped.id,
-                      storeId: storeA.id,
-                      accessLevel: 'view',
-                    },
-                  ]
-                : [],
+            manager: {
+              query: async (_sql: string, [userId]: [string]) =>
+                userId === scoped.id
+                  ? [{ store_id: storeA.id, access_level: 'view' }]
+                  : [],
+            },
           },
         },
         {

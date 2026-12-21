@@ -120,7 +120,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Selling",
     items: [
       { icon: Tag, label: "Published Listings", path: "/published-listings", permission: "published_listings.view", moduleKey: "published-listings" },
-      { icon: Store, label: "My Store", path: "/my-store", permission: "pim.claim", moduleKey: "my-store" },
+      { icon: Store, label: "Store lists", path: "/store-lists", permission: "pim.claim", moduleKey: "store-lists" },
       { icon: ShoppingCart, label: "Orders", path: "/orders", permission: "orders.view", moduleKey: "orders" },
     ],
   },

@@ -10,8 +10,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * New nullable column, tables and sequence only.
  */
-export class CreatePhotoListings1794300000000 implements MigrationInterface {
-  name = 'CreatePhotoListings1794300000000';
+export class CreatePhotoListings1794400000000 implements MigrationInterface {
+  name = 'CreatePhotoListings1794400000000';
 
   async up(q: QueryRunner): Promise<void> {
     await q.query(`SET LOCAL lock_timeout = '5s'`);

@@ -140,7 +140,8 @@ export class PimService {
       .where(access!.sql, access!.params);
   }
 
-  async list(user: User, query: PimCatalogQueryDto) {
+  /** Products matching the PIM page's filters (also used by store lists). */
+  async filteredProducts(user: User, query: PimCatalogQueryDto) {
     const {
       organizationId,
       q,
@@ -154,12 +155,16 @@ export class PimService {
       maxPrice,
       stockedFrom,
       stockedTo,
-      offset = 0,
+      dateAddedFrom,
+      dateAddedTo,
     } = query;
     if (
       (stockedFrom && !isPimDate(stockedFrom)) ||
       (stockedTo && !isPimDate(stockedTo)) ||
       (stockedFrom && stockedTo && stockedFrom > stockedTo) ||
+      (dateAddedFrom && !isPimDate(dateAddedFrom)) ||
+      (dateAddedTo && !isPimDate(dateAddedTo)) ||
+      (dateAddedFrom && dateAddedTo && dateAddedFrom > dateAddedTo) ||
       (minPrice != null && maxPrice != null && minPrice > maxPrice)
     ) {
       throw new BadRequestException('Enter a valid stock date and price range');
@@ -198,11 +203,26 @@ export class PimService {
     if (stockedFrom)
       qb.andWhere('p.pimStockedOn >= :stockedFrom', { stockedFrom });
     if (stockedTo) qb.andWhere('p.pimStockedOn <= :stockedTo', { stockedTo });
-    const [items, total] = await qb
+    // Date added = when the product entered the catalog (createdAt). Both
+    // ends are inclusive calendar days, so "through" compares against the
+    // start of the following day.
+    if (dateAddedFrom)
+      qb.andWhere('p.createdAt >= CAST(:dateAddedFrom AS date)', {
+        dateAddedFrom,
+      });
+    if (dateAddedTo)
+      qb.andWhere("p.createdAt < CAST(:dateAddedTo AS date) + INTERVAL '1 day'", {
+        dateAddedTo,
+      });
+    return qb;
+  }
+
+  async list(user: User, query: PimCatalogQueryDto) {
+    const [items, total] = await (await this.filteredProducts(user, query))
       .select(SCOPE_COLUMNS)
       .orderBy('p.createdAt', 'DESC')
       .addOrderBy('p.id', 'DESC')
-      .skip(offset)
+      .skip(query.offset ?? 0)
       .take(PAGE_SIZE)
       .getManyAndCount();
     return { items, total, pageSize: PAGE_SIZE };

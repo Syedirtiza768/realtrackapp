@@ -8,6 +8,7 @@ import {
 } from '../auth/user-organization.service.js';
 import { Store } from '../channels/entities/store.entity.js';
 import { UserStoreAssignment } from '../channels/entities/user-store-assignment.entity.js';
+import { effectiveStoreLevels } from '../channels/store-access.service.js';
 
 export type Vertical = 'automotive' | 'fashion' | 'business_industrial';
 
@@ -274,13 +275,13 @@ export class McpAccessService {
       const storeCount = await this.storeRepo.count();
       return { allStores: true, storeCount, stores: [] };
     }
-    const assignments = await this.assignmentRepo.find({
-      where: { userId: user.id },
-    });
-    if (assignments.length === 0) {
+    const level = await effectiveStoreLevels(
+      this.assignmentRepo.manager,
+      user.id,
+    );
+    if (level.size === 0) {
       return { allStores: false, storeCount: 0, stores: [] };
     }
-    const level = new Map(assignments.map((a) => [a.storeId, a.accessLevel]));
     const rows = await this.storeRepo.find({
       where: { id: In([...level.keys()]) },
       order: { storeName: 'ASC' },

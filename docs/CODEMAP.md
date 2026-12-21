@@ -366,6 +366,11 @@ docker/
 
 *Last updated: 2026-05-29*
 
+### Store lists (2026-12-21)
+- Backend: `backend/src/store-lists/`, team stores in `backend/src/teams/`
+- Frontend: `src/components/store-lists/` (StoreListsPage, AddToStoreListDrawer, storeListApi)
+- Product rules: `docs/product/store-lists.md`
+
 ### Virtual stores (2026-12-15)
 - Backend: `backend/src/virtual-stores/` (rules, service, upkeep, publish guard, migration `1793700000000-CreateVirtualStores`)
 - Frontend: `src/components/virtual-stores/` (MyStorePage, AddToStoreDrawer, virtualStoreApi)

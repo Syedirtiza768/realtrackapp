@@ -87,7 +87,7 @@ failed; and **Add older folders** for folders uploaded before this existed.
 | POST | `/api/photo-listings/worker/…` | worker key |
 
 Tables: `photo_listing_jobs` (one per folder), `photo_listing_items` (one per SKU found, with
-the full answer in `data`). Migration `1794300000000`.
+the full answer in `data`). Migration `1794400000000`.
 
 ## The PC
 

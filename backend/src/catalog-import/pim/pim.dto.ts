@@ -83,6 +83,14 @@ export class PimCatalogQueryDto extends PimScopeDto {
   stockedTo?: string;
 
   @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateAddedFrom?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateAddedTo?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
