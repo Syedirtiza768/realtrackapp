@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-20 — eBay listing photos are copied into S3 as the app's WebP variants (dedupe by URL, eBay hosts only)
+**Decision:** a standalone job (`backend/scripts/ebay-image-copy/copy-ebay-images.cjs`, runbook [docs/operations/ebay-image-copy.md](operations/ebay-image-copy.md)) copies listing photos from eBay's image host into our bucket as the canonical WebP plus `_thumb`/`_sm`/`_medium`/`_lg` variants. It runs from the backend image in its own container (768 MB, 1 CPU), not inside the live backend.
+**Why:**
+- The backend container has a 1.76 GB limit shared with the live app. A copy that peaks in memory or CPU there would take the app down.
+- The copy fetches each distinct URL once. 11.6M image slots on 1.12M listings collapse to 4.78M distinct URLs, because one picture is often used by several listings.
+- Only eBay hosts (`ebayimg.com`, `ebaystatic.com`) are fetched. Other hosts (a supplier CDN, about 5% of URLs) are recorded as `out_of_scope`, because the request was for photos from eBay.
+- Variant parity: sizes and qualities match `image-processor.service.ts`. Width and height are stored after EXIF rotation; the app's own rows store them before rotation.
+**Revisit when:** the eBay image host starts throttling (the job backs off on 429/503 and honours Retry-After), or the variant spec in `image-processor.service.ts` changes (the job's constants must follow it).
+
 ## 2026-12-20 — Shipping policy falls to the nearest weight band up; heavier parts are blocked
 
 - **What:** when a part's shipping profile name is not on the target eBay account, `ListingBuilderService` uses the account's smallest weight band at or above the part's weight (`shipping-weight-band.util.ts`). Weights are read from policy names. Parts heavier than every band are blocked.

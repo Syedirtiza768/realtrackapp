@@ -594,3 +594,10 @@ Migration `1793700000000-CreateVirtualStores` (new tables only):
 - `virtual_store_sales` (order_item_id PK → order_items, claim_id, listing_id, qty): each order line is applied once.
 - `virtual_store_events` (organization_id, claim_id, actor_user_id, action, detail jsonb): audit trail.
 Also written by the feature: `listing_store_overrides.quantity_override/price_override`, and `catalog_products.quantity` when a claimed unit sells. Rules: [docs/product/virtual-stores.md](product/virtual-stores.md).
+
+## eBay listing photo copy tables (2026-12-20)
+
+Migration `1792300000000-CreateEbayImageCopy` (idempotent; the tables were applied to prod on 2026-12-20 ahead of a deploy):
+- `ebay_image_copies` (PK `source_digest` varchar(20) = first 20 hex of sha256(source URL); `source_url`, `source_host`, `status` done|failed|gone|too_large|decode_failed|out_of_scope|in_progress, `s3_key` (canonical `<prefix>catalog-images/ebay-copy/<digest>.webp`), `width`/`height` (after EXIF rotation), per-variant byte sizes, `dominant_color`, `http_status`, `attempts`, `last_error`). Written only by `backend/scripts/ebay-image-copy/copy-ebay-images.cjs`.
+- `ebay_image_copy_runs` (PK `run_id`; `status`, `cursor_listing_id`, `listings_done`, `images_done`, `images_failed`). One row per copy run.
+Runbook: [docs/operations/ebay-image-copy.md](operations/ebay-image-copy.md).

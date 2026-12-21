@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-21 — eBay listing photo copy: local pipeline v2 round 2 (local scripts, not merged)
+
+- **Fixed (driver, `run-chunks.v2.sh`):** a chunk with failed rows is no longer marked done (exit 6, folder kept); the chunk must hold every distinct URL less the own-host ones; the ingest must report failed 0; a driver refuses to start beside an old driver or encoder on the same work folder (exit 75); ship and ingest have hard timeouts, and a timed-out ingest's server container is stopped; step-specific exit codes; empty or unreadable chunks fail instead of passing.
+- **Fixed (encoder, `fetch-encode.v2.cjs`):** each transform runs in a worker thread with a deadline (decode_failed row on timeout); a network breaker stops the run with exit 7 after 60 consecutive network errors; an unreadable input fails the run; a stale encoder.lock is judged by command line.
+- **Fixed (supervisor, `supervise-chunks.ps1`):** a loop error no longer ends supervision; a restart ceiling (-MaxRestarts, default 8) stops a chunk that never succeeds; -Stop asks the supervisor through a stop file so keep-awake is released and logged; a driver is judged by its process handle; -CheckLegacy added.
+- **Unchanged:** the transform (byte-identical to `fetch-encode.cjs`), the manifest statuses, and the server job `copy-ebay-images.cjs`. The server counter double-count on re-ingest (review F-06 / M-08) is still open.
+- **Docs:** `docs/operations/ebay-image-copy.md` (local pipeline v2 section).
+
+## 2026-12-20 — eBay listing photo copy: job and tracking tables (not merged)
+
+- **Added:** `backend/scripts/ebay-image-copy/copy-ebay-images.cjs` (standalone job, run from the backend image), migration `1792300000000-CreateEbayImageCopy` (tables `ebay_image_copies`, `ebay_image_copy_runs`, both `IF NOT EXISTS`), runbook `docs/operations/ebay-image-copy.md`.
+- **Behaviour:** copies eBay-hosted listing photos into the app bucket as the app's WebP variants, deduplicated by URL. Nothing in the app reads these objects yet.
+- **Prod:** the two tables were applied directly on 2026-12-20 (same DDL as the migration). No backend deploy was needed.
+
 ## 2026-12-20 — Southern Cross AU publishes again; shipping falls to the nearest weight band (not released)
 
 - **Cause:** every publish to K. Southern Cross Auto Parts - AU failed with eBay 21917327 "invalid shipping policy" (1,844 targets, 2026-12-12 to 12-14).
