@@ -22,6 +22,8 @@ import { pimPublishBlock } from '../../catalog-import/pim/pim-publish.js';
 import { EbayCategory } from '../../listings/entities/ebay-category.entity.js';
 import { EbayInventoryApiService } from './ebay-inventory-api.service.js';
 import { EbayMediaApiService } from './ebay-media-api.service.js';
+import { EbayPublishedCopyService } from './ebay-published-copy.service.js';
+import { StoreDesignsService } from './store-designs.service.js';
 import { listingKey, StorePhotosService } from './store-photos.service.js';
 import { EbayCompatibilityReconciliationService } from './ebay-compatibility-reconciliation.service.js';
 import { EbayTaxonomyApiService } from './ebay-taxonomy-api.service.js';
@@ -207,6 +209,12 @@ export interface PublishRequest {
   title: string;
   /** HTML description */
   description: string;
+  /**
+   * Internal: the store's designed listing page, set per store at publish. It
+   * goes on the listing; `description` stays the plain product text, which
+   * eBay's inventory item limits to 4,000 characters.
+   */
+  listingHtml?: string;
   /** eBay category ID (from Taxonomy API) */
   categoryId: string;
   /** Condition: NEW, USED_EXCELLENT, USED_GOOD, etc. */
@@ -352,6 +360,10 @@ export class EbayPublishService {
     private readonly compatibilityReconciler?: EbayCompatibilityReconciliationService,
     @Optional()
     private readonly storePhotos?: StorePhotosService,
+    @Optional()
+    private readonly storeDesigns?: StoreDesignsService,
+    @Optional()
+    private readonly publishedCopy?: EbayPublishedCopyService,
   ) {}
 
   /** eBay AU vehicle lists (make / model / variant), cached for a day per process. */
@@ -1332,11 +1344,14 @@ export class EbayPublishService {
 
     // Process stores in parallel (eBay rate limits are per-app, so serial may be safer at scale)
     for (const storeId of req.storeIds) {
+      const sent: { save?: (result: PublishResult) => Promise<void> } = {};
       const result = await this.publishToStore(
         storeId,
         normalizedReq,
         catalogForText?.vertical ?? listing?.vertical ?? null,
+        sent,
       );
+      if (result.success) await sent.save?.(result);
       results.push(result);
     }
 
@@ -1599,6 +1614,8 @@ export class EbayPublishService {
     storeId: string,
     req: PublishRequest,
     catalogVertical: string | null = null,
+    /** Gets the step that puts the listing into Omni's copy of eBay. */
+    sent: { save?: (result: PublishResult) => Promise<void> } = {},
   ): Promise<PublishResult> {
     const store = await this.storeRepo.findOneBy({ id: storeId });
     if (!store) {
@@ -1714,6 +1731,14 @@ export class EbayPublishService {
         beforeDesign,
       );
 
+    // Before the vehicles are dropped or translated for the site below.
+    const listingHtml = await this.storeDesigns?.forPublish(
+      store,
+      marketplaceId,
+      req,
+    );
+    req = { ...req, listingHtml: listingHtml ?? undefined };
+
     const marketplace = this.mpConfig.require(marketplaceId);
     if (
       !marketplace.supportsMotorsFitment &&
@@ -1752,6 +1777,25 @@ export class EbayPublishService {
         req = { ...req, categoryId: resolved.id };
       }
     }
+
+    // The photos and category are final here.
+    const final = req;
+    sent.save = async (result) => {
+      if (!account || !result.listingId) return;
+      await this.publishedCopy?.record(store, account, {
+        item: result.listingId,
+        offerId: result.offerId,
+        sku: result.effectiveSku ?? final.sku,
+        sourceId: final.listingId,
+        title: final.title,
+        categoryId: final.categoryId,
+        price: final.price,
+        currency: final.currency ?? marketplace.currency,
+        quantity: final.quantity,
+        imageUrls: final.imageUrls,
+        itemSpecifics: final.aspects,
+      });
+    };
 
     if (!req.compatibility?.compatibleProducts?.length) {
       const requiresCompatibility = await this.categoryRequiresCompatibility(
@@ -2288,7 +2332,7 @@ export class EbayPublishService {
         channel.listingId,
         {
           title: req.title,
-          description: req.description,
+          description: req.listingHtml ?? req.description,
           categoryId: req.categoryId,
           price: req.price,
           quantity: req.quantity,
@@ -2381,7 +2425,7 @@ export class EbayPublishService {
         storeId,
         {
           title: req.title,
-          description: req.description,
+          description: req.listingHtml ?? req.description,
           categoryId: req.categoryId,
           conditionId: this.tradingConditionId(req.condition),
           quantity: req.quantity,
@@ -4267,7 +4311,7 @@ export class EbayPublishService {
       // in our approved catalog/MVL source.
       includeCatalogProductDetails: false,
       format,
-      listingDescription: req.description,
+      listingDescription: req.listingHtml ?? req.description,
       pricingSummary: {
         price: {
           value: req.price.toFixed(2),

@@ -209,6 +209,18 @@ export class PimFilterDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   createdTo?: string;
 
+  /** Photographed by the studio on or after this day: its Google Drive day folder (YYYY-MM-DD). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  driveFrom?: string;
+
+  /** Photographed by the studio on or before this day (YYYY-MM-DD). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  driveTo?: string;
+
   /** true: no eBay account has a live listing of this product; false: at least one has. */
   @IsOptional()
   @Transform(toBool)

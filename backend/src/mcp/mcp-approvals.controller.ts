@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   ForbiddenException,
   Get,
@@ -85,9 +86,10 @@ export class McpApprovalsController {
     @Req() req: Request,
     @CurrentUser() user: User,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body('seenExpiresAt') seenExpiresAt?: string,
   ) {
     this.refuseAssistantToken(req);
-    const decided = await this.decide(user, id, 'approved', req);
+    const decided = await this.decide(user, id, 'approved', req, seenExpiresAt);
     return approvalView(decided);
   }
 
@@ -120,6 +122,7 @@ export class McpApprovalsController {
     id: string,
     decision: 'approved' | 'rejected',
     req: Request,
+    seenExpiresAt?: string,
   ): Promise<ApprovalRecord> {
     try {
       const record = await this.store.decideApproval(
@@ -127,6 +130,7 @@ export class McpApprovalsController {
         user.id,
         decision,
         (approval) => this.runner.start(user.id, approval.plan),
+        seenExpiresAt,
       );
       await this.audit.log(
         decision === 'approved' ? 'mcp.action_approved' : 'mcp.action_rejected',

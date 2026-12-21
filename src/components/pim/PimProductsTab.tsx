@@ -20,6 +20,7 @@ import PimSellerHubExport from './PimSellerHubExport';
 import {
   buttonClass,
   fmtDateTime,
+  fmtDay,
   fmtInt,
   fmtPrice,
   inputClass,
@@ -62,6 +63,8 @@ const FILTER_KEYS = [
   'quantityMax',
   'createdFrom',
   'createdTo',
+  'driveFrom',
+  'driveTo',
 ];
 
 type ViewKey = 'catalogue' | 'listing';
@@ -81,7 +84,8 @@ type ColumnKey =
   | 'status'
   | 'findings'
   | 'created'
-  | 'updated';
+  | 'updated'
+  | 'driveDate';
 interface SortPair {
   asc: string;
   desc: string;
@@ -105,6 +109,7 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; align?: 'right'; sort?: So
   { key: 'findings', label: 'Findings' },
   { key: 'created', label: 'Created', sort: { asc: 'created_asc', desc: 'created_desc', first: 'desc' } },
   { key: 'updated', label: 'Updated', sort: { asc: 'updated_asc', desc: 'updated_desc', first: 'desc' } },
+  { key: 'driveDate', label: 'Google Drive date' },
 ];
 
 /** Columns shown by default in each view. */
@@ -152,6 +157,7 @@ const SELECTION_EXPORT = [
   { key: 'liveListings', label: 'Live listings' },
   { key: 'importedAt', label: 'Imported' },
   { key: 'sourceUpdatedAt', label: 'Source updated' },
+  { key: 'driveDate', label: 'Google Drive date' },
   { key: 'issues', label: 'Findings' },
 ];
 
@@ -387,7 +393,10 @@ export default function PimProductsTab({
   const tableRef = useRef<HTMLDivElement>(null);
 
   const visible = new Set(columnSettings[view]);
-  const shownColumns = COLUMNS.filter((c) => visible.has(c.key) || (singleIssue !== null && c.key === 'findings'));
+  const byDriveDay = Boolean(filters.driveFrom || filters.driveTo);
+  const shownColumns = COLUMNS.filter(
+    (c) => visible.has(c.key) || (singleIssue !== null && c.key === 'findings') || (byDriveDay && c.key === 'driveDate'),
+  );
   const setViewColumns = (keys: ColumnKey[]) => {
     const next = { ...columnSettings, [view]: keys };
     setColumnSettings(next);
@@ -500,6 +509,8 @@ export default function PimProductsTab({
         return <span className="whitespace-nowrap text-xs">{fmtDateTime(item.importedAt ?? null)}</span>;
       case 'updated':
         return <span className="whitespace-nowrap text-xs">{fmtDateTime(item.sourceUpdatedAt ?? null)}</span>;
+      case 'driveDate':
+        return <span className="whitespace-nowrap text-xs">{item.driveDate?.split(', ').map(fmtDay).join(', ') ?? '-'}</span>;
     }
   };
 
@@ -606,9 +617,13 @@ export default function PimProductsTab({
           <FilterInput type="number" label="Quantity from" value={filters.quantityMin ?? ''} onCommit={(v) => update({ quantityMin: v })} />
           <FilterInput type="number" label="Quantity to" value={filters.quantityMax ?? ''} onCommit={(v) => update({ quantityMax: v })} />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-2">
           <FilterInput type="date" label="Created from" value={filters.createdFrom ?? ''} onCommit={(v) => update({ createdFrom: v })} />
           <FilterInput type="date" label="Created to" value={filters.createdTo ?? ''} onCommit={(v) => update({ createdTo: v })} />
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-2">
+          <FilterInput type="date" label="Google Drive from" value={filters.driveFrom ?? ''} onCommit={(v) => update({ driveFrom: v })} />
+          <FilterInput type="date" label="Google Drive to" value={filters.driveTo ?? ''} onCommit={(v) => update({ driveTo: v })} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-4">

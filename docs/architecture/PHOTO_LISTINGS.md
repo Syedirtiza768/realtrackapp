@@ -61,13 +61,13 @@ An existing listing's text, price and category are never changed here.
   one most sellers use for the brand and part name (`votedCategory`). If they disagree, the
   app's resolver guesses and the listing stays a draft with "Check the eBay category".
 - **Vehicles:** always as rows of our copy of eBay's vehicle list (MVL), found in this order (owner, 2026-12-21: MVL first, Claude only when that finds nothing):
-  1. *eBay titles.* The list has no part numbers, so `vehiclesFromTitles` takes the models other sellers name for the number: a model counts when two independent sellers agree. All our own older titles are one voice; titles this feature wrote are none.
+  1. *eBay titles.* The list has no part numbers, so `vehiclesFromTitles` takes the models other sellers name for the number: a model counts when two independent sellers agree. All our own older titles are one voice; titles this feature wrote are none. Models that are ordinary words in parts titles (`WORD_MODELS`: Chevy, Volt, Spark …) are not read from titles.
   2. *The number itself.* `carCodeVehicles` knows the codes that name a car (`4L0` Audi Q7, `C1BB` Ford Fiesta). Only codes that matched what sellers list for our parts are in the table; `1K0`, `8P0`, `8E0` and the like went into many cars and are left out. For Volkswagen group body parts this comes before Claude; for electronics and engine parts, which cars share, after it.
   3. *Claude while describing the part*, from the photos, the listings and a web search.
   4. *A search of its own* for listings that still have none (`prompts/vehicles.md`): Claude gets the number and the model names it may use, and says for each vehicle whether a page, the same number with another suffix, or only the number supports it. One search per part number, shared by all its items; two tries at most.
-  Whatever the source, only models and years that stand in the list are written. `vertical_attributes._photoVehicleBasis` says `vehicle list` or `Claude`; why nothing was found is in `photo_listing_items.data.vehicleSearch.done`. The first vehicle is named in the title. No vehicle is better than a guessed one.
+  Whatever the source, only models and years that stand in the list are written. `vertical_attributes._photoVehicleBasis` says `vehicle list` or `Claude`; why nothing was found is in `photo_listing_items.data.vehicleSearch.done`. The first vehicle is named in the title. No vehicle is better than a guessed one. Model names are spelled as the list spells them ("Sierra 2500HD" = "Sierra 2500 HD"); trailing trim words are dropped when the list has only the shorter model ("Continental GT" = "Continental"). A make the US list lacks (Citroën from 2020) stays empty.
 - **Listings already made** go through steps 1, 2 and 4 as well (`vehicles/claim`, before new folders): those without vehicles, and once those from before the list came first. Title, vehicles and status change; description, price, category and photos do not. A title a person changed is kept, and a published listing is never touched.
-- **Older listings found in a photo folder** (`existing`) without vehicles get them the same way since 2026-12-21 (owner), with one eBay search per number. Only the vehicles are written: their title, price, description and photos stay as they are. Not when they are or were on eBay.
+- **Older listings found in a photo folder** (`existing`) without vehicles get them the same way since 2026-12-21 (owner), with one eBay search per number. Only the vehicles are written: their title, price, description and photos stay as they are. Not when they are or were on eBay. First run 2026-12-21: 228 of 242 filled (195 from the vehicle list, 33 by Claude), no title changed; 14 whose old title names another car went to the owner as a list.
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.
@@ -79,6 +79,19 @@ An existing listing's text, price and category are never changed here.
   readiness scores follow with the nightly analysis.
 - **New photos later** queue the folder again. Known SKUs only get the extra photos, without AI. The PC
   remembers what it read per folder (`data\seen`), so only the new photos are downloaded.
+
+## Google Drive date
+
+The studio sorts its Drive by shift and day (`STUDIO IMAGES/MORNING SHIFT/14 DEC 2026/<part number>/`).
+`photo_listing_items.production_days` holds the day folders of an item's photos
+(`production-days.ts`, set whenever a folder is finished; migration `1795100000000`). It is the
+folder's day, not the upload day: in 403 of the folders they differ, by up to 21 days. A part folder can
+hold units photographed on different days; an older listing, of which only the sticker was read,
+gets the latest day before it entered the catalogue.
+
+PIM filters by it: **Google Drive from / to** (`driveFrom`, `driveTo` on `/api/pim/products`, its
+facets and exports), with the column "Google Drive date" shown while the filter is on and in the
+CSV export. Items under review have no product yet and are not in PIM.
 
 ## Safety
 

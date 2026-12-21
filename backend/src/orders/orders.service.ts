@@ -239,6 +239,35 @@ export class OrdersService {
     return order;
   }
 
+  /**
+   * Records a shipment the marketplace has already accepted. Unlike
+   * updateShipping it also closes orders nobody moved past "pending", because
+   * the parcel has left whatever the internal status says.
+   */
+  async recordShipment(
+    id: string,
+    shipment: { trackingNumber?: string; carrier?: string; shippedAt: Date },
+  ): Promise<void> {
+    const order = await this.orderRepo.findOneBy({ id });
+    if (!order) throw new NotFoundException(`Order ${id} not found`);
+    this.assertLifecycleOwner(order);
+    const open = ['pending', 'confirmed', 'processing'].includes(order.status);
+    if (shipment.trackingNumber) {
+      order.trackingNumber = shipment.trackingNumber;
+      order.trackingCarrier = shipment.carrier ?? order.trackingCarrier;
+    }
+    order.shippedAt = order.shippedAt ?? shipment.shippedAt;
+    if (open) order.status = 'shipped';
+    await this.orderRepo.save(order);
+    if (open)
+      this.eventEmitter.emit('order.shipped', {
+        orderId: order.id,
+        channel: order.channel,
+        trackingNumber: order.trackingNumber,
+        shippedAt: order.shippedAt,
+      });
+  }
+
   async processRefund(id: string, dto: RefundDto): Promise<Order> {
     const order = await this.orderRepo.findOneBy({ id });
     if (!order) throw new NotFoundException(`Order ${id} not found`);
@@ -317,6 +346,7 @@ export class OrdersService {
     channelStatus?: string | null;
     channelStatusDetail?: Record<string, string | null> | null;
     channelUpdatedAt?: Date | null;
+    shipBy?: Date | null;
     /**
      * A past order brought in for the record (e.g. sales made before the store
      * was added to Omni). Saved like any order but emits no 'order.new': no
@@ -357,6 +387,7 @@ export class OrdersService {
       channelStatus: data.channelStatus ?? null,
       channelStatusDetail: data.channelStatusDetail ?? null,
       channelUpdatedAt: data.channelUpdatedAt ?? null,
+      shipBy: data.shipBy ?? null,
     });
 
     // Order + lines commit together. A line that fails to insert must not leave a

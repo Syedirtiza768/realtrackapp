@@ -1,6 +1,108 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — current backend and frontend
+## `mcp.write` for managers and listing managers (2026-12-21 13:54 UTC, PR #173) — current backend
+
+**Backend `mcpmgr-c766cb99-20261221`** (healthy 13:54:38 UTC) = `stmcp-d0bb1f2c-20261221` image + `rbac/permission-registry.js` (+map). The startup sync added two rows to `role_permissions` (`manager` and `listing_manager`, `mcp.write`) and changed nothing else (779 to 781 rows, compared).
+
+**Release dir:** `/home/ubuntu/realtrackapp-mcpmgr-c766cb99-20261221/` (`rollback.sh` → `stmcp-d0bb1f2c-20261221`; its startup sync takes the permission away again). Next backend builds go FROM it. The frontend stays `stmcp-d0bb1f2c-20261221`.
+
+## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — current frontend; backend superseded
+
+**Backend `stmcp-d0bb1f2c-20261221`** (healthy 13:44:27 UTC) = `stborders-8ce2485a-20261221` image + 28 dist files (3 new): `mcp/` and `store-lists/` (PR #168, #169). No migration. Built from main without PR #167 ("one part number once per store") in `store-lists.service.ts`, because that change waits for the owner; #166 and #167 are on main but not live.
+
+**Frontend `stmcp-d0bb1f2c-20261221`** (13:44:35 UTC) = live source + `AiApprovalsPage.tsx`, `StoreListFiles.tsx`, `aiApprovalsApi.ts` of PR #168. The rebuild of the live source matched all 199 live assets first. 200 assets.
+
+**Checked before:** 16 live files equal to the before-build, smoke test, boot test on a closed network. **After:** 28 files as built, routes answer, no errors in the log. The new tools were not called on production yet.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stmcp-d0bb1f2c-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stborders-8ce2485a-20261221`). Next builds go FROM it.
+
+## Store workspace, release B: orders and returns (2026-12-21 13:32 UTC, PR #165) — superseded
+
+**Backend `stborders-8ce2485a-20261221`** (healthy 13:32:44 UTC) = `drivedate-c8c13b60-20261221` image + 51 files (24 new): `store-lists/` (orders, returns, action log), `orders/`, `channels/ebay/` (Post-Order API, refunds, `ebay-published-copy.service`, publish service), migration `1795200000000`.
+- **Built from commit `8ce2485a`, not from main:** that commit is PR #165 on top of the live `c8c13b60`. Main also had PRs #166 and #167, whose release (`samepart-001630af`) was staged and waiting for the owner. **They are not live.** To release them, build again from main: `store-lists.service.js` holds changes of both.
+- **Overlay check:** every live file it replaces equalled a build of `c8c13b60`; 2,572 → 2,596 dist files. Isolated boot healthy, new routes answer 401 without a login.
+- **Migration first** (13:32:02), the only one pending. The previous backend works with it, so `rollback.sh` needs no database step.
+
+**Frontend `stborders-8ce2485a-20261221`** (13:32:49 UTC) = live source + the src diff `c8c13b60 8ce2485a`. The rebuild of the live source matched all 205 live files first. 199 assets.
+
+**Checked on production:** orders and returns of all 11 connected stores (0.3 to 1.7 s each), details of 6 real orders, no errors. The first visit corrected orders that had been sent on eBay in the meantime.
+
+**Not checked:** the pages while signed in, and any shipment, cancellation, refund or answer on real eBay. A publish that adds its listing to Omni's copy at once was tested locally, not on a real publish.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stborders-8ce2485a-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `drivedate-c8c13b60-20261221`).
+
+## PIM by Google Drive date, photos in folders with a space (2026-12-21, PR #162, main `c8c13b60`) — superseded
+
+`drivedate-c8c13b60-20261221`, built on `stdesign-2b6b4de8-20261221`: backend healthy 12:42:21 UTC, frontend 12:42:25 UTC.
+
+- **Backend:** 18 files (`pim.service`, `pim.dto`, `storage.service`, `storage.controller`, `photo-listings.service`, `production-days`, the migration). The live files equalled a build of main apart from this change.
+- **Migration** `1795100000000-PhotoListingProductionDays` ran first (about 20 s): new column `photo_listing_items.production_days`, two indexes, and the days of the 2,364 items so far.
+- **Frontend:** live source + three PIM files, whole dist, 197 assets. An unchanged build matched all live names first.
+- **`release-when-free.sh`** in the release dir does it in one go: wait for PIM analyses and the Google Drive copy, check that nobody else has switched, migrate, backend, frontend; it stops at the first step that fails.
+- **Checked live:** `P_N 188237` photos answer 200 (were 404); 19 December gives 164 PIM products; no errors in the log.
+- **Rollback:** `rollback-frontend.sh`, `rollback.sh` → `stdesign`; the column can stay.
+
+## Store lists, release 4: listing designs (2026-12-21 12:16 UTC, PR #158, main `2b6b4de8`) — superseded
+
+**Backend `stdesign-2b6b4de8-20261221`** (switched 12:15:17 UTC, healthy 12:15:53) = `photoword-d9aa7134-20261221` image + 33 files (12 new): `channels/ebay/` (publish service, `store-design*`), `channels.module`, the SellerPundit adapter, `store-lists/`, migration `1795000000000`.
+- **Overlay check:** every changed live file equals a build of the parent `d9aa7134`; only source-map paths differ. 2,554 → 2,566 dist files.
+- **Migration first:** `1795000000000-StoreDesigns` was the only one pending and ran with the staged image at 12:15 UTC. Without the table, `forPublish` logs an error and publishes the plain text. `rollback.sh` needs no database step.
+- **Checks:** isolated boot test, running files match, no errors. Only the image line changed.
+
+**Frontend `stdesign-2b6b4de8-20261221`** (12:16:18 UTC) = `stquick-42824502` source + the src diff `d9aa7134 2b6b4de8`; the source before it matched all 197 live files. 197 assets.
+
+**Checked on production (read-only):** a starter design was rendered for one real part in each of 15 stores with that store's default policies. All pages passed eBay's rules, none kept an old return term, and `forPublish` returned nothing for every store, so publishing is unchanged until a store chooses a design.
+- **Return terms, corrected the same day:** that check used each store's *default* return policy (13 stores: 30 days; K. TOYOTA LEXUS NISSAN: none accepted; K. Salvage Dismantlers - DE: no default). A publish uses the policy **named on the part** first, and 35,458 of about 48,000 listing rows name "BL Auto Return policy 1". That policy is 14 days in Salvage Auto Parts, Motor Supply Company and K. Salvage Dismantlers - DE, and 30 days in BLACKLINEAUTOPARTS, GMCadiFordRover4*4 Parts, Heritage uk, Primemotive, K. TOYOTA LEXUS NISSAN, VW & RR and outbackprecisionspecialists AUS. So "14-day returns" in a stored description is right in some stores and wrong in others. A design shows the terms of the policy the listing is really published with; the preview shows the store's default.
+
+**Not checked:** the pages while signed in, a logo upload, and a real publish with a design.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stdesign-2b6b4de8-20261221/` (`rollback.sh` → `photoword-d9aa7134-20261221`, `rollback-frontend.sh` → `stquick-42824502-20261221`).
+
+## Listings from photos: older listings and the "Chevy" fix (2026-12-21, PRs #153 and #157) — current backend
+
+| Backend image | Live (UTC) | What |
+|---|---|---|
+| `photoold-1c7d1a51-20261221` | 11:48 | On `stmanage-6e299108`: vehicles for older unpublished listings found in photo folders (4 files) |
+| `photoword-d9aa7134-20261221` | 12:09 | On `storeread-d4beca2c`: "Chevy" and other ordinary words are not read as models (2 files) |
+
+- No migrations; only the image line changes; no errors after either switch. Both waited for PIM analyses and the Google Drive copy (`switch-when-free.sh`). `rollback.sh` in each release dir goes back to the image named above.
+- State before, on the owner's PC: `outputs/photo-listings-20261221/before-vehicles-older-2.jsonl` (241 older listings) and `before-chevy.jsonl` (7).
+
+## The weekly eBay read (2026-12-21 12:01 UTC, PR #156, main `d4beca2c`) — part of every later backend
+
+**Backend `storeread-d4beca2c-20261221`** = `stquick-42824502-20261221` image + 14 files (3 new). No migration, only the image line changes.
+- **Overlay check:** the changed live files were the expected versions; isolated boot healthy; no errors after the switch.
+- **First run on real eBay:** VW & RR from 12:01:46. The backend was replaced at 12:09 (`photoword`) and 12:15 (`stdesign`). BullMQ handed the job over at 12:18:45, when the old lock ran out, and the read went on from listing 11,000. Done 12:22:45: 15,308 live, 240 ended, 58 left alone because eBay gave no clear answer, about 215 MB of memory.
+- **Queued by hand after it** (12:26 UTC): GMCadiFordRover4*4 Parts, Primemotive, BLACKLINEAUTOPARTS, Heritage uk, outbackprecisionspecialists AUS, Artistic Haul. One store at a time, about 1,000 listings a minute.
+- **Release dir:** `/home/ubuntu/realtrackapp-storeread-d4beca2c-20261221/`.
+
+## Store workspace, release A (2026-12-21 11:39 UTC, PR #149, main `6e299108`) — superseded
+
+**Backend `stmanage-6e299108-20261221`** (switched 11:38:05 UTC, healthy 11:38:40) = `stenrich-bcddbd8b-20261221` image + 52 files (24 new).
+- **Overlay check:** all 24 changed live files equalled a build of the parent `691d36f2`. 2,524 → 2,548 dist files.
+- **PR #127's "date added" filter is now live too**, because the new page uses it: `pim.dto` from main and the live `pim.service.js` with only that filter added. Main's `pim.service` can't be used as it is: it reads `item_locations`, which production doesn't have.
+- **Migrations first:** `1794900000000` (4 tables, 1 column) and `1794900000001`, with the staged image at 11:34 UTC. The index `idx_epl_store_workspace` (340 MB) was built by hand before that in 90 s, so the migration only set the table's cleanup threshold. The previous backend works with all of it, so `rollback.sh` needs no database step.
+- **VACUUM on this server needs `PARALLEL 0`**: the container's shared memory is too small for parallel workers ("could not resize shared memory segment").
+- **Config:** only the image line changes. `switch-when-free.sh` waited for the Google Drive copy.
+
+**Frontend `stmanage-6e299108-20261221`** (11:39:04 UTC) = whole dist from the live source (the rebuild matched every live file byte for byte) + the src diff `691d36f2 6e299108`. 197 assets.
+
+**Checked on production:** the page's own services, run as an administrator: 11 connected stores and 4 hidden, list, not live yet, facets, live listings, policies; 0.1 to 3 s each, one filter combination 7.6 s on first use. No errors after the switch.
+
+**Not checked:** the pages while signed in, and any change on real eBay.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stmanage-6e299108-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stenrich-bcddbd8b-20261221`).
+
+## Store lists: quick first export (2026-12-21 11:55 UTC, PR #152, main `42824502`)
+
+**Backend `stquick-42824502-20261221`** (healthy 11:54:58 UTC) = `photoold-1c7d1a51-20261221` image + 9 files (3 new) under `store-lists/`. No migration, no setting. **Frontend `stquick-42824502-20261221`** (11:55:09 UTC) = `stmanage-6e299108-20261221` source + the src diff `1c7d1a51 42824502`; the rebuild matched all 197 staged files of stmanage first. Later backend releases (`storeread-d4beca2c` and on) are built on it.
+- **Checks:** live files equal the parent build (source-map paths aside), isolated boot test, running files match, no errors.
+- **First fill:** run by hand at 11:58 UTC with the release's own code (`fill.cjs` in the release dir; writes only `store-lists:specifics:*` in Redis). All 518 categories in 259 s.
+- **Flaw found by it:** eBay answers 400 for a number that is not a Motors category, and 121 of the 518 are such numbers. The code counted that as a failure and stopped after five in a row, so the nightly run would have stopped too. The fill stored those as "nothing asked for", which covers them for 30 to 40 days; the fix is in the release 4 branch.
+- **Data finding:** 573 live parts carry one of those numbers, for example 181382 "Camping Ice Boxes & Coolers" (33 parts). Not changed.
+- **Release dir:** `/home/ubuntu/realtrackapp-stquick-42824502-20261221/`.
+
+## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — superseded
 
 **Backend `stenrich-bcddbd8b-20261221`** (switched 10:48:05 UTC, healthy 10:48:40) = `photoveh-6ccd6c27-20261221` image + 25 files (9 new): `store-lists/`, `listing-builder.service`, `listing-store-override.entity`, migration `1794800000000`.
 - **Overlay check:** all 16 changed live files equal a build of the parent `f3ca52d8`; only source-map paths differ. 2,515 → 2,524 dist files.
@@ -1602,7 +1704,7 @@ Four Docker Compose services (`docker-compose.yml`):
 - **Backend** (`backend/Dockerfile`): multi-stage — install all deps → `nest build`
   → production image with `--omit=dev` deps running `node dist/main.js`.
 
-### Current production backend health fix (2026-10-11)
+### Earlier production backend health fix (2026-10-11)
 
 Production's backend heap was 335 MB while the container used about 462 MB RSS
 within its 1.8 GB memory limit. The 300 MB heap check therefore returned HTTP

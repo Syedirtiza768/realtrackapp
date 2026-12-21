@@ -319,7 +319,21 @@ export function listedModels(
     );
 }
 
-/** The model as eBay's vehicle list spells it: "Sierra 2500HD" is "Sierra 2500 HD". */
+/**
+ * Words a title adds behind a model that eBay's vehicle list keeps as a trim,
+ * not as part of the model: the list has Bentley "Continental" with the trim
+ * "GT Coupe 2-Door", never a model "Continental GT".
+ */
+const TRIM_WORDS = new Set(
+  'gt gts gtc gti gtd gte speed s v8 w12 azure mulliner'.split(' '),
+);
+
+/**
+ * The model as eBay's vehicle list spells it: "Sierra 2500HD" is "Sierra 2500 HD",
+ * and "Continental GT" is "Continental" because the list has no such model.
+ * Trim words go only from the end, one at a time, and only when what is left is
+ * a model the list has: it never becomes a model that merely looks similar.
+ */
 export function listedSpelling(
   { make, model }: Pick<PhotoVehicle, 'make' | 'model'>,
   models: Map<string, string[]>,
@@ -327,7 +341,15 @@ export function listedSpelling(
   const key = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
   const names =
     [...models].find(([name]) => key(name) === key(make))?.[1] ?? [];
-  return names.find((name) => key(name) === key(model)) ?? model;
+  const exact = names.find((name) => key(name) === key(model));
+  if (exact) return exact;
+  const parts = model.trim().split(/\s+/);
+  while (parts.length > 1 && TRIM_WORDS.has(parts[parts.length - 1].toLowerCase())) {
+    parts.pop();
+    const shorter = names.find((name) => key(name) === key(parts.join(' ')));
+    if (shorter) return shorter;
+  }
+  return model;
 }
 
 const MAKE_WORDS: Record<string, string> = {
@@ -336,9 +358,12 @@ const MAKE_WORDS: Record<string, string> = {
   chevy: 'Chevrolet',
   'range rover': 'Land Rover',
 };
-/** Models that are ordinary words in a parts title. */
+/**
+ * Models that are ordinary words in a parts title. "Chevy" is a small car sold
+ * in Mexico, and in every other title just Chevrolet.
+ */
 const WORD_MODELS = new Set(
-  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base'.split(
+  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base chevy volt bolt spark classic premier limited city one'.split(
     ' ',
   ),
 );

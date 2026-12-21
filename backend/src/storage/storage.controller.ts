@@ -436,7 +436,7 @@ export class StorageController {
     const idx = fullPath.indexOf(prefix);
     const s3Key =
       idx >= 0
-        ? fullPath.substring(idx + prefix.length)
+        ? StorageService.decodeKey(fullPath.substring(idx + prefix.length))
         : String(req.params['key'] ?? '')
             .replace(/,/g, '/')
             .replace(/^\//, '');

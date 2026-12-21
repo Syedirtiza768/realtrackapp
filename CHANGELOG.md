@@ -5,7 +5,75 @@
 - A live eBay sale now subtracts the sold quantity from the shared PIM quantity once per order line (new table `catalog_sale_deductions`, migration `1795000000000`). The part shows *Sold out* in every store list and cannot be published again. Parts with warehouse stock, SKUs shared by two parts, other verticals and past imported orders are left alone.
 - When the cross-store sale sync ends or lowers another store's listing, the store list item is updated at once instead of at the next 04:25 UTC refresh.
 
-## 2026-12-21 — Store lists: first exports no longer wait for eBay (not deployed yet)
+## 2026-12-21 — Managers and listing managers can let an assistant make changes (released 2026-12-21 13:54 UTC, PR #173; `mcpmgr-c766cb99-20261221`)
+
+- `mcp.write` is now a default of the roles `manager` and `listing_manager` (owner's decision). They can tick "Also allow changes" when connecting Claude and approve their own prepared changes in AI approvals. The changes stay within what the role could already do.
+- Applied by the permission sync when the backend starts.
+
+## 2026-12-21 — Store lists release 5: work on a store's list from Claude (released 2026-12-21 13:44 UTC, PR #168 and #169; `stmcp-d0bb1f2c-20261221`)
+
+- **Six new tools in the assistant connector:** read the store lists, search one, read parts in full; and, with approval in Omni Core, add parts, propose the store's own text, prices and vehicles, and publish ready parts. Prompt: "Improve and publish a store's parts".
+- **Same rules as the page:** the assistant's values go through the import check, are saved for that store only, and can be undone under Earlier imports.
+- **The approval page** shows every old and new value, and every part to add or publish.
+- **Approving what you saw:** a proposal that grew after you opened it is refused until you reload the page. This covers all assistant proposals.
+- The assistant's photo tool also opens parts from a store list.
+- Adding parts works with and without "one part number once per store" (#167), which is released on its own.
+- Rules: `docs/product/store-lists.md`; technical: `docs/architecture/MCP_SERVER.md`.
+
+## 2026-12-21 — Store workspace, release B: orders and returns (released 2026-12-21 13:32 UTC, PR #165; `stborders-8ce2485a-20261221`)
+
+- **Orders** (Store lists → a store): what has to be sent, most urgent first, with late ones marked. Send one order, part of it or several at once with tracking, print packing slips, cancel, and refund part or all. Store cards and the tab show how many orders wait.
+- **Returns:** returns, cancellations, "item not received" requests and eBay cases in one list, the ones waiting for us first with their deadline. Accept, decline, offer part of the money, refund, give tracking or message the buyer, with the buyer's photos and the history on the same page.
+- **Safety:** eBay first, then Omni; everything that gives money back needs the refund permission and a confirmation; a refund can't be paid twice by a double click, a colleague or a timeout; every action is logged with eBay's answer.
+- **Still on eBay:** payment disputes, answering cases, shipping labels.
+- **Fixed:** a part published from Omni Core did not show under "Live on eBay" or Published Listings until the next read of the whole store, days later. It now appears at once.
+- **Database:** migration `1795200000000-StoreOrderActions`.
+- **Not proven yet:** any change on real eBay. See `docs/product/store-workspace.md`.
+
+## 2026-12-21 — Store lists: one part number once per store
+
+- Adding parts to a store list from PIM or the Catalog skips a part whose part number the store's list already holds under another SKU, and cuts the same way among parts picked together. The drawer says which SKU matched. Several stores can still be ticked; each store is checked on its own.
+- Existing lists are not changed (14,096 such rows on prod).
+- Code: `store-lists.service.ts` `add()`, `same-part.util.ts`; tests in `same-part.util.spec.ts` and `store-lists.int.spec.ts`.
+
+## 2026-12-21 — Listings from photos: "Continental GT" finds its vehicle-list rows
+
+- A title or Claude naming a model with a trim word behind it ("Bentley Continental GT") got no fitment rows, because eBay's vehicle list has the model "Continental" and keeps GT as a trim. `listedSpelling` now drops trailing trim words (gt, gts, gtc, gti, gtd, gte, speed, s, v8, w12, azure, mulliner), one at a time, only when what is left is a model the list has. A listed model is never cut ("Mustang GT"), and nothing else changes name.
+- Found on prod: BU1-21094 (2018-2024 Bentley Continental GT) had no rows for that reason. The Citroën Jumper (BU1-21042) stays empty: Citroën is only in the German list, not the US one.
+- Code: `backend/src/photo-listings/photo-listings.rules.ts`, test in `photo-listings.rules.spec.ts`.
+
+## 2026-12-21 — PIM: filter by Google Drive date; photos in folders with a space
+
+- **Google Drive from / to** in PIM's product filters: the day the studio photographed an item, read from its Google Drive day folders ("14 DEC 2026"). Also a column (shown while the filter is on) and part of the CSV export. Migration `1795100000000`.
+- **Photos** in folders whose name has a space or another special character open now. The address was never decoded, so the app looked for "P_N%20188237". 33 photos in 5 folders.
+- The date boxes of PIM's filters stack in narrow windows instead of cutting off the year.
+
+## 2026-12-21 — Store lists release 4: a listing design per store (released 2026-12-21 12:16 UTC, PR #158; `stdesign-2b6b4de8-20261221`)
+
+- **Listing design** (Store lists → a store): the page buyers see under "Item description", built from blocks and filled from each part, with a live preview on a real part for desktop and phone. Three designs to start from, a default per store, other designs for chosen eBay categories, and copying to another store.
+- **Applied to every publish to the store** (`EbayPublishService.publishToStore`). A store without a default design publishes exactly as before. Live listings do not change.
+- **Older layouts are taken out:** 44,262 of 52,250 auto-parts descriptions carry one of four older designs with fixed shipping and return terms, 9,653 of them with Blackline's banner. A store's design uses only the product text. Checked on 5,800 real descriptions.
+- **Return terms and handling time** come from the policy the listing is published with. eBay Germany gets German words.
+- **Database:** migration `1795000000000-StoreDesigns`.
+- **Fixed:** the nightly fetch of eBay's item specifics gave up after five numbers that are no Motors category.
+- **Tried on eBay** the same day with one part (item 920278992376, Salvage Auto Parts): design, terms and 72 vehicles were right on the live page. The test listing was then ended.
+- Rules: `docs/product/store-designs.md`.
+
+## 2026-12-21 — Listings from photos: "Chevy" is not a model
+
+- eBay's vehicle list has a model "Chevy" (a small car sold in Mexico). The word in sellers' titles was read as that model: seven unpublished listings, corrected the same day. Other models that are ordinary words in parts titles (Volt, Bolt, Spark, Classic, Premier, Limited, City, One) are no longer read from titles either; Claude can still find them.
+- Vehicles for older listings (backend `photoold-1c7d1a51-20261221`, live 11:48 UTC): 228 of 242 filled, no title changed.
+
+## 2026-12-21 — The weekly read of every eBay store finishes again (released 2026-12-21 12:01 UTC, PR #156; `storeread-d4beca2c-20261221`)
+
+- **First real run:** VW & RR, 15,308 listings, finished at 12:22 UTC although the backend was replaced twice while it ran; it went on from listing 11,000.
+- **What was wrong:** the read of BLACKLINE, GMCadi, Primemotive, VW & RR and Artistic Haul failed or never finished. It took many hours, every backend restart (15 on 2026-12-20) started the store again from page one, and the second restart dropped it while its log stayed on "running". A whole store was also held in memory, and one failed eBay call made it fall back to a list that eBay stops at 25,000 items.
+- **Now:** one page (200 listings) is fetched and saved at a time, the job keeps its place and goes on after a restart, a failed page is tried again, and the read waits when fewer than 1,500 of the day's shared eBay calls are left (`PUBLISHED_LISTINGS_TRADING_RESERVE`).
+- **Listings counted twice:** 226,921 "active" rows of BLACKLINE, Heritage uk and outback were copies from before their marketplace was corrected. After a complete read such a copy becomes `superseded` (a new status; nothing is deleted) and hands over its offer and part link; a row without a twin moves to the right marketplace and is checked on eBay.
+- **Safety:** nothing is marked ended after an unfinished or empty read, and each unseen listing is still looked up by SKU first.
+- A store that is already being read is not queued again. Logs left open by a restart are closed by the next read.
+
+## 2026-12-21 — Store lists: first exports no longer wait for eBay (released 2026-12-21 11:55 UTC, PR #152; `stquick-42824502-20261221`)
 
 - The specifics eBay asks for per category are kept in Redis for 30 to 40 days instead of in memory for a day, and a nightly run (04:50 UTC) fetches the ones the store lists need. A first export of 200 parts took about 30 s; it now waits at most 8 s, and usually not at all.
 - When some categories are not ready, the page says so and fetches them behind the export. They are asked one at a time, so publishing keeps its share of eBay's limit.
@@ -14,7 +82,7 @@
 
 - Unpublished listings from older imports that turn up in a photo folder and have no vehicles get them by the same rule: vehicle list first, then Claude. Only the vehicles are written; title, price, description and photos stay as they are, and nothing on eBay is touched.
 
-## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (not released)
+## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (released 2026-12-21 11:39 UTC, PR #149; `stmanage-6e299108-20261221`)
 
 - **Connected stores only** on Store lists; stores with an expired eBay login are named below with a link to reconnect. Each card shows all active eBay listings beside those from our catalogue.
 - **Photos:** thumbnails now load through the app's image proxy (`stockUi.Thumb`). The page opened private S3 links directly, which answer 403. This also fixes Warehouse and My Store thumbnails.
@@ -24,8 +92,8 @@
 - **Photo templates per store:** upload a sample, choose which photos carry it, and add closing photos to every listing. Applied in `EbayPublishService.publishToStore`, so to every publish to that store. Stores without a template publish exactly as before.
 - **API change:** the `source` filter of `GET /api/store-lists/:storeId/items` is now PIM's stock source; the old meaning is `addedAs`.
 - **Database:** migrations `1794900000000` (4 tables, 1 column) and `1794900000001` (covering index on `ebay_published_listings`, more frequent cleanup of that table).
-- **Speed:** with 240,000 listings in one store, every query of "Live on eBay" took under 0.3 s locally; without the index the same questions took 19 to 25+ s on production.
-- **Not proven yet:** speed on production's disk; any real eBay change. See `docs/product/store-workspace.md`.
+- **Speed on production, BLACKLINE's 240,854 rows:** count 19 s → 0.4 s, title search 25+ s → 1.7 s, newest first 25+ s → 0.4 s.
+- **Not proven yet:** any change on real eBay. See `docs/product/store-workspace.md`.
 
 ## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 

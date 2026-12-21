@@ -1,5 +1,31 @@
 # Testing
 
+## Store workspace, release B: orders and returns (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest src/store-lists/store-orders`: 25 pass, on PostgreSQL with every migration: two refunds at the same moment pay once, a refund after a timeout is refused, amounts over eBay's limit, permissions, other stores, partial parcels, a refusal by eBay leaves Omni unchanged, a shipment counts as done when eBay can't be read afterwards, cancellations named by item and transaction number.
+- Neighbours: `src/store-lists` 133, `src/orders` with `src/rbac` 98, `src/virtual-stores` pass. With `STOCK_IT_DATABASE_URL` set, 13 MotoArk tests and 1 order-stock test fail; the same ones fail on unchanged `main`.
+- New listings at once: `store-workspace.int.spec.ts` (shown right away, not doubled when published again) and `ebay-publish.service.spec.ts` (saved after success only; the same 15 tests of that file fail on `main`).
+- The migration was run, reverted and run again.
+- Browser, with stand-ins for eBay: sending one, some lines, and several with one refused; a refund, a cancellation, a partial offer, an itemised return refund, tracking for "item not received", phone width.
+- **Real eBay, reading only** (four stores): 21 to 149 records a store in 0.9 to 1.4 s, details in 0.3 to 1 s, buyers' photos.
+- **Not tested:** any change on real eBay. The request formats follow eBay's documentation; eBay's sandbox does not support these calls.
+
+## Store lists: one part number once per store (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 111 pass on PostgreSQL 16 with every migration (one new case in `store-lists.int.spec.ts`, 2 in `same-part.util.spec.ts`). Not tested: the drawer in a browser, and production data.
+
+## Store lists release 4: listing designs (2026-12-21)
+
+- `npx jest src/channels/ebay/store-design` (24) and, on PostgreSQL, `src/store-lists/store-list-designs.int.spec.ts` (8). `ebay-publish.service.spec.ts` has 3 new cases; its 15 older failures are unchanged. All of `src/store-lists` and `src/channels/ebay/store*`: 140 pass. `src/integrations`, `src/rbac`, `src/virtual-stores`: 281 pass.
+- **Real data:** the text extraction ran on 5,800 production descriptions of all four older layouts and the plain ones: none came out empty or unbalanced, none kept a return, payment or shipping term, a picture, a link or Blackline's name.
+- Browser on seeded data with real descriptions: editor, live preview, refused scripts and forms, moving and removing blocks, save, default, copy, delete, phone width. Starting the app found a missing module import that no unit test could.
+- **Not tested:** a real publish with a design, how eBay shows it, and an upload to the real storage.
+
+## Weekly read of a store (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/published-listings`: 56 pass. New `published-listings-store-read.int.spec.ts` (10 on PostgreSQL): page by page, going on after a killed process, waiting for the allowance, a failed page, unseen listings, an empty answer from eBay, old copies under another marketplace, abandoned logs, no double queueing, and the call limit of the SKU check.
+- `src/store-lists/store-workspace`: 34 pass.
+
 ## Store workspace, release A (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 94 pass after merging release 3 (34 new in `store-workspace.int.spec.ts`), on PostgreSQL 16 with every migration applied, both new ones included.

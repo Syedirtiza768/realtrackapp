@@ -13,19 +13,26 @@ import { ExportPanel, ImportPanel } from './StoreListFiles';
 import { PricePanel, PriceRulePanel, PublishPanel, SendPricesPanel, describeRule, priceToSend } from './StoreListPanels';
 import LiveListings, { BatchProgress, Pager, StoreActivity } from './LiveListings';
 import { LiveBulkPanel, LiveEditPanel, type BulkAction, type Chosen } from './LivePanels';
+import { StoreDesigns } from './StoreDesigns';
 import PhotoTemplates, { PhotoPreviewPanel } from './PhotoTemplates';
+import StoreOrders from './StoreOrders';
+import StoreReturns from './StoreReturns';
 import StoreFilters, { LIST_ONLY_FILTERS, LIVE_FILTERS, PART_FILTERS, PART_SORTS } from './StoreFilters';
 
 /**
  * One workspace per connected eBay store: the parts its team picked, the parts
- * not live there yet, everything it has on eBay, and its photo templates.
+ * not live there yet, everything it has on eBay, its orders and returns, and
+ * its photo templates.
  * Rules: docs/product/store-lists.md and docs/product/store-workspace.md
  */
 const VIEWS = [
   ['list', 'Parts in this store'],
   ['not_live', 'Not live yet'],
   ['live', 'Live on eBay'],
+  ['orders', 'Orders'],
+  ['returns', 'Returns'],
   ['photos', 'Photo templates'],
+  ['designs', 'Listing design'],
   ['activity', 'Changes'],
 ] as const;
 type View = (typeof VIEWS)[number][0];
@@ -57,6 +64,12 @@ function StoreCard({ store, onOpen }: { store: StoreListStore; onOpen: () => voi
           <dt className="text-xs text-slate-500">All live on eBay</dt>
           <dd className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{store.onEbay == null ? '…' : store.onEbay.toLocaleString()}</dd>
         </div>
+        {!!store.toSend && (
+          <div>
+            <dt className="text-xs text-slate-500">Orders to send</dt>
+            <dd className="font-semibold tabular-nums text-amber-700 dark:text-amber-300">{store.toSend.toLocaleString()}</dd>
+          </div>
+        )}
         {STAGES.filter((s) => store.counts[s] || s === 'picked' || s === 'live').map((s) => (
           <div key={s}>
             <dt className="text-xs text-slate-500">{s === 'live' ? 'Live from our catalogue' : STAGE_LABEL[s]}</dt>
@@ -305,11 +318,11 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
 }
 
 /** One store: its views, each with its own filters kept in the page address. */
-function StoreWorkspace({ org, store, onChanged }: { org: string; store: StoreListStore; onChanged: () => void }) {
+function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store: StoreListStore; stores: StoreListStore[]; onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
   const { has } = usePermissions();
   const canSell = store.canEdit && has('ebay.publish');
-  const view: View = VIEWS.find(([v]) => v === params.get('view'))?.[0] ?? 'list';
+  const view: View = VIEWS.find(([v]) => v === params.get('view') && (has('orders.view') || (v !== 'orders' && v !== 'returns')))?.[0] ?? 'list';
   const address = params.toString();
   const filters = useMemo(() => {
     const p = new URLSearchParams(address);
@@ -320,18 +333,24 @@ function StoreWorkspace({ org, store, onChanged }: { org: string; store: StoreLi
     for (const [k, v] of Object.entries(next)) if (v) p.set(k, v); else p.delete(k);
     return p;
   }, { replace: true });
+  const views = VIEWS.filter(([v]) => has('orders.view') || (v !== 'orders' && v !== 'returns'));
   const open = (v: View) => setParams(v === 'list' ? { store: store.storeId } : { store: store.storeId, view: v });
 
   return (
     <div className="space-y-4">
       <nav aria-label="Store views" className="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
-        {VIEWS.map(([v, label]) => (
+        {views.map(([v, label]) => (
           <button key={v} type="button" aria-current={view === v ? 'page' : undefined} onClick={() => open(v)}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${view === v ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300'}`}>{label}</button>
+            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${view === v ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300'}`}>
+            {label}{v === 'orders' && !!store.toSend && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-xs tabular-nums text-amber-800 dark:bg-amber-500/20 dark:text-amber-200" title="To send">{store.toSend}</span>}
+          </button>
         ))}
       </nav>
       {view === 'live' ? <LiveListings org={org} store={store} canSell={canSell} filters={filters} onFilters={onFilters} />
+        : view === 'orders' ? <StoreOrders org={org} store={store} onChanged={onChanged} />
+        : view === 'returns' ? <StoreReturns org={org} store={store} />
         : view === 'photos' ? <PhotoTemplates org={org} store={store} canEdit={canSell} />
+          : view === 'designs' ? <StoreDesigns org={org} store={store} stores={stores} canEdit={canSell} />
           : view === 'activity' ? <StoreActivity org={org} store={store} />
             : <StoreList key={view} org={org} store={store} notLive={view === 'not_live'} filters={filters} onFilters={onFilters} onChanged={onChanged} />}
     </div>
@@ -372,7 +391,7 @@ export default function StoreListsPage() {
         : !stores && (loading || org === undefined) ? <p role="status" className="text-sm">Loading your stores…</p>
           : !stores || error ? null
             : !stores.length ? <Empty title={expired.length ? 'None of your stores is connected to eBay' : 'No stores for you yet'}>{expired.length ? 'Reconnect a store in Settings → eBay stores.' : 'Ask an admin to add your team to a store in Settings → Teams.'}</Empty>
-              : store && org ? <StoreWorkspace key={store.storeId} org={org} store={store} onChanged={reload} />
+              : store && org ? <StoreWorkspace key={store.storeId} org={org} store={store} stores={stores} onChanged={reload} />
                 : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
       {!store && expired.length > 0 && (
         <p className="text-sm text-slate-500">

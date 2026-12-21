@@ -197,6 +197,28 @@ it('spells a model like eBay’s vehicle list, and leaves others alone', () => {
   expect(spelled('Fiat', 'Panda')).toBe('Panda');
 });
 
+it('reads a trim word behind a model as the model the list has', () => {
+  const models = new Map([
+    ['Bentley', ['Continental', 'Continental Flying Spur', 'Bentayga']],
+    ['Ford', ['Mustang', 'Mustang GT']],
+    ['Toyota', ['Supra']],
+  ]);
+  const spelled = (make: string, model: string) =>
+    listedSpelling({ make, model }, models);
+  expect(spelled('Bentley', 'Continental GT')).toBe('Continental');
+  expect(spelled('Bentley', 'Continental GT Speed')).toBe('Continental');
+  expect(spelled('Bentley', 'continental gt')).toBe('Continental');
+  // A model the list has is never cut, and the longer one wins.
+  expect(spelled('Ford', 'Mustang GT')).toBe('Mustang GT');
+  expect(spelled('Bentley', 'Continental Flying Spur')).toBe(
+    'Continental Flying Spur',
+  );
+  // Only trim words go, and only when what is left is listed.
+  expect(spelled('Bentley', 'Mulsanne GT')).toBe('Mulsanne GT');
+  expect(spelled('Bentley', 'Continental Turbo')).toBe('Continental Turbo');
+  expect(spelled('Toyota', 'GT')).toBe('GT');
+});
+
 it('offers sister makes for the vehicle research', () => {
   expect(sisterMakes('lexus')).toContain('Toyota');
   expect(sisterMakes('General Motors')).toContain('GMC');
@@ -209,6 +231,17 @@ it('drops notes about vehicles once they are settled, and no others', () => {
   expect(withoutVehicleGaps([NO_LISTED_VEHICLE, 'Only one photo'])).toEqual([
     'Only one photo',
   ]);
+});
+
+it('does not take the word Chevy for a model', () => {
+  const models = new Map([['Chevrolet', ['Chevy', 'Traverse']]]);
+  const listings = ['a', 'b'].map((seller) => ({
+    seller,
+    title: `${seller} 2009-2012 Chevy Chevrolet Traverse Yaw Sensor 0265005764`,
+  }));
+  expect(
+    vehiclesFromTitles(listings, ['0265005764'], models).map((v) => v.model),
+  ).toEqual(['Traverse']);
 });
 
 describe('photo listing rules', () => {

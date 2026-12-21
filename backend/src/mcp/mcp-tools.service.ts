@@ -26,6 +26,7 @@ import {
   type ActionHost,
 } from './mcp-action-tools.js';
 import { catalogTools } from './mcp-catalog-tools.js';
+import { storeListTools } from './mcp-store-list-tools.js';
 import { imageTools, McpImageFetcher } from './mcp-image-tools.js';
 import { McpImageStager } from './mcp-image-stager.js';
 import { sanitize, toJsonText } from './mcp-output.js';
@@ -43,6 +44,10 @@ import {
   type ToolResult,
 } from './mcp-tool-kit.js';
 import { MCP_WRITE_PERMISSION, McpConfig } from './mcp.config.js';
+
+/** POST routes a tool may call while preparing; see post(). */
+const CHECK_ROUTES =
+  /^(\/fitment\/ebay-mvl\/validate-batch|\/store-lists\/[0-9a-f-]{36}\/(export|imports|check))$/i;
 
 const VERTICAL_PATH: Record<Exclude<Vertical, 'automotive'>, string> = {
   fashion: '/fashion/catalog',
@@ -198,12 +203,13 @@ export class McpToolsService {
   }
 
   /**
-   * POST for read-only checks only (the eBay vehicle list validation);
-   * changes always go through the approval runner.
+   * POST for checks only: the eBay vehicle list, and a store list's export,
+   * import preview and ready check. They may note their own result, but never
+   * change a part or eBay; changes always go through the approval runner.
    */
   post(ctx: ToolCallContext, path: string, body: unknown) {
-    if (path !== '/fitment/ebay-mvl/validate-batch') {
-      throw new Error(`POST ${path} is not a read-only check`);
+    if (!CHECK_ROUTES.test(path)) {
+      throw new Error(`POST ${path} is not a check`);
     }
     return this.api.request(ctx.user, 'POST', path, {
       body,
@@ -822,6 +828,8 @@ export class McpToolsService {
       // every change is approved by the user in the web app.
       ...selectionTools(this as ActionHost),
       ...actionTools(this as ActionHost),
+      // Each store's own parts (2026-12-21).
+      ...storeListTools(this as ActionHost),
       // ChatGPT deep research and company knowledge look for exactly these two
       // tools: search(query) -> {results:[{id,title,url}]}, fetch(id) -> document.
       {

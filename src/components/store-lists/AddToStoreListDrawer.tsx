@@ -10,6 +10,15 @@ function Result({ result }: { result: AddResult }) {
     <li className="space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">
       <p className="font-medium">{result.storeName}: {parts(result.added)} added</p>
       {result.alreadyInList > 0 && <p className="text-slate-500">{parts(result.alreadyInList)} already in this list.</p>}
+      {result.samePartCount > 0 && (
+        <div className="text-slate-500">
+          <p>{parts(result.samePartCount)} skipped: this store already lists the same part number.</p>
+          <ul className="mt-1 max-h-32 list-inside list-disc overflow-y-auto text-xs">
+            {result.samePart.map((p) => <li key={`${p.sku}${p.sameAs}`}>{p.sku} is the same part as {p.sameAs ?? 'one already listed'}</li>)}
+            {result.samePartCount > result.samePart.length && <li>and {result.samePartCount - result.samePart.length} more</li>}
+          </ul>
+        </div>
+      )}
       {result.notFound > 0 && <p className="text-slate-500">{parts(result.notFound)} skipped because the catalogue has no matching product.</p>}
       {result.blockedCount > 0 && (
         <div className="text-amber-700 dark:text-amber-300">
@@ -90,7 +99,7 @@ export default function AddToStoreListDrawer({ org, pick, onClose, onDone }: {
               </label>
             ))}
           </fieldset>
-          <p className="text-xs text-slate-500">Adding a part doesn't reserve it or change it. Other stores can list it too, and stock is shared.</p>
+          <p className="text-xs text-slate-500">Adding a part doesn't reserve it or change it. Other stores can list it too, and stock is shared. A store lists each part number once.</p>
           <Notice error={error || loadError} />
           <div className="flex gap-2">
             <PrimaryButton type="submit" disabled={busy || !selected.length}>{busy ? 'Adding…' : `Add ${parts(count)}`}</PrimaryButton>

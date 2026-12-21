@@ -34,6 +34,8 @@ import { EbayTaxonomyApiService } from './ebay/ebay-taxonomy-api.service.js';
 import { EbayTaxonomyCacheService } from './ebay/ebay-taxonomy-cache.service.js';
 import { EbaySellingMetadataService } from './ebay/ebay-selling-metadata.service.js';
 import { EbayFulfillmentApiService } from './ebay/ebay-fulfillment-api.service.js';
+import { EbayPublishedCopyService } from './ebay/ebay-published-copy.service.js';
+import { EbayPostOrderApiService } from './ebay/ebay-post-order-api.service.js';
 import { EbayBrowseApiService } from './ebay/ebay-browse-api.service.js';
 import { EbayTradingApiService } from './ebay/ebay-trading-api.service.js';
 import { EbayMediaApiService } from './ebay/ebay-media-api.service.js';
@@ -57,6 +59,7 @@ import { FitmentModule } from '../fitment/fitment.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { PartsBazar360Client } from './partsbazar360/partsbazar360.client.js';
 import { PartsBazar360Controller } from './partsbazar360/partsbazar360.controller.js';
+import { StoreDesignsService } from './ebay/store-designs.service.js';
 import { StorePhotosService } from './ebay/store-photos.service.js';
 import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
 
@@ -116,11 +119,14 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbaySellingMetadataService,
     EbayTaxonomyApiService,
     EbayFulfillmentApiService,
+    EbayPostOrderApiService,
     EbayBrowseApiService,
     EbayTradingApiService,
     EbayMediaApiService,
     EbayCompatibilityReconciliationService,
     StorePhotosService,
+    EbayPublishedCopyService,
+    StoreDesignsService,
     EbayPublishService,
     EbayMarketplaceConfigService,
     EbaySellAccountApiService,
@@ -142,12 +148,14 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbaySellingMetadataService,
     EbayTaxonomyApiService,
     EbayFulfillmentApiService,
+    EbayPostOrderApiService,
     EbayBrowseApiService,
     EbayTradingApiService,
     EbayMediaApiService,
     EbayCompatibilityReconciliationService,
     EbayPublishService,
     StorePhotosService,
+    StoreDesignsService,
     EbayPaReturnPolicyService,
     TokenEncryptionService,
     StoreAccessService,

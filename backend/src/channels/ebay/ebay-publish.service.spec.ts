@@ -600,6 +600,50 @@ describe('EbayPublishService', () => {
       expect(itemArg.availability.shipToLocationAvailability.quantity).toBe(0);
     });
 
+    it("adds a published listing to Omni's copy of eBay, and a failed one not", async () => {
+      const store = {
+        id: 'store-1',
+        storeName: 'My Store',
+        ebayMarketplaceId: 'EBAY_US',
+      };
+      const account = { id: 'acc-1', organizationId: 'org-1' };
+      storeRepo.findOneBy = jest.fn().mockResolvedValue(store);
+      connectedAccountRepo.findOne = jest.fn().mockResolvedValue(account);
+      listingRepo.findOne = jest.fn().mockResolvedValue(null);
+      channelRepo.findOne = jest.fn().mockResolvedValue(null);
+      ebayMedia.hostImages = jest
+        .fn()
+        .mockResolvedValue(['https://i.ebayimg.com/hosted.jpg']);
+      const record = jest.fn().mockResolvedValue(undefined);
+      const inner = svc as any;
+      inner.publishedCopy = { record };
+      inner.resolvePublishMarketplaceId = () => 'EBAY_US';
+      inner.categoryRequiresCompatibility = () => Promise.resolve(false);
+      inner.shouldUseTradingApi = () => true;
+      inner.enrichPoliciesFromMarketplace = (_a: unknown, _s: unknown, r: unknown) =>
+        Promise.resolve(r);
+      const done = { storeId: 'store-1', storeName: 'My Store' };
+      inner.publishViaTradingApi = jest
+        .fn()
+        .mockResolvedValueOnce({ ...done, success: true, listingId: '306', effectiveSku: 'SKU-001' })
+        .mockResolvedValueOnce({ ...done, success: false, error: 'Refused' });
+
+      expect((await svc.publish(validRequest()))[0].success).toBe(true);
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(record).toHaveBeenCalledWith(
+        store,
+        account,
+        expect.objectContaining({
+          item: '306',
+          sku: 'SKU-001',
+          price: validRequest().price,
+          imageUrls: ['https://i.ebayimg.com/hosted.jpg'],
+        }),
+      );
+      expect((await svc.publish(validRequest()))[0].success).toBe(false);
+      expect(record).toHaveBeenCalledTimes(1);
+    });
+
     it('returns error when store not found', async () => {
       storeRepo.findOneBy = jest.fn().mockResolvedValue(null);
       listingRepo.findOne = jest.fn().mockResolvedValue(null);
@@ -963,6 +1007,66 @@ describe('EbayPublishService', () => {
         .catch(() => undefined);
       expect(ebayMedia.getNewConditionImageUrls).toHaveBeenCalled();
       expect(ebayMedia.removeNewConditionImages).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a store's listing design", () => {
+    const store = {
+      id: 'store-1',
+      storeName: 'My Store',
+      config: { marketplace: 'EBAY_US' },
+    };
+
+    it('goes on the listing, while the inventory item keeps the plain text', () => {
+      const req = validRequest({ listingHtml: '<div>Design</div>' });
+      expect((svc as any).buildOffer(req, store).listingDescription).toBe(
+        '<div>Design</div>',
+      );
+      expect((svc as any).buildInventoryItem(req, store).product.description).toBe(
+        '<p>Great brake pad</p>',
+      );
+      expect(
+        (svc as any).buildOffer(validRequest(), store).listingDescription,
+      ).toBe('<p>Great brake pad</p>');
+    });
+
+    it('is made per store with the vehicles the site itself does not take', async () => {
+      const forPublish = jest.fn().mockResolvedValue('<div>Design</div>');
+      (svc as any).storeDesigns = { forPublish };
+      storeRepo.findOneBy = jest.fn().mockResolvedValue({
+        ...store,
+        ebayMarketplaceId: 'EBAY_DE',
+        config: { marketplace: 'EBAY_DE' },
+      });
+      const compatibility = {
+        compatibleProducts: [
+          { compatibilityProperties: [{ name: 'Make', value: 'Audi' }] },
+        ],
+      };
+      await (svc as any)
+        .publishToStore('store-1', validRequest({ compatibility }))
+        .catch(() => undefined);
+      expect(forPublish).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'store-1', storeName: 'My Store' }),
+        'EBAY_DE',
+        expect.objectContaining({ compatibility }),
+      );
+    });
+
+    it('is sent when a listing on eBay is revised', async () => {
+      const reviseFixedPriceItem = jest.fn().mockResolvedValue(undefined);
+      (svc as any).tradingApi = { reviseFixedPriceItem };
+      await (svc as any).reviseExistingTradingListing(
+        store,
+        'store-1',
+        validRequest({ listingHtml: '<div>Design</div>' }),
+        null,
+        'EBAY_US',
+        { listingId: '1', internalSku: 'SKU-001' },
+      );
+      expect(reviseFixedPriceItem.mock.calls[0][2].description).toBe(
+        '<div>Design</div>',
+      );
     });
   });
 

@@ -5,8 +5,11 @@ import { PimOperationsModule } from '../catalog-import/pim/pim.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
+import { OrdersModule } from '../orders/orders.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { VirtualStoreGuardModule } from '../virtual-stores/virtual-store-guard.module.js';
+import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
 import {
@@ -20,7 +23,11 @@ import { StoreListsService } from './store-lists.service.js';
 import { StoreLiveEbayService } from './store-live-ebay.service.js';
 import { StoreLiveProcessor } from './store-live.processor.js';
 import { STORE_LIVE_QUEUE, StoreLiveService } from './store-live.service.js';
+import { StoreOrderActionsService } from './store-order-actions.service.js';
+import { StoreOrdersController } from './store-orders.controller.js';
+import { StoreOrdersService } from './store-orders.service.js';
 import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
+import { StoreReturnsService } from './store-returns.service.js';
 
 @Module({
   imports: [
@@ -31,12 +38,14 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
     AuthModule,
     ChannelsModule,
     EbayIntegrationsModule,
+    OrdersModule,
     PimOperationsModule,
     PublishedListingsModule,
     SchedulerModule,
+    StorageModule,
     VirtualStoreGuardModule,
   ],
-  controllers: [StoreListsController],
+  controllers: [StoreListsController, StoreOrdersController],
   providers: [
     StoreListsService,
     StoreListPricesService,
@@ -47,7 +56,11 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
     StoreLiveProcessor,
     StorePhotoTemplatesService,
     StoreListEnrichService,
+    StoreListDesignsService,
     StoreListSpecificsService,
+    StoreOrderActionsService,
+    StoreOrdersService,
+    StoreReturnsService,
   ],
   exports: [StoreListsService],
 })

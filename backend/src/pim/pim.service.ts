@@ -80,6 +80,13 @@ export type SellerHubStore = {
 /** The Seller Hub template is eBay Motors US; other marketplaces need their own template. */
 export const SELLER_HUB_MARKETPLACE = 'EBAY_MOTORS_US';
 
+/**
+ * Days the studio photographed an item: the day folders of its Google Drive
+ * (docs/architecture/PHOTO_LISTINGS.md). Items under review have no product yet.
+ */
+const STUDIO_DAYS = `photo_listing_items i CROSS JOIN LATERAL unnest(i.production_days) AS day
+  WHERE i.outcome IN ('created', 'existing')`;
+
 /** Field name in the API → SQL expression. Also the whitelist for `fields`. */
 const FIELDS: Record<string, string> = {
   id: 'p.id::text',
@@ -118,6 +125,7 @@ const FIELDS: Record<string, string> = {
   liveListings: 'p.live_listings',
   importedAt: 'p.imported_at',
   sourceUpdatedAt: 'p.source_updated_at',
+  driveDate: `(SELECT string_agg(DISTINCT day::text, ', ' ORDER BY day::text) FROM ${STUDIO_DAYS} AND i.sku = p.sku)`,
 };
 
 const LIST_FIELDS = [
@@ -147,6 +155,7 @@ const LIST_FIELDS = [
   'liveListings',
   'importedAt',
   'sourceUpdatedAt',
+  'driveDate',
 ];
 
 const COMPACT_DEFAULT_FIELDS = [
@@ -200,6 +209,7 @@ const EXPORT_FIELDS = [
   'liveListings',
   'importedAt',
   'sourceUpdatedAt',
+  'driveDate',
   'issues',
 ] as const;
 const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
@@ -222,6 +232,7 @@ const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
   liveListings: 'Live listings',
   importedAt: 'Imported',
   sourceUpdatedAt: 'Source updated',
+  driveDate: 'Google Drive date',
   issues: 'Findings',
 };
 /** Largest export, and rows read per query. */
@@ -616,6 +627,15 @@ export class PimService implements OnModuleInit {
       clauses.push(`p.imported_at >= ${day(f.createdFrom)}::date`);
     if (f.createdTo)
       clauses.push(`p.imported_at < (${day(f.createdTo)}::date + 1)`);
+    if (f.driveFrom || f.driveTo) {
+      const range = [
+        f.driveFrom && `day >= ${day(f.driveFrom)}::date`,
+        f.driveTo && `day <= ${day(f.driveTo)}::date`,
+      ].filter(Boolean);
+      clauses.push(
+        `p.sku IN (SELECT i.sku FROM ${STUDIO_DAYS} AND ${range.join(' AND ')})`,
+      );
+    }
     if (f.notListed !== undefined)
       clauses.push(f.notListed ? 'p.live_listings = 0' : 'p.live_listings > 0');
 

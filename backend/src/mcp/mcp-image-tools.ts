@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
 import { type Args, ToolArgumentError } from './mcp-args.js';
 import { verticalsFor, type Vertical } from './mcp-access.js';
-import type { QueryValue } from './mcp-internal-api.js';
+import { InternalApiError, type QueryValue } from './mcp-internal-api.js';
 import {
   object,
   RichToolResult,
@@ -178,7 +178,7 @@ async function itemPhotos(
   workspaceId?: string,
 ): Promise<{ title?: string; sku?: string; urls: string[] }> {
   if (vertical === 'automotive') {
-    const res = (await host.get(ctx, `/listings/${id}`)) as {
+    let res: {
       listing?: {
         title?: string;
         customLabelSku?: string;
@@ -186,6 +186,18 @@ async function itemPhotos(
       };
       catalogProduct?: { imageUrls?: string[] | null } | null;
     };
+    try {
+      res = (await host.get(ctx, `/listings/${id}`)) as typeof res;
+    } catch (err) {
+      // Store lists know a part by its catalogue product id.
+      if (!(err instanceof InternalApiError) || err.status !== 404) throw err;
+      const p = (await host.get(ctx, `/catalog-products/${id}`)) as {
+        title?: string;
+        sku?: string;
+        imageUrls?: string[] | null;
+      };
+      return { title: p.title, sku: p.sku, urls: p.imageUrls ?? [] };
+    }
     const fromListing = (res.listing?.itemPhotoUrl ?? '')
       .split('|')
       .map((u) => u.trim())
@@ -223,7 +235,8 @@ export function imageTools(host: ImageToolHost): ToolDefinition[] {
             id: {
               type: 'string',
               format: 'uuid',
-              description: 'Item id from search_catalog.',
+              description:
+                'Item id from search_catalog, or (automotive) catalogProductId from the store list tools.',
             },
             workspaceId: workspaceProp,
             from: {

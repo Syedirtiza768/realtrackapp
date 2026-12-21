@@ -269,10 +269,27 @@ export interface EbayOrder {
   orderFulfillmentStatus: string;
   orderPaymentStatus: string;
   /** Present when a cancellation was requested or completed. */
-  cancelStatus?: { cancelState?: string };
+  cancelStatus?: {
+    cancelState?: string;
+    /** Filled by getOrder only, not by getOrders. */
+    cancelRequests?: Array<{
+      cancelRequestId?: string;
+      cancelInitiator?: string;
+      cancelReason?: string;
+      cancelRequestedDate?: string;
+      cancelRequestState?: string;
+    }>;
+  };
   buyer: {
     username: string;
   };
+  buyerCheckoutNotes?: string;
+  paymentSummary?: {
+    totalDueSeller?: { value: string; currency: string };
+    refunds?: EbayOrderRefund[];
+    payments?: Array<{ paymentDate?: string; paymentStatus?: string }>;
+  };
+  totalMarketplaceFee?: { value: string; currency: string };
   pricingSummary: {
     total: { value: string; currency: string };
     subtotal?: { value: string; currency: string };
@@ -288,6 +305,13 @@ export interface EbayOrder {
   }>;
 }
 
+export interface EbayOrderRefund {
+  refundId?: string;
+  refundDate?: string;
+  refundStatus?: string;
+  amount?: { value: string; currency: string };
+}
+
 export interface EbayLineItem {
   lineItemId: string;
   legacyItemId?: string;
@@ -296,6 +320,9 @@ export interface EbayLineItem {
   quantity: number;
   lineItemCost: { value: string; currency: string };
   deliveryCost?: { value: string; currency: string };
+  lineItemFulfillmentStatus?: string;
+  lineItemFulfillmentInstructions?: { shipByDate?: string };
+  refunds?: EbayOrderRefund[];
 }
 
 export interface EbayFulfillment {
@@ -311,8 +338,11 @@ export interface EbayFulfillment {
 
 export interface EbayShippingFulfillmentRequest {
   lineItems: Array<{ lineItemId: string; quantity: number }>;
-  shippingCarrierCode: string;
-  trackingNumber: string;
+  /** Carrier and tracking number go together: both or neither. */
+  shippingCarrierCode?: string;
+  trackingNumber?: string;
+  /** Now, when left out. */
+  shippedDate?: string;
 }
 
 // ════════════════════════════════════════════

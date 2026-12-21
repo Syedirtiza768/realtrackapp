@@ -17,6 +17,8 @@ export type StoreListStore = {
   counts: Partial<Record<StoreListStage, number>>;
   /** All active listings on eBay, also those not in our catalogue; null while being counted. */
   onEbay: number | null;
+  /** Orders waiting to be sent, as of the last order poll. */
+  toSend?: number;
 };
 
 export type StoreListItem = {
@@ -85,6 +87,9 @@ export type AddResult = {
   storeName: string;
   added: number;
   alreadyInList: number;
+  /** Skipped because the store already lists a part with this part number. */
+  samePartCount: number;
+  samePart: Array<{ sku: string | null; sameAs: string | null }>;
   blockedCount: number;
   blocked: Array<{ sku: string | null; reason: string }>;
   notFound: number;
@@ -172,6 +177,19 @@ export type ImportCheckedRow = {
   changes: Record<string, { before: string; after: string | null }>;
   outcome: 'applied' | 'skipped' | 'undone' | 'kept' | null;
 };
+
+export type DesignBlockType = 'header' | 'title' | 'photos' | 'description' | 'condition' | 'specifics' | 'vehicles' | 'shipping' | 'returns' | 'text' | 'html';
+export type DesignBlock = {
+  type: DesignBlockType;
+  heading?: string;
+  text?: string;
+  imageUrl?: string;
+  imageStyle?: 'logo' | 'banner';
+  count?: number;
+};
+export type DesignDraft = { name: string; look: { accent: string; font: string }; blocks: DesignBlock[]; categoryIds: string[] };
+export type StoreDesign = DesignDraft & { id: string; isDefault: boolean; version: number; updatedAt: string };
+export type DesignSetup = { designs: StoreDesign[]; starters: Array<Omit<DesignDraft, 'categoryIds'>> };
 
 export const FIELD_LABEL: Record<string, string> = {
   title: 'Title',
@@ -385,6 +403,8 @@ async function add(org: string, storeId: string, pick: StoreListPick): Promise<A
           ...part,
           added: sum.added + part.added,
           alreadyInList: sum.alreadyInList + part.alreadyInList,
+          samePartCount: sum.samePartCount + part.samePartCount,
+          samePart: [...sum.samePart, ...part.samePart].slice(0, 20),
           blockedCount: sum.blockedCount + part.blockedCount,
           blocked: [...sum.blocked, ...part.blocked].slice(0, 20),
           notFound: sum.notFound + part.notFound,
@@ -431,6 +451,23 @@ export const storeListApi = {
     post<PhotoPreview>(`${storeId}/photo-templates/preview`, { organizationId: org, catalogProductId, template }),
   chooseTemplate: (org: string, storeId: string, catalogProductIds: string[], template: string) =>
     post<{ changed: number }>(`${storeId}/items/photo-template`, { organizationId: org, catalogProductIds, template }, 'PUT'),
+  designs: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<DesignSetup>(`${API}/${storeId}/designs?${query(org)}`, { signal }),
+  saveDesign: (org: string, storeId: string, d: DesignDraft, id?: string) =>
+    post<StoreDesign>(`${storeId}/designs${id ? `/${id}` : ''}`, { organizationId: org, ...d }, id ? 'PUT' : 'POST'),
+  defaultDesign: (org: string, storeId: string, id: string | null) =>
+    post<DesignSetup>(`${storeId}/designs/default`, { organizationId: org, id }, 'PUT'),
+  removeDesign: (org: string, storeId: string, id: string) =>
+    fetchWithAuth<{ removed: boolean }>(`${API}/${storeId}/designs/${id}?${query(org)}`, { method: 'DELETE' }),
+  copyDesign: (org: string, storeId: string, id: string, targetStoreId: string) =>
+    post<{ storeName: string; withoutPictures: boolean }>(`${storeId}/designs/${id}/copy`, { organizationId: org, targetStoreId }),
+  previewDesign: (org: string, storeId: string, d: Pick<DesignDraft, 'look' | 'blocks'> & { search?: string }) =>
+    post<{ sku: string; title: string; html: string }>(`${storeId}/designs/preview`, { organizationId: org, ...d }),
+  uploadDesignImage: (org: string, storeId: string, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return fetchWithAuth<{ url: string }>(`${API}/${storeId}/designs/upload?${query(org)}`, { method: 'POST', body });
+  },
   products: (org: string, ids: string[], signal?: AbortSignal) =>
     fetchWithAuth<{ items: ProductStoreLists[] }>(`${API}/products?${query(org, { ids: ids.join(',') })}`, { signal }),
   items: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>

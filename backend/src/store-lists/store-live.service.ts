@@ -289,12 +289,7 @@ export class StoreLiveService {
   /** Reads the whole store from eBay again, when the daily allowance permits. */
   async refreshStore(user: User, org: string, storeId: string) {
     const store = await this.openStore(user, org, storeId, 'operate');
-    const [running] = await this.db.query<unknown[]>(
-      `SELECT 1 FROM ebay_published_listing_sync_logs
-        WHERE ebay_account_id = $1 AND status IN ('pending','running') AND started_at > now() - interval '6 hours' LIMIT 1`,
-      [store.accountId],
-    );
-    if (running)
+    if (await this.sync.isBeingRead(store.accountId!))
       throw new BadRequestException(
         'This store is already being read from eBay.',
       );

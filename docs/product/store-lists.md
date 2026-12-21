@@ -1,8 +1,8 @@
 # Store lists
 
-> **Extended 2026-12-21 (not released):** [store-workspace.md](store-workspace.md) adds "Not live yet", "Live on eBay" with edit, end and relist, all Catalog and PIM filters, and photo templates per store. It also hides stores whose eBay login has expired.
+> **Extended 2026-12-21, live 11:39 UTC:** [store-workspace.md](store-workspace.md) adds "Not live yet", "Live on eBay" with edit, end and relist, all Catalog and PIM filters, and photo templates per store. It also hides stores whose eBay login has expired.
 
-**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. **Release 3 (export and import):** live since 2026-12-21 10:49 UTC. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
+**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. **Release 3 (export and import):** live since 2026-12-21 10:49 UTC. **Release 4 (listing designs):** live since 2026-12-21 12:16 UTC; see [store-designs.md](store-designs.md). **Release 5 (with Claude or another assistant):** live since 2026-12-21 13:44 UTC. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
 
 ## Why
 
@@ -20,7 +20,8 @@ Several teams run several eBay stores from one PIM. Each team chooses the parts 
 8. **Live parts, and parts being published, can't be removed.** End the listing first. Other parts can be removed at any time; they stay in the catalogue.
 9. **Parts already live are brought in.** Every night at 04:25 UTC, and on demand with "Bring in live listings", catalogue parts with an active listing in the store are added and marked "Already on eBay".
 10. **Auto parts only.** Stores owned by another vertical (`stores.vertical_config`) have no list.
-11. **A sale in one store sells the part everywhere (owner's rule, 2026-12-21).** When an eBay order arrives: (a) `PimSaleStockService` takes the sold quantity off the shared `catalog_products.quantity` once per order line (`catalog_sale_deductions`), so the part is *Sold out* in every list and cannot be published again; (b) `CrossStoreSaleSyncService` (flag `ebay_cross_store_sale_sync`) ends every other live listing of the SKU on eBay, in any connected store, or lowers it when more units remain, and copies the result to `store_list_items` at once (no wait for the 04:25 refresh). Left alone: parts with warehouse stock (the stock ledger owns their quantity), parts a virtual store lists live in the order's store (its upkeep books the sale), a SKU shared by two parts, past orders imported for the record, stores with a disconnected eBay login (a notification names the listings to end by hand), and stores whose stock the StockModule pushes. A cancelled order does not put the quantity back or relist anything.
+11. **One part number once per store (owner, 2026-12-21).** Adding a part is skipped when the store's list already holds another catalogue row with the same normalised manufacturer part number (7 characters or more), under any SKU. Parts picked together are cut the same way: the first stays. The result names each skipped SKU and the one it matched (`samePart`). Other stores are unaffected. Lists made before this rule were not changed: on 2026-12-21 prod had 14,096 rows sharing a part number with another row of the same store.
+12. **A sale in one store sells the part everywhere (owner's rule, 2026-12-21).** When an eBay order arrives: (a) `PimSaleStockService` takes the sold quantity off the shared `catalog_products.quantity` once per order line (`catalog_sale_deductions`), so the part is *Sold out* in every list and cannot be published again; (b) `CrossStoreSaleSyncService` (flag `ebay_cross_store_sale_sync`) ends every other live listing of the SKU on eBay, in any connected store, or lowers it when more units remain, and copies the result to `store_list_items` at once (no wait for the 04:25 refresh). Left alone: parts with warehouse stock (the stock ledger owns their quantity), parts a virtual store lists live in the order's store (its upkeep books the sale), a SKU shared by two parts, past orders imported for the record, stores with a disconnected eBay login (a notification names the listings to end by hand), and stores whose stock the StockModule pushes. A cancelled order does not put the quantity back or relist anything.
 
 ## Where "live" comes from
 
@@ -76,7 +77,7 @@ A team can take parts out of Omni Core, have Claude or any other tool improve th
 - Each part is shown as this store would publish it now: its own values first, else the row for the store's marketplace, else the PIM.
 - Every field has a "now" column to read and a **"New" column that starts empty**. Fields: title, description, item specifics, category ID, condition note, price, vehicles.
 - Photo links go through the app's public photo address, because stored photos are private in S3. They do not expire.
-- "Specifics eBay asks for" lists the required and up to 12 recommended specifics of the part's category. When eBay does not answer, the column is empty and the export goes on. eBay answers about two of these questions a second, so the answers are kept in Redis for 30 to 40 days and a nightly run (04:50 UTC) asks about every category in a store list that is missing or about to expire. An export waits at most 8 s per 200 parts for new categories; the page says when some were not ready, and they are fetched behind it. *(Not deployed yet: until then the first export after a backend restart takes about 30 s per 200 parts.)*
+- "Specifics eBay asks for" lists the required and up to 12 recommended specifics of the part's category. When eBay does not answer, the column is empty and the export goes on. eBay answers about two of these questions a second, so the answers are kept in Redis for 30 to 40 days and a nightly run (04:50 UTC) asks about every category in a store list that is missing or about to expire. An export waits at most 8 s per 200 parts for new categories; the page says when some were not ready, and they are fetched behind it.
 - **Version** is a short code for the part, the store and each field's value at export.
 
 **Import.** The file is read in the browser; the server gets rows. Nothing is saved until the person confirms the preview.
@@ -143,6 +144,22 @@ Release 2, migration `1794410000000-StoreListPricesAndPublish`: new table `store
 
 Release 3, migration `1794800000000-StoreListEnrichFiles`: `listing_store_overrides.aspect_overrides` (the store's own specifics by name) and `.condition_note_override`; `store_list_imports` (file, who, preview / applied / undone) and `store_list_import_rows` (result, messages, before and after, new values, what the part had before). Previews nobody saved are deleted after a week, at the store's next import.
 
+## With Claude or another assistant (release 5)
+
+People who connected Claude to Omni Core can work on a store's list from the chat. The assistant sees only the stores that person can open.
+
+| Ask for | What happens |
+|---|---|
+| "What is in our store list?" | Reads the stores, their stages, and the parts with their problems and prices. Nothing changes. |
+| "Improve these parts" | It reads each part as this store would list it, with photos and the specifics eBay asks for, and proposes values. They are checked like an imported file. |
+| "Add these parts" | It prepares the additions; parts that cannot be sold or are already listed are left out with the reason. |
+| "Publish the ready ones" | It runs the ready check and prepares only the parts that pass, at most 100 at a time. |
+
+- **Every change waits for approval** in Omni Core (AI approvals), by the same person, within 30 minutes. The page shows each old and new value, or each part to be published.
+- **Text and prices are saved for that store only**, as an import named "AI assistant". Undo is under Import → Earlier imports. Listings already on eBay do not change.
+- **Changing needs three things:** the role may let assistants make changes (`mcp.write`: super admin, admin, fashion admin, manager, listing manager), "Also allow changes" was ticked when connecting, and the person may edit the store. Reading needs only access to store lists.
+- Not available through the assistant: ending or editing live listings, sending a price to a live listing, price rules, designs, photo templates, and taking parts off a list.
+
 ## Not in this release
 
-Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), templates, MCP tools and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.
+Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.

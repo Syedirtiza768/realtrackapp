@@ -1,6 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { Job } from 'bullmq';
+import { DelayedError, Job } from 'bullmq';
+import { StoreReadPausedError } from '../services/published-listings-store-read.service.js';
 import {
   PublishedListingsSyncService,
   type PublishedListingsSyncJobPayload,
@@ -8,9 +9,13 @@ import {
 
 @Processor('published-listings-sync', {
   concurrency: 1,
-  // Full SellerList sync for large stores (40k+) can run for a long time.
-  // Default BullMQ lock is 30s and stalls these jobs before prune/hard-gate finish.
-  lockDuration: 120 * 60 * 1000,
+  // The lock is renewed while the job runs, so it only has to outlast a slow
+  // query. It was 2 hours: after a restart the job sat untouched that long.
+  lockDuration: 10 * 60 * 1000,
+  stalledInterval: 60 * 1000,
+  // Every restart counts as one stall. The default of 1 dropped a store's read
+  // at the second release of the day; the job goes on from its last page.
+  maxStalledCount: 200,
 })
 export class PublishedListingsSyncProcessor extends WorkerHost {
   private readonly logger = new Logger(PublishedListingsSyncProcessor.name);
@@ -19,10 +24,18 @@ export class PublishedListingsSyncProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<PublishedListingsSyncJobPayload>) {
+  async process(job: Job<PublishedListingsSyncJobPayload>, token?: string) {
     this.logger.log(
       `Processing published listings sync job ${job.id} for account ${job.data.ebayAccountId}`,
     );
-    return this.sync.syncAccount(job.data);
+    try {
+      return await this.sync.syncAccount(job.data, (progress) =>
+        job.updateData({ ...job.data, progress }),
+      );
+    } catch (e) {
+      if (!(e instanceof StoreReadPausedError)) throw e;
+      await job.moveToDelayed(e.until.getTime(), token);
+      throw new DelayedError();
+    }
   }
 }

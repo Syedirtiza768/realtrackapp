@@ -19,6 +19,22 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — Orders and returns: a missing answer from eBay is "unknown", never "failed"
+
+- **Why:** a refund request can time out after eBay has already paid. Calling that a failure invites a second refund. Timeouts and 5xx answers are stored as `unknown`, and a new refund for the same order is refused for 5 minutes.
+- **Against paying twice:** one running action per order or return (unique index), the page sends the refund total it showed and the server refuses if eBay shows another, and eBay's own remaining amount is the limit.
+- **eBay first, then Omni.** If the read-back afterwards fails, the action still counts as done; the one-minute order poll catches up.
+- **Returns are read live and not stored.** They are few, change on eBay's side all the time, and a stale deadline is worse than a one-second wait.
+- **"Waiting for us" comes from eBay's own filter.** Every open return carries a "seller response due" date, also while the buyer has to act, so the date alone would raise false alarms.
+- **One file for the Post-Order API:** eBay switches the cancellation, inquiry and case calls off on 2027-06-30 (KNOWN_ISSUES R39).
+
+## 2026-12-21 — A store's eBay read keeps its place in the queue job
+
+- **Why:** a large store takes hours and production is restarted many times a day. The read now stores its next page in the job's data after every page. BullMQ hands the job to the new process within about 10 minutes (the lock was 2 hours, and a second restart dropped the job).
+- **"Seen" is a time, not a list:** every row found is saved with a new `last_synced_at`; rows older than the start of the read were not found. That survives a restart and needs no memory.
+- **Old copies are `superseded`, not deleted or `ended`:** they would otherwise show as ended listings with a Relist button. To undo: set `listing_status` back to `active`.
+- **It waits instead of failing** when the shared daily allowance is low, because the order and sale syncs use the same pool.
+
 ## 2026-12-21 — A store's price rule is applied in the listing builder; only store-set prices are sent to live listings
 
 - **What:** the store price rule is applied by `ListingBuilderService`, after the marketplace conversion and only when no price was typed for the store. Sending a price to live listings is limited to parts whose store price was typed or set by the rule.
@@ -36,6 +52,12 @@ needs that level of ceremony.
   - The sticker's SKU, not the folder's part number, names the listing: 1,142 part numbers in the catalogue belong to several SKUs, and one folder can hold two items.
   - Spot checks found live SKUs whose catalogue part differs from the part on the shelf (BU1-17425, BU1-17673). Which one is right needs a person, so nothing is overwritten.
   - The market may raise the house price but not lower it: used parts sell for less in the US, and ours ship worldwide from Dubai for free.
+## 2026-12-21 — A store's design uses only the product text of a stored description
+
+- **Why not wrap the stored description as it is:** 85% of the auto-parts descriptions already contain an older design, often another store's, with fixed return terms. Wrapping them would show two designs and could contradict the return policy.
+- **Why not clean the catalogue instead:** stores without a design still publish those descriptions, and they are the only copy of some texts. The text is taken out when a design is rendered; the stored one stays.
+- **Two fields to eBay:** the design goes on the listing (`offer.listingDescription`, Trading `Description`). The inventory item keeps the plain text, because eBay limits that field to 4,000 characters and the publish check compares it.
+
 ## 2026-12-21 — Photo templates are applied at publish, and the plain gallery is kept
 
 - **Where:** in `EbayPublishService.publishToStore`, the one step every publish passes, not in the store page. Otherwise a part published from the Catalog would miss the store's design.

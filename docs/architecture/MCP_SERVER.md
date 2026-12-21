@@ -230,7 +230,38 @@ never queue variants themselves, which is why the run queues them explicitly.
 | `apply_pim_suggestions` | action | `POST /pim/suggestions/apply` or `/reject` | `pim.view` + `pim.manage` |
 | `cancel_action` | action | — | — |
 
+| `add_to_store_list` (2026-12-21) | action | `POST /store-lists/:id/items`, at most 1,000 parts | `pim.claim` + `catalog.view`, `operate` on the store |
+| `propose_store_content` (2026-12-21) | action | `POST /store-lists/:id/imports/:importId/apply` | `pim.claim` + `ebay.publish`, `operate` on the store |
+| `publish_store_parts` (2026-12-21) | action | `POST /store-lists/:id/publish`, 25 parts per call, at most 100 per approval | as above |
+
 Every write tool also needs the `omni.write` grant and `mcp.write`.
+
+**Store lists (live since 2026-12-21 13:44 UTC).** `backend/src/mcp/mcp-store-list-tools.ts`; rules in
+[store-lists.md](../product/store-lists.md). `list_store_lists`, `search_store_list` and
+`get_store_parts` only read, so they work on every connection with `pim.claim`; the three
+tools above change one store's list. They go through the same routes as the store list page:
+- `propose_store_content` (50 parts per call) runs the page's import preview while preparing.
+  Titles, category, vehicles, version and low prices are checked at once and the result per
+  part goes back to the assistant. The preview is a row in `store_list_imports`; approving
+  applies it, so it appears under Import → Earlier imports and can be undone there. `appendTo`
+  adds parts to the same pending proposal, up to 2,000. Values more than 30% under the PIM
+  price are saved only with `allowLowPrices`, which the approval page then says.
+- `add_to_store_list` leaves out parts that cannot be sold or are already in the list while
+  preparing. Parts the add route leaves out itself (for example the same part number under
+  another SKU) are reported in the run.
+- `publish_store_parts` runs the page's ready check while preparing. Only ready parts are in
+  the plan, and each is checked again when it runs.
+- The approval page shows every old and new value from the import, and every part to add or
+  publish.
+- `McpToolsService.post()` lets a tool call only these routes before approval: the vehicle list
+  check and a store list's `export`, `imports` (preview) and `check`. They may store their own
+  result, but never change a part or eBay.
+- `get_item_images` also takes a `catalogProductId`, so the assistant can look at a store
+  list's photos.
+
+**Approving what you saw (2026-12-21).** The page sends the `expiresAt` it was shown as
+`seenExpiresAt` with the approval. It moves whenever the assistant adds items, so a proposal
+that grew after the page was opened is refused until the page is reloaded.
 
 **Web app:** `/ai-approvals` (list of prepared changes and runs) and `/ai-approvals/:id`
 (preview, per-item values, photo thumbnails, Approve / Reject, live progress, Stop), both
@@ -278,7 +309,7 @@ and 19,415 of 50,762 prod auto-parts products had valid `fitmentRows` on 2026-12
   run; per-listing results go to the run's notes and errors. One approval covers at most 300
   live listings.
 
-**Prompts for actions:** `enrich_items` (Claude-led enrichment; stages proposals when the
+**Prompts for actions:** `enrich_store_parts` (one store's own version, 2026-12-21), `enrich_items` (Claude-led enrichment; stages proposals when the
 connection may change things, otherwise returns a table) and `publish_items`.
 
 ## Tools

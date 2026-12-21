@@ -16,6 +16,7 @@ import { StoreAccessService } from '../channels/store-access.service.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { onePerPart, partKeyOf } from './same-part.util.js';
 import {
   AUTO_STORE_SQL,
   STAGE_OR_NEW_SQL,
@@ -72,6 +73,8 @@ const CONDITION_GROUP_SQL = `CASE
 const BLOCK_COLUMNS = [
   'p.id',
   'p.sku',
+  'p.title',
+  'p.mpnNormalized',
   'p.vertical',
   'p.quantity',
   'p.conditionId',
@@ -199,6 +202,7 @@ export class StoreListsService {
           connected: boolean;
           teams: Array<{ id: string; name: string; color: string }>;
           counts: Partial<Record<StoreListStage, number>>;
+          toSend: number;
         }
       >
     >(
@@ -209,7 +213,9 @@ export class StoreListsService {
               COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) ORDER BY t.name)
                           FROM team_stores ts JOIN teams t ON t.id = ts.team_id AND t.active
                          WHERE ts.store_id = s.id), '[]'::json) AS teams,
-              COALESCE(c.counts, '{}'::json) AS counts
+              COALESCE(c.counts, '{}'::json) AS counts,
+              (SELECT count(*)::int FROM orders o WHERE o.store_id = s.id AND o.channel = 'ebay'
+                  AND o.channel_status IN ('awaiting_shipment','partly_shipped','partly_refunded')) AS "toSend"
          FROM stores s
          LEFT JOIN (
            SELECT store_id, json_object_agg(stage, n) AS counts
@@ -261,6 +267,8 @@ export class StoreListsService {
     return {
       items: products.map((p) => ({
         catalogProductId: p.id,
+        sku: p.sku,
+        title: p.title,
         quantity: Math.max(0, Number(p.quantity ?? 0)),
         blocked: pimPublishBlock(p) ?? null,
         stores: byId.get(p.id) ?? [],
@@ -578,20 +586,49 @@ export class StoreListsService {
     }
 
     const blocked: Array<{ sku: string | null; reason: string }> = [];
-    const pick: string[] = [];
+    const pick: CatalogProduct[] = [];
     for (const p of products) {
       const reason = pimPublishBlock(p);
       if (reason) blocked.push({ sku: p.sku, reason });
-      else pick.push(p.id);
+      else pick.push(p);
     }
-    const added = pick.length
+    // A store lists a part once, even when the catalogue has it under two SKUs.
+    const { kept, duplicates } = onePerPart(pick);
+    const samePart: Array<{ sku: string | null; sameAs: string | null }> =
+      duplicates.map((p) => ({
+        sku: p.sku,
+        sameAs:
+          kept.find(  (k) => partKeyOf(k.mpnNormalized) === partKeyOf(p.mpnNormalized))
+            ?.sku ?? null,
+      }));
+    const inList = kept.length
+      ? await this.db.query<Array<{ mpn: string; sku: string | null; id: string }>>(
+          `SELECT p.mpn_normalized AS mpn, p.sku, p.id
+             FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id
+            WHERE i.store_id = $1 AND p.mpn_normalized = ANY($2::text[])`,
+          [storeId, kept.flatMap((p) => partKeyOf(p.mpnNormalized) ?? [])],
+        )
+      : [];
+    const keptIds = new Set(kept.map((p) => p.id));
+    const listedParts = new Map(
+      inList.filter((row) => !keptIds.has(row.id)).map((row) => [row.mpn, row.sku]),
+    );
+    const alreadyHere = new Set(inList.map((row) => row.id));
+    const fresh = kept.filter((p) => {
+      if (alreadyHere.has(p.id)) return true;
+      const key = partKeyOf(p.mpnNormalized);
+      if (!key || !listedParts.has(key)) return true;
+      samePart.push({ sku: p.sku, sameAs: listedParts.get(key) ?? null });
+      return false;
+    });
+    const added = fresh.length
       ? await this.db.transaction(async (m) => {
           const rows = await m.query<Array<{ catalog_product_id: string }>>(
             `INSERT INTO store_list_items (organization_id, store_id, catalog_product_id, source, added_by)
              SELECT $1, $2, x, 'picked', $3 FROM unnest($4::uuid[]) x
              ON CONFLICT (store_id, catalog_product_id) DO NOTHING
              RETURNING catalog_product_id`,
-            [org, storeId, user.id, pick],
+            [org, storeId, user.id, fresh.map((p) => p.id)],
           );
           const ids = rows.map((r) => r.catalog_product_id);
           if (ids.length)
@@ -603,7 +640,9 @@ export class StoreListsService {
     return {
       storeName: store.storeName,
       added: added.length,
-      alreadyInList: pick.length - added.length,
+      alreadyInList: fresh.length - added.length,
+      samePartCount: samePart.length,
+      samePart: samePart.slice(0, 20),
       blockedCount: blocked.length,
       blocked: blocked.slice(0, 20),
       notFound,

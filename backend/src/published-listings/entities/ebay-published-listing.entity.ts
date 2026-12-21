@@ -18,6 +18,8 @@ export type PublishedListingStatus =
   | 'active'
   | 'ended'
   | 'out_of_stock'
+  /** An old copy of a listing that is kept under the right marketplace. */
+  | 'superseded'
   | 'unknown';
 
 export type PublishedListingFormat = 'fixed_price' | 'auction' | 'unknown';

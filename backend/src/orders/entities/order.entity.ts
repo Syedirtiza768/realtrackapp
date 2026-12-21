@@ -78,6 +78,10 @@ export class Order {
   @Column({ name: 'channel_updated_at', type: 'timestamptz', nullable: true })
   channelUpdatedAt!: Date | null;
 
+  /** The date the marketplace expects the parcel to be sent. */
+  @Column({ name: 'ship_by', type: 'timestamptz', nullable: true })
+  shipBy!: Date | null;
+
   // ─── Buyer info ───
 
   @Column({
