@@ -50,6 +50,7 @@ import {
   LOW_PRICE_RATIO,
   StoreListPricesService,
 } from './store-list-prices.service.js';
+import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { sourceRowJoin } from './store-list.sql.js';
 import type {
   ApplyImportDto,
@@ -65,9 +66,6 @@ export const EXPORT_PAGE = 200;
 /** Parts in one import. */
 export const MAX_IMPORT_ROWS = 2000;
 const IMPORT_PAGE = 50;
-/** Categories looked up at eBay for one export call; the rest get no hints. */
-const MAX_CATEGORY_LOOKUPS = 60;
-const RECOMMENDED_SPECIFICS = 12;
 const PHOTOS_PER_PART = 12;
 
 /** Where each field is kept in listing_store_overrides. */
@@ -244,6 +242,7 @@ export class StoreListEnrichService {
     private readonly lists: StoreListsService,
     private readonly prices: StoreListPricesService,
     private readonly taxonomy: EbayTaxonomyApiService,
+    private readonly specifics: StoreListSpecificsService,
   ) {}
 
   // ─── The part as this store has it ───
@@ -400,12 +399,14 @@ export class StoreListEnrichService {
       (await this.parts(store, { ids: chosen.ids })).map((p) => [p.id, p]),
     );
     const list = chosen.ids.flatMap((id) => parts.get(id) ?? []);
-    const wanted = await this.wantedSpecifics(
+    const { known: wanted, waiting } = await this.specifics.wanted(
       list.map((p) => p.values.category),
     );
     return {
       total: chosen.total,
       pageSize: EXPORT_PAGE,
+      /** Categories whose specifics eBay has not told us yet. */
+      specificsWaiting: waiting,
       rows: list.map((p) => ({
         sku: p.sku,
         version: versionCode(p.id, storeId, p.values),
@@ -424,43 +425,6 @@ export class StoreListEnrichService {
         recommendedSpecifics: wanted.get(p.values.category)?.recommended ?? [],
       })),
     };
-  }
-
-  /** The specifics eBay asks for per category. A lookup that fails gives no hints. */
-  private async wantedSpecifics(categoryIds: string[]) {
-    const out = new Map<
-      string,
-      { required: string[]; recommended: string[] }
-    >();
-    const ids = [
-      ...new Set(categoryIds.filter((id) => /^\d{1,10}$/.test(id))),
-    ].slice(0, MAX_CATEGORY_LOOKUPS);
-    await each(ids, async (id) => {
-      try {
-        const aspects = await this.taxonomy.getItemAspectsForCategory(
-          id,
-          EbayTaxonomyApiService.EBAY_MOTORS_TREE_ID,
-        );
-        const names = (required: boolean) =>
-          aspects
-            .filter(({ aspectConstraint: c }) =>
-              required
-                ? c?.aspectRequired === true
-                : c?.aspectRequired !== true &&
-                  c?.aspectUsage === 'RECOMMENDED',
-            )
-            .map((a) => a.localizedAspectName);
-        out.set(id, {
-          required: names(true),
-          recommended: names(false).slice(0, RECOMMENDED_SPECIFICS),
-        });
-      } catch (err) {
-        this.logger.warn(
-          `No item specifics for category ${id}: ${(err as Error).message}`,
-        );
-      }
-    });
-    return out;
   }
 
   // ─── Import: preview ───

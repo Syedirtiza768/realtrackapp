@@ -6,6 +6,7 @@
 - Neighbours pass: `src/store-lists`, `src/virtual-stores` (45), `src/integrations/ebay`, `src/listings/utils`, `src/rbac`, `src/pim` (362).
 - Browser on seeded data: Excel and CSV exported, filled in with Python `openpyxl` and a reordered three-column CSV, imported, saved and undone; a wrong file, an invented part number, an unknown SKU, a low price and a colleague's edit were all caught; phone width; SKU `00123` keeps its zeros.
 - Volume, local: 2,000 parts export in 17 s, check in 9 s, save in 3.5 s, undo in 1.9 s. Production, read-only: 200 parts read in 1.1 s, 1,500 vehicles looked up in 0.4 s.
+- Kept specifics (faster export): `store-list-specifics.service.spec.ts` (5); 65 tests pass in `src/store-lists`; with 85 categories at 0.48 s each against a real Redis, an export call takes 8.0 s while they are fetched and 2 ms afterwards, also after a restart. Browser: 454 parts in three calls, chosen parts, and the "not ready yet" message.
 - **Not tested:** a real publish with imported content, and the category and specifics lookups against eBay (the test has no eBay keys; they are mocked in the tests).
 
 ## Store lists release 2 (2026-12-21)

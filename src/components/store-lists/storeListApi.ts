@@ -275,7 +275,7 @@ export const storeListApi = {
     post<PublishResult>(`${storeId}/publish`, { organizationId: org, catalogProductIds }),
   /** Chosen parts (at most 200), or 200 parts from `offset` of what the filters match. */
   exportParts: (org: string, storeId: string, what: { catalogProductIds?: string[]; stage?: StoreListStage; q?: string; offset?: number }) =>
-    post<{ total: number; pageSize: number; rows: ExportRow[] }>(`${storeId}/export`, { organizationId: org, ...what, q: what.q || undefined }),
+    post<{ total: number; pageSize: number; specificsWaiting?: number; rows: ExportRow[] }>(`${storeId}/export`, { organizationId: org, ...what, q: what.q || undefined }),
   imports: (org: string, storeId: string, signal?: AbortSignal) =>
     fetchWithAuth<{ imports: ImportSummary[] }>(`${API}/${storeId}/imports?${query(org)}`, { signal }),
   previewImport: (org: string, storeId: string, body: { importId?: string; fileName: string; rows: ImportRow[] }) =>

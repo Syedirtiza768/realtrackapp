@@ -13,6 +13,7 @@ import { StoreAccessService } from '../channels/store-access.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { StorePriceRuleService } from '../integrations/ebay/services/store-price-rule.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
+import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import type { ImportRowDto } from './store-lists.dto.js';
 import { StoreListsService } from './store-lists.service.js';
@@ -203,10 +204,31 @@ suite('Store list export and import with PostgreSQL', () => {
       {} as never,
       {} as never,
     );
-    enrich = new StoreListEnrichService(db, lists, prices, {
+    const taxonomy = {
       getItemAspectsForCategory,
       getCategorySubtree,
-    } as never);
+    } as never;
+    // Nothing is kept between tests: Redis always misses, then gives what was just set.
+    const kept = new Map<string, string>();
+    enrich = new StoreListEnrichService(
+      db,
+      lists,
+      prices,
+      taxonomy,
+      new StoreListSpecificsService(
+        db,
+        taxonomy,
+        null as never,
+        {
+          mget: (keys: string[]) => {
+            const values = keys.map((k) => kept.get(k) ?? null);
+            kept.clear();
+            return Promise.resolve(values);
+          },
+          set: (k: string, v: string) => Promise.resolve(kept.set(k, v)),
+        } as never,
+      ),
+    );
   }, 60_000);
 
   beforeEach(async () => {
@@ -283,6 +305,7 @@ suite('Store list export and import with PostgreSQL', () => {
     expect(all.total).toBe(3);
     expect(all.rows).toHaveLength(2);
     expect(all.rows[0].requiredSpecifics).toEqual([]);
+    expect(all.specificsWaiting).toBe(0);
     const some = await enrich.export(user, id.us, { ...scope, q: 'wiring' });
     expect(some.rows.map((r) => r.sku)).toEqual([sku.two]);
     const none = await enrich.export(user, id.us, { ...scope, stage: 'live' });

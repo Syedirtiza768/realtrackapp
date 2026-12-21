@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — Store lists: first exports no longer wait for eBay (not deployed yet)
+
+- The specifics eBay asks for per category are kept in Redis for 30 to 40 days instead of in memory for a day, and a nightly run (04:50 UTC) fetches the ones the store lists need. A first export of 200 parts took about 30 s; it now waits at most 8 s, and usually not at all.
+- When some categories are not ready, the page says so and fetches them behind the export. They are asked one at a time, so publishing keeps its share of eBay's limit.
+
 ## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 
 - **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.

@@ -13,6 +13,7 @@ import {
   StoreListPricesService,
 } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
+import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { StoreListsController } from './store-lists.controller.js';
 import { StoreListsService } from './store-lists.service.js';
 
@@ -33,6 +34,7 @@ import { StoreListsService } from './store-lists.service.js';
     StoreListPricesProcessor,
     StoreListPublishService,
     StoreListEnrichService,
+    StoreListSpecificsService,
   ],
   exports: [StoreListsService],
 })
