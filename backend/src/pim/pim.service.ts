@@ -19,10 +19,11 @@ import {
   type PimSourceStats,
 } from './pim-sources.js';
 import {
+  readPimSummary,
   runPimAnalysis,
+  withRefreshStats,
   type PimQuery,
   type PimRow,
-  type PimSummary,
 } from './pim-analysis.js';
 import { applyPimSuggestions } from './pim-apply.js';
 import { normalizePartNumber } from './pim-normalize.js';
@@ -1292,7 +1293,7 @@ export class PimService implements OnModuleInit {
       ]);
     return {
       products,
-      summary: (run?.summary as PimSummary | undefined) ?? null,
+      summary: readPimSummary(run?.summary),
       analysis: {
         finishedAt: run?.finishedAt ?? null,
         running: Boolean(running),
@@ -1448,9 +1449,7 @@ export class PimService implements OnModuleInit {
           result.productCount,
           result.issueCount,
           result.suggestionCount,
-          JSON.stringify(
-            refreshed ? { ...result.summary, ...refreshed } : result.summary,
-          ),
+          JSON.stringify(withRefreshStats(result.summary, refreshed)),
         ],
       );
       this.facetCache.clear();

@@ -1,5 +1,9 @@
 import dataSource from '../data-source.js';
-import { runPimAnalysis, type PimQuery } from '../pim/pim-analysis.js';
+import {
+  runPimAnalysis,
+  withRefreshStats,
+  type PimQuery,
+} from '../pim/pim-analysis.js';
 import { applyPimSuggestions } from '../pim/pim-apply.js';
 import { syncCatalogToPim } from '../pim/pim-catalog-sync.js';
 import { sessionTransaction } from '../pim/pim-import.js';
@@ -69,7 +73,7 @@ async function main() {
       );
       const runId = String(run.id);
       try {
-        let refreshed: Record<string, unknown> = {};
+        let refreshed: Parameters<typeof withRefreshStats>[1] = null;
         if (args.includes('--refresh')) {
           // Outside the analysis transaction, in small transactions.
           const inTx = sessionTransaction(query);
@@ -92,7 +96,7 @@ async function main() {
             result.productCount,
             result.issueCount,
             result.suggestionCount,
-            JSON.stringify({ ...result.summary, ...refreshed }),
+            JSON.stringify(withRefreshStats(result.summary, refreshed)),
           ],
         );
         log(
