@@ -16,6 +16,7 @@ import { StoreAccessService } from '../channels/store-access.service.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { onePerPart, partKeyOf } from './same-part.util.js';
 import {
   AUTO_STORE_SQL,
   STAGE_OR_NEW_SQL,
@@ -72,6 +73,7 @@ const CONDITION_GROUP_SQL = `CASE
 const BLOCK_COLUMNS = [
   'p.id',
   'p.sku',
+  'p.mpnNormalized',
   'p.vertical',
   'p.quantity',
   'p.conditionId',
@@ -581,20 +583,49 @@ export class StoreListsService {
     }
 
     const blocked: Array<{ sku: string | null; reason: string }> = [];
-    const pick: string[] = [];
+    const pick: CatalogProduct[] = [];
     for (const p of products) {
       const reason = pimPublishBlock(p);
       if (reason) blocked.push({ sku: p.sku, reason });
-      else pick.push(p.id);
+      else pick.push(p);
     }
-    const added = pick.length
+    // A store lists a part once, even when the catalogue has it under two SKUs.
+    const { kept, duplicates } = onePerPart(pick);
+    const samePart: Array<{ sku: string | null; sameAs: string | null }> =
+      duplicates.map((p) => ({
+        sku: p.sku,
+        sameAs:
+          kept.find(  (k) => partKeyOf(k.mpnNormalized) === partKeyOf(p.mpnNormalized))
+            ?.sku ?? null,
+      }));
+    const inList = kept.length
+      ? await this.db.query<Array<{ mpn: string; sku: string | null; id: string }>>(
+          `SELECT p.mpn_normalized AS mpn, p.sku, p.id
+             FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id
+            WHERE i.store_id = $1 AND p.mpn_normalized = ANY($2::text[])`,
+          [storeId, kept.flatMap((p) => partKeyOf(p.mpnNormalized) ?? [])],
+        )
+      : [];
+    const keptIds = new Set(kept.map((p) => p.id));
+    const listedParts = new Map(
+      inList.filter((row) => !keptIds.has(row.id)).map((row) => [row.mpn, row.sku]),
+    );
+    const alreadyHere = new Set(inList.map((row) => row.id));
+    const fresh = kept.filter((p) => {
+      if (alreadyHere.has(p.id)) return true;
+      const key = partKeyOf(p.mpnNormalized);
+      if (!key || !listedParts.has(key)) return true;
+      samePart.push({ sku: p.sku, sameAs: listedParts.get(key) ?? null });
+      return false;
+    });
+    const added = fresh.length
       ? await this.db.transaction(async (m) => {
           const rows = await m.query<Array<{ catalog_product_id: string }>>(
             `INSERT INTO store_list_items (organization_id, store_id, catalog_product_id, source, added_by)
              SELECT $1, $2, x, 'picked', $3 FROM unnest($4::uuid[]) x
              ON CONFLICT (store_id, catalog_product_id) DO NOTHING
              RETURNING catalog_product_id`,
-            [org, storeId, user.id, pick],
+            [org, storeId, user.id, fresh.map((p) => p.id)],
           );
           const ids = rows.map((r) => r.catalog_product_id);
           if (ids.length)
@@ -606,7 +637,9 @@ export class StoreListsService {
     return {
       storeName: store.storeName,
       added: added.length,
-      alreadyInList: pick.length - added.length,
+      alreadyInList: fresh.length - added.length,
+      samePartCount: samePart.length,
+      samePart: samePart.slice(0, 20),
       blockedCount: blocked.length,
       blocked: blocked.slice(0, 20),
       notFound,

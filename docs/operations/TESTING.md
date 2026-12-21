@@ -10,6 +10,10 @@
 - **Real eBay, reading only** (four stores): 21 to 149 records a store in 0.9 to 1.4 s, details in 0.3 to 1 s, buyers' photos.
 - **Not tested:** any change on real eBay. The request formats follow eBay's documentation; eBay's sandbox does not support these calls.
 
+## Store lists: one part number once per store (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 111 pass on PostgreSQL 16 with every migration (one new case in `store-lists.int.spec.ts`, 2 in `same-part.util.spec.ts`). Not tested: the drawer in a browser, and production data.
+
 ## Store lists release 4: listing designs (2026-12-21)
 
 - `npx jest src/channels/ebay/store-design` (24) and, on PostgreSQL, `src/store-lists/store-list-designs.int.spec.ts` (8). `ebay-publish.service.spec.ts` has 3 new cases; its 15 older failures are unchanged. All of `src/store-lists` and `src/channels/ebay/store*`: 140 pass. `src/integrations`, `src/rbac`, `src/virtual-stores`: 281 pass.

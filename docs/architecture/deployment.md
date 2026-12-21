@@ -1,5 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## PIM by Google Drive date, photos in folders with a space (2026-12-21, PR #162, main `c8c13b60`) — current backend and frontend
+
+`drivedate-c8c13b60-20261221`, built on `stdesign-2b6b4de8-20261221`: backend healthy 12:42:21 UTC, frontend 12:42:25 UTC.
+
+- **Backend:** 18 files (`pim.service`, `pim.dto`, `storage.service`, `storage.controller`, `photo-listings.service`, `production-days`, the migration). The live files equalled a build of main apart from this change.
+- **Migration** `1795100000000-PhotoListingProductionDays` ran first (about 20 s): new column `photo_listing_items.production_days`, two indexes, and the days of the 2,364 items so far.
+- **Frontend:** live source + three PIM files, whole dist, 197 assets. An unchanged build matched all live names first.
+- **`release-when-free.sh`** in the release dir does it in one go: wait for PIM analyses and the Google Drive copy, check that nobody else has switched, migrate, backend, frontend; it stops at the first step that fails.
+- **Checked live:** `P_N 188237` photos answer 200 (were 404); 19 December gives 164 PIM products; no errors in the log.
+- **Rollback:** `rollback-frontend.sh`, `rollback.sh` → `stdesign`; the column can stay.
+
 ## Store lists, release 4: listing designs (2026-12-21 12:16 UTC, PR #158, main `2b6b4de8`) — current backend and frontend
 
 **Backend `stdesign-2b6b4de8-20261221`** (switched 12:15:17 UTC, healthy 12:15:53) = `photoword-d9aa7134-20261221` image + 33 files (12 new): `channels/ebay/` (publish service, `store-design*`), `channels.module`, the SellerPundit adapter, `store-lists/`, migration `1795000000000`.

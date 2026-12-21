@@ -87,6 +87,9 @@ export type AddResult = {
   storeName: string;
   added: number;
   alreadyInList: number;
+  /** Skipped because the store already lists a part with this part number. */
+  samePartCount: number;
+  samePart: Array<{ sku: string | null; sameAs: string | null }>;
   blockedCount: number;
   blocked: Array<{ sku: string | null; reason: string }>;
   notFound: number;
@@ -400,6 +403,8 @@ async function add(org: string, storeId: string, pick: StoreListPick): Promise<A
           ...part,
           added: sum.added + part.added,
           alreadyInList: sum.alreadyInList + part.alreadyInList,
+          samePartCount: sum.samePartCount + part.samePartCount,
+          samePart: [...sum.samePart, ...part.samePart].slice(0, 20),
           blockedCount: sum.blockedCount + part.blockedCount,
           blocked: [...sum.blocked, ...part.blocked].slice(0, 20),
           notFound: sum.notFound + part.notFound,

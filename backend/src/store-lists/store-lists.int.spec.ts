@@ -275,6 +275,41 @@ suite('Store lists with PostgreSQL', () => {
     expect(again).toMatchObject({ added: 0, alreadyInList: 1 });
   });
 
+  it('lists one part number once per store, whatever the SKU, and tells which one it matched', async () => {
+    const [x1, x2, x3, x4] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await db.query(
+      `INSERT INTO catalog_products (id, sku, title, mpn_normalized, organization_id, vertical, price, quantity, pim_stock_source)
+       VALUES ($1, $5, 'Duct', 'DK62611J00AC', $9, 'automotive', 50, 1, 'blackline'),
+              ($2, $6, 'Duct', 'DK62611J00AC', $9, 'automotive', 50, 1, 'blackline'),
+              ($3, $7, 'Short', 'A12', $9, 'automotive', 50, 1, 'blackline'),
+              ($4, $8, 'Short', 'A12', $9, 'automotive', 50, 1, 'blackline')`,
+      [x1, x2, x3, x4, sku('X1'), sku('X2'), sku('X3'), sku('X4'), org],
+    );
+    try {
+      // Picked together: the first of the two stays.
+      const first = await lists.add(alice, ids.us, {
+        ...scope,
+        catalogProductIds: [x1, x2, x3, x4],
+      });
+      expect(first).toMatchObject({ added: 3, samePartCount: 1 });
+      expect(first.samePart).toEqual([{ sku: sku('X2'), sameAs: sku('X1') }]);
+      // Later, under the other SKU: skipped for this store, named after the one listed.
+      const later = await lists.add(alice, ids.us, { ...scope, catalogProductIds: [x2] });
+      expect(later).toMatchObject({ added: 0, alreadyInList: 0, samePartCount: 1 });
+      expect(later.samePart).toEqual([{ sku: sku('X2'), sameAs: sku('X1') }]);
+      // The one already listed is "already in the list", not a duplicate of itself.
+      const again = await lists.add(alice, ids.us, { ...scope, catalogProductIds: [x1] });
+      expect(again).toMatchObject({ added: 0, alreadyInList: 1, samePartCount: 0 });
+      // Another store has its own list.
+      const other = await lists.add(boss, ids.au, { ...scope, catalogProductIds: [x2] });
+      expect(other).toMatchObject({ added: 1, samePartCount: 0 });
+    } finally {
+      await db.query(`DELETE FROM store_list_events WHERE catalog_product_id = ANY($1::uuid[])`, [[x1, x2, x3, x4]]);
+      await db.query(`DELETE FROM store_list_items WHERE catalog_product_id = ANY($1::uuid[])`, [[x1, x2, x3, x4]]);
+      await db.query(`DELETE FROM catalog_products WHERE id = ANY($1::uuid[])`, [[x1, x2, x3, x4]]);
+    }
+  });
+
   it('adds Catalog rows by SKU and reports rows with no product', async () => {
     const out = await lists.add(alice, ids.us, {
       ...scope,
