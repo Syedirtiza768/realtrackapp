@@ -13,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 
 export const PIM_SORTS = [
@@ -38,11 +39,14 @@ export type PimSort = (typeof PIM_SORTS)[number];
 export const PIM_EBAY_STATUSES = ['ready', 'optimize', 'blocked'] as const;
 
 /**
- * Business buckets of `pim_products.stock_source`, the Source picker's values.
- * `(none)` = not yet assigned (no condition and no FEBEST, NAPA or superior batch match).
+ * The sources every installation starts with (table pim_stock_sources, locked
+ * rows). Staff add more in the app, so the live list is the table, not this
+ * constant. `(none)` = not yet assigned (no condition and no FEBEST, NAPA or
+ * superior batch match).
  */
 export const PIM_STOCK_SOURCES = [
   'New vendor',
+  'Used vendor',
   'AKAA Own Stock',
   'Blackline Owned Used',
   '600-car inventory',
@@ -78,10 +82,17 @@ export class PimFilterDto {
   @MaxLength(32)
   source?: string;
 
-  /** Business bucket (see PIM_STOCK_SOURCES); `(none)` = not yet assigned. */
+  /** Source name (table pim_stock_sources); `(none)` = not yet assigned. */
   @IsOptional()
-  @IsIn(PIM_STOCK_SOURCES)
+  @IsString()
+  @MaxLength(40)
   stockSource?: string;
+
+  /** Vendor under the source; `(none)` = source set, vendor not. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  stockVendor?: string;
 
   @IsOptional()
   @IsString()
@@ -393,4 +404,48 @@ export class PimSuggestionDecisionDto {
   @Min(0)
   @Max(1)
   minConfidence?: number;
+}
+
+/** A new or renamed source or vendor. */
+export class PimStockNameDto {
+  @IsString()
+  @MaxLength(120)
+  name!: string;
+}
+
+/**
+ * Sets the stock source and vendor of products: either the listed ids (the
+ * ticked rows, at most 1,000) or every product matching `filters`, in which
+ * case `expectedCount` must equal the number of matches so a changed
+ * filter never rewrites a different set than the one shown.
+ */
+export class PimAssignStockDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @Matches(/^\d{1,18}$/, { each: true })
+  ids?: string[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PimFilterDto)
+  filters?: PimFilterDto;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedCount?: number;
+
+  /** A source name; null clears the source (and the vendor). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  source?: string | null;
+
+  /** A vendor name under `source`, created when new; null/empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  vendor?: string | null;
 }

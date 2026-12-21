@@ -53,6 +53,7 @@ describe('PimService.exportRows', () => {
         quantity: 1,
         source: 'csku',
         stockSource: 'New vendor',
+        stockVendor: 'FEBEST',
         categoryId: '179851',
         categoryPath: 'eBay Motors:Door Handles',
         partType: 'Door Handle',
@@ -68,10 +69,10 @@ describe('PimService.exportRows', () => {
     const text = await collect(new PimService(fakeDb(query), {} as never).exportRows({}));
     const [heading, line] = text.split('\r\n');
     expect(heading).toBe(
-      'SKU,Title,Brand,Part number,Condition,Price,Currency,Quantity,Feed,Stock source,eBay category id,Category,Part type,eBay status,Quality,Photos,Live listings,Imported,Source updated,Findings',
+      'SKU,Title,Brand,Part number,Condition,Price,Currency,Quantity,Feed,Stock source,eBay category id,Category,Part type,eBay status,Quality,Photos,Live listings,Imported,Source updated,Findings,Vendor',
     );
     expect(line).toBe(
-      'FIAT-1,"Door handle, front",Fiat,735603387,used,85.85,USD,1,csku,New vendor,179851,eBay Motors:Door Handles,Door Handle,ready,88,3,0,2026-12-14T05:00:00.000Z,,few_images',
+      'FIAT-1,"Door handle, front",Fiat,735603387,used,85.85,USD,1,csku,New vendor,179851,eBay Motors:Door Handles,Door Handle,ready,88,3,0,2026-12-14T05:00:00.000Z,,few_images,FEBEST',
     );
     expect(query).toHaveBeenCalledTimes(1);
   });

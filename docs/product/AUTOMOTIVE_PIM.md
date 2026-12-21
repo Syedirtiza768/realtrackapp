@@ -14,7 +14,7 @@ Enrich the incoming file before uploading it through **Catalog → CSV Import**.
 | AK owned new | `owned_new` | Own-stock prices and warehouse receipts, including purchased vendor inventory once received by the business. |
 | 600-car inventory | `donor_600` | Offline and WATI inquiries. |
 | New vendor | `new_vendor` | Import and refresh cleaned supplier sheets. Name the vendor in the source filename. |
-| Used vendor | `used_vendor` | Reserved for a later phase. |
+| Used vendor | `used_vendor` | Reserved for a later phase (this is the older catalogue tag, `catalog_products.pim_stock_source`). The Product data page's Source picker is separate and has had Used vendor since 2026-12-21: see [pim.md](pim.md). |
 
 Tagged CSV rows require `SKU` and `Stock Source`. Optional columns are `Production Type` (`Studio Listing` or `Catalog Listing` for Blackline), `Produced On`, `Stocked On` (both `YYYY-MM-DD`), `SellerPundit Bin Reference`, and `Vendor Discount Percent`. Keep the original supplier sheet as the price evidence. For new-vendor intake, an explicit discount sets the catalog and listing price to sheet price × (1 − discount / 100), rounded to cents. With a pre-calculated selling price, supply the price and leave the discount blank. Blackline and AK prices use the supplied selling price.
 

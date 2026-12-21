@@ -94,6 +94,7 @@ const FIELDS: Record<string, string> = {
   quantity: 'p.quantity',
   source: 'p.source',
   stockSource: 'p.stock_source',
+  stockVendor: 'p.stock_vendor',
   make: 'p.make',
   yearFrom: 'p.year_from',
   yearTo: 'p.year_to',
@@ -131,6 +132,7 @@ const LIST_FIELDS = [
   'quantity',
   'source',
   'stockSource',
+  'stockVendor',
   'make',
   'yearFrom',
   'yearTo',
@@ -201,6 +203,7 @@ const EXPORT_FIELDS = [
   'importedAt',
   'sourceUpdatedAt',
   'issues',
+  'stockVendor',
 ] as const;
 const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
   sku: 'SKU',
@@ -213,6 +216,7 @@ const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
   quantity: 'Quantity',
   source: 'Feed',
   stockSource: 'Stock source',
+  stockVendor: 'Vendor',
   categoryId: 'eBay category id',
   categoryPath: 'Category',
   partType: 'Part type',
@@ -266,6 +270,7 @@ const DIMENSIONS: Record<string, Dimension> = {
   brand: { key: `coalesce(p.brand, '(none)')` },
   source: { key: `coalesce(p.source, '(none)')` },
   stockSource: { key: `coalesce(p.stock_source, '(none)')` },
+  stockVendor: { key: `coalesce(p.stock_vendor, '(none)')` },
   make: { key: `coalesce(p.make, '(none)')` },
   partType: { key: `coalesce(p.part_type, '(none)')` },
   condition: { key: `coalesce(p.item_condition, 'unknown')` },
@@ -485,6 +490,17 @@ export class PimService implements OnModuleInit {
     return this.db.query<PimRow[]>(sql, params);
   }
 
+  /** The filter clause (`WHERE p…` or empty) for services that edit the products it matches. */
+  filterClause(f: PimFilterDto): { sql: string; params: unknown[] } {
+    const { sql, params } = this.where(f);
+    return { sql, params };
+  }
+
+  /** Forget cached facet counts after products were edited. */
+  clearCaches(): void {
+    this.facetCache.clear();
+  }
+
   // ── Filters ───────────────────────────────────────────────────────────
 
   private where(
@@ -554,6 +570,7 @@ export class PimService implements OnModuleInit {
     exact('p.category_id', f.categoryId);
     exact('p.source', f.source);
     exact('p.stock_source', f.stockSource);
+    exact('p.stock_vendor', f.stockVendor);
     exact('p.make', f.make);
     exact('p.part_type', f.partType);
     exact('p.locale', f.locale);

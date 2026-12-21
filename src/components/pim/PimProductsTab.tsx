@@ -6,17 +6,21 @@ import {
   pimApi,
   PIM_SORTS,
   PIM_STATUS_LABEL,
+  type PimFacetBucket,
   type PimFacets,
   type PimFilters,
   type PimListItem,
   type PimRule,
   type PimSearchResult,
+  type PimStockSource,
 } from '../../lib/pimApi';
 import { csvText, downloadText } from '../../lib/csv';
 import { toProxyUrl } from '../../lib/imageUrl';
 import { EmptyState, ErrorState, LoadingPlaceholder } from '../ui/StatusBlock';
 import PimProductDrawer from './PimProductDrawer';
 import PimSellerHubExport from './PimSellerHubExport';
+import PimStockAssign from './PimStockAssign';
+import PimStockManager from './PimStockManager';
 import {
   buttonClass,
   fmtDateTime,
@@ -36,14 +40,15 @@ const SELECT_FILTERS: Array<{ key: keyof PimFilters & string; label: string; fac
   { key: 'ebayStatus', label: 'eBay status', facet: 'ebayStatus' },
   { key: 'issue', label: 'Finding', facet: 'issue' },
   { key: 'stockSource', label: 'Source', facet: 'stockSource' },
+  { key: 'stockVendor', label: 'Vendor', facet: 'stockVendor' },
   { key: 'brand', label: 'Brand', facet: 'brand' },
   { key: 'make', label: 'Vehicle make', facet: 'make' },
   { key: 'categoryId', label: 'Category', facet: 'categoryId' },
   { key: 'partType', label: 'Part type', facet: 'partType' },
   { key: 'condition', label: 'Condition', facet: 'condition' },
 ];
-/** Source picker options, always listed; a bucket with no products shows 0. Same values as the backend. */
-const STOCK_SOURCE_OPTIONS = ['New vendor', 'AKAA Own Stock', 'Blackline Owned Used', '600-car inventory', '(none)'];
+/** Source picker options until the list of sources has loaded (the built-in ones; the backend table is the real list). */
+const BUILT_IN_SOURCES = ['New vendor', 'Used vendor', 'AKAA Own Stock', 'Blackline Owned Used', '600-car inventory'];
 
 const FILTER_KEYS = [
   'q',
@@ -78,6 +83,7 @@ type ColumnKey =
   | 'listed'
   | 'source'
   | 'stockSource'
+  | 'stockVendor'
   | 'status'
   | 'findings'
   | 'created'
@@ -101,6 +107,7 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; align?: 'right'; sort?: So
   { key: 'listed', label: 'Listed on', align: 'right' },
   { key: 'source', label: 'Feed' },
   { key: 'stockSource', label: 'Stock source' },
+  { key: 'stockVendor', label: 'Vendor' },
   { key: 'status', label: 'eBay status' },
   { key: 'findings', label: 'Findings' },
   { key: 'created', label: 'Created', sort: { asc: 'created_asc', desc: 'created_desc', first: 'desc' } },
@@ -110,7 +117,7 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; align?: 'right'; sort?: So
 /** Columns shown by default in each view. */
 const VIEW_DEFAULTS: Record<ViewKey, ColumnKey[]> = {
   catalogue: ['brand', 'price', 'qty', 'photos', 'quality', 'status', 'findings'],
-  listing: ['sku', 'price', 'qty', 'listed', 'status', 'source', 'stockSource', 'created', 'updated'],
+  listing: ['sku', 'price', 'qty', 'listed', 'status', 'source', 'stockSource', 'stockVendor', 'created', 'updated'],
 };
 const COLUMN_STORAGE_KEY = 'pim.products.columns.v1';
 type ColumnSettings = Record<ViewKey, ColumnKey[]>;
@@ -143,6 +150,7 @@ const SELECTION_EXPORT = [
   { key: 'quantity', label: 'Quantity' },
   { key: 'source', label: 'Feed' },
   { key: 'stockSource', label: 'Stock source' },
+  { key: 'stockVendor', label: 'Vendor' },
   { key: 'categoryId', label: 'eBay category id' },
   { key: 'category', label: 'Category' },
   { key: 'partType', label: 'Part type' },
@@ -256,6 +264,8 @@ export default function PimProductsTab({
   const [typed, setTyped] = useState(params.get('q') ?? '');
   const [result, setResult] = useState<PimSearchResult | null>(null);
   const [facets, setFacets] = useState<PimFacets | null>(null);
+  const [stockSources, setStockSources] = useState<PimStockSource[] | null>(null);
+  const [sourcesReload, setSourcesReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -266,6 +276,7 @@ export default function PimProductsTab({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
 
   const filters = useMemo(() => {
@@ -333,6 +344,14 @@ export default function PimProductsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey, reload]);
 
+  // The sources and vendors the pickers and the manage dialog work from.
+  useEffect(() => {
+    pimApi
+      .stockSources()
+      .then(setStockSources)
+      .catch(() => undefined);
+  }, [sourcesReload]);
+
   // A selection belongs to the rows on screen: it is cleared when they change.
   useEffect(() => setSelected(new Set()), [filterKey, sort, page, pageSize]);
   // "Copied" feedback fades after a moment.
@@ -359,10 +378,24 @@ export default function PimProductsTab({
   }, [columnsOpen]);
   // Messages about a failed action fade after a few seconds.
   useEffect(() => {
+    if (!success) return;
+    const timer = window.setTimeout(() => setSuccess(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [success]);
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  /** After a source or vendor was set: reload the list, the counts and the picker. */
+  const assigned = (message: string) => {
+    setNotice(null);
+    setSuccess(message);
+    setSelected(new Set());
+    setSourcesReload((n) => n + 1);
+    setReload((n) => n + 1);
+  };
 
   const facetLabel = (facet: string, value: string, label?: string) => {
     if (facet === 'ebayStatus') return PIM_STATUS_LABEL[value as keyof typeof PIM_STATUS_LABEL] ?? value;
@@ -370,15 +403,30 @@ export default function PimProductsTab({
     if (facet === 'categoryId') return label ? `${label} (${value})` : value;
     if (facet === 'condition') return value === '(none)' ? 'Not stated' : value;
     if (facet === 'stockSource') return value === '(none)' ? 'Not assigned' : value;
+    if (facet === 'stockVendor') return value === '(none)' ? 'No vendor' : value;
     return value;
   };
   const filterValue = (facet: string, value: string) =>
     facet === 'condition' && value === '(none)' ? 'unknown' : value;
-  /** Picker options: the fixed stock-source list (with 0 where empty), otherwise the facet's own buckets. */
-  const bucketsFor = (facet: string) => {
+  const chosenSource = stockSources?.find((s) => s.name === filters.stockSource) ?? null;
+  /**
+   * Picker options: every stock source (0 where empty) and, once a source is
+   * picked, its vendors; otherwise the facet's own buckets.
+   */
+  const bucketsFor = (facet: string): PimFacetBucket[] => {
     const found = facets?.[facet] ?? [];
-    if (facet !== 'stockSource') return found;
-    return STOCK_SOURCE_OPTIONS.map((value) => found.find((b) => b.value === value) ?? { value, count: 0 });
+    if (facet === 'stockSource') {
+      const names = stockSources ? stockSources.map((s) => s.name) : BUILT_IN_SOURCES;
+      return [...names, '(none)'].map((value) => found.find((b) => b.value === value) ?? { value, count: 0 });
+    }
+    if (facet === 'stockVendor') {
+      if (!chosenSource) return [];
+      return [
+        ...chosenSource.vendors.map((v) => ({ value: v.name, count: v.products })),
+        { value: '(none)', count: chosenSource.noVendor },
+      ];
+    }
+    return found;
   };
 
   const active = Object.entries(filters).filter(([key]) => key !== 'q');
@@ -477,6 +525,8 @@ export default function PimProductsTab({
         return item.source ?? '-';
       case 'stockSource':
         return item.stockSource ?? 'Not assigned';
+      case 'stockVendor':
+        return item.stockVendor ?? <span className="text-slate-400">-</span>;
       case 'status':
         return <StatusBadge status={item.ebayStatus} short />;
       case 'findings':
@@ -548,6 +598,8 @@ export default function PimProductsTab({
 
       <div className="flex flex-wrap items-center gap-2">
         {SELECT_FILTERS.map((f) => {
+          // The vendor picker belongs to the chosen source.
+          if (f.key === 'stockVendor' && !chosenSource) return null;
           const buckets = bucketsFor(f.facet);
           const current = filters[f.key] ?? '';
           const known = buckets.some((b) => filterValue(f.facet, b.value) === current);
@@ -556,7 +608,9 @@ export default function PimProductsTab({
               key={f.key}
               aria-label={f.label}
               value={current}
-              onChange={(e) => update({ [f.key]: e.target.value || null })}
+              onChange={(e) =>
+                update(f.key === 'stockSource' ? { stockSource: e.target.value || null, stockVendor: null } : { [f.key]: e.target.value || null })
+              }
               className={`${inputClass} max-w-[13rem] ${current ? 'border-slate-900 font-medium dark:border-slate-100' : ''}`}
             >
               <option value="">{f.label}: all</option>
@@ -577,6 +631,16 @@ export default function PimProductsTab({
           <input type="checkbox" checked={filters.hasImages === 'false'} onChange={(e) => update({ hasImages: e.target.checked ? 'false' : null })} />
           No photos
         </label>
+        {canManage ? (
+          <PimStockManager
+            sources={stockSources ?? []}
+            buttonClass={buttonClass}
+            onChanged={() => {
+              setSourcesReload((n) => n + 1);
+              setReload((n) => n + 1);
+            }}
+          />
+        ) : null}
         {active.length > 0 || filters.q ? (
           <button
             type="button"
@@ -664,6 +728,17 @@ export default function PimProductsTab({
                 <Download size={14} aria-hidden="true" />
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
+              {canManage && selected.size === 0 ? (
+                <PimStockAssign
+                  sources={stockSources ?? []}
+                  filters={filters}
+                  selectedIds={[]}
+                  total={result?.total ?? null}
+                  buttonClass={buttonClass}
+                  onDone={assigned}
+                  align="right"
+                />
+              ) : null}
               <PimSellerHubExport
                 filters={filters}
                 selectedIds={[...selected]}
@@ -674,6 +749,7 @@ export default function PimProductsTab({
           </div>
           {exportError ? <p className="text-sm text-red-600 dark:text-red-400">{exportError}</p> : null}
           {notice ? <p role="status" className="text-sm text-red-600 dark:text-red-400">{notice}</p> : null}
+          {success ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{success}</p> : null}
 
           {selected.size > 0 ? (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
@@ -690,6 +766,17 @@ export default function PimProductsTab({
                 <Download size={14} aria-hidden="true" />
                 Export selected
               </button>
+              {canManage ? (
+                <PimStockAssign
+                  sources={stockSources ?? []}
+                  filters={filters}
+                  selectedIds={[...selected]}
+                  total={result?.total ?? null}
+                  buttonClass={buttonClass}
+                  onDone={assigned}
+                  align="right"
+                />
+              ) : null}
               <button type="button" className="text-slate-600 underline-offset-2 hover:underline dark:text-slate-300" onClick={() => setSelected(new Set())}>
                 Clear
               </button>

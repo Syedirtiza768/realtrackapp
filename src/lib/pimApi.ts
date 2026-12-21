@@ -153,6 +153,8 @@ export interface PimFilters {
   source?: string;
   /** Source picker bucket; "(none)" = not yet assigned. */
   stockSource?: string;
+  /** Vendor under the chosen source; "(none)" = source set, vendor not. */
+  stockVendor?: string;
   make?: string;
   partType?: string;
   condition?: string;
@@ -204,6 +206,8 @@ export interface PimListItem {
   source: string | null;
   /** Business bucket, or null when not yet assigned. */
   stockSource?: string | null;
+  /** Vendor under the source, or null. */
+  stockVendor?: string | null;
   make: string | null;
   yearFrom: number | null;
   yearTo: number | null;
@@ -241,6 +245,26 @@ export interface PimFacetBucket {
   count: number;
 }
 export type PimFacets = Record<string, PimFacetBucket[]>;
+
+export interface PimStockVendor {
+  id: number;
+  name: string;
+  products: number;
+}
+/** A stock source with its vendors; `locked` sources are built in (no rename or delete). */
+export interface PimStockSource {
+  id: number;
+  name: string;
+  locked: boolean;
+  products: number;
+  /** Products of this source that have no vendor yet. */
+  noVendor: number;
+  vendors: PimStockVendor[];
+}
+/** Which products to set: the ticked ids, or everything matching the filters (count must match). */
+export type PimAssignScope =
+  | { ids: string[] }
+  | { filters: PimFilters; expectedCount: number };
 
 export interface PimSuggestion {
   id: string;
@@ -371,6 +395,37 @@ export const pimApi = {
     }),
   detail: (id: string) =>
     fetchWithAuth<PimProductDetail>(`${base}/products/${id}`),
+  stockSources: () => fetchWithAuth<PimStockSource[]>(`${base}/stock-sources`),
+  createStockSource: (name: string) =>
+    fetchWithAuth<{ id: number; name: string }>(`${base}/stock-sources`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  renameStockSource: (id: number, name: string) =>
+    fetchWithAuth<{ id: number; name: string; products: number }>(`${base}/stock-sources/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteStockSource: (id: number) =>
+    fetchWithAuth<{ deleted: boolean }>(`${base}/stock-sources/${id}`, { method: "DELETE" }),
+  createStockVendor: (sourceId: number, name: string) =>
+    fetchWithAuth<{ id: number; name: string }>(`${base}/stock-sources/${sourceId}/vendors`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  renameStockVendor: (id: number, name: string) =>
+    fetchWithAuth<{ id: number; name: string }>(`${base}/stock-vendors/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteStockVendor: (id: number) =>
+    fetchWithAuth<{ deleted: boolean }>(`${base}/stock-vendors/${id}`, { method: "DELETE" }),
+  /** Set the source and vendor of products; `source: null` clears both; a new vendor name is created. */
+  assignStock: (scope: PimAssignScope, source: string | null, vendor: string | null) =>
+    fetchWithAuth<{ updated: number; source: string | null; vendor: string | null }>(
+      `${base}/products/stock-source`,
+      { method: "POST", body: JSON.stringify({ ...scope, source, vendor }) },
+    ),
   suggestions: (params: {
     rule?: string;
     status?: string;

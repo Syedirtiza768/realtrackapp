@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { PimController } from './pim.controller.js';
+import { PimStockSourcesService } from './pim-stock-sources.service.js';
 import { PimService } from './pim.service.js';
 
 /**
@@ -15,7 +16,7 @@ import { PimService } from './pim.service.js';
 @Module({
   imports: [AuthModule, SchedulerModule],
   controllers: [PimController],
-  providers: [PimService],
-  exports: [PimService],
+  providers: [PimService, PimStockSourcesService],
+  exports: [PimService, PimStockSourcesService],
 })
 export class PimModule {}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 - Product data: stock sources and vendors you can edit (not released)
+
+- **Why "Used vendor" was missing:** the Source picker had four fixed buckets (New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory). Used vendor was reserved "for a later phase" and nothing existed to hold it.
+- **Used vendor** is now a source (0 products until you assign some).
+- **Vendor level:** pick a source and a **Vendor** picker appears with that source's vendors and their product counts, plus "No vendor". The URL carries `stockVendor`; the list has a Vendor column and the CSV a Vendor column at the end (so existing column positions do not move).
+- **Assign and update:** tick rows (or narrow the list with filters) and choose **Set source / vendor**. A new vendor name is created on the spot; "Clear" removes the source and vendor (the daily sync may fill the source again by its rule). A change to "all matching the filters" sends the count shown and the server refuses it if the list changed since. Needs `pim.manage`.
+- **Manage sources:** add sources and vendors, rename them (their products follow), delete empty ones. The five built-in sources keep their names (the daily catalogue sync writes them) but take vendors like any other.
+- **Nothing was filled automatically:** every vendor is empty until staff assign it. The daily sync never overwrites a source that is already set.
+- **API:** `GET/POST /api/pim/stock-sources`, `PATCH/DELETE /api/pim/stock-sources/:id`, `POST /api/pim/stock-sources/:id/vendors`, `PATCH/DELETE /api/pim/stock-vendors/:id`, `POST /api/pim/products/stock-source`. `stockSource` is no longer limited to a fixed list; new filter `stockVendor`.
+- **Database:** migration `1795000000000-PimStockSourcesAndVendors` (tables `pim_stock_sources`, `pim_stock_vendors`; column `pim_products.stock_vendor`; index on `(stock_source, stock_vendor)`). It changes no product row.
+- **Tests:** unit tests for the service and filter; an integration test (`pim-stock-sources.int.spec.ts`, needs `PIM_IT_DATABASE_URL`) passed against PostgreSQL 16.
+
 ## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (not released)
 
 - **Connected stores only** on Store lists; stores with an expired eBay login are named below with a link to reconnect. Each card shows all active eBay listings beside those from our catalogue.

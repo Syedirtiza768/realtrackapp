@@ -126,12 +126,25 @@ Not built: the column-level Image column (thumbnails are shown in the Product co
 
 ## Source picker and stock source (2026-12-14)
 
-- **Source picker** (products list): filters `pim_products.stock_source`, the business bucket of each product. Options: New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, and Not assigned (NULL). All four buckets and Not assigned are always listed; a bucket with no products shows 0. The picker is built from `STOCK_SOURCE_OPTIONS` in `PimProductsTab.tsx`, and the backend accepts the same values (`PIM_STOCK_SOURCES`, `PimFilterDto.stockSource`).
+- **Source picker** (products list): filters `pim_products.stock_source`, the business bucket of each product. Options (until 2026-12-21 a fixed list, now the table `pim_stock_sources`, see below): New vendor, Used vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, any source staff add, and Not assigned (NULL). All four buckets and Not assigned are always listed; a bucket with no products shows 0. The picker is built from `STOCK_SOURCE_OPTIONS` in `PimProductsTab.tsx`, and the backend accepts the same values (`PIM_STOCK_SOURCES`, `PimFilterDto.stockSource`).
 - **Rule used to fill it** (run on production 2026-12-14, one transaction, no AI): superior_600_batch1 products matched by SKU, and FEBEST brand, → New vendor; NAPA brand and new condition → AKAA Own Stock; used → Blackline Owned Used; other new → New vendor. Result: 83,907 Blackline Owned Used, 31,465 New vendor, 737 AKAA Own Stock, 7,165 not assigned (7,152 with no condition, none of them FEBEST, and 13 remanufactured). No product matched the 600-car rule: no text, import row or live-listing field mentions 600 cars.
 - **Feed:** the old `source` values (csku, vendor, catalog-db, febest-folder) keep their meaning. The table and the CSV call the column "Feed". The API still accepts `source`.
 - **CSV export:** gains a "Stock source" column after Feed.
 - **Not deployed.** Production has the column and the values, but the live Source picker shows feed names until a release. Migration `1793500000000-AddPimStockSource` adds the column with IF NOT EXISTS.
 - **Unused:** `catalog_products.pim_stock_source` (created by migration `1793400000000-AddAutomotivePim`) is empty and not read by the PIM.
+
+## Editable stock sources and vendors (2026-12-21)
+
+- **Sources** live in `pim_stock_sources` (not a code list). Five are built in and locked: New vendor, Used vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory. The daily catalogue sync writes these names, so they cannot be renamed or deleted; staff add more with **Manage sources**.
+- **Vendors** live in `pim_stock_vendors`, one list per source ("which new vendor, which used vendor"). A vendor name is unique within its source, ignoring case. Built-in sources take vendors too.
+- **On the product:** `pim_products.stock_source` and `stock_vendor` hold the NAMES. Renaming a source or vendor rewrites its products in the same transaction. A vendor needs a source; clearing the source clears the vendor.
+- **Picker:** Source lists every source (0 where empty). Choosing one shows a **Vendor** picker (its vendors with counts, and "No vendor"). Counts in the Vendor picker are totals for the source, not narrowed by other filters.
+- **Assigning** (`pim.manage`): **Set source / vendor** on the ticked rows (at most 1,000) or on everything matching the filters. The filtered form must send the count shown (`expectedCount`); a different count is refused so a changed filter never rewrites another set. A request with no filter at all is refused. A new vendor name is created under the chosen source.
+- **Deleting** a source or vendor is refused while any product uses it (a source also while it has vendors).
+- **Clear:** removes source and vendor; the next daily sync may fill the source again by its rule (it never sets a vendor).
+- **Sync:** the daily catalogue to PIM sync fills `stock_source` with `coalesce(existing, rule)`, so an assignment is never overwritten. It never sets a vendor.
+- **Not built:** a vendor column or editor inside the product drawer; vendor values from imports; per-user history of who changed what (the server log records each assignment).
+- Code: `backend/src/pim/pim-stock-sources.service.ts`, `PimStockManager.tsx`, `PimStockAssign.tsx`. Tests: `pim-stock-sources.service.spec.ts`, `pim-stock-sources.int.spec.ts`, `pim.service.filters.spec.ts`.
 
 ## Export for eBay Seller Hub (2026-12-15)
 

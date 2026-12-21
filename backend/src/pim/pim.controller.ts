@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
+  Patch,
   Post,
   Query,
   Res,
@@ -18,12 +21,15 @@ import { User } from '../auth/entities/user.entity.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import {
   PimAggregateDto,
+  PimAssignStockDto,
   PimEbayExportDto,
   PimFilterDto,
   PimSearchDto,
+  PimStockNameDto,
   PimSuggestionDecisionDto,
   PimSuggestionQueryDto,
 } from './pim.dto.js';
+import { PimStockSourcesService } from './pim-stock-sources.service.js';
 import { PimService } from './pim.service.js';
 
 /**
@@ -39,7 +45,10 @@ import { PimService } from './pim.service.js';
 @Controller('pim')
 @RequirePermissions('pim.view')
 export class PimController {
-  constructor(private readonly pim: PimService) {}
+  constructor(
+    private readonly pim: PimService,
+    private readonly stock: PimStockSourcesService,
+  ) {}
 
   @Get('overview')
   @ApiOperation({
@@ -147,6 +156,72 @@ export class PimController {
   })
   aggregate(@Query() dto: PimAggregateDto) {
     return this.pim.aggregate(dto);
+  }
+
+  @Get('stock-sources')
+  @ApiOperation({
+    summary:
+      'Every stock source with its vendors and product counts (0 where empty)',
+  })
+  stockSources() {
+    return this.stock.list();
+  }
+
+  @Post('stock-sources')
+  @RequirePermissions('pim.view', 'pim.manage')
+  createStockSource(@Body() dto: PimStockNameDto) {
+    return this.stock.createSource(dto.name);
+  }
+
+  @Patch('stock-sources/:id')
+  @RequirePermissions('pim.view', 'pim.manage')
+  renameStockSource(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PimStockNameDto,
+  ) {
+    return this.stock.renameSource(id, dto.name);
+  }
+
+  @Delete('stock-sources/:id')
+  @RequirePermissions('pim.view', 'pim.manage')
+  deleteStockSource(@Param('id', ParseIntPipe) id: number) {
+    return this.stock.deleteSource(id);
+  }
+
+  @Post('stock-sources/:id/vendors')
+  @RequirePermissions('pim.view', 'pim.manage')
+  createStockVendor(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PimStockNameDto,
+  ) {
+    return this.stock.createVendor(id, dto.name);
+  }
+
+  @Patch('stock-vendors/:id')
+  @RequirePermissions('pim.view', 'pim.manage')
+  renameStockVendor(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PimStockNameDto,
+  ) {
+    return this.stock.renameVendor(id, dto.name);
+  }
+
+  @Delete('stock-vendors/:id')
+  @RequirePermissions('pim.view', 'pim.manage')
+  deleteStockVendor(@Param('id', ParseIntPipe) id: number) {
+    return this.stock.deleteVendor(id);
+  }
+
+  @Post('products/stock-source')
+  @HttpCode(200)
+  @RequirePermissions('pim.view', 'pim.manage')
+  @Throttle({ medium: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Set the stock source and vendor of ticked products (ids) or of everything matching filters (with expectedCount)',
+  })
+  assignStock(@Body() dto: PimAssignStockDto) {
+    return this.stock.assign(dto);
   }
 
   @Get('suggestions')

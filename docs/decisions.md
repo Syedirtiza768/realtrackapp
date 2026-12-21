@@ -13,6 +13,12 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 - Stock sources and vendors are table data; products hold the name
+
+- **Decision:** the Source picker's sources and the vendors under each come from tables (`pim_stock_sources`, `pim_stock_vendors`) that staff edit in the app. Products keep the NAME in `stock_source` / `stock_vendor`, as before. The five original sources (now including Used vendor) are locked against rename and delete.
+- **Why:** the owner asked to assign and update sources and vendors in the PIM and to create further sources and splits. A code list needed a release for each new source. The names stay on the product so the 125,000 existing rows, the daily sync (`coalesce(existing, rule)`) and every filter keep working without a data migration; a rename rewrites the products in one transaction. Locked names, because the sync writes them and a renamed built-in would be re-created beside it.
+- **Not done:** filling vendors by rule (FEBEST, Superior, ...). Staff can do it in one step: filter by brand, then Set source / vendor on all matching.
+
 ## 2026-12-21 — A store's price rule is applied in the listing builder; only store-set prices are sent to live listings
 
 - **What:** the store price rule is applied by `ListingBuilderService`, after the marketplace conversion and only when no price was typed for the store. Sending a price to live listings is limited to parts whose store price was typed or set by the rule.
