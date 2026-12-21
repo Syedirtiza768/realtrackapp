@@ -8,6 +8,8 @@ export interface TeamSummary {
   color: string;
   active: boolean;
   memberCount: number;
+  /** Stores the team runs; members can use them. */
+  stores?: Array<{ id: string; name: string }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +48,10 @@ export async function getTeamMembers(id: string): Promise<string[]> {
 
 export async function setTeamMembers(id: string, userIds: string[]): Promise<void> {
   await authPut(`${API}/teams/${id}/members`, { userIds });
+}
+
+export async function setTeamStores(id: string, storeIds: string[]): Promise<void> {
+  await authPut(`${API}/teams/${id}/stores`, { storeIds });
 }
 
 export const PIPELINE_CONDITIONS = ['Used', 'New', 'Refurbished'] as const;

@@ -1,4 +1,4 @@
-import { Download, MoreHorizontal, Pencil, Send, Truck, X } from 'lucide-react';
+import { Download, ListPlus, MoreHorizontal, Pencil, Send, Truck, X } from 'lucide-react';
 
 interface Props {
   count: number;
@@ -7,6 +7,8 @@ interface Props {
   onExport: () => void;
   /** Price / category / status edit; omitted when the user lacks listings.update. */
   onBulkEdit?: () => void;
+  /** Add to a store's list; omitted when the user lacks pim.claim. */
+  onAddToStoreList?: () => void;
   onMore?: () => void;
   onClear: () => void;
 }
@@ -17,6 +19,7 @@ export default function CatalogBulkBar({
   onEditPolicies,
   onExport,
   onBulkEdit,
+  onAddToStoreList,
   onMore,
   onClear,
 }: Props) {
@@ -35,6 +38,15 @@ export default function CatalogBulkBar({
         >
           <Send size={12} /> Publish
         </button>
+        {onAddToStoreList && (
+          <button
+            type="button"
+            onClick={onAddToStoreList}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <ListPlus size={12} /> Add to store list
+          </button>
+        )}
         <button
           type="button"
           onClick={onEditPolicies}

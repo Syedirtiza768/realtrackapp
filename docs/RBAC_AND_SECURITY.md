@@ -438,6 +438,14 @@ Security notes: the Anthropic key is read from the backend environment only (com
 model. Photos go to Anthropic as base64 from the private S3 bucket and are never made public. The
 model's description HTML is sanitised to a small tag list before it is stored.
 
+## Team stores and store lists (2026-12-21)
+
+- `StoreAccessService` counts a person's own `user_store_assignments` plus `operate` on the stores of every active team they belong to (`team_stores`); the higher level wins. `store_access_all` still means every store.
+- `PUT /api/teams/:id/stores`, `PUT /api/teams/:id/members` and reactivating a team need `teams.manage` and `admin` access to the stores concerned, because they give people store access.
+- `pim.claim` now means "Pick parts from PIM into store lists". Sidebar module `my-store` became `store-lists`.
+- The publish guard no longer sends people limited to assigned stores to My Store; they may publish auto parts to the stores they operate.
+- Details: [docs/product/store-lists.md](product/store-lists.md).
+
 ## Virtual stores and store access on publish (2026-12-15)
 
 - New permissions: `pim.claim` (READ_WRITE roles + listing_user + supervisor), `virtual_store.view_all` and `virtual_store.manage` (MANAGER_UP + supervisor). Sidebar module `my-store` → `pim.claim`.

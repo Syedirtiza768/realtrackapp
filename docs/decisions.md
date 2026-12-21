@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — Store lists reserve nothing; a team's stores give real store access
+
+- **What:** a store list is a set of parts per eBay store. The same part can be in many lists (owner's decision). `team_stores` rows count as `operate` access in `StoreAccessService`, so they apply to publishing, listings, orders and dashboards too.
+- **Why:**
+  - 43,989 of 50,924 auto parts have one unit, and 29,629 of those are already live in two or more stores. My Store's exclusive units contradicted that and had no users.
+  - One access rule in one place keeps the list, the Publish dialog and the API in agreement. Copying team stores into `user_store_assignments` would have left stale rows when someone leaves a team.
+- **Consequence:** adding someone to a team that has stores grants access, so it needs admin access to those stores.
+- **Kept:** the permission key `pim.claim`, so customised production roles need no grant.
+
 ## 2026-12-21 — Google Drive sync signs in as a service account and never deletes
 
 - **What:** the Image Drive sync reads the studio's Drive folder as a Google service account with read-only access, and only adds photos.

@@ -6,8 +6,8 @@ import { fetchWithAuth } from '../../../lib/authApi';
 import { PrimaryButton, btn } from '../../stock/stockUi';
 import PimProductReview from './PimProductReview';
 import PimReconciliation from './PimReconciliation';
-import AddToStoreDrawer from '../../virtual-stores/AddToStoreDrawer';
-import { virtualStoreApi, type Availability } from '../../virtual-stores/virtualStoreApi';
+import AddToStoreListDrawer from '../../store-lists/AddToStoreListDrawer';
+import { storeListApi, type ProductStoreLists, type StoreListPick } from '../../store-lists/storeListApi';
 import { ENGINE_CONDITIONS, PART_CLASSES, PRODUCTION, REVIEW, SOURCES, pimRead, type PimProduct, type ProductionCount } from './pimApi';
 import { PimInput, PimSelect, cell, link, panel } from './pimUi';
 
@@ -23,9 +23,10 @@ function PimCatalog({ org }: { org: string }) {
   const [data, setData] = useState<CatalogPage | null>(null);
   const [production, setProduction] = useState<ProductionCount[]>([]);
   const [selected, setSelected] = useState<PimProduct | null>(null);
-  const [picking, setPicking] = useState<PimProduct | null>(null);
-  const [units, setUnits] = useState<Record<string, Availability>>({});
-  const [unitsTick, setUnitsTick] = useState(0);
+  const [picking, setPicking] = useState<StoreListPick | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [inLists, setInLists] = useState<Record<string, ProductStoreLists>>({});
+  const [listsTick, setListsTick] = useState(0);
   const canPick = has('pim.claim');
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -51,27 +52,36 @@ function PimCatalog({ org }: { org: string }) {
     return () => controller.abort();
   }, [tab, org, filters, offset, reload]);
 
-  // Units held in personal virtual stores for the rows on screen.
+  // Which store lists the parts on screen are in.
   useEffect(() => {
     const ids = tab === 'catalog' ? data?.items.map((item) => item.id) ?? [] : [];
     if (!ids.length) return;
     const controller = new AbortController();
-    virtualStoreApi.availability(org, ids, controller.signal)
+    storeListApi.products(org, ids, controller.signal)
       .then(({ items }) => {
-        if (!controller.signal.aborted) setUnits(Object.fromEntries(items.map((row) => [row.catalogProductId, row])));
+        if (!controller.signal.aborted) setInLists(Object.fromEntries(items.map((row) => [row.catalogProductId, row])));
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [tab, org, data, unitsTick]);
+  }, [tab, org, data, listsTick]);
+
+  useEffect(() => { setChecked(new Set()); }, [data]);
+  const toggle = (id: string) => setChecked((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const set = (name: string, value: string) => setInputs((current) => ({ ...current, [name]: value }));
   function search(event: FormEvent) {
     event.preventDefault();
+    setLoading(true); // hide the old results and their count at once
     setFilters({ ...inputs });
     setOffset(0);
   }
   function preset(next: Record<string, string>) {
     setInputs(next);
+    setLoading(true);
     setFilters(next);
     setOffset(0);
     setTab('catalog');
@@ -82,7 +92,7 @@ function PimCatalog({ org }: { org: string }) {
       <h2 className="text-2xl font-bold">Review &amp; stock</h2>
       <div className="flex flex-wrap gap-4 text-sm">
         {has('catalog.import') && <Link className={link} to="/auto-parts/catalog/import">Import stock sheet</Link>}
-        {canPick && <Link className={link} to={{ pathname: '/auto-parts/my-store', search: new URLSearchParams({ organizationId: org }).toString() }}>My Store</Link>}
+        {canPick && <Link className={link} to="/auto-parts/store-lists">Store lists</Link>}
         {has('pim.stock.lookup') && <Link className={link} to={{ pathname: '/auto-parts/pim-stock', search: new URLSearchParams({ organizationId: org }).toString() }}>Part lookup</Link>}
         <Link className={link} to="/auto-parts/catalog">Catalog</Link>
       </div>
@@ -131,7 +141,13 @@ function PimCatalog({ org }: { org: string }) {
       <section className={`${panel} space-y-2`} aria-busy={loading}>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         {loading ? <p role="status" className="text-sm">Loading PIM products…</p> : !error && data && <>
-          <p className="text-sm text-slate-500">{data.total.toLocaleString()} matching parts</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-slate-500">{data.total.toLocaleString()} matching parts</p>
+            {canPick && checked.size > 0 && <PrimaryButton onClick={() => setPicking({ kind: 'products', ids: [...checked] })}>
+              Add {checked.size} to store list</PrimaryButton>}
+            {canPick && data.total > data.items.length && Object.values(filters).some(Boolean) && <button type="button" className={btn}
+              onClick={() => setPicking({ kind: 'filter', filter: filters, total: data.total })}>Add all {data.total.toLocaleString()} matching</button>}
+          </div>
           {data.total === 0 && (
             Object.values(filters).some(Boolean) ? (
               <button type="button" className={btn} onClick={() => preset({})}>Clear filters</button>
@@ -141,8 +157,13 @@ function PimCatalog({ org }: { org: string }) {
           )}
           {data.total > 0 && <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-sm">
-              <thead><tr>{['Part', 'Stock source', 'Production', 'Stocked on', 'Condition / review', 'Price', 'Units', ''].map((heading) => <th scope="col" key={heading} className={cell}>{heading}</th>)}</tr></thead>
+              <thead><tr>
+                {canPick && <th scope="col" className={cell}><input type="checkbox" aria-label="Select all on this page"
+                  checked={data.items.every((item) => checked.has(item.id))}
+                  onChange={(e) => setChecked(e.target.checked ? new Set(data.items.map((item) => item.id)) : new Set())} /></th>}
+                {['Part', 'Stock source', 'Production', 'Stocked on', 'Condition / review', 'Price', 'Stock', 'Store lists', ''].map((heading) => <th scope="col" key={heading} className={cell}>{heading}</th>)}</tr></thead>
               <tbody>{data.items.map((item) => <tr key={item.id} className="border-t border-slate-200 dark:border-slate-700">
+                {canPick && <td className={cell}><input type="checkbox" aria-label={`Select ${item.sku ?? item.title}`} checked={checked.has(item.id)} onChange={() => toggle(item.id)} /></td>}
                 <td className={cell}>
                   <Link className={link} to={`/auto-parts/catalog/products/${item.id}`}>{item.title}</Link>
                   <div className="text-xs text-slate-500">{[item.sku, item.mpn, item.partType].filter(Boolean).join(' · ')}</div>
@@ -158,22 +179,18 @@ function PimCatalog({ org }: { org: string }) {
                   <span>{REVIEW[item.pimReviewState]}</span>
                 </td>
                 <td className={cell}>{item.price == null ? '—' : Number(item.price).toFixed(2)}</td>
+                <td className={cell}>{inLists[item.id]?.quantity ?? '—'}</td>
                 <td className={cell}>
-                  {units[item.id] ? <>
-                    <div className="whitespace-nowrap">{units[item.id].available} free of {units[item.id].quantity}</div>
-                    {units[item.id].blocked && <div className="max-w-48 text-xs text-amber-700 dark:text-amber-300">{units[item.id].blocked}</div>}
-                    {units[item.id].mine > 0 && <div className="text-xs text-emerald-700 dark:text-emerald-300">You hold {units[item.id].mine}</div>}
-                    {units[item.id].held - units[item.id].mine > 0 && <div className="text-xs text-slate-500"
-                      title={units[item.id].holders.map((h) => `${h.name}: ${h.qty}`).join(', ')}>
-                      {units[item.id].held - units[item.id].mine} in other stores</div>}
-                  </> : '—'}
+                  {inLists[item.id]?.blocked && <div className="max-w-48 text-xs text-amber-700 dark:text-amber-300">{inLists[item.id].blocked}</div>}
+                  {inLists[item.id]?.stores.slice(0, 3).map((s) => <div key={s.storeId} className="whitespace-nowrap text-xs">{s.storeName}{s.live && <span className="text-emerald-700 dark:text-emerald-300"> · live</span>}</div>)}
+                  {(inLists[item.id]?.stores.length ?? 0) > 3 && <div className="text-xs text-slate-500" title={inLists[item.id].stores.map((s) => s.storeName).join(', ')}>
+                    and {inLists[item.id].stores.length - 3} more</div>}
                 </td>
                 <td className={cell}>
                   <div className="flex flex-wrap gap-2">
                     <button className={btn} type="button" onClick={() => setSelected(item)}>Review</button>
-                    {canPick && <button className={btn} type="button" disabled={!units[item.id]?.available || !!units[item.id]?.blocked}
-                      title={units[item.id]?.blocked ?? (units[item.id]?.available ? undefined : 'No free units')}
-                      onClick={() => setPicking(item)}>Add to my store</button>}
+                    {canPick && <button className={btn} type="button" disabled={!!inLists[item.id]?.blocked} title={inLists[item.id]?.blocked ?? undefined}
+                      onClick={() => setPicking({ kind: 'products', ids: [item.id] })}>Add to list</button>}
                   </div>
                 </td>
               </tr>)}</tbody>
@@ -201,8 +218,8 @@ function PimCatalog({ org }: { org: string }) {
       </>}
     </section>}
     {tab === 'reconciliation' && has('published_listings.view') && <PimReconciliation org={org} />}
-    {picking && <AddToStoreDrawer org={org} product={picking} availability={units[picking.id]}
-      onClose={() => setPicking(null)} onDone={() => setUnitsTick((value) => value + 1)} />}
+    {picking && <AddToStoreListDrawer org={org} pick={picking}
+      onClose={() => setPicking(null)} onDone={() => { setChecked(new Set()); setListsTick((value) => value + 1); }} />}
     {selected && <PimProductReview key={selected.id} org={org} item={selected} onClose={() => setSelected(null)}
       onSaved={() => { setSelected(null); setReload((value) => value + 1); }} />}
   </main>;

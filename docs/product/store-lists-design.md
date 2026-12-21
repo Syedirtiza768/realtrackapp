@@ -1,6 +1,6 @@
 # Store lists: teams pick from PIM, price, enrich, template and publish
 
-**Status:** proposed 2026-12-21, not built. Auto Parts first. Replaces "My Store" ([virtual-stores.md](virtual-stores.md)), which had 0 items on production on 2026-12-21.
+**Status:** agreed 2026-12-21 (shared stock: yes). Release 1 is built; see [store-lists.md](store-lists.md). Releases 2 to 6 are not. Auto Parts first. Replaces "My Store" ([virtual-stores.md](virtual-stores.md)), which had 0 items on production on 2026-12-21.
 
 ## The request (owner, 2026-12-21)
 
@@ -40,7 +40,7 @@ Several teams run several eBay stores from one shared PIM. Each team chooses ite
 ### Lists and access
 - A list belongs to a **store**, not to a person. Everyone on the store's team sees the same list. Each row shows who added it.
 - A team is given one or more stores. Its members get those stores through the team; assigning a store to one person still works.
-- Before launch, team members are switched from "all stores" to their team's stores. Managers and admins keep all stores. Each name is confirmed with the owner.
+- Before teams are really separated, their members are switched from "all stores" to their team's stores (not done by the release). Managers and admins keep all stores. Each name is confirmed with the owner.
 - When a part is already live or listed by another store, PIM shows the store's name. It is a notice, not a block.
 - Removing a part from a list is allowed only when it isn't live there, or after its listing is ended with a confirmation.
 - Parts already live in a store are added to its list as Live, so the list is complete from day one.
@@ -118,8 +118,8 @@ Each step is released on its own.
 5. MCP tools for store lists.
 6. Manager overview, then removal of My Store.
 
-## Decision needed before step 1
+## Decision taken (owner, 2026-12-21)
 
-- **Can the same part be in several stores' lists?** Proposed: yes, with shared stock. The alternative is one store per part; that would conflict with the 29,629 single-unit parts already live in two or more stores.
+- **The same part can be in several stores' lists, with shared stock.** One store per part would have conflicted with the 29,629 single-unit parts already live in two or more stores.
 
 The other rules above are defaults the owner can change at any step.

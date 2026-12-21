@@ -94,7 +94,7 @@ treat the older one as a historical snapshot rather than current truth:
 - MotoArk lifecycle (deployed 2026-11-03): [[architecture/MOTOARK_ORDER_LIFECYCLE|order-event API, stock/return semantics, committed quantity cursors, and production status]]
 - MotoArk production release: [[operations/MOTOARK_RELEASE_2026-11-02|backup, migrations, API verification, and rollback record]]
 - PrimeMotive US reconciliation (2026-11-05): [[operations/PRIMEMOTIVE_US_RECONCILIATION_2026-11-05|committed source reconciliation, current eBay evidence, verified backup, and remaining stock/sync gates]]
-- Proposed (2026-12-21): [[product/store-lists-design|store lists: teams pick from PIM, price, enrich, template and publish per store]]
+- [[product/store-lists|Store lists]] (2026-12-21): the parts each eBay store's team picked from PIM; [[product/store-lists-design|design and remaining releases]]
 - Ops: [[operations/SETUP|operations/SETUP.md]], [[operations/TESTING|operations/TESTING.md]],
   [[operations/FASHION_CATALOG_IMAGE_CLEANUP_2026-11-09|Fashion catalog image-missing cleanup (2026-11-09)]],
   [[operations/TROUBLESHOOTING|operations/TROUBLESHOOTING.md]], [[operations/api-users|operations/api-users.md]],

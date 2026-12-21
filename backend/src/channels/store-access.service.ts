@@ -1,12 +1,45 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { User } from '../auth/entities/user.entity.js';
 import { Store } from './entities/store.entity.js';
 import {
   UserStoreAssignment,
   type StoreAccessLevel,
 } from './entities/user-store-assignment.entity.js';
+
+const LEVEL_RANK: Record<StoreAccessLevel, number> = {
+  view: 0,
+  operate: 1,
+  admin: 2,
+};
+
+/**
+ * A person's access level per store: their own assignments plus `operate` on
+ * the stores of every active team they belong to (team_stores), whichever is
+ * higher. Does not look at users.store_access_all.
+ */
+export async function effectiveStoreLevels(
+  db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  userId: string,
+): Promise<Map<string, StoreAccessLevel>> {
+  const rows = (await db.query(
+    `SELECT store_id, access_level FROM user_store_assignments WHERE user_id = $1
+     UNION ALL
+     SELECT ts.store_id, 'operate' FROM team_stores ts
+       JOIN teams t ON t.id = ts.team_id AND t.active
+       JOIN team_members tm ON tm.team_id = t.id
+      WHERE tm.user_id = $1`,
+    [userId],
+  )) as Array<{ store_id: string; access_level: StoreAccessLevel }>;
+  const levels = new Map<string, StoreAccessLevel>();
+  for (const row of rows) {
+    const current = levels.get(row.store_id);
+    if (!current || LEVEL_RANK[row.access_level] > LEVEL_RANK[current])
+      levels.set(row.store_id, row.access_level);
+  }
+  return levels;
+}
 
 @Injectable()
 export class StoreAccessService {
@@ -27,11 +60,11 @@ export class StoreAccessService {
       return new Set(all.map((s) => s.id));
     }
 
-    const assignments = await this.assignmentRepo.find({
-      where: { userId: user.id },
-      select: ['storeId'],
-    });
-    return new Set(assignments.map((a) => a.storeId));
+    return new Set((await this.levels(user.id)).keys());
+  }
+
+  private levels(userId: string) {
+    return effectiveStoreLevels(this.assignmentRepo.manager, userId);
   }
 
   /**
@@ -46,20 +79,11 @@ export class StoreAccessService {
       return new Set(all.map((s) => s.id));
     }
 
-    const levelRank: Record<StoreAccessLevel, number> = {
-      view: 0,
-      operate: 1,
-      admin: 2,
-    };
-    const minRank = levelRank[minLevel];
-
-    const assignments = await this.assignmentRepo.find({
-      where: { userId: user.id },
-    });
+    const levels = await this.levels(user.id);
     return new Set(
-      assignments
-        .filter((a) => levelRank[a.accessLevel] >= minRank)
-        .map((a) => a.storeId),
+      [...levels]
+        .filter(([, level]) => LEVEL_RANK[level] >= LEVEL_RANK[minLevel])
+        .map(([storeId]) => storeId),
     );
   }
 
@@ -74,23 +98,15 @@ export class StoreAccessService {
   ): Promise<void> {
     if (user.storeAccessAll) return;
 
-    const assignment = await this.assignmentRepo.findOne({
-      where: { userId: user.id, storeId },
-    });
-    if (!assignment) {
+    const level = (await this.levels(user.id)).get(storeId);
+    if (!level) {
       throw new ForbiddenException(
         `You do not have access to store ${storeId}`,
       );
     }
-
-    const levelRank: Record<StoreAccessLevel, number> = {
-      view: 0,
-      operate: 1,
-      admin: 2,
-    };
-    if (levelRank[assignment.accessLevel] < levelRank[minLevel]) {
+    if (LEVEL_RANK[level] < LEVEL_RANK[minLevel]) {
       throw new ForbiddenException(
-        `Insufficient access level for store ${storeId}. Required: ${minLevel}, have: ${assignment.accessLevel}`,
+        `Insufficient access level for store ${storeId}. Required: ${minLevel}, have: ${level}`,
       );
     }
   }

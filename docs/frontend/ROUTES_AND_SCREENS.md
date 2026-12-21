@@ -240,7 +240,7 @@ job processes every direct folder (unless explicitly skipped) and requires the s
 |---|---|
 | (no heading) | Dashboard, Store performance |
 | Products | **Catalog** (tabs Catalog / Workbench / VIN lookup), **Add products**, **Product data** (tabs Quality & readiness / Review & stock / Motors readiness) |
-| Selling | Published Listings, My Store, Orders |
+| Selling | Published Listings, Store lists, Orders |
 | Warehouse | **Stock** (tabs Warehouse stock / Part lookup) |
 | Tools (collapsible) | Image Drive, eBay Preview |
 | Assistants | WhatsApp assistant, AI approvals |

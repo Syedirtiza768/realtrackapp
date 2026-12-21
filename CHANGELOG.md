@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-21 — Store lists: each eBay store's team picks its parts from PIM (release 1; not deployed yet)
+
+- **New page** Selling → Store lists (`/auto-parts/store-lists`): one list per eBay store with stage counts, search, "Bring in live listings" and Remove. It replaces My Store (`/auto-parts/my-store` redirects).
+- **Picking:** "Add to store list" in the Catalog's bulk bar and in Product data → Review & stock (one part, ticked parts, or everything a filter matches, up to 5,000). The same part can be in several lists; stock is shared.
+- **Teams own stores:** Settings → Teams has a Stores button. Members of the team get `operate` access to those stores across the app (`StoreAccessService`, MCP profile included). Changing a team's stores or people needs admin access to the stores.
+- **Publish rule relaxed:** people limited to assigned stores may publish auto parts from the Catalog to those stores; they no longer have to use My Store.
+- **Database:** migrations `1794300000000-CreateStoreLists` (`team_stores`, `store_list_items`, `store_list_events`) and `1794300000001-PublishedListingsStoreSkuIndex`.
+- **Tests:** `store-lists.int.spec.ts` (11 cases on PostgreSQL).
+- Rules and API: `docs/product/store-lists.md`.
+
 ## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
 
 - **New:** every 10 minutes, new photos in part-number folders of the studio's Google Drive folder are copied into Image Drive and handled like a folder upload (part link, thumbnails, auto-attach). Add-only and read-only on Google's side. Rules and set-up: `docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md`.

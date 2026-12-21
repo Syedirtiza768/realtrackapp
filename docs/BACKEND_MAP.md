@@ -585,6 +585,10 @@ Applied in order in `app.module.ts`:
 
 `backend/src/wati-assistant/`: `WatiWebhookController` (public webhook), `WatiAdminController` (`/api/wati/*`), `WatiConversationService` (ingest, reply, handoff, sweep), `WatiAssistantService` (Claude tool loop), `WatiAccountsService` (accounts, encrypted credentials, webhook secrets), `WatiClient` (stateless WATI HTTP per connection), `WatiInboundProcessor` (queue `wati-inbound`), `WatiSweeperService` (cron, leader). Imports `AnthropicModule`, `PartsSearchModule`, `SchedulerModule`. See [architecture/WATI_ASSISTANT.md](architecture/WATI_ASSISTANT.md).
 
+## Store lists module (2026-12-21)
+
+`backend/src/store-lists/`: controller `/api/store-lists`; `StoreListsService` lists, adds and removes parts, copies eBay's state onto items (`refreshLive`) and brings in live parts (`syncStore`, cron `store-lists-sync` 04:25 UTC under the scheduler leader lock). It reuses `PimService.filteredProducts` for "add everything that matches". Team stores are in `backend/src/teams/`; access is resolved by `effectiveStoreLevels` in `channels/store-access.service.ts`.
+
 ## Virtual stores module (2026-12-15)
 
 `backend/src/virtual-stores/`:

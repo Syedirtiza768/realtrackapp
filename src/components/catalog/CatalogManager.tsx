@@ -24,6 +24,8 @@ import PublishProgressPanel, { type PublishJob } from './PublishProgressPanel';
 import PartsBazar360BulkPublish from '../channels/PartsBazar360BulkPublish';
 import ExportTemplatesModal from './ExportTemplatesModal';
 import BulkPolicyEditModal from './BulkPolicyEditModal';
+import AddToStoreListDrawer from '../store-lists/AddToStoreListDrawer';
+import { useAutoPartsWorkspace } from '../store-lists/storeListApi';
 import CatalogFilterBar from './CatalogFilterBar';
 import CatalogBulkBar from './CatalogBulkBar';
 import CatalogBulkEditPanel, { type BulkEditKind, type BulkEditRequest } from './CatalogBulkEditPanel';
@@ -244,6 +246,8 @@ export default function CatalogManager() {
   const [bulkPublishOpen, setBulkPublishOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [storeListOpen, setStoreListOpen] = useState(false);
+  const storeListOrg = useAutoPartsWorkspace();
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -852,6 +856,7 @@ export default function CatalogManager() {
           onEditPolicies={handleBulkPolicyEdit}
           onExport={handleExportTemplates}
           onBulkEdit={canUpdateListings ? () => { setBulkEditResult(null); setBulkEditKind((k) => k ?? 'price'); } : undefined}
+          onAddToStoreList={has('pim.claim') && storeListOrg ? () => setStoreListOpen(true) : undefined}
           onMore={() => setMoreMenuOpen((v) => !v)}
           onClear={() => {
             setSelectedIds(new Set());
@@ -1057,6 +1062,15 @@ export default function CatalogManager() {
       />
 
       {/* Export templates modal */}
+      {storeListOpen && storeListOrg && (
+        <AddToStoreListDrawer
+          org={storeListOrg}
+          pick={{ kind: 'listings', ids: Array.from(selectedIds) }}
+          onClose={() => setStoreListOpen(false)}
+          onDone={() => undefined}
+        />
+      )}
+
       <ExportTemplatesModal
         open={exportModalOpen}
         listingIds={Array.from(selectedIds)}
