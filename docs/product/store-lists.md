@@ -20,6 +20,7 @@ Several teams run several eBay stores from one PIM. Each team chooses the parts 
 8. **Live parts, and parts being published, can't be removed.** End the listing first. Other parts can be removed at any time; they stay in the catalogue.
 9. **Parts already live are brought in.** Every night at 04:25 UTC, and on demand with "Bring in live listings", catalogue parts with an active listing in the store are added and marked "Already on eBay".
 10. **Auto parts only.** Stores owned by another vertical (`stores.vertical_config`) have no list.
+11. **One part number once per store (owner, 2026-12-21).** Adding a part is skipped when the store's list already holds another catalogue row with the same normalised manufacturer part number (7 characters or more), under any SKU. Parts picked together are cut the same way: the first stays. The result names each skipped SKU and the one it matched (`samePart`). Other stores are unaffected. Lists made before this rule were not changed: on 2026-12-21 prod had 14,096 rows sharing a part number with another row of the same store.
 
 ## Where "live" comes from
 

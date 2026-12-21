@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Store lists: one part number once per store
+
+- Adding parts to a store list from PIM or the Catalog skips a part whose part number the store's list already holds under another SKU, and cuts the same way among parts picked together. The drawer says which SKU matched. Several stores can still be ticked; each store is checked on its own.
+- Existing lists are not changed (14,096 such rows on prod).
+- Code: `store-lists.service.ts` `add()`, `same-part.util.ts`; tests in `same-part.util.spec.ts` and `store-lists.int.spec.ts`.
+
 ## 2026-12-21 — Listings from photos: "Continental GT" finds its vehicle-list rows
 
 - A title or Claude naming a model with a trim word behind it ("Bentley Continental GT") got no fitment rows, because eBay's vehicle list has the model "Continental" and keeps GT as a trim. `listedSpelling` now drops trailing trim words (gt, gts, gtc, gti, gtd, gte, speed, s, v8, w12, azure, mulliner), one at a time, only when what is left is a model the list has. A listed model is never cut ("Mustang GT"), and nothing else changes name.
