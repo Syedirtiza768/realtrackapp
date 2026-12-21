@@ -122,27 +122,44 @@ const median = (values: number[]) => {
 export function choosePrice(
   market: MarketListing[],
   comparableIds: string[],
+  partNumber: string | null = null,
 ): { price: number; basis: string } {
+  const sellers = (wanted: (listing: MarketListing) => boolean) => {
+    const lowest = new Map<string, number>();
+    for (const listing of market) {
+      if (!(listing.price > 0) || /new/i.test(listing.condition)) continue;
+      if (!wanted(listing)) continue;
+      const { seller, price } = listing;
+      lowest.set(seller, Math.min(lowest.get(seller) ?? Infinity, price));
+    }
+    return [...lowest.values()];
+  };
   const chosen = new Set(comparableIds);
-  const perSeller = new Map<string, number>();
-  for (const listing of market) {
-    if (!chosen.has(listing.id) || !(listing.price > 0)) continue;
-    if (/new/i.test(listing.condition)) continue;
-    perSeller.set(
-      listing.seller,
-      Math.min(perSeller.get(listing.seller) ?? Infinity, listing.price),
+  let prices = sellers((l) => chosen.has(l.id));
+  if (prices.length < MIN_COMPARABLE_SELLERS) {
+    // Too few picked: other used listings that show this number count as well.
+    prices = sellers(
+      (l) =>
+        chosen.has(l.id) ||
+        (titleNames(l.title, [partNumber]) &&
+          !/\b(sets?|pairs?|lot|kit|broken|damaged|parts only|core)\b/i.test(
+            l.title,
+          )),
     );
   }
-  if (perSeller.size >= MIN_COMPARABLE_SELLERS) {
-    const price = Math.floor(median([...perSeller.values()])) + 0.99;
-    if (price > HOUSE_PRICE) {
-      return {
-        price,
-        basis: `median of ${perSeller.size} sellers of the same used part on eBay`,
-      };
-    }
-  }
-  return { price: HOUSE_PRICE, basis: 'house price' };
+  const enough = prices.length >= MIN_COMPARABLE_SELLERS;
+  // One or two sellers are thin evidence, so take the lower of them, but do
+  // not give a $270 amplifier away at the house price.
+  const price = prices.length
+    ? Math.floor(enough ? median(prices) : Math.min(...prices)) + 0.99
+    : 0;
+  if (price <= HOUSE_PRICE) return { price: HOUSE_PRICE, basis: 'house price' };
+  return {
+    price,
+    basis: enough
+      ? `median of ${prices.length} sellers of the same used part on eBay`
+      : `lowest of ${prices.length} seller(s) of the same used part on eBay`,
+  };
 }
 
 /** The category most of the comparable listings are in; the generic one says nothing. */
