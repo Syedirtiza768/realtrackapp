@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buyerText, cleanSku, numbersFromCodes, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+import { buyerText, cleanSku, isTwinNumber, numbersFromCodes, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -62,4 +62,16 @@ test('understands how Claude ends', () => {
   assert.equal(readClaudeOutput(line({ is_error: true, result: 'Failed to authenticate: OAuth session expired' })).kind, 'signed_out');
   assert.equal(readClaudeOutput(line({ is_error: true, result: "You've hit your limit" })).kind, 'limit');
   assert.equal(readClaudeOutput('garbage').kind, 'answer');
+});
+
+test('leaves out the number of the part for the other side', () => {
+  assert.ok(isTwinNumber('8R0827279', '8R0827280'));
+  assert.ok(isTwinNumber('8K0 867 239 C', '8K0867240C'));
+  assert.ok(isTwinNumber('A2047600834', 'A2047600934') === false);
+  assert.ok(!isTwinNumber('31357757AA', '31344900AA'));
+  const [tidy] = tidyItems(
+    { items: [item({ partNumber: '8R0827279', otherPartNumbers: ['8R0827280', '8R0 827 279', '10027987E'] })] },
+    { photos: [photos[0]], market: [] },
+  );
+  assert.deepEqual(tidy.otherPartNumbers, ['10027987E']);
 });
