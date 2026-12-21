@@ -600,6 +600,50 @@ describe('EbayPublishService', () => {
       expect(itemArg.availability.shipToLocationAvailability.quantity).toBe(0);
     });
 
+    it("adds a published listing to Omni's copy of eBay, and a failed one not", async () => {
+      const store = {
+        id: 'store-1',
+        storeName: 'My Store',
+        ebayMarketplaceId: 'EBAY_US',
+      };
+      const account = { id: 'acc-1', organizationId: 'org-1' };
+      storeRepo.findOneBy = jest.fn().mockResolvedValue(store);
+      connectedAccountRepo.findOne = jest.fn().mockResolvedValue(account);
+      listingRepo.findOne = jest.fn().mockResolvedValue(null);
+      channelRepo.findOne = jest.fn().mockResolvedValue(null);
+      ebayMedia.hostImages = jest
+        .fn()
+        .mockResolvedValue(['https://i.ebayimg.com/hosted.jpg']);
+      const record = jest.fn().mockResolvedValue(undefined);
+      const inner = svc as any;
+      inner.publishedCopy = { record };
+      inner.resolvePublishMarketplaceId = () => 'EBAY_US';
+      inner.categoryRequiresCompatibility = () => Promise.resolve(false);
+      inner.shouldUseTradingApi = () => true;
+      inner.enrichPoliciesFromMarketplace = (_a: unknown, _s: unknown, r: unknown) =>
+        Promise.resolve(r);
+      const done = { storeId: 'store-1', storeName: 'My Store' };
+      inner.publishViaTradingApi = jest
+        .fn()
+        .mockResolvedValueOnce({ ...done, success: true, listingId: '306', effectiveSku: 'SKU-001' })
+        .mockResolvedValueOnce({ ...done, success: false, error: 'Refused' });
+
+      expect((await svc.publish(validRequest()))[0].success).toBe(true);
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(record).toHaveBeenCalledWith(
+        store,
+        account,
+        expect.objectContaining({
+          item: '306',
+          sku: 'SKU-001',
+          price: validRequest().price,
+          imageUrls: ['https://i.ebayimg.com/hosted.jpg'],
+        }),
+      );
+      expect((await svc.publish(validRequest()))[0].success).toBe(false);
+      expect(record).toHaveBeenCalledTimes(1);
+    });
+
     it('returns error when store not found', async () => {
       storeRepo.findOneBy = jest.fn().mockResolvedValue(null);
       listingRepo.findOne = jest.fn().mockResolvedValue(null);

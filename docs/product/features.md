@@ -201,9 +201,9 @@ Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM
 
 Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Parts Search (buyer prices, stock, fitment). It collects the vehicle and part, and hands buyers who are ready to order, want a price or delivery quote, need sourcing, or ask for a person to a WATI sales agent with a summary. If it cannot answer within 3 minutes, a person gets the chat. Any WATI account can be connected from `/whatsapp` (no deploy); each goes off → test numbers → everyone. See [WATI_ASSISTANT.md](../architecture/WATI_ASSISTANT.md).
 
-## Store workspace (2026-12-21, not released)
+## Store workspace (live since 2026-12-21 11:39 UTC)
 
-Opening a store shows its parts, the parts not live there yet, everything it has on eBay (edit, reprice, end, relist), its photo templates and a log of changes. Seller Hub areas still to come, and those eBay keeps to itself: [store-workspace.md](store-workspace.md).
+Opening a store shows its parts, the parts not live there yet, everything it has on eBay (edit, reprice, end, relist), its photo templates and a log of changes. Built, not released: **Orders** (send with tracking, several at once, packing slips, cancel, refund) and **Returns** (returns, cancellations, "item not received" requests, answered from the page). Seller Hub areas still to come, and those eBay keeps to itself: [store-workspace.md](store-workspace.md).
 
 ## Store lists (2026-12-21)
 

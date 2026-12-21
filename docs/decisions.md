@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — Orders and returns: a missing answer from eBay is "unknown", never "failed"
+
+- **Why:** a refund request can time out after eBay has already paid. Calling that a failure invites a second refund. Timeouts and 5xx answers are stored as `unknown`, and a new refund for the same order is refused for 5 minutes.
+- **Against paying twice:** one running action per order or return (unique index), the page sends the refund total it showed and the server refuses if eBay shows another, and eBay's own remaining amount is the limit.
+- **eBay first, then Omni.** If the read-back afterwards fails, the action still counts as done; the one-minute order poll catches up.
+- **Returns are read live and not stored.** They are few, change on eBay's side all the time, and a stale deadline is worse than a one-second wait.
+- **"Waiting for us" comes from eBay's own filter.** Every open return carries a "seller response due" date, also while the buyer has to act, so the date alone would raise false alarms.
+- **One file for the Post-Order API:** eBay switches the cancellation, inquiry and case calls off on 2027-06-30 (KNOWN_ISSUES R39).
+
 ## 2026-12-21 — A store's eBay read keeps its place in the queue job
 
 - **Why:** a large store takes hours and production is restarted many times a day. The read now stores its next page in the job's data after every page. BullMQ hands the job to the new process within about 10 minutes (the lock was 2 hours, and a second restart dropped the job).

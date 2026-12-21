@@ -105,7 +105,7 @@ Examples:
 | pipeline | `pipeline.view`, `pipeline.run`, `pipeline.manage`, `pipeline.review`, `pipeline.export` |
 | catalog | `catalog.view`, `catalog.update`, `catalog.import`, `catalog.clear`, `catalog.export`, `catalog.compliance` |
 | inventory | `inventory.view`, `inventory.enrich`, `inventory.delete` (guards no route since 2026-12-19, slice 3f-3; deletes use `listings.delete`), `inventory.adjust`, `inventory.allocate`, `inventory.reconcile` |
-| orders | `orders.view`, `orders.update`, `orders.ship`, `orders.refund`, `orders.import` |
+| orders | `orders.view`, `orders.update`, `orders.ship`, `orders.refund`, `orders.import`. In the store workspace everything that gives money back needs `orders.refund`: refunds, partial offers, cancelling, and accepting a cancellation |
 | channels | `channels.view`, `channels.connect`, `channels.publish`, `channels.sync`, `channels.manage` |
 | stores | `stores.view`, `stores.manage` |
 | ebay | `ebay.view`, `ebay.connect`, `ebay.sync`, `ebay.publish`, `ebay.manage`, `ebay.audit`, `ebay.notifications.manage` |
