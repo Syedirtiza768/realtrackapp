@@ -50,7 +50,7 @@ $action = New-ScheduledTaskAction -Execute 'wscript.exe' -WorkingDirectory $targ
   -Argument "//B `"$(Join-Path $target 'run-hidden.vbs')`" `"$node`" `"$(Join-Path $target 'worker.mjs')`""
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes $Minutes)
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
-  -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  -ExecutionTimeLimit (New-TimeSpan -Hours 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Force `
   -Description 'Turns new Omni Core photo folders into listings with Claude Code on this PC.' | Out-Null
 Write-Output "Installed in $target. Runs every $Minutes minutes while you are signed in to Windows. Log: $data\worker.log"

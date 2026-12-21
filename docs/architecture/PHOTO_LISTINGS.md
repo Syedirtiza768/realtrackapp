@@ -91,9 +91,12 @@ An existing listing's text, price and category are never changed here.
   runs in a folder that holds one job.
 - Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
   the server, and text is escaped.
-- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 1,500), 1,400
-  eBay searches a day (eBay gives the whole app 5,000, renewed at 08:00 UTC). When they are used
-  up, the queue waits for the next day.
+- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 3,000), 3,500
+  eBay searches a day (eBay gives the whole app 5,000, renewed at 08:00 UTC; a new part takes one
+  or two). When they are used up, the queue waits for the next day.
+- The runs use the owner's Claude plan, which their own work shares. Claude Code reports with every
+  run how full its limits are; at 85% of the 5-hour or 90% of the weekly limit (`planLimits`) the
+  worker takes no more folders until that limit is renewed, and the page says until when.
 - Three failed attempts mark a folder failed. A signed-out Claude or a reached limit gives
   the folder back without counting, and the page says what to do.
 
@@ -120,9 +123,16 @@ powershell -ExecutionPolicy Bypass -File tools\photo-listings-worker\install.ps1
 
 Installs to `%LOCALAPPDATA%\OmniPhotoListings` and creates the scheduled task "Omni photo
 listings". Run it again to update; `-Uninstall` removes the schedule. Settings are in
-`data\config.json` (`model`, `effort`, `aiCallsPerDay`, `parallel`), the log in
+`data\config.json` (`model`, `effort`, `aiCallsPerDay`, `parallel`, `minFreeMemory`,
+`planLimits`), the log in
 `data\worker.log`. It needs Node 22 or later and a signed-in Claude Code (`claude`), and runs
 while the user is signed in to Windows.
+
+**Pace.** Up to eight folders at a time (`parallel`); each slot takes the next folder as soon as
+its last one is done. A folder takes about 45 seconds, nearly all of it waiting for Claude (about
+230 MB of memory per run). Below 1.2 GB of free memory no further folder is started. A run lasts
+53 minutes, so the next scheduled one follows within a minute or two. On 2026-12-21 this went from about
+100 folders an hour (two at a time, in lockstep) to about 600; the Google Drive copy brings in about 440.
 
 ## Measured on 2026-12-21
 

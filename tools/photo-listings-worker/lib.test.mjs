@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, planPause, planUse, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -94,4 +94,34 @@ test('an item Claude left out goes to a person, a listed one does not', () => {
   const all = addMissing([{ sku: 'BU1-1' }], ['BU1-1', 'BU1-2', 'BU1-3'], ['BU1-3'], 'X1');
   assert.deepEqual(all.map((i) => i.sku), ['BU1-1', 'BU1-2']);
   assert.equal(all[1].confidence, 'low');
+});
+
+test('pauses before the Claude plan is full, and until the right reset', () => {
+  const now = Date.parse('2026-12-21T09:00:00Z');
+  const seconds = (iso) => Date.parse(iso) / 1000;
+  const event = (fiveHour, week, status = 'allowed') =>
+    `${JSON.stringify({
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status,
+        resetsAt: seconds('2026-12-21T11:00:00Z'),
+        unifiedWindows: {
+          five_hour: { utilization: fiveHour, resetsAt: seconds('2026-12-21T11:00:00Z') },
+          seven_day: { utilization: week, resetsAt: seconds('2026-12-25T03:00:00Z') },
+        },
+      },
+    })}\n${JSON.stringify({ type: 'result', is_error: false, structured_output: { items: [] } })}\n`;
+  const limits = { fiveHour: 0.85, week: 0.9 };
+  const until = (...args) => {
+    const paused = planPause(planUse(event(...args)), limits, now);
+    return paused && new Date(paused.until).toISOString();
+  };
+  assert.equal(until(0.4, 0.6), null);
+  assert.equal(until(0.85, 0.6), '2026-12-21T11:00:00.000Z');
+  assert.equal(until(0.9, 0.95), '2026-12-25T03:00:00.000Z');
+  assert.equal(until(0.4, 0.6, 'rejected'), '2026-12-21T11:00:00.000Z');
+  assert.match(planPause(planUse(event(0.9, 0.1)), limits, now).reason, /21 Dec 2026 11:00 UTC/);
+  // The answer is still read from the same output, and no report means no pause.
+  assert.deepEqual(readClaudeOutput(event(0.9, 0.1)), { answer: { items: [] } });
+  assert.equal(planPause(planUse('{"type":"result","is_error":false}'), limits, now), null);
 });

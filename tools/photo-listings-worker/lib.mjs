@@ -196,14 +196,57 @@ export function addMissing(items, skus, listed, partNumber) {
   ];
 }
 
-/** Read the JSON result line of `claude -p --output-format json`. */
+const jsonLines = (stdout) =>
+  stdout.split('\n').flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+
+/**
+ * How full the plan's limits are. Claude Code says so with every run
+ * (`rate_limit_event`), but the format is its own: null when it is missing.
+ */
+export function planUse(stdout) {
+  const info = jsonLines(stdout).findLast((m) => m?.type === 'rate_limit_event')?.rate_limit_info;
+  if (!info) return null;
+  const window = (name) => ({
+    used: Number(info.unifiedWindows?.[name]?.utilization) || 0,
+    resetsAt: (Number(info.unifiedWindows?.[name]?.resetsAt) || 0) * 1000,
+  });
+  return {
+    refused: info.status === 'rejected',
+    resetsAt: (Number(info.resetsAt) || 0) * 1000,
+    fiveHour: window('five_hour'),
+    week: window('seven_day'),
+  };
+}
+
+/**
+ * The plan is shared with the owner's own work in Claude, which would stop too
+ * once a limit is full. So the worker waits for the reset before that.
+ */
+export function planPause(use, limits, now = Date.now()) {
+  if (!use) return null;
+  const full = [
+    use.refused && [use.resetsAt, 'The Claude limit is used up'],
+    use.week.used >= limits.week && [use.week.resetsAt, 'The weekly Claude limit is nearly full'],
+    use.fiveHour.used >= limits.fiveHour && [
+      use.fiveHour.resetsAt,
+      'The 5-hour Claude limit is nearly full',
+    ],
+  ].filter((entry) => entry && entry[0] > now);
+  if (!full.length) return null;
+  const [until, why] = full.sort((a, b) => b[0] - a[0])[0];
+  return { until, reason: `${why}. Work goes on at ${new Date(until).toUTCString().slice(5, 22)} UTC` };
+}
+
+/** Read the result line of `claude -p --output-format stream-json`. */
 export function readClaudeOutput(stdout) {
-  let result;
-  try {
-    result = JSON.parse(stdout.trim().split('\n').pop());
-  } catch {
-    return { error: 'Claude gave no readable answer', kind: 'answer' };
-  }
+  const result = jsonLines(stdout).findLast((m) => m?.is_error !== undefined);
+  if (!result) return { error: 'Claude gave no readable answer', kind: 'answer' };
   const message = typeof result.result === 'string' ? result.result : '';
   if (result.is_error) {
     if (/authenticate|log ?in|OAuth|API key/i.test(message)) {
