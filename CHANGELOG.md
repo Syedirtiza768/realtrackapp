@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — PIM page crash "sources.map is not a function" (not released yet)
+
+- **Bug:** `/auto-parts/pim` showed "Runtime Error: c.sources.map is not a function" after every daily or manual analysis run. Since the 2026-12-19 catalogue sync (`2b21d74a`), a run stored its refresh counts (`{catalog, listing, record, …}`) under `summary.sources`, over the "By source" list the page draws.
+- **Fix (backend only):**
+  - `withRefreshStats` (`backend/src/pim/pim-analysis.ts`) stores the counts as `summary.sourceRefresh`. The web runs and `pim:run --refresh` both use it.
+  - `readPimSummary` returns an empty list for runs already stored the wrong way, so the page opens as soon as the backend is released. "By source" fills again with the next run.
+- **Tests:** new `pim.service.summary.spec.ts` (3 cases).
+
 ## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (released 2026-12-20: main `48c53406`; backend `pricerb-48c53406-20261220` 19:24 UTC)
 
 - **Code:**

@@ -1,3 +1,4 @@
+import type { CatalogSyncResult } from './pim-catalog-sync.js';
 import {
   PIM_LONG_VALUE_FIELDS,
   PIM_RULES,
@@ -91,6 +92,38 @@ export interface PimSummary {
   locales: Array<{ locale: string; products: number }>;
   imageHosts: Array<{ host: string; products: number }>;
   descriptionTemplates: number;
+  /** Only after a run that synced the catalogue and refreshed the sources. */
+  catalogSync?: CatalogSyncResult;
+  /** What that refresh read. Not `sources`, which is the by-source list. */
+  sourceRefresh?: PimSourceStats;
+}
+
+/** The digest to store for a run, with what its sync and refresh did. */
+export function withRefreshStats(
+  summary: PimSummary,
+  refreshed: { catalogSync: CatalogSyncResult; sources: PimSourceStats } | null,
+): PimSummary {
+  if (!refreshed) return summary;
+  return {
+    ...summary,
+    catalogSync: refreshed.catalogSync,
+    sourceRefresh: refreshed.sources,
+  };
+}
+
+/**
+ * A stored digest as readers expect it. Runs of 2026-12-19 to 2026-12-21
+ * saved the refresh counts over the by-source list; those give an empty list.
+ */
+export function readPimSummary(stored: unknown): PimSummary | null {
+  if (!stored) return null;
+  const summary = stored as PimSummary;
+  if (Array.isArray(summary.sources)) return summary;
+  return {
+    ...summary,
+    sources: [],
+    sourceRefresh: summary.sources as unknown as PimSourceStats,
+  };
 }
 
 const sqlText = (s: string) => `'${s.replace(/'/g, "''")}'`;
