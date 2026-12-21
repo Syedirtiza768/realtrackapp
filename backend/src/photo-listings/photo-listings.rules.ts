@@ -153,6 +153,28 @@ export function marketCategory(
   return top ? { categoryId: top[0], categoryName: top[1].name } : null;
 }
 
+/**
+ * The category most sellers use for parts of this name. Null when they do not
+ * agree: under a third of the listings, or fewer than four.
+ */
+export function votedCategory(
+  listings: Array<Pick<MarketListing, 'categoryId' | 'categoryName'>>,
+): { categoryId: string; categoryName: string } | null {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const { categoryId, categoryName } of listings) {
+    if (!categoryId || !categoryName) continue;
+    if (categoryId === GENERIC_CATEGORY || /^other$/i.test(categoryName)) {
+      continue;
+    }
+    const entry = counts.get(categoryId) ?? { name: categoryName, n: 0 };
+    entry.n++;
+    counts.set(categoryId, entry);
+  }
+  const [top] = [...counts].sort((a, b) => b[1].n - a[1].n);
+  if (!top || top[1].n < 4 || top[1].n * 3 < listings.length) return null;
+  return { categoryId: top[0], categoryName: top[1].name };
+}
+
 /** Shipping profiles are named by weight band; publishing rounds up to one the store has. */
 export function shippingProfileFor(weightKg: number | null): string {
   const band = Math.max(3, Math.ceil(weightKg ?? 0));

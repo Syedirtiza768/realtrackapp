@@ -11,6 +11,7 @@ import {
   readinessGaps,
   samePart,
   shippingProfileFor,
+  votedCategory,
   type MarketListing,
   type PhotoItem,
 } from './photo-listings.rules.js';
@@ -104,6 +105,29 @@ describe('photo listing rules', () => {
     ).toEqual({ categoryId: '262172', categoryName: 'Sunroofs & Parts' });
     expect(marketCategory(item({ comparableIds: ['1'] }), market)).toBeNull();
     expect(marketCategory(item({ categoryId: '77' }), market)).toBeNull();
+  });
+
+  it('follows the category most sellers use for the part name, or none', () => {
+    const of = (id: string, name: string, n: number) =>
+      Array.from({ length: n }, () => ({ categoryId: id, categoryName: name }));
+    expect(
+      votedCategory([
+        ...of('177711', 'Airbag Parts', 18),
+        ...of('50459', 'Switches & Controls', 4),
+        ...of('9886', 'Other Car & Truck Parts & Accessories', 3),
+      ]),
+    ).toEqual({ categoryId: '177711', categoryName: 'Airbag Parts' });
+    expect(
+      votedCategory([
+        ...of('107062', 'Other', 7),
+        ...of('262221', 'Fuses & Fuse Boxes', 6),
+        ...of('33578', 'Wiring', 12).map((x, i) => ({
+          ...x,
+          categoryId: `${i}`,
+        })),
+      ]),
+    ).toBeNull();
+    expect(votedCategory(of('1', 'Airbag Parts', 3))).toBeNull();
   });
 
   it('writes the title in the app’s structure, within 80 characters', () => {
