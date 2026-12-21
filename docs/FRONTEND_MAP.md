@@ -475,7 +475,7 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 
 - Route `/auto-parts/store-lists` → `src/components/store-lists/StoreListsPage.tsx` (permission `pim.claim`; sidebar "Store lists"). `/auto-parts/my-store` redirects here.
 - Store workspace (live since 2026-12-21 11:39 UTC): `?view=` is `list`, `not_live`, `live`, `photos` or `activity`; filters are also in the address. `StoreFilters.tsx` (filters), `LiveListings.tsx` (live listings and change log), `LivePanels.tsx` (edit and bulk changes), `PhotoTemplates.tsx` (templates, closing photos, preview).
-- Store workspace, orders and returns (2026-12-21, not released): `?view=orders` (`StoreOrders.tsx`, `packingSlip.ts`) and `?view=returns` (`StoreReturns.tsx`), client `storeOrdersApi.ts`. Both views need `orders.view`.
+- Store workspace, orders and returns (live since 2026-12-21 13:32 UTC): `?view=orders` (`StoreOrders.tsx`, `packingSlip.ts`) and `?view=returns` (`StoreReturns.tsx`), client `storeOrdersApi.ts`. Both views need `orders.view`.
 - `StoreListPanels.tsx` (release 2): price rule, set price, send prices and publish panels.
 - `StoreListFiles.tsx` (release 3): export and import panels. `enrichFile.ts` builds and reads the Excel (`exceljs`, loaded only when needed) and CSV files in the browser, and holds the instructions for AI tools.
 - `StoreDesigns.tsx` (release 4): the "Listing design" view, with the block editor and a preview in a sandboxed frame.

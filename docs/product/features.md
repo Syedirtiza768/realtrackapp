@@ -203,7 +203,7 @@ Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Part
 
 ## Store workspace (live since 2026-12-21 11:39 UTC)
 
-Opening a store shows its parts, the parts not live there yet, everything it has on eBay (edit, reprice, end, relist), its photo templates and a log of changes. Built, not released: **Orders** (send with tracking, several at once, packing slips, cancel, refund) and **Returns** (returns, cancellations, "item not received" requests, answered from the page). Seller Hub areas still to come, and those eBay keeps to itself: [store-workspace.md](store-workspace.md).
+Opening a store shows its parts, the parts not live there yet, everything it has on eBay (edit, reprice, end, relist), its photo templates and a log of changes. **Orders** (send with tracking, several at once, packing slips, cancel, refund) and **Returns** (returns, cancellations, "item not received" requests, answered from the page). Seller Hub areas still to come, and those eBay keeps to itself: [store-workspace.md](store-workspace.md).
 
 ## Store lists (2026-12-21)
 

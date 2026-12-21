@@ -1,6 +1,6 @@
 # Store workspace: run an eBay store without Seller Hub
 
-**Status (2026-12-21):** release A (listings and photo templates) is live since 11:39 UTC (PR #149), not yet tried on a real eBay listing. Release B (orders and returns) is built, not released: reading was tried on four real stores, no real order was changed. Releases C to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
+**Status (2026-12-21):** release A (listings and photo templates) is live since 11:39 UTC (PR #149), not yet tried on a real eBay listing. Release B (orders and returns) is live since 13:32 UTC (PR #165): reading works for all 11 connected stores, no real order was changed from it yet. Releases C to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
 
 ## The request (owner, 2026-12-21)
 
@@ -155,5 +155,5 @@ Reading needs `pim.claim` and view access to the store. Changing needs `pim.clai
 ## Still to do
 
 1. **Release A:** try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
-2. **Release B:** run migration `1795200000000` first (the previous backend works with it). Then, with a real order each: send with tracking, a small refund, a cancellation, and an answer to a return.
+2. **Release B**, with a real order each: send with tracking, a small refund, a cancellation, and an answer to a return.
 3. "Live on eBay" is as fresh as the last full read; the page shows the date. Parts published from Omni Core are added at once (`EbayPublishedCopyService`); listings made on eBay itself wait for the read. The weekly read was repaired on 2026-12-21 (PR #156).

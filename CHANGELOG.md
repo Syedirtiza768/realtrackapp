@@ -9,7 +9,7 @@
 - The assistant's photo tool also opens parts from a store list.
 - Rules: `docs/product/store-lists.md`; technical: `docs/architecture/MCP_SERVER.md`.
 
-## 2026-12-21 — Store workspace, release B: orders and returns (not released)
+## 2026-12-21 — Store workspace, release B: orders and returns (released 2026-12-21 13:32 UTC, PR #165; `stborders-8ce2485a-20261221`)
 
 - **Orders** (Store lists → a store): what has to be sent, most urgent first, with late ones marked. Send one order, part of it or several at once with tracking, print packing slips, cancel, and refund part or all. Store cards and the tab show how many orders wait.
 - **Returns:** returns, cancellations, "item not received" requests and eBay cases in one list, the ones waiting for us first with their deadline. Accept, decline, offer part of the money, refund, give tracking or message the buyer, with the buyer's photos and the history on the same page.
