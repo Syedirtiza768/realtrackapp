@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Listings from photos (not deployed)
+## 2026-12-21 — Listings from photos (released 2026-12-21: main `a36830b6`; backend and frontend `photolst-a36830b6-20261221` 05:55 UTC; new listings start once Claude Code is signed in on the PC)
 
 - **New:** part folders in Image Drive become finished listings in the catalogue and PIM. The SKU comes from the sticker in the photos; part, vehicles, condition, category and price come from the photos, the part number and eBay. Unclear or conflicting items wait on the new page **Listings from photos**. Nothing is published to eBay. Rules: `docs/architecture/PHOTO_LISTINGS.md`.
 - **PC worker:** `tools/photo-listings-worker`, scheduled every five minutes, uses Claude Code on the owner's PC.

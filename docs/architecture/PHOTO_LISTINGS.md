@@ -1,6 +1,6 @@
 # Photo listings: Image Drive folders become catalogue listings
 
-**Last reviewed:** 2026-12-21 · **Status:** built, not deployed
+**Last reviewed:** 2026-12-21 · **Status:** live since 2026-12-21 05:55 UTC; the PC worker is scheduled and waits for Claude Code to be signed in
 
 A folder of part photos in Image Drive turns into a finished listing in the catalogue and
 PIM, without a spreadsheet. The AI work runs on the owner's PC with Claude Code (owner
