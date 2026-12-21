@@ -500,7 +500,7 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - The relist path (`toTradingRelistInput`, `details.price ?? …`) would have relisted at price 0.
   
   A zero `BuyItNowPrice` is now skipped, and the parser returns a new `startPrice`.
-- **Partial `PUT /offer` bodies (fixed 2026-12-21, not deployed):** eBay's updateOffer "does a complete replacement of the existing offer object" (Inventory API spec).
+- **Partial `PUT /offer` bodies (fixed 2026-12-21, PR #118, live 03:51 UTC as backend `offerbody-65d5f87b-20261221`):** eBay's updateOffer "does a complete replacement of the existing offer object" (Inventory API spec).
   - Two callers sent only their own field: `PublishedListingsActionService.revise` sent `{ listingDescription }` on a description edit, and `AutoRepriceService.repriceProduct` sent `{ pricingSummary }`.
   - On a published offer eBay would most likely reject that (price, quantity, category, location and policies are required to revise), after the inventory-item change had already gone through. Where eBay accepted it, optional fields such as store categories, Best Offer and the per-buyer limit would be cleared.
   - No damage found on prod: no screen sends a description edit or calls `POST /api/pricing/reprice`. The 3 bulk `update_description` jobs (52 listings, 2026-07-16) all failed before the offer step, as did the title-only jobs that day. `ebay_published_listing_revisions` is empty, and `ebay_offers` (what the repricer reads) is empty.
