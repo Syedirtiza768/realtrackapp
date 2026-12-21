@@ -474,6 +474,7 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 ## Store lists UI (2026-12-21)
 
 - Route `/auto-parts/store-lists` → `src/components/store-lists/StoreListsPage.tsx` (permission `pim.claim`; sidebar "Store lists"). `/auto-parts/my-store` redirects here.
+- `StoreListPanels.tsx` (release 2): price rule, set price, send prices and publish panels.
 - `AddToStoreListDrawer.tsx` opens from the Catalog bulk bar and from Product data → Review & stock.
 - Settings → Teams has a Stores dialog (`TeamsAdminPage.tsx`).
 - `src/components/virtual-stores/` is no longer routed; it goes with the last store lists release.

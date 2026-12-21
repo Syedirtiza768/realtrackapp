@@ -1,6 +1,6 @@
 # Store lists: teams pick from PIM, price, enrich, template and publish
 
-**Status:** agreed 2026-12-21 (shared stock: yes). Release 1 is live since 2026-12-21; see [store-lists.md](store-lists.md). Releases 2 to 6 are not. Auto Parts first. Replaces "My Store" ([virtual-stores.md](virtual-stores.md)), which had 0 items on production on 2026-12-21.
+**Status:** agreed 2026-12-21 (shared stock: yes). Release 1 is live since 2026-12-21 and release 2 (prices and publishing) is built; see [store-lists.md](store-lists.md). Releases 2 to 6 are not. Auto Parts first. Replaces "My Store" ([virtual-stores.md](virtual-stores.md)), which had 0 items on production on 2026-12-21.
 
 ## The request (owner, 2026-12-21)
 

@@ -1128,6 +1128,39 @@ ${fields.join('\n')}
   }
 
   /**
+   * Change only the price of a live fixed-price listing. Listings made with
+   * the Inventory API refuse this with error 21919474; use their offer.
+   */
+  async reviseListingPrice(
+    storeId: string,
+    itemId: string,
+    price: { value: string; currency: string },
+    marketplaceId?: string | null,
+  ): Promise<void> {
+    const xml = await this.postTradingRequest(
+      storeId,
+      'ReviseFixedPriceItem',
+      `<?xml version="1.0" encoding="utf-8"?>
+<ReviseFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+  <Item>
+    <ItemID>${escapeXml(itemId)}</ItemID>
+    <StartPrice currencyID="${escapeXml(price.currency)}">${escapeXml(price.value)}</StartPrice>
+  </Item>
+</ReviseFixedPriceItemRequest>`,
+      marketplaceId,
+    );
+    if (/<Ack>\s*Failure\s*<\/Ack>/i.test(xml)) {
+      const message = tradingFailureMessage(xml, 'ReviseFixedPriceItem failed');
+      const code = tagValue(xml, 'ErrorCode');
+      throw new Error(
+        code ? `ReviseFixedPriceItem failed (${code}): ${message}` : message,
+      );
+    }
+  }
+
+  /**
    * Replace the complete item-level gallery with one externally hosted image.
    * ReviseItem replaces the existing PictureURL set when PictureDetails is
    * supplied, so sending exactly one URL removes the other item-level images

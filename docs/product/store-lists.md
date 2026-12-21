@@ -1,6 +1,6 @@
 # Store lists
 
-**Added:** 2026-12-21, live since 05:29 UTC (release 1 of 6; the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
+**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** built 2026-12-21, not deployed. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
 
 ## Why
 
@@ -14,8 +14,8 @@ Several teams run several eBay stores from one PIM. Each team chooses the parts 
 4. **Only a store's admin can hand it to a team.** Changing a team's stores, or the people of a team that has stores, needs `admin` access to those stores (or access to all stores), besides `teams.manage`.
 5. **All-store access is unchanged.** A person with `users.store_access_all = true` still sees every store. To limit someone to their team's stores, an admin switches that off for them.
 6. **Some parts can't be added.** `pimPublishBlock()` decides (offline-only stock, inspection not approved, and so on). The refusal shows the reason.
-7. **Stages.** *Live*: an active eBay listing for the SKU in this store. *Sold out*: not live and no stock. *Ended*: was live, isn't now, still has stock. *Picked*: everything else.
-8. **Live parts can't be removed.** End the listing first. Other parts can be removed at any time; they stay in the catalogue.
+7. **Stages**, first match wins: *Live* (an active eBay listing for the SKU in this store), *Publishing*, *Sold out* (not live, no stock), *Failed* (the last publish failed; the reason shows), *Needs work* (the last check found problems; they show), *Ready* (the last check passed), *Ended* (was live, isn't now), *Picked*.
+8. **Live parts, and parts being published, can't be removed.** End the listing first. Other parts can be removed at any time; they stay in the catalogue.
 9. **Parts already live are brought in.** Every night at 04:25 UTC, and on demand with "Bring in live listings", catalogue parts with an active listing in the store are added and marked "Already on eBay".
 10. **Auto parts only.** Stores owned by another vertical (`stores.vertical_config`) have no list.
 
@@ -29,9 +29,41 @@ The parts on screen are re-checked against these tables each time a page of the 
 
 Matching is by exact SKU. A SKU reused for a different part would match too.
 
-## Publishing
+## Prices (release 2)
 
-Release 1 has no Publish button in the list; publish from the Catalog or the part's page as before. People limited to certain stores can now do that for auto parts too (until 2026-12-21 they had to use My Store). They can publish only to stores they may operate.
+What a store asks for a part, first that applies:
+1. **A price typed for this store.** Saved in `listing_store_overrides.price_override` for the store's eBay account and marketplace, the field publishing already reads.
+2. **The store's price rule** (`store_price_rules`): the PIM price plus or minus a percentage, then plus or minus an amount, then rounded up (to .99, .95 or a whole number), never below a minimum.
+3. **The PIM price.** That is the US-dollar base, converted for the store's marketplace the same way publishing converts it: AU ×1.55, DE ×0.92, GBP at `EBAY_FX_USD_GBP`. When the SKU has its own row for the marketplace (for example an AU row), that row's price is used as it is.
+
+Rules for prices:
+- A store's price never changes the PIM price or another store's price.
+- "PIM price plus or minus a percentage" (or an amount) always starts from the PIM price, so applying it twice gives the same result.
+- A price more than 30% under the PIM price is saved only after confirming.
+- When the PIM price changes after a price was typed, the list shows "PIM price is now …". The typed price stays.
+- The rule and typed prices are used by **every** publish to that store: from the list, the Catalog, the product page or the MCP connector. Fashion and B&I prices are not affected.
+- Listings already live keep their eBay price until someone sends the new one (below).
+
+## Publishing (release 2)
+
+- **Check only** runs the Publish dialog's "Check before publishing" for each chosen part, at most 100 at a time, 4 at once. Nothing is sent to eBay. The result is kept: *Ready*, or *Needs work* with the reasons.
+- **Publish** runs the same check, then puts the ready parts into one durable publish job, the same job the Catalog uses. Parts that are live, being published or out of stock are left out and counted.
+- A part is claimed before the job is created, so two people cannot publish it twice. If the job cannot be created (daily limit, eBay call allowance), the parts go back to their previous stage.
+- Each publish starts from the same listing row the Catalog would use: the SKU's row for the store's marketplace, else its US row.
+- When the job finishes, a success shows as *Live* and a failure as *Failed* with eBay's or the check's reason. The page refreshes every 5 seconds while anything is publishing.
+- Stores whose eBay login has expired cannot check or publish.
+- People limited to certain stores may also publish auto parts from the Catalog, to stores they operate (since release 1).
+
+## Sending a price to a live listing (release 2)
+
+- Only for live parts whose own store price (typed or by rule) differs from eBay's. A live part still on the PIM price is never sent, so choosing a page of live parts cannot reset them all.
+- The person sees each part's eBay price and new price, and confirms. The server refuses a part whose store price changed after it was shown.
+- Each price goes through a queue (`store-list-prices`, two at a time, no automatic retry):
+  1. GetItem: the listing must be active. A listing Omni did not create must show one of the part's numbers in its eBay title, because SKUs can be reused for other parts.
+  2. A listing made with the Trading API gets `ReviseFixedPriceItem` with the price only, then GetItem again to confirm.
+  3. A listing made with the Inventory API (its offer, or eBay error 21919474) gets the verified offer update (KNOWN_ISSUES R36).
+- Up to 3 calls from the shared 5,000-a-day Trading allowance per price. A batch is refused when it would leave fewer than 1,500.
+- A refusal (for example a price rise during a markdown sale) is shown on the part; the eBay price stays as it was.
 
 ## Permissions
 
@@ -39,6 +71,7 @@ Release 1 has no Publish button in the list; publish from the Catalog or the par
 |---|---|
 | `pim.claim` | Open store lists; add, remove and sync in stores with `operate` access. The key is kept from My Store so that customised production roles need no change. |
 | `catalog.view` | See which lists a part is in |
+| `ebay.publish` | With `pim.claim`: set prices and the price rule, check, publish and send prices |
 | `teams.manage` | Set a team's stores (with rule 4) |
 
 ## API
@@ -53,9 +86,14 @@ All routes take `organizationId` (query for GET, body for POST).
 | POST | `/api/store-lists/:storeId/items` | Exactly one of `catalogProductIds`, `listingIds` (at most 1,000) or `filter` (the PIM page's filters, at most 5,000 matches) |
 | POST | `/api/store-lists/:storeId/items/remove` | `{ catalogProductIds }`; returns `removed` and `stillLive` |
 | POST | `/api/store-lists/:storeId/sync` | Bring in live parts, in the background |
+| GET, PUT, DELETE | `/api/store-lists/:storeId/price-rule` | The store's price rule: `percent`, `amount`, `rounding` (`none`, `0.99`, `0.95`, `whole`), `minimum` |
+| POST | `/api/store-lists/:storeId/prices` | `{ catalogProductIds (≤1,000), action: set, percent, amount or reset, value, confirmLow }`; returns `needsConfirmation` with the low prices instead of saving |
+| POST | `/api/store-lists/:storeId/prices/send` | `{ items: [{ catalogProductId, price }] }` (≤200) |
+| POST | `/api/store-lists/:storeId/check` | `{ catalogProductIds }` (≤100): `ready`, `held` with reasons, `alreadyLive`, `publishing`, `soldOut` |
+| POST | `/api/store-lists/:storeId/publish` | Same body; also `queued` and `jobId` |
 | PUT | `/api/teams/:id/stores` | `{ storeIds }`; replaces a team's stores |
 
-`GET /api/teams` now also returns each team's `stores`.
+`GET /api/teams` now also returns each team's `stores`. List items now also carry `pimPrice`, `storePrice`, `priceSource` (`typed`, `rule` or `pim`), `pimPriceMoved`, `checkErrors`, `publishError`, `priceSendStatus` and `priceSendError`.
 
 ## Data
 
@@ -66,6 +104,8 @@ All routes take `organizationId` (query for GET, body for POST).
 
 Migrations `1794300000000-CreateStoreLists` (new tables only) and `1794300000001-PublishedListingsStoreSkuIndex` (built concurrently, so it doesn't block writes).
 
+Release 2, migration `1794400000000-StoreListPricesAndPublish`: new table `store_price_rules` (one row per store) and new columns on `store_list_items`: `price_set_against` (the PIM price a typed price was set against), `check_status`, `check_errors`, `checked_at`, `publish_status` (`none`, `queued`, `failed`), `publish_job_id`, `publish_error`, `publish_at`, `price_send_status`, `price_send_error`, `price_send_at`.
+
 ## Not in this release
 
-Store prices and rules, publishing from the list, export and import, templates, MCP tools and the manager overview. See the build order in the design.
+Export and import, templates, MCP tools and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.

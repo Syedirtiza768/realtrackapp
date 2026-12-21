@@ -60,6 +60,7 @@ import { SellerpunditModule } from '../sellerpundit/sellerpundit.module.js';
 import { SellerpunditEbayController } from '../sellerpundit/sellerpundit-ebay.controller.js';
 import { FitmentModule } from '../../fitment/fitment.module.js';
 import { StorageModule } from '../../storage/storage.module.js';
+import { StorePriceRuleService } from './services/store-price-rule.service.js';
 import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guard.module.js';
 
 @Module({
@@ -127,6 +128,7 @@ import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guar
     EbayListingValidationService,
     CatalogPublishResolverService,
     ListingBuilderService,
+    StorePriceRuleService,
     ListingActionLogWriterService,
     EbayMultiStoreListingService,
     EbayTradingQuotaService,
@@ -149,6 +151,7 @@ import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guar
     EbayIntegrationPermissionsService,
     EbayPolicySyncService,
     ListingBuilderService,
+    StorePriceRuleService,
     EbayTradingQuotaService,
   ],
 })

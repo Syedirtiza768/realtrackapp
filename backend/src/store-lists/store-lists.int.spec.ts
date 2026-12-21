@@ -9,6 +9,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { UserOrganizationService } from '../auth/user-organization.service.js';
 import { PimService } from '../catalog-import/pim/pim.service.js';
 import { Store } from '../channels/entities/store.entity.js';
+import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { UserStoreAssignment } from '../channels/entities/user-store-assignment.entity.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import type { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
@@ -173,7 +174,15 @@ suite('Store lists with PostgreSQL', () => {
         return true;
       },
     } as unknown as SchedulerLeaderService;
-    lists = new StoreListsService(db, automotive, access, pim, leader, config);
+    lists = new StoreListsService(
+      db,
+      automotive,
+      access,
+      pim,
+      leader,
+      config,
+      new EbayMarketplaceConfigService(),
+    );
     teams = new TeamsController(
       new TeamsService(db.getRepository(Team), db.getRepository(TeamMember)),
       {

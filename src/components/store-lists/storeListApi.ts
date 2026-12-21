@@ -4,7 +4,7 @@ import { fetchWithAuth } from '../../lib/authApi';
 
 /** The parts each eBay store's team picked from PIM: /api/store-lists. Rules: docs/product/store-lists.md */
 
-export type StoreListStage = 'picked' | 'live' | 'ended' | 'sold_out';
+export type StoreListStage = 'picked' | 'needs_work' | 'ready' | 'publishing' | 'live' | 'failed' | 'ended' | 'sold_out';
 
 export type StoreListStore = {
   storeId: string;
@@ -31,6 +31,17 @@ export type StoreListItem = {
   ebayItemId: string | null;
   livePrice: string | null;
   liveCurrency: string | null;
+  /** PIM price in the store's currency; null without a price or an exchange rate. */
+  pimPrice: number | null;
+  /** What this store asks: its typed price, else its rule, else the PIM price. */
+  storePrice: number | null;
+  priceSource: 'typed' | 'rule' | 'pim';
+  /** The PIM price changed after this store typed its own. */
+  pimPriceMoved: boolean;
+  checkErrors: string[] | null;
+  publishError: string | null;
+  priceSendStatus: 'none' | 'queued' | 'failed';
+  priceSendError: string | null;
   addedAt: string;
   addedBy: string | null;
   otherStores: Array<{ storeName: string; live: boolean }>;
@@ -67,15 +78,42 @@ export type AddResult = {
   notFound: number;
 };
 
-export const STAGES: StoreListStage[] = ['picked', 'live', 'ended', 'sold_out'];
+export type PriceRounding = 'none' | '0.99' | '0.95' | 'whole';
+export type PriceRule = { percent: number; amount: number; rounding: PriceRounding; minimum: number | null };
+export type PriceAction = 'set' | 'percent' | 'amount' | 'reset';
+export type SetPricesResult = {
+  changed: number;
+  withoutPimPrice: number;
+  needsConfirmation: boolean;
+  lowCount: number;
+  low: Array<{ sku: string | null; pimPrice: number; price: number }>;
+};
+export type PublishResult = {
+  ready?: number;
+  queued?: number;
+  held: Array<{ catalogProductId: string; sku: string | null; reasons: string[] }>;
+  alreadyLive: number;
+  publishing: number;
+  soldOut: number;
+};
+
+export const STAGES: StoreListStage[] = ['picked', 'needs_work', 'ready', 'publishing', 'live', 'failed', 'ended', 'sold_out'];
 export const STAGE_LABEL: Record<StoreListStage, string> = {
   picked: 'Picked',
+  needs_work: 'Needs work',
+  ready: 'Ready',
+  publishing: 'Publishing',
+  failed: 'Failed',
   live: 'Live',
   ended: 'Ended',
   sold_out: 'Sold out',
 };
 export const STAGE_TONE: Record<StoreListStage, string> = {
   picked: 'blue',
+  needs_work: 'amber',
+  ready: 'violet',
+  publishing: 'blue',
+  failed: 'red',
   live: 'green',
   ended: 'slate',
   sold_out: 'amber',
@@ -99,8 +137,8 @@ function query(organizationId: string, extra: Record<string, string | number | u
   return params.toString();
 }
 
-const post = <T>(path: string, body: Record<string, unknown>) =>
-  fetchWithAuth<T>(`${API}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+const post = <T>(path: string, body: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST') =>
+  fetchWithAuth<T>(`${API}/${path}`, { method, body: JSON.stringify(body) });
 
 async function add(org: string, storeId: string, pick: StoreListPick): Promise<AddResult> {
   const send = (body: Record<string, unknown>) => post<AddResult>(`${storeId}/items`, { organizationId: org, ...body });
@@ -143,6 +181,20 @@ export const storeListApi = {
   add,
   remove: (org: string, storeId: string, catalogProductIds: string[]) =>
     post<{ removed: number; stillLive: number }>(`${storeId}/items/remove`, { organizationId: org, catalogProductIds }),
+  rule: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<{ rule: PriceRule | null }>(`${API}/${storeId}/price-rule?${query(org)}`, { signal }),
+  setRule: (org: string, storeId: string, rule: PriceRule | null): Promise<{ rule: PriceRule | null }> =>
+    rule
+      ? post<{ rule: PriceRule }>(`${storeId}/price-rule`, { organizationId: org, ...rule, minimum: rule.minimum ?? undefined }, 'PUT')
+      : fetchWithAuth<{ rule: null }>(`${API}/${storeId}/price-rule?${query(org)}`, { method: 'DELETE' }),
+  setPrices: (org: string, storeId: string, catalogProductIds: string[], action: PriceAction, value?: number, confirmLow?: boolean) =>
+    post<SetPricesResult>(`${storeId}/prices`, { organizationId: org, catalogProductIds, action, value, confirmLow }),
+  sendPrices: (org: string, storeId: string, items: Array<{ catalogProductId: string; price: number }>) =>
+    post<{ queued: number; skipped: number }>(`${storeId}/prices/send`, { organizationId: org, items }),
+  check: (org: string, storeId: string, catalogProductIds: string[]) =>
+    post<PublishResult>(`${storeId}/check`, { organizationId: org, catalogProductIds }),
+  publish: (org: string, storeId: string, catalogProductIds: string[]) =>
+    post<PublishResult>(`${storeId}/publish`, { organizationId: org, catalogProductIds }),
   sync: (org: string, storeId: string) => post<{ started: boolean }>(`${storeId}/sync`, { organizationId: org }),
 };
 
