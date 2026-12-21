@@ -319,6 +319,17 @@ export function listedModels(
     );
 }
 
+/** The model as eBay's vehicle list spells it: "Sierra 2500HD" is "Sierra 2500 HD". */
+export function listedSpelling(
+  { make, model }: Pick<PhotoVehicle, 'make' | 'model'>,
+  models: Map<string, string[]>,
+): string {
+  const key = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const names =
+    [...models].find(([name]) => key(name) === key(make))?.[1] ?? [];
+  return names.find((name) => key(name) === key(model)) ?? model;
+}
+
 const MAKE_WORDS: Record<string, string> = {
   vw: 'Volkswagen',
   mercedes: 'Mercedes-Benz',
@@ -474,6 +485,104 @@ export function vehiclesFromTitles(
       yearTo,
     }));
 }
+
+const vehicle = (
+  make: string,
+  model: string,
+  yearFrom: number,
+  yearTo: number,
+): PhotoVehicle => ({ make, model, yearFrom, yearTo });
+
+/**
+ * Part numbers that name the car they were made for, by their first
+ * characters. Only codes that agreed with what other sellers list for our own
+ * parts (2026-12-21: 4L0 is the Q7 in 95 of 95). Codes used across many cars
+ * (1K0, 8P0, 8E0, 5C0) are left out on purpose. eBay's vehicle list still has
+ * the last word on names and years.
+ */
+const CAR_CODES: Array<[RegExp, PhotoVehicle[]]> = [
+  [/^4L[01]\d{6}/, [vehicle('Audi', 'Q7', 2007, 2015)]],
+  [/^4M[018]\d{6}/, [vehicle('Audi', 'Q7', 2017, 2025)]],
+  [/^8R[01]\d{6}/, [vehicle('Audi', 'Q5', 2009, 2017)]],
+  [/^8K[015]\d{6}/, [vehicle('Audi', 'A4', 2009, 2016)]],
+  [/^8T[01]\d{6}/, [vehicle('Audi', 'A5', 2008, 2017)]],
+  [
+    /^4G[015]\d{6}/,
+    [vehicle('Audi', 'A6', 2012, 2018), vehicle('Audi', 'A7', 2012, 2018)],
+  ],
+  [/^4G8\d{6}/, [vehicle('Audi', 'A7', 2012, 2018)]],
+  [/^4H[01]\d{6}/, [vehicle('Audi', 'A8', 2011, 2018)]],
+  [/^4E[01]\d{6}/, [vehicle('Audi', 'A8', 2004, 2010)]],
+  [/^7L[06]\d{6}/, [vehicle('Volkswagen', 'Touareg', 2004, 2010)]],
+  [/^7P[016]\d{6}/, [vehicle('Volkswagen', 'Touareg', 2011, 2017)]],
+  [/^970\d{6}/, [vehicle('Porsche', 'Panamera', 2010, 2016)]],
+  [/^3W[0-58]\d{6}/, [vehicle('Bentley', 'Continental', 2004, 2018)]],
+  [/^C1BB[A-Z0-9]{5}/, [vehicle('Ford', 'Fiesta', 2011, 2019)]],
+  [/^BM51[A-Z0-9]{5}/, [vehicle('Ford', 'Focus', 2012, 2018)]],
+  [/^GX63[A-Z0-9]{5}/, [vehicle('Jaguar', 'XF', 2016, 2024)]],
+  [/^GX73[A-Z0-9]{5}/, [vehicle('Jaguar', 'XE', 2017, 2020)]],
+  [/^AW93[A-Z0-9]{5}/, [vehicle('Jaguar', 'XJ', 2010, 2019)]],
+  [/^8X23[A-Z0-9]{5}/, [vehicle('Jaguar', 'XF', 2009, 2015)]],
+  [
+    /^AH32[A-Z0-9]{5}/,
+    [vehicle('Land Rover', 'Range Rover Sport', 2010, 2013)],
+  ],
+  [/^AH42[A-Z0-9]{5}/, [vehicle('Land Rover', 'Range Rover', 2010, 2012)]],
+];
+
+/**
+ * The car a part number names. `body`: for Volkswagen group numbers of main
+ * group 8 (body and interior) the car is the whole answer. Electronics and
+ * engine parts are shared between cars, so there more may have to be found.
+ */
+export function carCodeVehicles(partNumber: string | null | undefined): {
+  vehicles: PhotoVehicle[];
+  body: boolean;
+} {
+  const number = (partNumber ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // "4LO820681": a letter O typed for the zero.
+  const digits = number.replace(/O/g, '0');
+  const found = CAR_CODES.find(
+    ([code]) => code.test(number) || code.test(digits),
+  );
+  return {
+    vehicles: found ? found[1].map((v) => ({ ...v })) : [],
+    body: /^[0-9][A-Z0-9][0-9]8\d{5}/.test(digits),
+  };
+}
+
+/** Makes that share parts: the vehicle research may choose from all of them. */
+const SISTER_MAKES = [
+  ['Audi', 'Volkswagen', 'Porsche', 'Bentley', 'Lamborghini'],
+  ['BMW', 'Mini', 'Rolls-Royce'],
+  ['Jaguar', 'Land Rover'],
+  ['Ford', 'Lincoln', 'Mercury'],
+  ['Toyota', 'Lexus', 'Scion'],
+  ['Chevrolet', 'GMC', 'Cadillac', 'Buick'],
+  ['Nissan', 'Infiniti'],
+  ['Honda', 'Acura'],
+  ['Hyundai', 'Kia', 'Genesis'],
+  ['Chrysler', 'Dodge', 'Jeep', 'Ram'],
+];
+
+export function sisterMakes(brand: string | null | undefined): string[] {
+  const name = (brand ?? '').trim();
+  if (!name) return [];
+  if (/^(general motors|gm)$/i.test(name)) return SISTER_MAKES[5];
+  const same = (make: string) => make.toLowerCase() === name.toLowerCase();
+  return SISTER_MAKES.find((group) => group.some(same)) ?? [name];
+}
+
+/** Notes about vehicles that no longer hold once they are settled. */
+export function withoutVehicleGaps(reasons: string[]): string[] {
+  return reasons.filter(
+    (reason) => reason !== NO_LISTED_VEHICLE && reason !== VEHICLES_NOT_CHECKED,
+  );
+}
+export const NO_LISTED_VEHICLE =
+  'None of the vehicles is in eBay’s vehicle list';
+export const VEHICLES_NOT_CHECKED =
+  'The vehicles could not be checked against eBay’s vehicle list';
 
 /** Why an item cannot become a listing by itself; empty when it can. */
 export function blockingReasons(item: PhotoItem): string[] {
