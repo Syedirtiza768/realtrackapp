@@ -54,6 +54,7 @@ this.
 - [Product Information Management](product/pim.md): product master at `/auto-parts/pim`, eBay readiness, gap and anomaly findings, enrichment, `npm run pim:import` (2026-12-13)
 - [MCP server for AI assistants](architecture/MCP_SERVER.md): Claude / ChatGPT connector at `/api/mcp` with Omni Core sign-in (OAuth), read-only tools, `mcp.connect` permission (2026-12-07)
 - [WhatsApp sales assistant](architecture/WATI_ASSISTANT.md): WATI webhook → Claude Haiku 5.5 with buyer-facing Parts Search; hands near-close buyers to a human; `off`/`test`/`all` rollout (2026-12-18)
+- [Google Drive → Image Drive sync](architecture/IMAGE_DRIVE_GOOGLE_SYNC.md): studio photos in part-number folders are copied into Image Drive every 10 minutes (2026-12-21)
 
 ## Pre-existing deep-dive docs (not rewritten here — dates matter)
 The `docs/` tree has multiple generations of architecture documentation. When two

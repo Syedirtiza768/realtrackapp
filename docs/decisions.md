@@ -13,6 +13,14 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — Google Drive sync signs in as a service account and never deletes
+
+- **What:** the Image Drive sync reads the studio's Drive folder as a Google service account with read-only access, and only adds photos.
+- **Why:**
+  - The folder is private, so the public-folder API key used by the B&I intake cannot read it. A person's OAuth sign-in would end with that person's access or password.
+  - Deleting is left out because a listing may already use the photo. Tidying up in Google Drive must not empty a live part.
+- **Also:** date and `New folder (2)` names no longer count as part numbers, in direct folder uploads too, so both paths file photos the same way.
+
 ## 2026-12-21 — eBay price updates are read back as StartPrice; a refused price is set back on the offer
 
 - **What:**

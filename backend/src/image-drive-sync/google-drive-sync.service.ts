@@ -1,0 +1,342 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
+import { InjectRepository } from '@nestjs/typeorm';
+import type Redis from 'ioredis';
+import { Repository } from 'typeorm';
+import { APP_REDIS } from '../common/redis/app-redis.constants.js';
+import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
+import {
+  ImageDriveService,
+  type DriveFolderEntry,
+} from '../storage/image-drive.service.js';
+import { IMAGE_UPLOAD_MAX_FILE_BYTES } from '../storage/upload-limits.js';
+import {
+  GoogleDriveSyncFile,
+  type GoogleDriveSyncFileStatus,
+} from './entities/google-drive-sync-file.entity.js';
+import { planSync, type PlannedPhoto } from './google-drive-sync.plan.js';
+import {
+  DRIVE_FOLDER_MIME,
+  GoogleDriveClient,
+  GoogleDriveError,
+} from './google-drive.client.js';
+
+const LOCK = 'google-drive-image-sync';
+/** Longer than a run can take: the time budget plus one photo's retries. */
+const LOCK_TTL_SECONDS = 15 * 60;
+/** A run stops taking new photos after this; the next one carries on. */
+const RUN_BUDGET_MS = 8 * 60_000;
+const STATE_KEY = 'image-drive:google-sync:last-run';
+/** A "running" state older than this is from a process that was stopped. */
+const STALE_RUN_MS = 5 * 60_000;
+const MAX_ATTEMPTS = 5;
+/** This many failures in a row means Drive or S3 is down, not a bad photo. */
+const MAX_CONSECUTIVE_FAILURES = 5;
+const VARIANT_PRIORITY = 10;
+
+export interface GoogleDriveSyncRun {
+  trigger: 'schedule' | 'manual';
+  status: 'running' | 'done' | 'failed';
+  startedAt: string;
+  updatedAt: string;
+  imported: number;
+  existing: number;
+  skipped: number;
+  failed: number;
+  /** Photos left for the next run because the time budget ran out. */
+  remaining: number;
+  settling: number;
+  loose: number;
+  error: string | null;
+}
+
+export interface GoogleDriveSyncStatus {
+  configured: boolean;
+  folderUrl: string | null;
+  accountEmail: string | null;
+  setupError: string | null;
+  running: boolean;
+  lastRun: GoogleDriveSyncRun | null;
+  totals: Record<GoogleDriveSyncFileStatus, number>;
+}
+
+/**
+ * Copies part photos from a Google Drive folder into Image Drive every ten
+ * minutes. One way and add-only: nothing is changed in Google Drive, and
+ * deleting or moving a photo there does not touch Image Drive.
+ * See docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md.
+ */
+@Injectable()
+export class GoogleDriveSyncService {
+  private readonly logger = new Logger(GoogleDriveSyncService.name);
+
+  constructor(
+    @InjectRepository(GoogleDriveSyncFile)
+    private readonly files: Repository<GoogleDriveSyncFile>,
+    @Inject(APP_REDIS) private readonly redis: Redis,
+    private readonly config: ConfigService,
+    private readonly drive: GoogleDriveClient,
+    private readonly imageDrive: ImageDriveService,
+    private readonly leader: SchedulerLeaderService,
+  ) {}
+
+  private rootId(): string {
+    return this.config.get<string>('GOOGLE_DRIVE_SYNC_FOLDER_ID', '').trim();
+  }
+
+  private setup(): {
+    configured: boolean;
+    email: string | null;
+    error: string | null;
+  } {
+    try {
+      const email = this.drive.accountEmail();
+      return {
+        configured: Boolean(email && this.rootId()),
+        email,
+        error: null,
+      };
+    } catch (err) {
+      return { configured: false, email: null, error: (err as Error).message };
+    }
+  }
+
+  @Cron('*/10 * * * *', { name: LOCK })
+  async scheduled(): Promise<void> {
+    if (this.setup().configured) await this.run('schedule');
+  }
+
+  /** Start a run now. False when one is already going or the sync is off. */
+  async startNow(): Promise<{ started: boolean }> {
+    if (!this.setup().configured || (await this.status()).running) {
+      return { started: false };
+    }
+    void this.run('manual');
+    return { started: true };
+  }
+
+  async status(): Promise<GoogleDriveSyncStatus> {
+    const setup = this.setup();
+    const totals = { imported: 0, existing: 0, skipped: 0, failed: 0 };
+    const rows = await this.files.query<
+      Array<{ status: GoogleDriveSyncFileStatus; n: number }>
+    >(
+      `SELECT status, COUNT(*)::int AS n FROM google_drive_sync_files GROUP BY status`,
+    );
+    for (const row of rows) totals[row.status] = row.n;
+
+    const raw = await this.redis.get(STATE_KEY);
+    const lastRun = raw ? (JSON.parse(raw) as GoogleDriveSyncRun) : null;
+    return {
+      configured: setup.configured,
+      folderUrl: this.rootId()
+        ? `https://drive.google.com/drive/folders/${this.rootId()}`
+        : null,
+      accountEmail: setup.email,
+      setupError: setup.error,
+      running:
+        lastRun?.status === 'running' &&
+        Date.now() - Date.parse(lastRun.updatedAt) < STALE_RUN_MS,
+      lastRun,
+      totals,
+    };
+  }
+
+  /** One sync pass. Never throws: the outcome is kept as the last run. */
+  async run(trigger: GoogleDriveSyncRun['trigger']): Promise<void> {
+    try {
+      await this.leader.runIfLeader(LOCK, LOCK_TTL_SECONDS, async () => {
+        const run: GoogleDriveSyncRun = {
+          trigger,
+          status: 'running',
+          startedAt: new Date().toISOString(),
+          updatedAt: '',
+          imported: 0,
+          existing: 0,
+          skipped: 0,
+          failed: 0,
+          remaining: 0,
+          settling: 0,
+          loose: 0,
+          error: null,
+        };
+        await this.save(run);
+        try {
+          await this.sync(run);
+          run.status = 'done';
+        } catch (err) {
+          run.status = 'failed';
+          run.error = this.explain(err);
+          this.logger.error(`Google Drive sync failed: ${run.error}`);
+        }
+        await this.save(run);
+        if (run.imported || run.failed) {
+          this.logger.log(
+            `Google Drive sync: ${run.imported} imported, ${run.existing} already there, ${run.failed} failed, ${run.remaining} left`,
+          );
+        }
+      });
+    } catch (err) {
+      this.logger.error(
+        `Google Drive sync could not run: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private async save(run: GoogleDriveSyncRun): Promise<void> {
+    run.updatedAt = new Date().toISOString();
+    await this.redis.set(STATE_KEY, JSON.stringify(run));
+  }
+
+  private explain(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  private async sync(run: GoogleDriveSyncRun): Promise<void> {
+    const deadline = Date.now() + RUN_BUDGET_MS;
+    const root = await this.drive.getFolder(this.rootId()).catch((err) => {
+      if (err instanceof GoogleDriveError && err.status === 404) {
+        throw new Error(
+          `The Google Drive folder was not found. Share it with ${this.setup().email} as Viewer.`,
+        );
+      }
+      throw err;
+    });
+    const folders = await this.drive.list(
+      `mimeType = '${DRIVE_FOLDER_MIME}' and trashed = false`,
+    );
+    const photos = await this.drive.list(
+      `mimeType contains 'image/' and trashed = false`,
+    );
+    const plan = planSync(
+      root,
+      folders,
+      photos,
+      await this.finished(run.trigger === 'manual'),
+    );
+    run.loose = plan.loose;
+    run.settling = plan.settling;
+    run.remaining = plan.parts.reduce((n, part) => n + part.photos.length, 0);
+    await this.save(run);
+
+    let failuresInARow = 0;
+    for (const part of plan.parts) {
+      let folder: DriveFolderEntry | null = null;
+      for (const photo of part.photos) {
+        if (Date.now() > deadline) return;
+        try {
+          if (photo.size > IMAGE_UPLOAD_MAX_FILE_BYTES) {
+            await this.record(
+              photo,
+              part.partNumber,
+              'skipped',
+              null,
+              `Larger than the ${Math.round(IMAGE_UPLOAD_MAX_FILE_BYTES / 1024 / 1024)} MB upload limit`,
+            );
+            run.skipped++;
+          } else {
+            folder ??= await this.imageDrive.findOrCreateFolder(
+              part.partNumber,
+              part.partNumber,
+            );
+            const result = await this.importPhoto(folder, photo);
+            await this.record(
+              photo,
+              part.partNumber,
+              result.status,
+              result.assetId,
+            );
+            run[result.status]++;
+          }
+          failuresInARow = 0;
+        } catch (err) {
+          run.failed++;
+          const message = this.explain(err);
+          this.logger.warn(`Photo ${photo.drivePath} failed: ${message}`);
+          if (++failuresInARow >= MAX_CONSECUTIVE_FAILURES) {
+            throw new Error(
+              `Stopped after ${failuresInARow} photos in a row failed: ${message}`,
+            );
+          }
+          await this.record(photo, part.partNumber, 'failed', null, message);
+        }
+        run.remaining--;
+        await this.save(run);
+      }
+    }
+  }
+
+  /** Photos not to look at again. A manual run gives failed ones another go. */
+  private async finished(retryAllFailed: boolean): Promise<Set<string>> {
+    const rows = await this.files.query<Array<{ id: string }>>(
+      `SELECT google_file_id AS id FROM google_drive_sync_files
+        WHERE status <> 'failed' OR (NOT $1::boolean AND attempts >= $2)`,
+      [retryAllFailed, MAX_ATTEMPTS],
+    );
+    return new Set(rows.map((row) => row.id));
+  }
+
+  private async importPhoto(
+    folder: DriveFolderEntry,
+    photo: PlannedPhoto,
+  ): Promise<{ status: 'imported' | 'existing'; assetId: string | null }> {
+    // The studio team may have uploaded this folder by hand already. The same
+    // name and size is the same photo; a deleted one stays deleted.
+    const sameName = await this.imageDrive.findAssetsByKey(
+      folder.id,
+      `${folder.s3Prefix}${photo.assetPath}`,
+    );
+    const twin = sameName.find((asset) => asset.size === photo.size);
+    if (twin) {
+      return { status: 'existing', assetId: twin.deleted ? null : twin.id };
+    }
+
+    const buffer = await this.drive.download(photo.id);
+    if (photo.size && buffer.length !== photo.size) {
+      throw new Error(
+        `Downloaded ${buffer.length} of ${photo.size} bytes from Google Drive`,
+      );
+    }
+    // A different photo with a name that is taken, for example the same part
+    // photographed on two days as 01.jpg: keep both.
+    const assetPath = sameName.some((asset) => !asset.deleted)
+      ? photo.assetPath.replace(/(\.[^./]+)$/, `-${photo.id.slice(-8)}$1`)
+      : photo.assetPath;
+    const { entry, created } = await this.imageDrive.storeFolderFile(
+      folder,
+      assetPath,
+      buffer,
+      photo.mimeType,
+      VARIANT_PRIORITY,
+    );
+    return { status: created ? 'imported' : 'existing', assetId: entry.id };
+  }
+
+  private async record(
+    photo: PlannedPhoto,
+    partNumber: string,
+    status: GoogleDriveSyncFileStatus,
+    assetId: string | null,
+    error: string | null = null,
+  ): Promise<void> {
+    await this.files.query(
+      `INSERT INTO google_drive_sync_files
+         (google_file_id, drive_path, part_number, status, asset_id, attempts, error)
+       VALUES ($1, $2, $3, $4, $5, 1, $6)
+       ON CONFLICT (google_file_id) DO UPDATE SET
+         drive_path = EXCLUDED.drive_path, part_number = EXCLUDED.part_number,
+         status = EXCLUDED.status, asset_id = EXCLUDED.asset_id,
+         attempts = google_drive_sync_files.attempts + 1,
+         error = EXCLUDED.error, updated_at = now()`,
+      [
+        photo.id,
+        photo.drivePath,
+        partNumber,
+        status,
+        assetId,
+        error?.slice(0, 1000) ?? null,
+      ],
+    );
+  }
+}

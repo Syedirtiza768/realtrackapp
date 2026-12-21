@@ -247,6 +247,7 @@ stock remains pending. Marketplace stock push remains disabled.
 - **automation**, **templates**: removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-coherence-audit.md](../audits/2026-12-19-app-coherence-audit.md))
 - **notifications**: `notifications.controller.ts`, `notifications.gateway.ts` (Socket.IO)
 - **storage**: `storage.controller.ts`, `image-drive.controller.ts`, `image-drive.service.ts`, `utils/image-drive-folder-upload.util.ts`, thumbnail + cleanup processors | S3 assets, thumbnails, flat Image Drive folders, recursive folder-tree uploads, and part-number lookup; same-origin proxy for official NAPA catalog images
+- **image-drive-sync**: `google-drive.client.ts`, `google-drive-sync.plan.ts`, `google-drive-sync.service.ts`, `google-drive-sync.controller.ts` | Google Drive → Image Drive photo copy (cron every 10 minutes). Separate from `storage`, which `SchedulerModule` depends on
 - **health**: `health.controller.ts` (@Public, @nestjs/terminus)
 - **pricing-intelligence**: `pricing-intelligence.controller.ts`
 - **common/openai**: `openai.service.ts`, `pipelines/` (`OpenAiQueueService` and `CrossReferencePipeline` removed 2026-12-19)

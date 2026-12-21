@@ -1,6 +1,23 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Whole offer on PUT /offer (2026-12-21 03:51 UTC, PR #118, main `65d5f87b`) — current backend
+## Google Drive photo sync, switched off (2026-12-21 04:39 UTC, PR #123, main `acd935fa`) — current backend and frontend
+
+**Not syncing yet:** the service account's key is not on the server. The sync stays off, and its status line stays hidden, until it is.
+
+**Backend `gdrive-acd935fa-20261221`** (switched 04:38:47 UTC, healthy 04:39:21) = `offerbody-65d5f87b-20261221` image + 34 files (21 new): `image-drive-sync/`, `storage/` (image-drive controller and service, storage service, folder-upload util), `app.module`, migration `1794200000000`.
+- **Overlay check:** the 13 existing live files were byte-identical to a `nest build` of the parent `83447b46`. 2,446 dist files (2,425 + 21 new).
+- **Migration:** `1794200000000` was the only one pending and ran on boot (new table `google_drive_sync_files`).
+- **Config:** only the image line changes; required env vars and `order-poll-1min` kept. The running files match the overlay checksums; no errors in the log.
+
+**Frontend `gdrive-acd935fa-20261221`** (04:39:45 UTC) = whole dist from the live source (`2b21d74a` + the src diffs of every frontend PR up to #101; the rebuild matched all 189 live asset names) + PR #123's src diff `83447b46 acd935fa`. 189 assets.
+
+**Release dir:** `/home/ubuntu/realtrackapp-gdrive-acd935fa-20261221/` (`rollback.sh` → backend `offerbody-65d5f87b-20261221`, `rollback-frontend.sh` → `pubbtn-d94b6aff-20261220`; the new table can stay).
+
+**Google side (done):** Cloud project `omni-core-image-sync` (Drive API on, linked to the owner's Maps billing account), service account `omni-image-sync` without project roles, Viewer on the studio folder.
+
+**To switch the sync on:** put `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` (key file in base64) and `GOOGLE_DRIVE_SYNC_FOLDER_ID` in `/home/ubuntu/.config/realtrack/google-drive-sync.env` (mode 600), add a small override file with that `env_file` to the Compose chain, and recreate the backend. A separate override stays in the chain through later releases. Count the backlog before the first run.
+
+## Whole offer on PUT /offer (2026-12-21 03:51 UTC, PR #118, main `65d5f87b`) — backend superseded by gdrive-acd935fa
 
 **Backend `offerbody-65d5f87b-20261221`** (switched 03:50:44 UTC, healthy 03:51:19) = `pimsrc-24c53067-20261221` image + 7 files: new `channels/ebay/ebay-offer-body.util` (`.js`, `.js.map`, `.d.ts`), `pricing-intelligence/auto-reprice.service` and `published-listings/services/published-listings-action.service` (`.js`, `.js.map`).
 - **Overlay check:** the 4 existing live files were byte-identical to a `nest build` of `24c53067`; the builds differ in exactly these 7 files (plus `tsbuildinfo`, not shipped). 2,425 dist files (2,422 + 3 new).

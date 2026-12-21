@@ -146,6 +146,11 @@ services:
       FASHION_STUDIO_WEB_SEARCH: ${FASHION_STUDIO_WEB_SEARCH:-on}
       # Required only for the public Google Drive folder pilot.
       GOOGLE_DRIVE_API_KEY: ${GOOGLE_DRIVE_API_KEY:-}
+      # Google Drive -> Image Drive photo sync. Off until both are set: the
+      # service account key (JSON, or that JSON in base64) and the Drive folder id,
+      # which must be shared with the service account's email as Viewer.
+      GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY:-}
+      GOOGLE_DRIVE_SYNC_FOLDER_ID: ${GOOGLE_DRIVE_SYNC_FOLDER_ID:-}
       OPENAI_MODEL_FLAGSHIP_MIN_PRICE: ${OPENAI_MODEL_FLAGSHIP_MIN_PRICE:-200}
       AI_FITMENT_MIN_ROWS: ${AI_FITMENT_MIN_ROWS:-5}
       AI_AUTO_APPROVE_MIN_SCORE: ${AI_AUTO_APPROVE_MIN_SCORE:-85}

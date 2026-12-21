@@ -764,6 +764,8 @@ for 30 days.
 | POST | `/api/image-drive/lookup` | Batch lookup by part numbers | image_drive.view |
 | GET | `/api/image-drive/search` | Search folders by name or linked part number | image_drive.view |
 | GET | `/api/image-drive/stats` | Get stats (totalFolders, totalFiles, totalSizeBytes) | image_drive.view |
+| GET | `/api/image-drive/google-sync` | Google Drive sync: set-up state, last run, totals ([rules](IMAGE_DRIVE_GOOGLE_SYNC.md)) | image_drive.view |
+| POST | `/api/image-drive/google-sync/run` | Start a sync run now; `{ started: false }` if one is running or the sync is off | image_drive.upload |
 
 `POST /api/image-drive/upload-folder` accepts multipart `files`, a JSON
 `filePaths` array aligned with those files, and `topLevelFolderName`. The

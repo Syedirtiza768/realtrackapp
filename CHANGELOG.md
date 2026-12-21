@@ -6,6 +6,15 @@
 - `GET /api/pim-operations/products` takes `dateAddedFrom` and `dateAddedTo` (`YYYY-MM-DD`). A reversed range or a non-date value returns 400, as the stock-date filter does.
 - Not deployed.
 
+## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
+
+- **New:** every 10 minutes, new photos in part-number folders of the studio's Google Drive folder are copied into Image Drive and handled like a folder upload (part link, thumbnails, auto-attach). Add-only and read-only on Google's side. Rules and set-up: `docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md`.
+- **Page:** Image Drive shows when the sync last ran, what is left or was not in a part folder, and a **Sync now** button. Hidden until the sync is set up.
+- **Changed:** folder names that are dates, shifts or `New folder (2)` are no longer taken for part numbers in direct folder uploads either.
+- **Code:** module `backend/src/image-drive-sync/`, `ImageDriveService.storeFolderFile` (shared with `POST /image-drive/upload-folder`), `GoogleDriveSyncBar.tsx`, migration `1794200000000` (new table `google_drive_sync_files`).
+- **Env:** `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY`, `GOOGLE_DRIVE_SYNC_FOLDER_ID`; off unless both are set.
+- **Tests:** `google-drive-sync.spec.ts` (14 cases) and folder-name cases in `image-drive-folder-upload.util.spec.ts`. Run end to end locally with a fake Google Drive and S3.
+
 ## 2026-12-21 — Offer updates send the whole offer (description edit, auto-repricer) (released 2026-12-21: main `65d5f87b`; backend `offerbody-65d5f87b-20261221` 03:51 UTC)
 
 - **Why:** eBay's `PUT /offer` replaces the whole offer. The published-listing description edit sent only `{ listingDescription }` and the auto-repricer only `{ pricingSummary }`, so eBay would reject the change on a live listing or clear the fields left out (KNOWN_ISSUES R36). No prod listing was affected: neither path has ever completed there.
