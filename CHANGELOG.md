@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Managers and listing managers can let an assistant make changes (not released yet)
+## 2026-12-21 — Managers and listing managers can let an assistant make changes (released 2026-12-21 13:54 UTC, PR #173; `mcpmgr-c766cb99-20261221`)
 
 - `mcp.write` is now a default of the roles `manager` and `listing_manager` (owner's decision). They can tick "Also allow changes" when connecting Claude and approve their own prepared changes in AI approvals. The changes stay within what the role could already do.
 - Applied by the permission sync when the backend starts.

@@ -1,6 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — current backend and frontend
+## `mcp.write` for managers and listing managers (2026-12-21 13:54 UTC, PR #173) — current backend
+
+**Backend `mcpmgr-c766cb99-20261221`** (healthy 13:54:38 UTC) = `stmcp-d0bb1f2c-20261221` image + `rbac/permission-registry.js` (+map). The startup sync added two rows to `role_permissions` (`manager` and `listing_manager`, `mcp.write`) and changed nothing else (779 to 781 rows, compared).
+
+**Release dir:** `/home/ubuntu/realtrackapp-mcpmgr-c766cb99-20261221/` (`rollback.sh` → `stmcp-d0bb1f2c-20261221`; its startup sync takes the permission away again). Next backend builds go FROM it. The frontend stays `stmcp-d0bb1f2c-20261221`.
+
+## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — current frontend; backend superseded
 
 **Backend `stmcp-d0bb1f2c-20261221`** (healthy 13:44:27 UTC) = `stborders-8ce2485a-20261221` image + 28 dist files (3 new): `mcp/` and `store-lists/` (PR #168, #169). No migration. Built from main without PR #167 ("one part number once per store") in `store-lists.service.ts`, because that change waits for the owner; #166 and #167 are on main but not live.
 
