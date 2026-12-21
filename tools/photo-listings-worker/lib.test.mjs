@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, planPause, planUse, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, planPause, planUse, readClaudeOutput, skusFromCodes, tidyItems, tidyVehicles } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -124,4 +124,19 @@ test('pauses before the Claude plan is full, and until the right reset', () => {
   // The answer is still read from the same output, and no report means no pause.
   assert.deepEqual(readClaudeOutput(event(0.9, 0.1)), { answer: { items: [] } });
   assert.equal(planPause(planUse('{"type":"result","is_error":false}'), limits, now), null);
+});
+
+test('takes only vehicles that were offered, under their own name', () => {
+  const models = { Audi: { Q7: '2007-2027' }, BMW: { '528i': '1996-2016' } };
+  const v = (make, model, yearFrom, yearTo) => ({ make, model, yearFrom, yearTo, evidence: 'page', source: 'x' });
+  const tidy = tidyVehicles(
+    { vehicles: [v('audi', 'Q7 2007-2027', 2007, 2015), v('BMW', '5 Series', 2010, 2016), v('BMW', '528i', 2016, 2010)], sure: true, reason: 'r' },
+    models,
+  );
+  assert.deepEqual(tidy, {
+    vehicles: [{ make: 'Audi', model: 'Q7', yearFrom: 2007, yearTo: 2015, evidence: 'page' }],
+    sure: true,
+    reason: 'r',
+  });
+  assert.deepEqual(tidyVehicles({}, models), { vehicles: [], sure: false, reason: '' });
 });

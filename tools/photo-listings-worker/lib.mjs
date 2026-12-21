@@ -111,6 +111,38 @@ const clipList = (values, count, max) =>
     .filter(Boolean)
     .slice(0, count);
 
+const goodYears = (v) =>
+  v.yearFrom >= 1950 &&
+  v.yearTo >= v.yearFrom &&
+  v.yearTo <= new Date().getFullYear() + 2 &&
+  v.yearTo - v.yearFrom <= 30;
+
+/** The answer about one listing's vehicles, cut to models that were offered. */
+export function tidyVehicles(answer, models) {
+  const offered = new Map(
+    Object.entries(models).flatMap(([make, names]) =>
+      Object.keys(names).map((model) => [`${make}|${model}`.toLowerCase(), { make, model }]),
+    ),
+  );
+  const vehicles = (Array.isArray(answer?.vehicles) ? answer.vehicles : []).flatMap((v) => {
+    // "Q7 2007-2027": the years of the list copied into the name.
+    const model = String(v.model ?? '').replace(/\s+\(?(19|20)\d{2}.*$/, '').trim();
+    const known = offered.get(`${v.make}|${model}`.toLowerCase());
+    const entry = {
+      ...known,
+      yearFrom: Math.trunc(v.yearFrom),
+      yearTo: Math.trunc(v.yearTo),
+      evidence: v.evidence,
+    };
+    return known && goodYears(entry) ? [entry] : [];
+  });
+  return {
+    vehicles: vehicles.slice(0, 20),
+    sure: answer?.sure === true,
+    reason: clip(answer?.reason, 900) ?? '',
+  };
+}
+
 /**
  * Check and tidy the model's answer. What it may not do is enforced here and
  * again on the server: photo and listing ids must exist, a decoded SKU beats a

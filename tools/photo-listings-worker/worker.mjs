@@ -23,9 +23,10 @@ import {
   readClaudeOutput,
   skusFromCodes,
   tidyItems,
+  tidyVehicles,
 } from './lib.mjs';
 import { readPhoto } from './photos.mjs';
-import { ENRICH, LABELS } from './schemas.mjs';
+import { ENRICH, LABELS, VEHICLES } from './schemas.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.PHOTO_LISTINGS_HOME ?? path.join(HERE, 'data');
@@ -365,6 +366,45 @@ async function handle(job) {
   }
 }
 
+// ─── Listings without vehicles ───────────────────────────────────
+
+const VEHICLES_AGAIN_MS = 2 * 60_000;
+let vehicleTasks = [];
+let askVehiclesAt = 0;
+
+/** The next listing to find vehicles for; asks the server now and then only. */
+async function nextVehicleTask() {
+  if (!vehicleTasks.length && Date.now() >= askVehiclesAt) {
+    askVehiclesAt = Date.now() + VEHICLES_AGAIN_MS;
+    const { tasks, settled, more } = await api('vehicles/claim', { limit: config.parallel });
+    if (settled) log(`${settled} listings got vehicles from eBay's vehicle list`);
+    vehicleTasks.push(...tasks);
+    if (more) askVehiclesAt = 0;
+    // The vehicle list settled this batch alone: straight on to the next one.
+    if (more && !vehicleTasks.length) return nextVehicleTask();
+  }
+  return vehicleTasks.shift();
+}
+
+async function findVehicles({ id, ...task }) {
+  const dir = path.join(DATA, 'work', `vehicles-${id}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(task, null, 1));
+    const answer = await runClaude(dir, 'vehicles.md', VEHICLES, 'Read,WebSearch');
+    const { vehicles, listings } = await api(`vehicles/${id}/result`, tidyVehicles(answer, task.models));
+    const found = vehicles.map((v) => `${v.model} ${v.yearFrom}-${v.yearTo}`).join(', ');
+    log(`${task.partNumber}: vehicles ${found || 'not found'}${listings > 1 ? ` (${listings} listings)` : ''}`);
+  } catch (err) {
+    // The server hands it out once more later.
+    log(`${task.partNumber}: vehicles: ${err.message}`);
+    if (err instanceof StopRun) problem ??= err.message;
+  } finally {
+    if (!config.keepWork) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const heartbeat = () =>
   api('heartbeat', { host: os.hostname(), problem, aiCallsToday: aiState().calls });
 
@@ -387,6 +427,11 @@ async function main() {
       }
       busy++;
       try {
+        const task = await nextVehicleTask();
+        if (task) {
+          await findVehicles(task);
+          continue;
+        }
         const { jobs } = await api('claim', { limit: 1 });
         if (!jobs.length) return;
         folders++;

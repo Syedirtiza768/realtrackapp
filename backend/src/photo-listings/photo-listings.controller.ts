@@ -29,6 +29,7 @@ import {
   LookupDto,
   ResolveDto,
   ResultDto,
+  VehicleResultDto,
 } from './dto/photo-listings.dto.js';
 import { PhotoListingsService } from './photo-listings.service.js';
 
@@ -74,6 +75,21 @@ export class PhotoListingsWorkerController {
   @HttpCode(HttpStatus.OK)
   claim(@Body() dto: ClaimDto) {
     return this.service.claim(dto.limit ?? 2);
+  }
+
+  @Post('vehicles/claim')
+  @HttpCode(HttpStatus.OK)
+  vehicleTasks(@Body() dto: ClaimDto) {
+    return this.service.vehicleTasks(dto.limit ?? 4);
+  }
+
+  @Post('vehicles/:id/result')
+  @HttpCode(HttpStatus.OK)
+  vehicleResult(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VehicleResultDto,
+  ) {
+    return this.service.saveVehicles(id, dto);
   }
 
   @Post('jobs/:id/lookup')
