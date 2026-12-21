@@ -1,5 +1,7 @@
 /** Pure helpers of the photo-listings worker; tested by lib.test.mjs. */
 
+export const SIGNED_OUT = 'Claude Code is signed out on this PC. Run "claude" once and sign in.';
+
 const SKU = /^[A-Z]{2,5}\d{0,2}-\d{2,6}$/;
 
 export const cleanSku = (raw) => {
@@ -157,7 +159,7 @@ export function readClaudeOutput(stdout) {
   const message = typeof result.result === 'string' ? result.result : '';
   if (result.is_error) {
     if (/authenticate|log ?in|OAuth|API key/i.test(message)) {
-      return { error: 'Claude Code is signed out on this PC. Run "claude" once and sign in.', kind: 'signed_out' };
+      return { error: SIGNED_OUT, kind: 'signed_out' };
     }
     if (/limit|quota|overloaded|529|429/i.test(message)) {
       return { error: `Claude usage limit: ${message.slice(0, 200)}`, kind: 'limit' };

@@ -7,12 +7,13 @@
  * describe parts that have no listing yet. With an empty queue it costs one
  * web request and no AI.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  SIGNED_OUT,
   knownItem,
   numbersFromCodes,
   readClaudeOutput,
@@ -101,6 +102,25 @@ function aiState() {
   return { day: today, calls: 0 };
 }
 
+const saveState = (change) =>
+  fs.writeFileSync(STATE, JSON.stringify({ ...aiState(), ...change }));
+
+/**
+ * After a run that found Claude signed out, ask it first: otherwise every run
+ * would download the same photos again for nothing.
+ */
+function stillSignedOut() {
+  if (!aiState().signedOut) return false;
+  const { stdout } = spawnSync(config.claude, [...config.claudeArgs, 'auth', 'status'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60_000,
+  });
+  const signedOut = /"loggedIn":\s*false/.test(stdout ?? '');
+  if (!signedOut) saveState({ signedOut: false });
+  return signedOut;
+}
+
 // ─── Claude ──────────────────────────────────────────────────────
 
 function runClaude(dir, promptFile, schema, tools) {
@@ -108,8 +128,7 @@ function runClaude(dir, promptFile, schema, tools) {
   if (state.calls >= config.aiCallsPerDay) {
     throw new StopRun(`Daily limit of ${config.aiCallsPerDay} AI runs reached`);
   }
-  state.calls += 1;
-  fs.writeFileSync(STATE, JSON.stringify(state));
+  saveState({ calls: state.calls + 1 });
   const args = [
     ...config.claudeArgs,
     '-p',
@@ -143,6 +162,7 @@ function runClaude(dir, promptFile, schema, tools) {
       clearTimeout(timer);
       const { answer, error, kind } = readClaudeOutput(out);
       if (answer) return resolve(answer);
+      if (kind === 'signed_out') saveState({ signedOut: true });
       return reject(kind === 'answer' ? new Error(error) : new StopRun(error));
     });
   });
@@ -228,7 +248,7 @@ async function processFolder(job) {
 async function main() {
   fs.mkdirSync(DATA, { recursive: true });
   if (!takeLock()) return;
-  let problem = null;
+  let problem = stillSignedOut() ? SIGNED_OUT : null;
   try {
     const end = Date.now() + config.runMinutes * 60_000;
     while (!problem && Date.now() < end) {
