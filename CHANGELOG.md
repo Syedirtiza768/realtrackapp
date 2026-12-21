@@ -45,6 +45,7 @@
 - **Return terms and handling time** come from the policy the listing is published with. eBay Germany gets German words.
 - **Database:** migration `1795000000000-StoreDesigns`.
 - **Fixed:** the nightly fetch of eBay's item specifics gave up after five numbers that are no Motors category.
+- **Tried on eBay** the same day with one part (item 920278992376, Salvage Auto Parts): design, terms and 72 vehicles were right on the live page. The test listing was then ended.
 - Rules: `docs/product/store-designs.md`.
 
 ## 2026-12-21 — Listings from photos: "Chevy" is not a model
