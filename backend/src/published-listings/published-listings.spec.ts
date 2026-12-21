@@ -303,4 +303,60 @@ describe('PublishedListingsActionService offer resolve', () => {
     ).rejects.toThrow(/eBay did not apply the price\/quantity change: .*25019/);
     expect(t.sync.syncListingById).not.toHaveBeenCalled();
   });
+
+  it('sends the whole offer back when only the description changes', async () => {
+    const t = setup();
+    const listing = await t.listingRepo.findOne();
+    t.listingRepo.findOne.mockResolvedValue({ ...listing, offerId: 'offer-99' });
+    t.inventoryApi.getItem.mockResolvedValue({
+      product: { title: 'Part', description: '<p>Old</p>' },
+    });
+    t.inventoryApi.getOffer.mockResolvedValueOnce({
+      offerId: 'offer-99',
+      sku: 'BLA-18699',
+      marketplaceId: 'EBAY_MOTORS',
+      format: 'FIXED_PRICE',
+      categoryId: '33615',
+      availableQuantity: 2,
+      merchantLocationKey: 'dubai',
+      listingDescription: '<p>Old</p>',
+      pricingSummary: { price: { value: '100.00', currency: 'USD' } },
+      listingPolicies: {
+        fulfillmentPolicyId: 'f1',
+        paymentPolicyId: 'p1',
+        returnPolicyId: 'r1',
+      },
+      storeCategoryNames: ['/Brakes'],
+      listing: { listingId: '307000000001', listingStatus: 'ACTIVE' },
+      status: 'PUBLISHED',
+    });
+
+    await t.svc.revise('pl-1', 'org-1', { id: 'user-1' } as never, {
+      description: '<p>New</p>',
+    });
+
+    // PUT /offer replaces the offer: a description-only body would clear
+    // price, quantity, policies and the rest.
+    expect(t.inventoryApi.updateOffer).toHaveBeenCalledTimes(1);
+    expect(t.inventoryApi.updateOffer).toHaveBeenCalledWith(
+      'store-1',
+      'offer-99',
+      {
+        sku: 'BLA-18699',
+        marketplaceId: 'EBAY_MOTORS',
+        format: 'FIXED_PRICE',
+        categoryId: '33615',
+        availableQuantity: 2,
+        merchantLocationKey: 'dubai',
+        listingDescription: '<p>New</p>',
+        pricingSummary: { price: { value: '100.00', currency: 'USD' } },
+        listingPolicies: {
+          fulfillmentPolicyId: 'f1',
+          paymentPolicyId: 'p1',
+          returnPolicyId: 'r1',
+        },
+        storeCategoryNames: ['/Brakes'],
+      },
+    );
+  });
 });

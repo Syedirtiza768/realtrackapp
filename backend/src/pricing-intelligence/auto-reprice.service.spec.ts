@@ -30,6 +30,30 @@ function createRepo<T extends Record<string, unknown>>() {
   } as unknown as Repository<T>;
 }
 
+/** What eBay's getOffer returns for a published offer. */
+const LIVE_OFFER = {
+  offerId: 'ebay-offer-1',
+  sku: 'SKU-1',
+  marketplaceId: 'EBAY_US',
+  format: 'FIXED_PRICE',
+  status: 'PUBLISHED',
+  listing: { listingId: '1234', listingStatus: 'ACTIVE' },
+  availableQuantity: 3,
+  categoryId: '33563',
+  merchantLocationKey: 'dubai',
+  listingDescription: '<p>Live text</p>',
+  pricingSummary: {
+    price: { value: '49.99', currency: 'USD' },
+    minimumAdvertisedPrice: { value: '30.00', currency: 'USD' },
+  },
+  listingPolicies: {
+    fulfillmentPolicyId: 'f1',
+    paymentPolicyId: 'p1',
+    returnPolicyId: 'r1',
+  },
+  storeCategoryNames: ['/Brakes'],
+};
+
 /* ── Tests ── */
 
 describe('AutoRepriceService', () => {
@@ -40,6 +64,7 @@ describe('AutoRepriceService', () => {
   let snapshotRepo: ReturnType<typeof createRepo<MarketSnapshot>>;
   let storeRepo: ReturnType<typeof createRepo<Store>>;
   let inventoryApi: {
+    getOffer: jest.Mock;
     updateOffer: jest.Mock;
     bulkUpdatePriceQuantity: jest.Mock;
   };
@@ -53,6 +78,7 @@ describe('AutoRepriceService', () => {
     snapshotRepo = createRepo<MarketSnapshot>();
     storeRepo = createRepo<Store>();
     inventoryApi = {
+      getOffer: jest.fn().mockResolvedValue(LIVE_OFFER),
       updateOffer: jest.fn().mockResolvedValue(undefined),
       bulkUpdatePriceQuantity: jest.fn(),
     };
@@ -236,10 +262,27 @@ describe('AutoRepriceService', () => {
       const { results } = await svc.repriceProduct('prod-1');
       expect(results).toHaveLength(1);
       expect(results[0].action).toBe('repriced');
+      expect(inventoryApi.getOffer).toHaveBeenCalledWith(
+        'store-1',
+        'ebay-offer-1',
+      );
+      // PUT /offer replaces the offer: everything else is sent back as read.
+      const {
+        offerId: _id,
+        status: _status,
+        listing: _listing,
+        ...kept
+      } = LIVE_OFFER;
       expect(inventoryApi.updateOffer).toHaveBeenCalledWith(
         'store-1',
         'ebay-offer-1',
-        expect.any(Object),
+        {
+          ...kept,
+          pricingSummary: {
+            ...LIVE_OFFER.pricingSummary,
+            price: { value: '39.99', currency: 'USD' },
+          },
+        },
       );
       expect(offerRepo.update).toHaveBeenCalledWith(
         'offer-1',
@@ -362,6 +405,28 @@ describe('AutoRepriceService', () => {
       expect(results[0].action).toBe('repriced');
       expect(results[1].action).toBe('error');
       expect(results[1].error).toContain('API timeout');
+    });
+
+    it('leaves a non-USD offer alone (the suggestion is USD)', async () => {
+      pricingPipeline.suggestPrice.mockResolvedValue({
+        suggestedPrice: 39.99,
+        confidence: 0.85,
+        pricingStrategy: 'competitive',
+      });
+      offerRepo.find = jest.fn().mockResolvedValue([
+        { id: 'offer-1', storeId: 'store-au', ebayOfferId: 'ebay-offer-1', price: 77.48 },
+      ]);
+      inventoryApi.getOffer.mockResolvedValue({
+        ...LIVE_OFFER,
+        marketplaceId: 'EBAY_AU',
+        pricingSummary: { price: { value: '77.48', currency: 'AUD' } },
+      });
+
+      const { results } = await svc.repriceProduct('prod-1');
+      expect(results[0].action).toBe('skipped');
+      expect(results[0].error).toContain('AUD');
+      expect(inventoryApi.updateOffer).not.toHaveBeenCalled();
+      expect(offerRepo.update).not.toHaveBeenCalled();
     });
 
     it('filters by storeIds when provided', async () => {

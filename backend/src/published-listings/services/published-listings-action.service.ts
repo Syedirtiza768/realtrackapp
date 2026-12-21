@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../auth/entities/user.entity.js';
 import { EbayInventoryApiService } from '../../channels/ebay/ebay-inventory-api.service.js';
+import { offerReplaceBody } from '../../channels/ebay/ebay-offer-body.util.js';
 import { EbayPublishService } from '../../channels/ebay/ebay-publish.service.js';
 import { updateOffersVerified } from '../../channels/ebay/ebay-offer-quantity.util.js';
 import {
@@ -171,9 +172,19 @@ export class PublishedListingsActionService {
       );
 
       if (listing.offerId && dto.description != null) {
-        await this.inventoryApi.updateOffer(storeId, listing.offerId, {
-          listingDescription: dto.description,
-        });
+        // The live description lives on the offer, and PUT /offer replaces
+        // the whole offer: send it back complete with the new description.
+        const currentOffer = await this.inventoryApi.getOffer(
+          storeId,
+          listing.offerId,
+        );
+        await this.inventoryApi.updateOffer(
+          storeId,
+          listing.offerId,
+          offerReplaceBody(currentOffer, {
+            listingDescription: dto.description,
+          }),
+        );
       }
     }
 
