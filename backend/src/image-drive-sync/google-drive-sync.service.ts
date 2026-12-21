@@ -335,6 +335,7 @@ export class GoogleDriveSyncService {
       buffer,
       photo.mimeType,
       VARIANT_PRIORITY,
+      photo.addedAt,
     );
     return { status: created ? 'imported' : 'existing', assetId: entry.id };
   }

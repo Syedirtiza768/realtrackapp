@@ -11,6 +11,8 @@ export interface PlannedPhoto {
   /** Path inside the part folder, the same as a folder upload would give it. */
   assetPath: string;
   drivePath: string;
+  /** When it was put in Google Drive. */
+  addedAt?: Date;
 }
 
 export interface PartFolderPlan {
@@ -112,6 +114,7 @@ export function planSync(
       size: Number(photo.size ?? 0),
       assetPath: resolved.assetPath,
       drivePath,
+      addedAt: photo.createdTime ? new Date(photo.createdTime) : undefined,
     });
     groups.set(key, group);
   }

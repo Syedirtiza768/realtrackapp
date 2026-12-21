@@ -13,7 +13,8 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
    photo: page upload, folder upload or [Google Drive sync](IMAGE_DRIVE_GOOGLE_SYNC.md).
    `PhotoListingsService.onFileAdded` queues the folder, ready five minutes after its last photo.
 2. **Pick-up.** Windows Task Scheduler runs `tools/photo-listings-worker` every five
-   minutes. It claims folders, newest uploads first. An empty queue costs one request and no AI.
+   minutes. It claims folders by when their latest photo was added, newest first; for photos
+   copied from Google Drive that is when they were put there (`photo_listing_jobs.added_at`). An empty queue costs one request and no AI.
 3. **Sticker.** The worker decodes QR codes and barcodes at full size. Our white sticker
    holds the SKU (`BU1-17425`) and usually the part number. When no code is readable, Claude
    reads the sticker (`prompts/labels.md`).
@@ -77,7 +78,7 @@ An existing listing's text, price and category are never changed here.
   runs in a folder that holds one job.
 - Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
   the server, and text is escaped.
-- Limits: 300 Claude runs a day (`aiCallsPerDay`), 800 eBay searches a day.
+- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 1,500), 800 eBay searches a day.
 - Three failed attempts mark a folder failed. A signed-out Claude or a reached limit gives
   the folder back without counting, and the page says what to do.
 

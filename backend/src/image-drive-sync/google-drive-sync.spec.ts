@@ -239,6 +239,10 @@ describe('GoogleDriveSyncService', () => {
       '8K0864376',
     );
     expect(t.last()).toMatchObject({ status: 'done', imported: 0 });
+    // The queue orders by when the photo was put in Google Drive.
+    expect(t.imageDrive.storeFolderFile.mock.calls[0]).toContainEqual(
+      new Date(OLD),
+    );
   });
 
   it('leaves photos that were uploaded by hand or deleted there', async () => {
@@ -352,14 +356,19 @@ describe('ImageDriveService.storeFolderFile', () => {
       Buffer.from('abc'),
       'image/jpeg',
       10,
+      new Date(OLD),
     );
-    expect(add).toHaveBeenCalledWith('f', {
-      filename: '1.jpg',
-      s3Key: 'image-drive/A1/1.jpg',
-      cdnUrl: 'https://cdn/image-drive/A1/1.jpg',
-      mimeType: 'image/jpeg',
-      fileSizeBytes: 3,
-    });
+    expect(add).toHaveBeenCalledWith(
+      'f',
+      {
+        filename: '1.jpg',
+        s3Key: 'image-drive/A1/1.jpg',
+        cdnUrl: 'https://cdn/image-drive/A1/1.jpg',
+        mimeType: 'image/jpeg',
+        fileSizeBytes: 3,
+      },
+      new Date(OLD),
+    );
     expect(storage.queueDriveVariantGeneration).toHaveBeenCalledWith(
       'x',
       'image-drive/A1/1.jpg',

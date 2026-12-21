@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -6,8 +11,13 @@ import { ImageDriveAsset } from './entities/image-drive-asset.entity.js';
 import { ImageDriveFolder } from './entities/image-drive-folder.entity.js';
 import { StorageService } from './storage.service.js';
 
-/** Emitted with `{ folderId }` for every photo added, whichever way it came in. */
+/** Emitted for every photo added, whichever way it came in. */
 export const IMAGE_DRIVE_FILE_ADDED = 'image-drive.file-added';
+export interface ImageDriveFileAdded {
+  folderId: string;
+  /** When the photo was really added, if that was before now (Google Drive). */
+  addedAt?: Date;
+}
 /** Longest notes file kept with a folder. */
 export const MAX_FOLDER_NOTES = 8000;
 
@@ -367,6 +377,7 @@ export class ImageDriveService {
       mimeType: string;
       fileSizeBytes: number;
     },
+    addedAt?: Date,
   ): Promise<DriveFileEntry> {
     const asset = this.assetRepo.create({
       folderId,
@@ -389,7 +400,10 @@ export class ImageDriveService {
       .where('id = :id', { id: folderId })
       .execute();
 
-    this.events?.emit(IMAGE_DRIVE_FILE_ADDED, { folderId });
+    this.events?.emit(IMAGE_DRIVE_FILE_ADDED, {
+      folderId,
+      addedAt,
+    } satisfies ImageDriveFileAdded);
     return this.toFileEntry(saved);
   }
 
@@ -407,6 +421,7 @@ export class ImageDriveService {
       mimeType: string;
       fileSizeBytes: number;
     },
+    addedAt?: Date,
   ): Promise<AddFileResult> {
     const existing = await this.assetRepo.findOne({
       where: { folderId, s3Key: data.s3Key },
@@ -418,7 +433,7 @@ export class ImageDriveService {
 
     try {
       return {
-        entry: await this.addFile(folderId, data),
+        entry: await this.addFile(folderId, data, addedAt),
         created: true,
       };
     } catch (error) {
@@ -447,16 +462,21 @@ export class ImageDriveService {
     buffer: Buffer,
     mimeType: string,
     variantPriority?: number,
+    addedAt?: Date,
   ): Promise<AddFileResult> {
     const s3Key = `${folder.s3Prefix}${assetPath}`;
     await this.storageService.putObject(s3Key, buffer, mimeType);
-    const result = await this.addFileIfMissing(folder.id, {
-      filename: assetPath,
-      s3Key,
-      cdnUrl: this.storageService.getCdnUrl(s3Key),
-      mimeType,
-      fileSizeBytes: buffer.length,
-    });
+    const result = await this.addFileIfMissing(
+      folder.id,
+      {
+        filename: assetPath,
+        s3Key,
+        cdnUrl: this.storageService.getCdnUrl(s3Key),
+        mimeType,
+        fileSizeBytes: buffer.length,
+      },
+      addedAt,
+    );
     if (result.created) {
       void this.storageService.queueDriveVariantGeneration(
         result.entry.id,
