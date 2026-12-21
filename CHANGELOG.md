@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos (not deployed)
+
+- **New:** part folders in Image Drive become finished listings in the catalogue and PIM. The SKU comes from the sticker in the photos; part, vehicles, condition, category and price come from the photos, the part number and eBay. Unclear or conflicting items wait on the new page **Listings from photos**. Nothing is published to eBay. Rules: `docs/architecture/PHOTO_LISTINGS.md`.
+- **PC worker:** `tools/photo-listings-worker`, scheduled every five minutes, uses Claude Code on the owner's PC.
+- **Image Drive:** `.txt` files in a part folder are kept as notes, from uploads and from the Google Drive sync. The page header wraps on narrow screens.
+- **PIM:** `PimService.syncCatalogProducts` brings chosen products in at once.
+- **Migration** `1794400000000`; **env** `PHOTO_LISTINGS_WORKER_TOKEN`.
+- **Tests:** `photo-listings.rules.spec.ts`, worker `lib.test.mjs`. Full local run with recorded Claude and eBay answers.
 ## 2026-12-21 — Store lists: each eBay store's team picks its parts from PIM (release 1; released 2026-12-21: PR #126, main `929b0927`; backend and frontend `stlists-c8e853da-20261221` 05:29 UTC)
 
 - **New page** Selling → Store lists (`/auto-parts/store-lists`): one list per eBay store with stage counts, search, "Bring in live listings" and Remove. It replaces My Store (`/auto-parts/my-store` redirects).

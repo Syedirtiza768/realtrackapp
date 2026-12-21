@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   FolderPlus,
   Upload,
@@ -8,6 +9,7 @@ import {
   ChevronRight,
   HardDrive,
   Image as ImageIcon,
+  Images,
   Trash2,
   Link2,
   X,
@@ -43,6 +45,7 @@ import {
   toImageDriveFolderFiles,
   type ImageDriveFolderFile,
 } from '../../lib/imageDriveUpload';
+import { getPhotoListingsSummary } from '../../lib/photoListingsApi';
 import GoogleDriveSyncBar from './GoogleDriveSyncBar';
 import OptimizedImage from '../ui/OptimizedImage';
 import ImageZoom from '../ui/ImageZoom';
@@ -80,6 +83,11 @@ export default function ImageDrivePage() {
   const { data: stats } = useQuery({
     queryKey: ['image-drive-stats'],
     queryFn: getDriveStats,
+  });
+
+  const { data: photoListings } = useQuery({
+    queryKey: ['photo-listings', 'summary'],
+    queryFn: getPhotoListingsSummary,
   });
 
   const { data: folders = [], isLoading: foldersLoading } = useQuery({
@@ -162,7 +170,7 @@ export default function ImageDrivePage() {
   return (
     <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-900">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-700 dark:bg-slate-800">
         <div className="flex items-center gap-3">
           <HardDrive className="h-6 w-6 text-blue-500" />
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
@@ -175,7 +183,7 @@ export default function ImageDrivePage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Search bar */}
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -235,6 +243,18 @@ export default function ImageDrivePage() {
             </>
           )}
 
+          <Link
+            to="/auto-parts/image-drive/listings"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+          >
+            <Images className="h-4 w-4" />
+            Listings from photos
+            {(photoListings?.items.review ?? 0) > 0 && (
+              <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                {photoListings!.items.review} to review
+              </span>
+            )}
+          </Link>
           <button
             onClick={() => setShowCreateFolder(true)}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"

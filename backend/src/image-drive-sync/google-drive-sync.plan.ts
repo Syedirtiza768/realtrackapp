@@ -85,6 +85,7 @@ export function planSync(
   for (const photo of photos) {
     const parent = paths.get(photo.parents?.[0] ?? '');
     if (!parent || done.has(photo.id)) continue;
+    const isText = photo.mimeType === 'text/plain';
     const drivePath = [...parent, fileName(photo)].join('/');
     // The root is not passed as a candidate: it is never a part itself.
     const resolved =
@@ -92,7 +93,7 @@ export function planSync(
         ? resolveFolderUploadPath(drivePath.slice(parent[0].length + 1))
         : null;
     if (!resolved?.partNumber) {
-      loose++;
+      if (!isText) loose++;
       continue;
     }
     const key = resolved.partNumber.toLowerCase();

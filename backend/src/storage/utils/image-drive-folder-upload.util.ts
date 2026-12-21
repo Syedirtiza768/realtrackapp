@@ -144,6 +144,11 @@ export function resolveFolderUploadPath(
   };
 }
 
+/** A text file with details about the part, kept as the folder's notes. */
+export function isNotesFile(filename: string): boolean {
+  return /\.txt$/i.test(filename);
+}
+
 export function isSupportedImageUpload(
   filename: string,
   mimeType?: string | null,

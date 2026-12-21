@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buyerText, cleanSku, numbersFromCodes, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+
+const photos = [
+  { id: 'a', codes: ['BU1-18514', '1160290301'] },
+  { id: 'b', codes: ['7058117', 'https://example.com', 'BU1-18534'] },
+];
+
+test('tells our SKUs from other codes', () => {
+  assert.deepEqual(skusFromCodes(photos), ['BU1-18514', 'BU1-18534']);
+  assert.deepEqual(numbersFromCodes(photos), ['1160290301', '7058117']);
+  assert.equal(cleanSku(' bu1- 14062'), 'BU1-14062');
+  assert.equal(cleanSku('89245-0D080'), null);
+  assert.equal(cleanSku('BU1-1?062'), null);
+});
+
+const item = (extra) => ({
+  sku: 'BU1-18514', skuSource: 'code', partNumber: 'GX7353508AC', otherPartNumbers: [], brand: 'Jaguar',
+  partName: 'Sunroof Motor', position: null, vehicles: [], condition: 'used', description: 'A motor.', color: null,
+  material: null, countryOfOrigin: null, features: [], packedWeightKg: 1, categoryId: null, comparableIds: [],
+  photoIds: ['a'], confidence: 'high', problems: [], ...extra,
+});
+
+test('drops photos, listings and vehicles that cannot be true', () => {
+  const [tidy] = tidyItems(
+    { items: [item({ photoIds: ['a', 'zz', 'a'], comparableIds: ['1', '9'], vehicles: [
+      { make: 'Jaguar', model: 'XF', yearFrom: 2016, yearTo: 2019 },
+      { make: 'Jaguar', model: 'XE', yearFrom: 2019, yearTo: 2016 },
+      { make: 'Jaguar', model: 'XJ', yearFrom: 1970, yearTo: 2024 },
+    ] })] },
+    { photos: [photos[0]], market: [{ id: '1' }] },
+  );
+  assert.deepEqual(tidy.photoIds, ['a']);
+  assert.deepEqual(tidy.comparableIds, ['1']);
+  assert.deepEqual(tidy.vehicles.map((v) => v.model), ['XF']);
+});
+
+test('a decoded SKU beats a misread one and says so', () => {
+  const [tidy] = tidyItems({ items: [item({ sku: 'BU1-18574' })] }, { photos: [photos[0]], market: [] });
+  assert.equal(tidy.sku, 'BU1-18514');
+  assert.equal(tidy.problems.length, 1);
+});
+
+test('only claims a code for a SKU the decoder gave', () => {
+  const [tidy] = tidyItems({ items: [item({ sku: 'BU1-15209' })] }, { photos: [{ id: 'a', codes: [] }], market: [] });
+  assert.equal(tidy.skuSource, 'sticker');
+});
+
+test('keeps our own notes out of the buyer text', () => {
+  assert.equal(
+    buyerText('Sunroof motor, 12 V. Matching market listings place it on the XF. Light wear. Included: one unit with the white SKU sticker.'),
+    'Sunroof motor, 12 V. Light wear.',
+  );
+  assert.equal(buyerText('See www.shop.com'), null);
+});
+
+test('understands how Claude ends', () => {
+  const line = (r) => JSON.stringify(r);
+  assert.deepEqual(readClaudeOutput(line({ is_error: false, structured_output: { items: [] }, result: '' })), { answer: { items: [] } });
+  assert.deepEqual(readClaudeOutput(line({ is_error: false, result: 'Here:\n{"items":[]}' })), { answer: { items: [] } });
+  assert.equal(readClaudeOutput(line({ is_error: true, result: 'Failed to authenticate: OAuth session expired' })).kind, 'signed_out');
+  assert.equal(readClaudeOutput(line({ is_error: true, result: "You've hit your limit" })).kind, 'limit');
+  assert.equal(readClaudeOutput('garbage').kind, 'answer');
+});
