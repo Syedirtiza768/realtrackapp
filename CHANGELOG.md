@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: "Continental GT" finds its vehicle-list rows
+
+- A title or Claude naming a model with a trim word behind it ("Bentley Continental GT") got no fitment rows, because eBay's vehicle list has the model "Continental" and keeps GT as a trim. `listedSpelling` now drops trailing trim words (gt, gts, gtc, gti, gtd, gte, speed, s, v8, w12, azure, mulliner), one at a time, only when what is left is a model the list has. A listed model is never cut ("Mustang GT"), and nothing else changes name.
+- Found on prod: BU1-21094 (2018-2024 Bentley Continental GT) had no rows for that reason. The Citroën Jumper (BU1-21042) stays empty: Citroën is only in the German list, not the US one.
+- Code: `backend/src/photo-listings/photo-listings.rules.ts`, test in `photo-listings.rules.spec.ts`.
+
 ## 2026-12-21 — PIM: filter by Google Drive date; photos in folders with a space
 
 - **Google Drive from / to** in PIM's product filters: the day the studio photographed an item, read from its Google Drive day folders ("14 DEC 2026"). Also a column (shown while the filter is on) and part of the CSV export. Migration `1795100000000`.
