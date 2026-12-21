@@ -1,6 +1,6 @@
 # Listing design per store
 
-**Status (2026-12-21):** built as release 4 of [store lists](store-lists.md), not deployed and not tried on a real eBay listing. · **Where:** Store lists → a store → "Listing design" · **API:** `/api/store-lists/:storeId/designs` · **Code:** `backend/src/channels/ebay/store-design.util.ts` (rendering), `store-designs.service.ts` (publishing), `backend/src/store-lists/store-list-designs.service.ts` (managing), `src/components/store-lists/StoreDesigns.tsx`
+**Status:** live since 2026-12-21 12:16 UTC as release 4 of [store lists](store-lists.md). Not tried on a real eBay listing yet. · **Where:** Store lists → a store → "Listing design" · **API:** `/api/store-lists/:storeId/designs` · **Code:** `backend/src/channels/ebay/store-design.util.ts` (rendering), `store-designs.service.ts` (publishing), `backend/src/store-lists/store-list-designs.service.ts` (managing), `src/components/store-lists/StoreDesigns.tsx`
 
 ## Why
 

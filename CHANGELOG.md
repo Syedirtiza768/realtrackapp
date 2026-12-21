@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Store lists release 4: a listing design per store (not deployed yet)
+## 2026-12-21 — Store lists release 4: a listing design per store (released 2026-12-21 12:16 UTC, PR #158; `stdesign-2b6b4de8-20261221`)
 
 - **Listing design** (Store lists → a store): the page buyers see under "Item description", built from blocks and filled from each part, with a live preview on a real part for desktop and phone. Three designs to start from, a default per store, other designs for chosen eBay categories, and copying to another store.
 - **Applied to every publish to the store** (`EbayPublishService.publishToStore`). A store without a default design publishes exactly as before. Live listings do not change.

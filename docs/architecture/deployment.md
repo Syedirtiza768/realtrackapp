@@ -1,5 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Store lists, release 4: listing designs (2026-12-21 12:16 UTC, PR #158, main `2b6b4de8`) — current backend and frontend
+
+**Backend `stdesign-2b6b4de8-20261221`** (switched 12:15:17 UTC, healthy 12:15:53) = `photoword-d9aa7134-20261221` image + 33 files (12 new): `channels/ebay/` (publish service, `store-design*`), `channels.module`, the SellerPundit adapter, `store-lists/`, migration `1795000000000`.
+- **Overlay check:** every changed live file equals a build of the parent `d9aa7134`; only source-map paths differ. 2,554 → 2,566 dist files.
+- **Migration first:** `1795000000000-StoreDesigns` was the only one pending and ran with the staged image at 12:15 UTC. Without the table, `forPublish` logs an error and publishes the plain text. `rollback.sh` needs no database step.
+- **Checks:** isolated boot test, running files match, no errors. Only the image line changed.
+
+**Frontend `stdesign-2b6b4de8-20261221`** (12:16:18 UTC) = `stquick-42824502` source + the src diff `d9aa7134 2b6b4de8`; the source before it matched all 197 live files. 197 assets.
+
+**Checked on production (read-only):** a starter design was rendered for one real part in each of 15 stores with that store's default policies. All pages passed eBay's rules, none kept an old return term, and `forPublish` returned nothing for every store, so publishing is unchanged until a store chooses a design.
+- **None of the 15 stores has a 14-day return policy.** 13 have 30 days, K. TOYOTA LEXUS NISSAN's default accepts no returns, and K. Salvage Dismantlers - DE has no default return policy we can read, so its page refers to the listing. Most stored descriptions still say "14-day returns".
+
+**Not checked:** the pages while signed in, a logo upload, and a real publish with a design.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stdesign-2b6b4de8-20261221/` (`rollback.sh` → `photoword-d9aa7134-20261221`, `rollback-frontend.sh` → `stquick-42824502-20261221`).
+
 ## Listings from photos: older listings and the "Chevy" fix (2026-12-21, PRs #153 and #157) — current backend
 
 | Backend image | Live (UTC) | What |
