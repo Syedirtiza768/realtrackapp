@@ -58,6 +58,8 @@ One part, `BMW-8214-WHITE-D5-H`, was published from Store lists to Salvage Auto 
 - Handling time ("within 3 business days") and returns (14 days, buyer pays) match the listing's policies. The preview had shown the store default's 30 days (rule 7).
 - eBay holds 72 compatible vehicles. Its public page showed them only about ten minutes after publishing, so a missing compatibility table right after a publish is not a fault.
 
+The test listing was ended from "Parts in this store" at 12:38 UTC, at the owner's request. Blackline's listing of the same part and the stock did not change. The design is still saved in the store.
+
 Not tried on eBay yet: a logo or banner, a German listing, own HTML, and a publish through the Inventory API (this one went through the Trading API).
 
-Seen, not fixed: the vehicle table can end with a row without trim and engine (here "2006 BMW 325i") although fuller rows cover that year.
+Seen, not fixed: the vehicle table can end with a row without trim and engine (here "2006 BMW 325i") although fuller rows cover that year. And "Live on eBay" does not show a part right after it is published, because that tab reads the synced copy of eBay; use "Parts in this store" until the next read.
