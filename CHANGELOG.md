@@ -6,6 +6,7 @@
 - **Returns:** returns, cancellations, "item not received" requests and eBay cases in one list, the ones waiting for us first with their deadline. Accept, decline, offer part of the money, refund, give tracking or message the buyer, with the buyer's photos and the history on the same page.
 - **Safety:** eBay first, then Omni; everything that gives money back needs the refund permission and a confirmation; a refund can't be paid twice by a double click, a colleague or a timeout; every action is logged with eBay's answer.
 - **Still on eBay:** payment disputes, answering cases, shipping labels.
+- **Fixed:** a part published from Omni Core did not show under "Live on eBay" or Published Listings until the next read of the whole store, days later. It now appears at once.
 - **Database:** migration `1795200000000-StoreOrderActions`.
 - **Not proven yet:** any change on real eBay. See `docs/product/store-workspace.md`.
 

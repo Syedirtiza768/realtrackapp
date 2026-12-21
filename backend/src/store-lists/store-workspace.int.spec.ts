@@ -13,7 +13,10 @@ import {
   listingKey,
   StorePhotosService,
 } from '../channels/ebay/store-photos.service.js';
+import { resolveMarketplaceId } from '../channels/ebay/ebay-marketplace-headers.util.js';
+import { EbayPublishedCopyService } from '../channels/ebay/ebay-published-copy.service.js';
 import { Store } from '../channels/entities/store.entity.js';
+import { ConnectedEbayAccount } from '../integrations/ebay/entities/connected-ebay-account.entity.js';
 import { UserStoreAssignment } from '../channels/entities/user-store-assignment.entity.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
@@ -560,6 +563,63 @@ suite('Store workspace with PostgreSQL', () => {
       /too few are left/,
     );
     expect(addBulk).not.toHaveBeenCalled();
+  });
+
+  it('shows a part right after it is published, once', async () => {
+    const store = await db.getRepository(Store).findOneByOrFail({
+      id: id.store,
+    });
+    const account = await db
+      .getRepository(ConnectedEbayAccount)
+      .findOneByOrFail({ id: id.acc });
+    const copy = new EbayPublishedCopyService(db);
+    const sent = {
+      item: item(70),
+      sku: sku(3),
+      sourceId: id.p3,
+      title: 'Just published',
+      categoryId: '33563',
+      price: 45.5,
+      currency: 'USD',
+      quantity: 2,
+      imageUrls: [photoUrl(3)],
+      itemSpecifics: { Brand: ['Audi'] },
+    };
+    const found = async () =>
+      (
+        await live.list(user, id.store, {
+          organizationId: org,
+          q: item(70),
+        })
+      ).items;
+    await copy.record(store, account, sent);
+    expect(await found()).toMatchObject([
+      { title: 'Just published', quantity: 2, catalogProductId: id.p3 },
+    ]);
+    // The store read files listings under the store's marketplace; the same
+    // key means it updates this row instead of adding another.
+    const [row] = await db.query<Array<{ marketplace_id: string }>>(
+      `SELECT marketplace_id FROM ebay_published_listings WHERE ebay_item_id = $1`,
+      [item(70)],
+    );
+    expect(row.marketplace_id).toBe(resolveMarketplaceId(store));
+    // Published again: changed, not doubled.
+    await copy.record(store, account, {
+      ...sent,
+      title: 'New title',
+      price: 50,
+    });
+    const again = await found();
+    expect(again).toHaveLength(1);
+    expect(again[0]).toMatchObject({ title: 'New title', price: '50.00' });
+    // A problem here never breaks a publish that already succeeded.
+    await expect(
+      copy.record({ ...store, id: 'not-a-uuid' } as Store, account, sent),
+    ).resolves.toBeUndefined();
+    await db.query(
+      `DELETE FROM ebay_published_listings WHERE ebay_item_id = $1`,
+      [item(70)],
+    );
   });
 
   it('lets one change per listing be open at a time', async () => {

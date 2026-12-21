@@ -156,4 +156,4 @@ Reading needs `pim.claim` and view access to the store. Changing needs `pim.clai
 
 1. **Release A:** try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
 2. **Release B:** run migration `1795200000000` first (the previous backend works with it). Then, with a real order each: send with tracking, a small refund, a cancellation, and an answer to a return.
-3. "Live on eBay" is as fresh as the last full read; the page shows the date. The weekly read was repaired on 2026-12-21 (PR #156).
+3. "Live on eBay" is as fresh as the last full read; the page shows the date. Parts published from Omni Core are added at once (`EbayPublishedCopyService`); listings made on eBay itself wait for the read. The weekly read was repaired on 2026-12-21 (PR #156).

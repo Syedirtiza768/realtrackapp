@@ -4,6 +4,7 @@
 
 - `PIM_IT_DATABASE_URL=… npx jest src/store-lists/store-orders`: 25 pass, on PostgreSQL with every migration: two refunds at the same moment pay once, a refund after a timeout is refused, amounts over eBay's limit, permissions, other stores, partial parcels, a refusal by eBay leaves Omni unchanged, a shipment counts as done when eBay can't be read afterwards, cancellations named by item and transaction number.
 - Neighbours: `src/store-lists` 133, `src/orders` with `src/rbac` 98, `src/virtual-stores` pass. With `STOCK_IT_DATABASE_URL` set, 13 MotoArk tests and 1 order-stock test fail; the same ones fail on unchanged `main`.
+- New listings at once: `store-workspace.int.spec.ts` (shown right away, not doubled when published again) and `ebay-publish.service.spec.ts` (saved after success only; the same 15 tests of that file fail on `main`).
 - The migration was run, reverted and run again.
 - Browser, with stand-ins for eBay: sending one, some lines, and several with one refused; a refund, a cancellation, a partial offer, an itemised return refund, tracking for "item not received", phone width.
 - **Real eBay, reading only** (four stores): 21 to 149 records a store in 0.9 to 1.4 s, details in 0.3 to 1 s, buyers' photos.
