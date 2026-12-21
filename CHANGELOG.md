@@ -1,12 +1,21 @@
 # Changelog
 
-## 2026-12-21 — Listings from photos: Google Drive folders first, vehicles from the vehicle list
+## 2026-12-21 — Listings from photos: Google Drive folders first, vehicles from the vehicle list (released 2026-12-21, main `7b4fba10`, backend `dfirst2-7b4fba10-20261221` 07:09 UTC)
 
 - **Only folders from Google Drive** are enriched for now, latest first. The older ones are on hold (`held`, migration `1794600000000`); "Add older folders" releases them.
 - **Vehicles** come from eBay's vehicle list when two independent sellers name the same model for the number. Claude researches them only when that settles nothing.
+- **Price:** when every comparable listing is dearer than the $93.99 house price, the price follows them even with only one or two sellers. Used listings that show the same number count too.
 - **Less repeated work:** one Claude run per new part instead of two, no web search when the vehicles are settled, and only new photos are downloaded when a folder changes.
 
-## 2026-12-21 — Listings from photos (released 2026-12-21: main `a36830b6`; backend and frontend `photolst-a36830b6-20261221` 05:55 UTC; new listings start once Claude Code is signed in on the PC)
+## 2026-12-21 — Listings from photos: fixes from the first results (released 2026-12-21, PRs #133–#137)
+
+- **Newest first:** folders are enriched by when their latest photo was added, or put in Google Drive.
+- **Category:** when nobody else sells the exact number, the one most eBay sellers use for the part name. If they disagree, the listing stays a draft.
+- **Vehicles:** eBay's plain model names and Audi's Quattro models are matched; the title shows only the years eBay lists.
+- **Two items in one folder** keep their own SKU and photos; an item that was not described goes to review.
+- **Limits:** 1,400 eBay searches a day, then the queue waits for the next day. The PC worker waits out a server restart.
+
+## 2026-12-21 — Listings from photos (released 2026-12-21: main `a36830b6`; backend and frontend `photolst-a36830b6-20261221` 05:55 UTC)
 
 - **New:** part folders in Image Drive become finished listings in the catalogue and PIM. The SKU comes from the sticker in the photos; part, vehicles, condition, category and price come from the photos, the part number and eBay. Unclear or conflicting items wait on the new page **Listings from photos**. Nothing is published to eBay. Rules: `docs/architecture/PHOTO_LISTINGS.md`.
 - **PC worker:** `tools/photo-listings-worker`, scheduled every five minutes, uses Claude Code on the owner's PC.
@@ -30,7 +39,7 @@
 - `GET /api/pim-operations/products` takes `dateAddedFrom` and `dateAddedTo` (`YYYY-MM-DD`). A reversed range or a non-date value returns 400, as the stock-date filter does.
 - Not deployed.
 
-## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
+## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21: main `acd935fa`, 04:39 UTC; copying since 06:20 UTC with backend `gdrivon-9c009b6e-20261221`)
 
 - **New:** every 10 minutes, new photos in part-number folders of the studio's Google Drive folder are copied into Image Drive and handled like a folder upload (part link, thumbnails, auto-attach). Add-only and read-only on Google's side. Rules and set-up: `docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md`.
 - **Page:** Image Drive shows when the sync last ran, what is left or was not in a part folder, and a **Sync now** button. Hidden until the sync is set up.
