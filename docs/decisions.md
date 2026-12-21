@@ -13,6 +13,13 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — A store's eBay read keeps its place in the queue job
+
+- **Why:** a large store takes hours and production is restarted many times a day. The read now stores its next page in the job's data after every page. BullMQ hands the job to the new process within about 10 minutes (the lock was 2 hours, and a second restart dropped the job).
+- **"Seen" is a time, not a list:** every row found is saved with a new `last_synced_at`; rows older than the start of the read were not found. That survives a restart and needs no memory.
+- **Old copies are `superseded`, not deleted or `ended`:** they would otherwise show as ended listings with a Relist button. To undo: set `listing_status` back to `active`.
+- **It waits instead of failing** when the shared daily allowance is low, because the order and sale syncs use the same pool.
+
 ## 2026-12-21 — A store's price rule is applied in the listing builder; only store-set prices are sent to live listings
 
 - **What:** the store price rule is applied by `ListingBuilderService`, after the marketplace conversion and only when no price was typed for the store. Sending a price to live listings is limited to parts whose store price was typed or set by the rule.

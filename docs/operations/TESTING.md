@@ -1,5 +1,10 @@
 # Testing
 
+## Weekly read of a store (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/published-listings`: 56 pass. New `published-listings-store-read.int.spec.ts` (10 on PostgreSQL): page by page, going on after a killed process, waiting for the allowance, a failed page, unseen listings, an empty answer from eBay, old copies under another marketplace, abandoned logs, no double queueing, and the call limit of the SKU check.
+- `src/store-lists/store-workspace`: 34 pass.
+
 ## Store workspace, release A (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 94 pass after merging release 3 (34 new in `store-workspace.int.spec.ts`), on PostgreSQL 16 with every migration applied, both new ones included.

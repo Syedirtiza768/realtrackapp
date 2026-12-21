@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — The weekly read of every eBay store finishes again (not released yet)
+
+- **What was wrong:** the read of BLACKLINE, GMCadi, Primemotive, VW & RR and Artistic Haul failed or never finished. It took many hours, every backend restart (15 on 2026-12-20) started the store again from page one, and the second restart dropped it while its log stayed on "running". A whole store was also held in memory, and one failed eBay call made it fall back to a list that eBay stops at 25,000 items.
+- **Now:** one page (200 listings) is fetched and saved at a time, the job keeps its place and goes on after a restart, a failed page is tried again, and the read waits when fewer than 1,500 of the day's shared eBay calls are left (`PUBLISHED_LISTINGS_TRADING_RESERVE`).
+- **Listings counted twice:** 226,921 "active" rows of BLACKLINE, Heritage uk and outback were copies from before their marketplace was corrected. After a complete read such a copy becomes `superseded` (a new status; nothing is deleted) and hands over its offer and part link; a row without a twin moves to the right marketplace and is checked on eBay.
+- **Safety:** nothing is marked ended after an unfinished or empty read, and each unseen listing is still looked up by SKU first.
+- A store that is already being read is not queued again. Logs left open by a restart are closed by the next read.
+
 ## 2026-12-21 — Store lists: first exports no longer wait for eBay (not deployed yet)
 
 - The specifics eBay asks for per category are kept in Redis for 30 to 40 days instead of in memory for a day, and a nightly run (04:50 UTC) fetches the ones the store lists need. A first export of 200 parts took about 30 s; it now waits at most 8 s, and usually not at all.

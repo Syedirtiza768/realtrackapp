@@ -170,6 +170,7 @@ suite('Store workspace with PostgreSQL', () => {
   };
   const getPublishCapacity = jest.fn();
   const enqueueSync = jest.fn().mockResolvedValue({});
+  const isBeingRead = jest.fn();
   const queued: string[] = [];
   const addBulk = jest.fn((jobs: Array<{ data: { changeId: string } }>) => {
     queued.push(...jobs.map((j) => j.data.changeId));
@@ -337,7 +338,7 @@ suite('Store workspace with PostgreSQL', () => {
       media as never,
       photos,
       { getPublishCapacity } as never,
-      { enqueueSync } as never,
+      { enqueueSync, isBeingRead } as never,
       { addBulk } as never,
     );
     await lists.syncStore(id.store);
@@ -774,6 +775,10 @@ suite('Store workspace with PostgreSQL', () => {
     await live.refreshStore(user, org, id.store);
     expect(enqueueSync).toHaveBeenCalledWith(
       expect.objectContaining({ ebayAccountId: id.acc, syncMode: 'full' }),
+    );
+    isBeingRead.mockResolvedValueOnce(true);
+    await expect(live.refreshStore(user, org, id.store)).rejects.toThrow(
+      /already being read/,
     );
     getPublishCapacity.mockResolvedValue({
       remaining: 1510,

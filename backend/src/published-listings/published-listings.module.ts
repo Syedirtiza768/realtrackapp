@@ -33,6 +33,7 @@ import { PrimemotiveListingChangesService } from './services/primemotive-listing
 import { PrimemotiveListingSimulatorService } from './services/primemotive-listing-simulator.service.js';
 import { EbayListingPageScrapeService } from '../channels/ebay/ebay-listing-page-scrape.service.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
+import { PublishedListingsStoreReadService } from './services/published-listings-store-read.service.js';
 import { ListingLivenessService } from './services/listing-liveness.service.js';
 
 @Module({
@@ -63,6 +64,7 @@ import { ListingLivenessService } from './services/listing-liveness.service.js';
   providers: [
     PublishedListingsService,
     PublishedListingsSyncService,
+    PublishedListingsStoreReadService,
     PublishedListingsActionService,
     PublishedListingsBulkService,
     PublishedListingsHealthService,
