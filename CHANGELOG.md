@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — PIM: filter by Google Drive date; photos in folders with a space
+
+- **Google Drive from / to** in PIM's product filters: the day the studio photographed an item, read from its Google Drive day folders ("14 DEC 2026"). Also a column (shown while the filter is on) and part of the CSV export. Migration `1795100000000`.
+- **Photos** in folders whose name has a space or another special character open now. The address was never decoded, so the app looked for "P_N%20188237". 33 photos in 5 folders.
+- The date boxes of PIM's filters stack in narrow windows instead of cutting off the year.
+
 ## 2026-12-21 — Store lists release 4: a listing design per store (released 2026-12-21 12:16 UTC, PR #158; `stdesign-2b6b4de8-20261221`)
 
 - **Listing design** (Store lists → a store): the page buyers see under "Item description", built from blocks and filled from each part, with a live preview on a real part for desktop and phone. Three designs to start from, a default per store, other designs for chosen eBay categories, and copying to another store.

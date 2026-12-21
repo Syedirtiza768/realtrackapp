@@ -66,6 +66,26 @@ describe('StorageController.serve (public image proxy)', () => {
     expect(storage.objectExists).not.toHaveBeenCalled();
   });
 
+  it('finds a photo whose folder name has a space', async () => {
+    const storage = {
+      objectExists: jest.fn().mockResolvedValue(false),
+      getObjectStream: jest.fn().mockRejectedValue(
+        Object.assign(new Error('stop here'), { name: 'TimeoutError' }),
+      ),
+    };
+    const encoded = {
+      url: '/api/storage/serve/mhn/image-drive/P_N%20188237/1_thumb.webp?v=2',
+      params: {},
+    } as never;
+
+    await makeController(storage)
+      .serve(encoded, new FakeRes() as never)
+      .catch(() => undefined);
+    expect((storage.getObjectStream.mock.calls as string[][])[0][0]).toBe(
+      'mhn/image-drive/P_N 188237/1_thumb.webp',
+    );
+  });
+
   it('still answers 404 when the object is really missing', async () => {
     const missing = Object.assign(new Error('NoSuchKey'), {
       name: 'NoSuchKey',

@@ -12,6 +12,10 @@ export const fmtPrice = (n: number | null | undefined) => (n === null || n === u
 export const fmtPct = (part: number, total: number) =>
   total > 0 ? `${((part / total) * 100).toFixed(part / total < 0.1 ? 1 : 0)}%` : '-';
 
+/** A calendar day (YYYY-MM-DD) as "14 Dec 2026", whatever the viewer's time zone. */
+export const fmtDay = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 export function fmtDateTime(value: string | null | undefined) {
   if (!value) return '-';
   return new Date(value).toLocaleString(undefined, {

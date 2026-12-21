@@ -57,6 +57,7 @@ import {
   type PhotoItem,
   type PhotoVehicle,
 } from './photo-listings.rules.js';
+import { SET_PRODUCTION_DAYS } from './production-days.js';
 
 /** A folder waits this long after its last photo. */
 const SETTLE_MINUTES = 5;
@@ -575,6 +576,12 @@ export class PhotoListingsService {
         { outcome: 'review', reasons: ['No part found in the photos'] },
       );
     }
+    await this.db
+      .query(`${SET_PRODUCTION_DAYS} WHERE i.job_id = $1`, [id])
+      .catch((err: Error) =>
+        // A day folder such as "31 FEB 2026" must not cost the finished answer.
+        this.logger.warn(`No studio day for ${job.name}: ${err.message}`),
+      );
     await this.db.query(
       `UPDATE photo_listing_jobs SET status = 'done', claim_token = NULL, error = NULL, updated_at = now()
         WHERE id = $1 AND claim_token = $2`,
