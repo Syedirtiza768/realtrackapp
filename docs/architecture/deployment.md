@@ -1,6 +1,6 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Current production (2026-12-21 13:44 UTC): assistant tools for store lists
+## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — current backend and frontend
 
 **Backend `stmcp-d0bb1f2c-20261221`** (healthy 13:44:27 UTC) = `stborders-8ce2485a-20261221` image + 28 dist files (3 new): `mcp/` and `store-lists/` (PR #168, #169). No migration. Built from main without PR #167 ("one part number once per store") in `store-lists.service.ts`, because that change waits for the owner; #166 and #167 are on main but not live.
 
@@ -10,7 +10,7 @@
 
 **Release dir:** `/home/ubuntu/realtrackapp-stmcp-d0bb1f2c-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stborders-8ce2485a-20261221`). Next builds go FROM it.
 
-## Store workspace, release B: orders and returns (2026-12-21 13:32 UTC, PR #165) — current backend and frontend
+## Store workspace, release B: orders and returns (2026-12-21 13:32 UTC, PR #165) — superseded
 
 **Backend `stborders-8ce2485a-20261221`** (healthy 13:32:44 UTC) = `drivedate-c8c13b60-20261221` image + 51 files (24 new): `store-lists/` (orders, returns, action log), `orders/`, `channels/ebay/` (Post-Order API, refunds, `ebay-published-copy.service`, publish service), migration `1795200000000`.
 - **Built from commit `8ce2485a`, not from main:** that commit is PR #165 on top of the live `c8c13b60`. Main also had PRs #166 and #167, whose release (`samepart-001630af`) was staged and waiting for the owner. **They are not live.** To release them, build again from main: `store-lists.service.js` holds changes of both.
