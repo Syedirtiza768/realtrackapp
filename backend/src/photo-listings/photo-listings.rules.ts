@@ -569,7 +569,9 @@ export function sisterMakes(brand: string | null | undefined): string[] {
   const name = (brand ?? '').trim();
   if (!name) return [];
   if (/^(general motors|gm)$/i.test(name)) return SISTER_MAKES[5];
-  const same = (make: string) => make.toLowerCase() === name.toLowerCase();
+  // Spreadsheets have the model in the brand as well: "Cadillac Cts".
+  const same = (make: string) =>
+    `${name} `.toLowerCase().startsWith(`${make} `.toLowerCase());
   return SISTER_MAKES.find((group) => group.some(same)) ?? [name];
 }
 

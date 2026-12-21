@@ -67,6 +67,7 @@ An existing listing's text, price and category are never changed here.
   4. *A search of its own* for listings that still have none (`prompts/vehicles.md`): Claude gets the number and the model names it may use, and says for each vehicle whether a page, the same number with another suffix, or only the number supports it. One search per part number, shared by all its items; two tries at most.
   Whatever the source, only models and years that stand in the list are written. `vertical_attributes._photoVehicleBasis` says `vehicle list` or `Claude`; why nothing was found is in `photo_listing_items.data.vehicleSearch.done`. The first vehicle is named in the title. No vehicle is better than a guessed one.
 - **Listings already made** go through steps 1, 2 and 4 as well (`vehicles/claim`, before new folders): those without vehicles, and once those from before the list came first. Title, vehicles and status change; description, price, category and photos do not. A title a person changed is kept, and a published listing is never touched.
+- **Older listings found in a photo folder** (`existing`) without vehicles get them the same way since 2026-12-21 (owner), with one eBay search per number. Only the vehicles are written: their title, price, description and photos stay as they are. Not when they are or were on eBay.
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.
