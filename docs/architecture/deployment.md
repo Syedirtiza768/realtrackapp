@@ -10,7 +10,7 @@
 **Frontend `stdesign-2b6b4de8-20261221`** (12:16:18 UTC) = `stquick-42824502` source + the src diff `d9aa7134 2b6b4de8`; the source before it matched all 197 live files. 197 assets.
 
 **Checked on production (read-only):** a starter design was rendered for one real part in each of 15 stores with that store's default policies. All pages passed eBay's rules, none kept an old return term, and `forPublish` returned nothing for every store, so publishing is unchanged until a store chooses a design.
-- **None of the 15 stores has a 14-day return policy.** 13 have 30 days, K. TOYOTA LEXUS NISSAN's default accepts no returns, and K. Salvage Dismantlers - DE has no default return policy we can read, so its page refers to the listing. Most stored descriptions still say "14-day returns".
+- **Return terms, corrected the same day:** that check used each store's *default* return policy (13 stores: 30 days; K. TOYOTA LEXUS NISSAN: none accepted; K. Salvage Dismantlers - DE: no default). A publish uses the policy **named on the part** first, and 35,458 of about 48,000 listing rows name "BL Auto Return policy 1". That policy is 14 days in Salvage Auto Parts, Motor Supply Company and K. Salvage Dismantlers - DE, and 30 days in BLACKLINEAUTOPARTS, GMCadiFordRover4*4 Parts, Heritage uk, Primemotive, K. TOYOTA LEXUS NISSAN, VW & RR and outbackprecisionspecialists AUS. So "14-day returns" in a stored description is right in some stores and wrong in others. A design shows the terms of the policy the listing is really published with; the preview shows the store's default.
 
 **Not checked:** the pages while signed in, a logo upload, and a real publish with a design.
 
