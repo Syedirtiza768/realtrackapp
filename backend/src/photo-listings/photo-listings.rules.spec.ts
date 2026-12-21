@@ -13,6 +13,8 @@ import {
   samePart,
   shippingProfileFor,
   titleNames,
+  titleYears,
+  vehiclesFromTitles,
   votedCategory,
   type MarketListing,
   type PhotoItem,
@@ -80,6 +82,69 @@ describe('titleNames', () => {
     expect(titleNames(title, [null, '33 32 6 766 053'])).toBe(true);
     expect(titleNames(title, ['33326766054', 'E88', ''])).toBe(false);
     expect(titleNames(null, ['33326766053'])).toBe(false);
+  });
+});
+
+describe('vehiclesFromTitles', () => {
+  const models = new Map([
+    ['Audi', ['A4', 'A4 Quattro', 'A6', 'A8', 'S8', 'Quattro']],
+    ['Fiat', ['500']],
+    ['Ford', ['Focus', 'GT']],
+    ['Land Rover', ['LR3', 'Range Rover', 'Range Rover Sport']],
+  ]);
+  const of = (number: string, ...titles: string[]) =>
+    vehiclesFromTitles(
+      titles.map((title, i) => ({ title, seller: `s${i}` })),
+      [number],
+      models,
+    ).map((v) => `${v.make} ${v.model} ${v.yearFrom}-${v.yearTo}`);
+
+  it('takes models two sellers name, with the years they share', () => {
+    expect(
+      of(
+        '4H0012635',
+        '2011-2017 Audi A8 Rear Trunk Emergency Jack Lift Tool Kit 4H0012635 OEM',
+        'Jack Mount Bracket Audi A8 S8 D4 2011-2018 OEM 4H0012635',
+        '11-18 Audi A8 A8L S8 D4 Emergency Tire Jack OEM 4H0012635',
+        'Audi A6 Jack 2012-2018 4H0012635',
+      ),
+    ).toEqual(['Audi A8 2011-2018', 'Audi S8 2011-2018']);
+  });
+
+  it('counts copied titles once and ignores listings without the number', () => {
+    const copied =
+      '2010-2013 Land Rover Range Rover LR3 Air Duct JKB500102 OEM';
+    expect(of('JKB500102', copied, copied, copied)).toEqual([]);
+    expect(
+      of(
+        'JKB500102',
+        copied,
+        '2010-2012 Range Rover Sport Vent JKB500102',
+        '2010-2012 Range Rover Vent JKB500102 L320',
+        '2006 Land Rover LR3 other part',
+      ),
+    ).toEqual(['Land Rover Range Rover 2010-2012']);
+  });
+
+  it('is not misled by words, numbers and catch-all years', () => {
+    expect(
+      of(
+        'BM51F312A14A',
+        '12-14 Ford Focus GT line cover BM51F312A14A 500',
+        '2012-2014 FORD FOCUS GT cover BM51F312A14A03 Fiat x 500',
+      ),
+    ).toEqual(['Ford Focus 2012-2014']);
+    expect(
+      of(
+        '1K0864203',
+        '2004-2024 Audi A4 hook 1K0864203',
+        'Audi A4 hook 1K0864203',
+      ),
+    ).toEqual([]);
+    expect(titleYears('Trim 09/30/18 Mercedes 2003 2006 W211')).toEqual({
+      from: 2003,
+      to: 2006,
+    });
   });
 });
 
