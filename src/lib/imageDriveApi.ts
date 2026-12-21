@@ -359,6 +359,43 @@ export async function searchDrive(
   );
 }
 
+// ─── Google Drive sync ───────────────────────────────────────
+
+export interface GoogleDriveSyncRun {
+  trigger: 'schedule' | 'manual';
+  status: 'running' | 'done' | 'failed';
+  startedAt: string;
+  updatedAt: string;
+  imported: number;
+  existing: number;
+  skipped: number;
+  failed: number;
+  remaining: number;
+  settling: number;
+  loose: number;
+  error: string | null;
+}
+
+export interface GoogleDriveSyncStatus {
+  configured: boolean;
+  folderUrl: string | null;
+  accountEmail: string | null;
+  setupError: string | null;
+  running: boolean;
+  lastRun: GoogleDriveSyncRun | null;
+  totals: { imported: number; existing: number; skipped: number; failed: number };
+}
+
+export async function getGoogleDriveSync(): Promise<GoogleDriveSyncStatus> {
+  return fetchWithAuth<GoogleDriveSyncStatus>(`${API}/image-drive/google-sync`);
+}
+
+export async function startGoogleDriveSync(): Promise<{ started: boolean }> {
+  return fetchWithAuth<{ started: boolean }>(`${API}/image-drive/google-sync/run`, {
+    method: 'POST',
+  });
+}
+
 // ─── Stats ───────────────────────────────────────────────────
 
 export async function getDriveStats(): Promise<DriveStats> {

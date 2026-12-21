@@ -16,6 +16,36 @@ const GENERIC_FOLDER_NAMES = new Set([
   'uploads',
 ]);
 
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+/**
+ * Folder names that hold part folders rather than being one: shoot dates
+ * (`18 DEC 2026`, `29 AUG`, `2026-12-18`), shifts, and folders nobody has named
+ * yet (`New folder (2)`). They contain digits, so without this list the loose
+ * photos inside them would be filed under a part number like `18dec2026`.
+ */
+const CONTAINER_FOLDER_PATTERNS = [
+  new RegExp(
+    `^\\d{1,2}(?:st|nd|rd|th)?[\\s._-]+${MONTH}(?:[\\s.,_-]*(?:20)?\\d{2})?$`,
+  ),
+  new RegExp(`^\\d{1,2}(?:st|nd|rd|th)?${MONTH}[\\s.,_-]*20\\d{2}$`),
+  new RegExp(`^${MONTH}[\\s._-]+\\d{1,2}(?:[\\s.,_-]+20\\d{2})?$`),
+  new RegExp(`^${MONTH}[\\s._-]*20\\d{2}$`),
+  /^(?:0?[1-9]|[12]\d|3[01])[\s./_-](?:0?[1-9]|[12]\d|3[01])[\s./_-]20\d{2}$/,
+  /^20\d{2}[\s./_-](?:0?[1-9]|1[0-2])[\s./_-](?:0?[1-9]|[12]\d|3[01])$/,
+  /^(?:new|untitled) folder(?:\s*\(?\d+\)?)?$/,
+  /^(?:(?:morning|evening|night|day)\s+)?shift\s*\d*$/,
+];
+
+export function isContainerFolderName(raw: string): boolean {
+  const name = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  return CONTAINER_FOLDER_PATTERNS.some((pattern) => pattern.test(name));
+}
+
 export interface FolderUploadPath {
   relativePath: string;
   topLevelFolderName: string;
@@ -68,6 +98,7 @@ export function isLikelyPartNumberFolderName(raw: string): boolean {
 
   return (
     normalized.length >= 2 &&
+    !isContainerFolderName(name) &&
     !GENERIC_FOLDER_NAMES.has(normalized) &&
     /\d/.test(normalized)
   );

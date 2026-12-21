@@ -311,3 +311,10 @@ All of these are optional.
 ## One-time PrimeMotive API verification (2026-11-05)
 
 RECON_VERIFY_EMAIL and RECON_VERIFY_PASSWORD are operational environment variables used by workspaces/primemotive-us-reconciliation-20261105/verify-api.cjs. The generated production credential is stored only in a protected server-side environment file (see the production reconciliation record); never commit its value. RECON_RESET_MODE selects prepare/apply for the explicitly authorized one-time reset helper, and RECON_RESET_BACKUP_CONFIRMED=1 is required before apply. These are maintenance-process variables, not application or Compose configuration. The authorized reset has completed and must not be rerun without fresh authorization.
+
+## Google Drive → Image Drive sync (2026-12-21)
+
+| Var | Default | Purpose |
+|-----|---------|---------|
+| `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` | empty | Service account key: the JSON file, or that file in base64. Secret; server only. |
+| `GOOGLE_DRIVE_SYNC_FOLDER_ID` | empty | The Drive folder to copy from, shared with the service account as Viewer. The sync is off unless both are set. |

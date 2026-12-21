@@ -579,6 +579,8 @@ export class StorageService implements OnModuleDestroy {
   async queueDriveVariantGeneration(
     assetId: string,
     s3Key: string,
+    /** Set for bulk imports so they wait behind jobs from people's own uploads. */
+    priority?: number,
   ): Promise<void> {
     try {
       await this.thumbnailQueue.add(
@@ -588,6 +590,7 @@ export class StorageService implements OnModuleDestroy {
           attempts: 2,
           backoff: { type: 'exponential', delay: 5000 },
           jobId: `drive-variants-${assetId}`,
+          ...(priority ? { priority } : {}),
         },
       );
     } catch (err) {

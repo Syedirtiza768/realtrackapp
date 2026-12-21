@@ -90,3 +90,7 @@ The `listing-refresh-48h` and `channel-inventory-sync` crons (which enqueued `ch
 ---
 
 *Created: 2026-06-06.*
+
+## Google Drive photo sync (cron, no queue)
+
+`google-drive-image-sync` runs every 10 minutes in `image-drive-sync/google-drive-sync.service.ts` when it is set up: at most 8 minutes a run, one instance at a time, one photo at a time. Its thumbnail jobs go to `storage-thumbnails` with priority 10, behind jobs from people's own uploads. See [IMAGE_DRIVE_GOOGLE_SYNC.md](../architecture/IMAGE_DRIVE_GOOGLE_SYNC.md).
