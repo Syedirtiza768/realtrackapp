@@ -9,6 +9,19 @@ export const cleanSku = (raw) => {
   return SKU.test(sku) ? sku : null;
 };
 
+const plain = (number) => String(number ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * The number of the same part for the other side: the next or previous one
+ * (8R0827279 / 8R0827280). Sellers list pairs together, so it slips in from
+ * their titles.
+ */
+export function isTwinNumber(a, b) {
+  const split = (number) => plain(number).match(/^(.*?)(\d{1,3})([A-Z]*)$/);
+  const [x, y] = [split(a), split(b)];
+  return Boolean(x && y) && x[1] === y[1] && x[3] === y[3] && Math.abs(x[2] - y[2]) === 1;
+}
+
 /** SKUs our QR stickers gave, in the order the photos show them. */
 export function skusFromCodes(photos) {
   const found = new Set();
@@ -19,6 +32,21 @@ export function skusFromCodes(photos) {
     }
   }
   return [...found];
+}
+
+/**
+ * How many photo series a folder holds. The Google Drive copy adds
+ * `-<8 characters>` to a name that is taken, so `X_01.jpg` next to
+ * `X_01-1a2b3c4d.jpg` means the part was photographed twice: two items.
+ */
+export function photoSeries(names) {
+  const all = new Set(names);
+  const copies = new Map();
+  for (const name of names) {
+    const base = name.replace(/-[\w-]{8}(\.[^.]+)$/, '$1');
+    if (base !== name && all.has(base)) copies.set(base, (copies.get(base) ?? 1) + 1);
+  }
+  return Math.max(1, ...copies.values());
 }
 
 /** Barcodes that can be a part number: not a SKU, not a long serial. */
@@ -108,7 +136,7 @@ export function tidyItems(answer, job) {
       skuSource: !sku ? 'none' : decoded.includes(sku) ? 'code' : 'sticker',
       partNumber: clip(item.partNumber, 80),
       otherPartNumbers: clipList(item.otherPartNumbers, 12, 80).filter(
-        (n) => n !== item.partNumber,
+        (n) => plain(n) !== plain(item.partNumber) && !isTwinNumber(n, item.partNumber),
       ),
       brand: clip(item.brand, 80),
       partName: clip(item.partName, 120),
