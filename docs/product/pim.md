@@ -309,7 +309,8 @@ refresh failed. `backend/src/pim/pim-catalog-sync.ts` (`syncCatalogToPim`) close
   one analysis run with trigger `daily`: sync, sliced source refresh, analysis. Every manual
   "Re-run analysis" and `pim:run --refresh` do the same. Each sync writes a
   `pim_import_batches` row named `catalog-sync-<date>` (`stats` = added / updated), and the run's
-  `summary` keeps `catalogSync` and `sources`. The page header shows "catalogue synced <time>
+  `summary` also keeps `catalogSync` and `sourceRefresh` (what the refresh read; `sources` is always
+  the by-source list). The page header shows "catalogue synced <time>
   (+N new)"; "from <file>" still names the last export file.
 - **Disk guard:** before the sync and before each slice the run checks the server disk; with
   less than `PIM_MIN_FREE_DISK_GB` (8) free it stops with that message and nothing half done.
