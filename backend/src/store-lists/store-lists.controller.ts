@@ -25,6 +25,10 @@ import {
   LiveListingsQueryDto,
   PhotoSettingsDto,
   PreviewPhotosDto,
+  ApplyImportDto,
+  ExportPartsDto,
+  ImportRowsQueryDto,
+  PreviewImportDto,
   PriceRuleDto,
   RemoveStoreListItemsDto,
   SavePhotoTemplateDto,
@@ -37,6 +41,7 @@ import {
   StoreListScopeDto,
   UploadPhotoQueryDto,
 } from './store-lists.dto.js';
+import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListsService } from './store-lists.service.js';
@@ -57,6 +62,7 @@ export class StoreListsController {
     private readonly publishing: StoreListPublishService,
     private readonly live: StoreLiveService,
     private readonly templates: StorePhotoTemplatesService,
+    private readonly enrich: StoreListEnrichService,
   ) {}
 
   @Get('stores')
@@ -86,11 +92,11 @@ export class StoreListsController {
     @Query() query: StoreListItemsQueryDto,
   ) {
     const page = await this.lists.items(user, storeId, query);
-    const prices = await this.prices.pricesFor(
-      page.store,
-      page.items.map((i) => i.catalogProductId),
-      true,
-    );
+    const ids = page.items.map((i) => i.catalogProductId);
+    const [prices, own] = await Promise.all([
+      this.prices.pricesFor(page.store, ids, true),
+      this.enrich.ownContent(page.store, ids),
+    ]);
     return {
       ...page,
       items: page.items.map((i) => {
@@ -101,6 +107,8 @@ export class StoreListsController {
           storePrice: p?.storePrice ?? null,
           priceSource: p?.priceSource ?? 'pim',
           pimPriceMoved: p?.pimPriceMoved ?? false,
+          ownTitle: own.get(i.catalogProductId)?.title ?? null,
+          ownFields: own.get(i.catalogProductId)?.fields ?? [],
         };
       }),
     };
@@ -410,5 +418,72 @@ export class StoreListsController {
       storeId,
       dto.catalogProductIds,
     );
+  }
+
+  // ─── Export and import ───
+
+  /** Reads parts for an enrichment file; changes nothing. */
+  @Post(':storeId/export')
+  @RequirePermissions('pim.claim')
+  export(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: ExportPartsDto,
+  ) {
+    return this.enrich.export(user, storeId, dto);
+  }
+
+  @Get(':storeId/imports')
+  @RequirePermissions('pim.claim')
+  imports(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.enrich.imports(user, scope.organizationId, storeId);
+  }
+
+  /** Checks a filled-in file. Nothing is saved to the parts. */
+  @Post(':storeId/imports')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  previewImport(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: PreviewImportDto,
+  ) {
+    return this.enrich.preview(user, storeId, dto);
+  }
+
+  @Get(':storeId/imports/:importId')
+  @RequirePermissions('pim.claim')
+  importRows(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('importId', ParseUUIDPipe) importId: string,
+    @Query() query: ImportRowsQueryDto,
+  ) {
+    return this.enrich.rows(user, storeId, importId, query);
+  }
+
+  @Post(':storeId/imports/:importId/apply')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  applyImport(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('importId', ParseUUIDPipe) importId: string,
+    @Body() dto: ApplyImportDto,
+  ) {
+    return this.enrich.apply(user, storeId, importId, dto);
+  }
+
+  @Post(':storeId/imports/:importId/undo')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  undoImport(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('importId', ParseUUIDPipe) importId: string,
+    @Body() scope: StoreListScopeDto,
+  ) {
+    return this.enrich.undo(user, scope.organizationId, storeId, importId);
   }
 }

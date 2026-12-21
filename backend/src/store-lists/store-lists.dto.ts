@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
@@ -577,4 +578,157 @@ export class PriceRuleDto extends StoreListScopeDto {
   @Min(0.01)
   @Max(999999)
   minimum?: number;
+}
+
+// ─── Export and import (release 3) ───
+
+/** Chosen parts, or the parts all the page's filters match; 200 per call. */
+export class ExportPartsDto extends StoreListItemsQueryDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsUUID(undefined, { each: true })
+  catalogProductIds?: string[];
+}
+
+class ImportVehicleDto {
+  /** One year, or a range such as 2010-2015. */
+  @IsString()
+  @MaxLength(200)
+  year!: string;
+
+  @IsString()
+  @MaxLength(120)
+  make!: string;
+
+  @IsString()
+  @MaxLength(120)
+  model!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  trim?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  engine?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+}
+
+/** One part of a filled-in file. An empty or missing value means "no change". */
+export class ImportRowDto {
+  /** Row number in the file, for messages. */
+  @IsInt()
+  @Min(1)
+  row!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  sku!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  version?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40_000)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  specifics?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  conditionNote?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  price?: string;
+
+  /** The full list of vehicles; replaces the part's vehicles for this store. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3000)
+  @ValidateNested({ each: true })
+  @Type(() => ImportVehicleDto)
+  vehicles?: ImportVehicleDto[];
+
+  /** Back to the PIM's vehicles. */
+  @IsOptional()
+  @IsBoolean()
+  clearVehicles?: boolean;
+}
+
+export class PreviewImportDto extends StoreListScopeDto {
+  /** Set from the second call on, when a file is sent in parts. */
+  @IsOptional()
+  @IsUUID()
+  importId?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  fileName!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ImportRowDto)
+  rows!: ImportRowDto[];
+}
+
+export class ImportRowsQueryDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsIn(['ok', 'conflict', 'unchanged', 'refused'])
+  status?: 'ok' | 'conflict' | 'unchanged' | 'refused';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+export class ApplyImportDto extends StoreListScopeDto {
+  /** Also save rows that were edited in Omni Core after the export. */
+  @IsOptional()
+  @IsBoolean()
+  includeConflicts?: boolean;
+
+  /** Accept prices more than 30% under the PIM price. */
+  @IsOptional()
+  @IsBoolean()
+  confirmLow?: boolean;
+
+  /** Import row ids the person unticked. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsUUID(undefined, { each: true })
+  leaveOut?: string[];
 }

@@ -29,6 +29,7 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 5. **Changes**: what was sent to eBay from here, by whom, and the result.
 
 ### Rules
+- Export ([store-lists.md](store-lists.md), release 3) takes every filter of "Parts in this store", so the file holds what the page shows.
 - Only stores with an active eBay login are shown. The others are named with a link to reconnect.
 - Filters: the ones on PIM's page plus brand, category, part type, condition, stock, photos, fitment, live elsewhere, PIM eBay status, SKU, title and part number. They are kept in the page address. "Live on eBay" has its own set, limited to columns in `idx_epl_store_workspace`; there is no photo-count filter there, because it would read every full row.
 - Changes to live listings: edit (title, price, quantity, category, photos, specifics, policies, description), and in bulk price, quantity, policies, photo template, end and relist. At most 200 listings per request.

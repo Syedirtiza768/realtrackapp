@@ -60,15 +60,13 @@ An existing listing's text, price and category are never changed here.
 - **Category:** the one comparable eBay listings use; when nobody else sells the number, the
   one most sellers use for the brand and part name (`votedCategory`). If they disagree, the
   app's resolver guesses and the listing stays a draft with "Check the eBay category".
-- **Vehicles:** from our copy of eBay's vehicle list (MVL) first. The list has no part numbers, so
-  `vehiclesFromTitles` finds the models in eBay titles that show the number: a model counts when
-  two independent sellers name it (copied titles are one voice, all our own titles are one voice),
-  with the years they share. Its rows then come from the list and Claude is not asked. Only when
-  that settles nothing does Claude research them, and the list still checks its answer.
-  `vertical_attributes._photoVehicleBasis` says which it was. The first one is named in the title. No vehicle is better than a guessed one.
-  A model the list does not know is tried once more under its plain name (`plainModel`:
-  "New Beetle" is "Beetle" there). Audi's "Quattro" models are tried too. The title takes the first
-  vehicle eBay knows and only the years it knows.
+- **Vehicles:** always as rows of our copy of eBay's vehicle list (MVL), found in this order (owner, 2026-12-21: MVL first, Claude only when that finds nothing):
+  1. *eBay titles.* The list has no part numbers, so `vehiclesFromTitles` takes the models other sellers name for the number: a model counts when two independent sellers agree. All our own older titles are one voice; titles this feature wrote are none.
+  2. *The number itself.* `carCodeVehicles` knows the codes that name a car (`4L0` Audi Q7, `C1BB` Ford Fiesta). Only codes that matched what sellers list for our parts are in the table; `1K0`, `8P0`, `8E0` and the like went into many cars and are left out. For Volkswagen group body parts this comes before Claude; for electronics and engine parts, which cars share, after it.
+  3. *Claude while describing the part*, from the photos, the listings and a web search.
+  4. *A search of its own* for listings that still have none (`prompts/vehicles.md`): Claude gets the number and the model names it may use, and says for each vehicle whether a page, the same number with another suffix, or only the number supports it. One search per part number, shared by all its items; two tries at most.
+  Whatever the source, only models and years that stand in the list are written. `vertical_attributes._photoVehicleBasis` says `vehicle list` or `Claude`; why nothing was found is in `photo_listing_items.data.vehicleSearch.done`. The first vehicle is named in the title. No vehicle is better than a guessed one.
+- **Listings already made** go through steps 1, 2 and 4 as well (`vehicles/claim`, before new folders): those without vehicles, and once those from before the list came first. Title, vehicles and status change; description, price, category and photos do not. A title a person changed is kept, and a published listing is never touched.
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.
@@ -110,7 +108,7 @@ failed; and **Add older folders** for folders uploaded before this existed.
 |---|---|---|
 | GET | `/api/photo-listings/summary`, `/items`, `/failed` | image_drive.view |
 | POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | listings.create |
-| POST | `/api/photo-listings/worker/…` | worker key |
+| POST | `/api/photo-listings/worker/…` (`claim`, `jobs/:id/…`, `vehicles/claim`, `vehicles/:id/result`, `heartbeat`) | worker key |
 
 Tables: `photo_listing_jobs` (one per folder), `photo_listing_items` (one per SKU found, with
 the full answer in `data`). Migration `1794400000000`.

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Image, Percent, Plus, RefreshCw, Send, Settings2, Tag, Trash2, Upload, XCircle } from 'lucide-react';
+import { ArrowLeft, FileDown, FileUp, Image, Percent, Plus, RefreshCw, Send, Settings2, Tag, Trash2, Upload, XCircle } from 'lucide-react';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
   Badge, Empty, Notice, PrimaryButton, Thumb, btn, card, fmtDay, fmtMoney, td, th, useAction, useLoad,
 } from '../stock/stockUi';
 import {
-  STAGES, STAGE_LABEL, STAGE_TONE, marketplace, storeListApi, useAutoPartsWorkspace,
+  FIELD_LABEL, STAGES, STAGE_LABEL, STAGE_TONE, marketplace, storeListApi, useAutoPartsWorkspace,
   type StoreListItem, type StoreListStage, type StoreListStore,
 } from './storeListApi';
+import { ExportPanel, ImportPanel } from './StoreListFiles';
 import { PricePanel, PriceRulePanel, PublishPanel, SendPricesPanel, describeRule, priceToSend } from './StoreListPanels';
 import LiveListings, { BatchProgress, Pager, StoreActivity } from './LiveListings';
 import { LiveBulkPanel, LiveEditPanel, type BulkAction, type Chosen } from './LivePanels';
@@ -31,7 +32,7 @@ type View = (typeof VIEWS)[number][0];
 /** Every filter any view uses; they are dropped when the view changes. */
 const FILTER_KEYS = [...new Set([...PART_FILTERS, ...LIST_ONLY_FILTERS, ...LIVE_FILTERS].map((s) => s.key)), 'stage', 'sort'];
 
-type Panel = { kind: 'rule' } | { kind: 'price' | 'publish' | 'send'; items: StoreListItem[] }
+type Panel = { kind: 'rule' | 'import' } | { kind: 'price' | 'publish' | 'send' | 'export'; items: StoreListItem[] }
   | { kind: 'edit' | 'preview'; item: StoreListItem } | { kind: 'live'; action: BulkAction; items: Chosen[] };
 const SOURCE_LABEL = { typed: 'Set for this store', rule: 'Store rule', pim: 'PIM price' } as const;
 
@@ -202,6 +203,16 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
             <Percent className="h-4 w-4" /> {rule ? 'Price rule on' : 'Price rule'}
           </button>
         )}
+        {!notLive && !!data?.total && (
+          <button type="button" className={btn} title="Download parts to enrich outside Omni Core" onClick={() => setPanel({ kind: 'export', items: listed })}>
+            <FileDown className="h-4 w-4" /> Export
+          </button>
+        )}
+        {canSell && !notLive && (
+          <button type="button" className={btn} title="Bring back a filled-in export" onClick={() => setPanel({ kind: 'import' })}>
+            <FileUp className="h-4 w-4" /> Import
+          </button>
+        )}
       </div>
       {batch && <BatchProgress org={org} store={store} batchId={batch} onChanged={changed} />}
       {store.canEdit && selected.size > 0 && (
@@ -217,6 +228,7 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
             <button type="button" className={btn} onClick={() => openLive('end', live)}><XCircle className="h-4 w-4" /> End {live.length}</button>
           </>}
           {canSell && relistable.length > 0 && <button type="button" className={btn} onClick={() => openLive('relist', relistable)}>Relist {relistable.length}</button>}
+          {listed.length > 0 && <button type="button" className={btn} onClick={() => setPanel({ kind: 'export', items: listed })}><FileDown className="h-4 w-4" /> Export</button>}
           {listed.length > 0 && <button type="button" className={btn} disabled={action.busy} onClick={() => void remove()}><Trash2 className="h-4 w-4" /> Remove from list</button>}
         </div>
       )}
@@ -245,8 +257,9 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
                     <div className="flex gap-3">
                       <Thumb src={i.imageUrl} alt="" />
                       <div className="min-w-0 max-w-md">
-                        <Link className="font-medium text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${i.catalogProductId}`}>{i.title}</Link>
+                        <Link className="font-medium text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${i.catalogProductId}`}>{i.ownTitle ?? i.title}</Link>
                         <div className="text-xs text-slate-500">{[i.sku, i.mpn, i.brand, i.category].filter(Boolean).join(' · ')}</div>
+                        {i.ownFields.length > 0 && <div className="text-xs text-violet-700 dark:text-violet-300">This store's own: {i.ownFields.map((f) => (FIELD_LABEL[f] ?? f).toLowerCase()).join(', ')}</div>}
                       </div>
                     </div>
                   </td>
@@ -281,6 +294,8 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
       {panel?.kind === 'rule' && <PriceRulePanel org={org} store={store} onClose={() => setPanel(null)} onDone={() => { setRuleTick((n) => n + 1); reload(); }} />}
       {panel?.kind === 'price' && <PricePanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={reload} />}
       {panel?.kind === 'send' && <SendPricesPanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={reload} />}
+      {panel?.kind === 'export' && data && <ExportPanel org={org} store={store} items={panel.items} filter={filters} total={data.total} onClose={() => setPanel(null)} />}
+      {panel?.kind === 'import' && <ImportPanel org={org} store={store} onClose={() => setPanel(null)} onDone={changed} />}
       {panel?.kind === 'publish' && <PublishPanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={changed} />}
       {panel?.kind === 'edit' && <LiveEditPanel org={org} store={store} itemId={panel.item.ebayItemId!} title={panel.item.title} onClose={() => setPanel(null)} onQueued={queued} />}
       {panel?.kind === 'live' && <LiveBulkPanel org={org} store={store} action={panel.action} items={panel.items} onClose={() => setPanel(null)} onQueued={queued} />}

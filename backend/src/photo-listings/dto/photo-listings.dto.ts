@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -199,6 +200,28 @@ export class ResultDto extends ClaimedDto {
   @ValidateNested({ each: true })
   @Type(() => PhotoItemDto)
   items!: PhotoItemDto[];
+}
+
+export class FoundVehicleDto extends PhotoVehicleDto {
+  /** page or listing, the same number with another suffix, or its car code. */
+  @IsIn(['page', 'sibling', 'number'])
+  evidence!: 'page' | 'sibling' | 'number';
+}
+
+export class VehicleResultDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => FoundVehicleDto)
+  vehicles!: FoundVehicleDto[];
+
+  /** Claude would let a buyer rely on it. */
+  @IsBoolean()
+  sure!: boolean;
+
+  @IsString()
+  @MaxLength(1000)
+  reason!: string;
 }
 
 export class ListPhotoItemsDto {

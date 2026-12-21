@@ -12,6 +12,22 @@ export const LABELS = object({
   stickers: { type: 'array', items: object({ sku: { type: 'string' }, partNumber: text }) },
 });
 
+export const VEHICLES = object({
+  vehicles: {
+    type: 'array',
+    items: object({
+      make: { type: 'string' },
+      model: { type: 'string' },
+      yearFrom: { type: 'integer' },
+      yearTo: { type: 'integer' },
+      evidence: { enum: ['page', 'sibling', 'number'] },
+      source: { type: 'string' },
+    }),
+  },
+  sure: { type: 'boolean' },
+  reason: { type: 'string' },
+});
+
 export const ENRICH = object({
   items: {
     type: 'array',

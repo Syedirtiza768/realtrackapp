@@ -25,6 +25,7 @@ import type {
   AddStoreListItemsDto,
   StoreListFacetsQueryDto,
   StoreListItemsQueryDto,
+  StoreListSort,
   StoreListStage,
 } from './store-lists.dto.js';
 
@@ -42,6 +43,17 @@ export type StoreRow = {
   accountId: string | null;
   /** False when the eBay login has expired. */
   connected: boolean;
+};
+
+const ORDER_SQL: Record<StoreListSort, string> = {
+  added: 'i.created_at DESC NULLS LAST, p."createdAt" DESC',
+  oldest: 'COALESCE(i.created_at, p."createdAt")',
+  sku: 'p.sku',
+  title: 'p.title',
+  price_asc: 'p.price',
+  price_desc: 'p.price DESC NULLS LAST',
+  stock_asc: 'COALESCE(p.quantity, 0)',
+  stock_desc: 'COALESCE(p.quantity, 0) DESC',
 };
 
 /** eBay's condition numbers in the groups people filter by. */
@@ -456,6 +468,39 @@ export class StoreListsService {
     };
   }
 
+  /** Ids of the parts in the list that the page's filters match, in its order. */
+  async matching(
+    user: User,
+    store: StoreRow,
+    query: StoreListItemsQueryDto,
+    limit: number,
+    offset: number,
+  ): Promise<{ ids: string[]; total: number }> {
+    const scope = await this.scope(user, store.storeId, store.accountId, {
+      ...query,
+      view: 'list',
+    });
+    const params = [...scope.params];
+    const where = [...scope.where];
+    if (query.stage) {
+      params.push(query.stage);
+      where.push(`${scope.stage} = $${params.length}`);
+    }
+    const from = `FROM ${scope.from} WHERE ${where.join(' AND ')}`;
+    const n = params.length;
+    const [[{ total }], rows] = await Promise.all([
+      this.db.query<Array<{ total: number }>>(
+        `SELECT count(*)::int AS total ${from}`,
+        params,
+      ),
+      this.db.query<Array<{ id: string }>>(
+        `SELECT p.id ${from} ORDER BY ${ORDER_SQL[query.sort ?? 'added']}, p.id LIMIT $${n + 1} OFFSET $${n + 2}`,
+        [...params, limit, offset],
+      ),
+    ]);
+    return { ids: rows.map((r) => r.id), total };
+  }
+
   private itemsPage(
     scope: Awaited<ReturnType<StoreListsService['scope']>>,
     query: StoreListItemsQueryDto,
@@ -466,16 +511,7 @@ export class StoreListsService {
       params.push(query.stage);
       where.push(`${scope.stage} = $${params.length}`);
     }
-    const order = {
-      added: 'i.created_at DESC NULLS LAST, p."createdAt" DESC',
-      oldest: 'COALESCE(i.created_at, p."createdAt")',
-      sku: 'p.sku',
-      title: 'p.title',
-      price_asc: 'p.price',
-      price_desc: 'p.price DESC NULLS LAST',
-      stock_asc: 'COALESCE(p.quantity, 0)',
-      stock_desc: 'COALESCE(p.quantity, 0) DESC',
-    }[query.sort ?? 'added'];
+    const order = ORDER_SQL[query.sort ?? 'added'];
     params.push(STORE_LIST_PAGE_SIZE, query.offset ?? 0);
     return this.db.query<Array<{ catalogProductId: string }>>(
       `SELECT i.id, p.id AS "catalogProductId", i.source, ${scope.stage} AS stage,

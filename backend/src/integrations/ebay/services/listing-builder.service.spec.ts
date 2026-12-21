@@ -1103,8 +1103,66 @@ describe('ListingBuilderService', () => {
     });
   });
 
+  describe("a store's own content (store lists, release 3)", () => {
+    const build = async (own: Record<string, unknown>) => {
+      publishResolver.resolve.mockResolvedValue({
+        snapshot: {
+          catalogProductId: 'cp-1',
+          listingRecordId: 'lr-1',
+          sku: 'SKU-001',
+          title: 'Brake Pad',
+          description: '<p>Desc</p>',
+          brand: 'TRW',
+          partType: 'Brake Pad',
+          conditionLabel: 'Used',
+          price: 100,
+          quantity: 1,
+          categoryId: '33612',
+          imageUrls: ['https://img.example.com/1.jpg'],
+        },
+        catalogProduct: { categoryName: 'Engines & Components' },
+        warnings: [],
+      });
+      overrideRepo.findOne = jest.fn().mockResolvedValue(own);
+      return (
+        await svc.build({
+          catalogProductId: 'cp-1',
+          ebayAccountId: 'acct-1',
+          marketplaceId: 'EBAY_US',
+          listingRecordId: 'lr-1',
+          storeId: 'store-1',
+        })
+      ).publishRequest;
+    };
+
+    it('publishes its item specifics over the PIM ones, and its condition note', async () => {
+      const request = await build({
+        aspectOverrides: { Type: ['Pad Set'], Color: ['Black'] },
+        conditionNoteOverride: 'Light wear',
+      });
+      expect(request.aspects).toMatchObject({
+        Brand: ['TRW'],
+        Type: ['Pad Set'],
+        Color: ['Black'],
+      });
+      expect(request.conditionDescription).toBe('Light wear');
+    });
+
+    it('keeps its category when the PIM category is the generic engine one', async () => {
+      expect((await build({})).categoryId).toBe('9886');
+      expect((await build({ categoryIdOverride: '33567' })).categoryId).toBe(
+        '33567',
+      );
+    });
+  });
+
   describe('Fashion projection source', () => {
-    const record = { id: 'lr-1', customLabelSku: 'SKU-F', title: 'Old record title', categoryId: '169001' };
+    const record = {
+      id: 'lr-1',
+      customLabelSku: 'SKU-F',
+      title: 'Old record title',
+      categoryId: '169001',
+    };
     const snapshot = {
       catalogProductId: 'cp-1',
       listingRecordId: 'lr-1',
@@ -1120,7 +1178,9 @@ describe('ListingBuilderService', () => {
       vertical: 'fashion',
     };
     const build = async (fromListingRecord: boolean) => {
-      const verticals = { buildPublishProjection: jest.fn().mockResolvedValue(null) };
+      const verticals = {
+        buildPublishProjection: jest.fn().mockResolvedValue(null),
+      };
       const builder = new ListingBuilderService(
         overrideRepo,
         mpRepo,
@@ -1133,7 +1193,12 @@ describe('ListingBuilderService', () => {
       );
       publishResolver.resolve.mockResolvedValue({
         snapshot,
-        catalogProduct: { id: 'cp-1', vertical: 'fashion', categoryId: '152719', title: 'Catalog title' },
+        catalogProduct: {
+          id: 'cp-1',
+          vertical: 'fashion',
+          categoryId: '152719',
+          title: 'Catalog title',
+        },
         listingRecord: record,
         warnings: [],
         fromListingRecord,

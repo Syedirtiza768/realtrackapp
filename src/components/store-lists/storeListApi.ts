@@ -46,6 +46,10 @@ export type StoreListItem = {
   priceSource: 'typed' | 'rule' | 'pim';
   /** The PIM price changed after this store typed its own. */
   pimPriceMoved: boolean;
+  /** This store's own title; null when it uses the PIM title. */
+  ownTitle: string | null;
+  /** Fields, other than the price, this store has its own value for. */
+  ownFields: string[];
   checkErrors: string[] | null;
   publishError: string | null;
   priceSendStatus: 'none' | 'queued' | 'failed';
@@ -103,6 +107,80 @@ export type PublishResult = {
   alreadyLive: number;
   publishing: number;
   soldOut: number;
+};
+
+export type ExportRow = {
+  sku: string;
+  version: string;
+  live: boolean;
+  brand: string | null;
+  mpn: string | null;
+  oemPartNumber: string | null;
+  partType: string | null;
+  placement: string | null;
+  condition: string | null;
+  categoryName: string | null;
+  quantity: number;
+  photos: string[];
+  pimPrice: number | null;
+  /** These are what the store would publish now. */
+  title: string;
+  description: string;
+  specifics: string;
+  category: string;
+  conditionNote: string;
+  price: number | null;
+  vehicles: ImportVehicle[];
+  requiredSpecifics: string[];
+  recommendedSpecifics: string[];
+};
+export type ImportVehicle = { year: string; make: string; model: string; trim?: string; engine?: string; notes?: string };
+/** One filled-in part. Missing fields mean "no change". */
+export type ImportRow = {
+  row: number;
+  sku: string;
+  version?: string;
+  title?: string;
+  description?: string;
+  specifics?: string;
+  category?: string;
+  conditionNote?: string;
+  price?: string;
+  vehicles?: ImportVehicle[];
+  clearVehicles?: boolean;
+};
+export type ImportStatus = 'ok' | 'conflict' | 'refused' | 'unchanged';
+export type ImportSummary = {
+  id: string;
+  fileName: string;
+  status: 'preview' | 'applied' | 'undone';
+  createdAt: string;
+  createdBy: string | null;
+  appliedAt: string | null;
+  undoneAt: string | null;
+  counts: Record<ImportStatus | 'total' | 'lowPrice' | 'lowConflict' | 'applied' | 'skipped' | 'undone' | 'kept', number>;
+};
+export type ImportCheckedRow = {
+  id: string;
+  row: number;
+  sku: string;
+  title: string | null;
+  status: ImportStatus;
+  lowPrice: boolean;
+  messages: string[];
+  /** `after` is null when the part goes back to the PIM value. */
+  changes: Record<string, { before: string; after: string | null }>;
+  outcome: 'applied' | 'skipped' | 'undone' | 'kept' | null;
+};
+
+export const FIELD_LABEL: Record<string, string> = {
+  title: 'Title',
+  description: 'Description',
+  specifics: 'Item specifics',
+  category: 'Category',
+  conditionNote: 'Condition note',
+  price: 'Price',
+  vehicles: 'Vehicles',
 };
 
 /** Everything the store has on eBay, whether or not the part is in our catalogue. */
@@ -374,6 +452,20 @@ export const storeListApi = {
     post<PublishResult>(`${storeId}/check`, { organizationId: org, catalogProductIds }),
   publish: (org: string, storeId: string, catalogProductIds: string[]) =>
     post<PublishResult>(`${storeId}/publish`, { organizationId: org, catalogProductIds }),
+  /** Chosen parts (at most 200), or 200 parts from `offset` of what the filters match. */
+  exportParts: (org: string, storeId: string, what: { catalogProductIds: string[] } | { filter: Record<string, string>; offset: number }) =>
+    post<{ total: number; pageSize: number; rows: ExportRow[] }>(`${storeId}/export`, { organizationId: org, ...('filter' in what ? { ...what.filter, offset: what.offset } : what) }),
+  imports: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<{ imports: ImportSummary[] }>(`${API}/${storeId}/imports?${query(org)}`, { signal }),
+  previewImport: (org: string, storeId: string, body: { importId?: string; fileName: string; rows: ImportRow[] }) =>
+    post<ImportSummary>(`${storeId}/imports`, { organizationId: org, ...body }),
+  importRows: (org: string, storeId: string, importId: string, filters: { status?: ImportStatus; offset?: number }, signal?: AbortSignal) =>
+    fetchWithAuth<{ import: ImportSummary; rows: ImportCheckedRow[]; total: number; pageSize: number }>(
+      `${API}/${storeId}/imports/${importId}?${query(org, filters)}`, { signal }),
+  applyImport: (org: string, storeId: string, importId: string, body: { includeConflicts: boolean; confirmLow: boolean; leaveOut: string[] }) =>
+    post<ImportSummary>(`${storeId}/imports/${importId}/apply`, { organizationId: org, ...body }),
+  undoImport: (org: string, storeId: string, importId: string) =>
+    post<ImportSummary>(`${storeId}/imports/${importId}/undo`, { organizationId: org }),
   sync: (org: string, storeId: string) => post<{ started: boolean }>(`${storeId}/sync`, { organizationId: org }),
 };
 

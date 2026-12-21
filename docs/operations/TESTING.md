@@ -2,13 +2,21 @@
 
 ## Store workspace, release A (2026-12-21)
 
-- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 59 pass (34 new in `store-workspace.int.spec.ts`), on PostgreSQL 16 with every migration applied, both new ones included.
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 94 pass after merging release 3 (34 new in `store-workspace.int.spec.ts`), on PostgreSQL 16 with every migration applied, both new ones included.
 - Speed, 240,000 active listings in one store, table cleaned: count 69 ms, title search 258 ms, newest first 79 ms, price range at page 100 102 ms, first page under 1 ms. All are index-only scans of a 63 MB index; the table itself is 268 MB there and 4 GB on production. With 13% of the rows changed and not yet cleaned, search and sorts read the table again (170 to 450 ms here, all in memory), which is why the migration also makes cleanup more frequent.
 - `npx jest src/channels/ebay/store-photo-render`: 8 pass (finding the window, both ways of placing the photo, size limit).
 - `npx jest src/channels/ebay/ebay-publish`: 15 of 63 fail, the same 15 as on unchanged `main`.
 - `tsc` passes for backend and frontend.
 - Browser, with stand-ins for eBay and S3: connected stores only, visible photos, filters, a sample whose window was found by itself, template on photos 2, 3 and 5 with a closing photo last, an edit, the 30% price question, a refusal by eBay, a bulk photo change, ending two listings, the change log, and phone width.
 - **Not tested:** speed on production's slower disk (the test data was in memory), and any change on real eBay.
+
+## Store lists release 3 (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest src/store-lists/store-list-enrich`: 35 pass (14 on PostgreSQL: export per marketplace, one store only, refused rows, vehicles, conflicts, low price, CLEAR, undo with parts published or edited since, a file in several calls, view-only access). `listing-builder.service.spec.ts` has 2 new cases. The migration was run, reverted and re-applied.
+- Neighbours pass: `src/store-lists`, `src/virtual-stores` (45), `src/integrations/ebay`, `src/listings/utils`, `src/rbac`, `src/pim` (362).
+- Browser on seeded data: Excel and CSV exported, filled in with Python `openpyxl` and a reordered three-column CSV, imported, saved and undone; a wrong file, an invented part number, an unknown SKU, a low price and a colleague's edit were all caught; phone width; SKU `00123` keeps its zeros.
+- Volume, local: 2,000 parts export in 17 s, check in 9 s, save in 3.5 s, undo in 1.9 s. Production, read-only: 200 parts read in 1.1 s, 1,500 vehicles looked up in 0.4 s.
+- **Not tested:** a real publish with imported content, and the category and specifics lookups against eBay (the test has no eBay keys; they are mocked in the tests).
 
 ## Store lists release 2 (2026-12-21)
 

@@ -65,6 +65,14 @@ export class ListingStoreOverride {
   @Column({ name: 'condition_override', type: 'text', nullable: true })
   conditionOverride!: string | null;
 
+  /** The store's own condition note (eBay's condition description). */
+  @Column({ name: 'condition_note_override', type: 'text', nullable: true })
+  conditionNoteOverride!: string | null;
+
+  /** The store's own item specifics by name; they win over the PIM's. Auto parts only. */
+  @Column({ name: 'aspect_overrides', type: 'jsonb', nullable: true })
+  aspectOverrides!: Record<string, string[]> | null;
+
   @Column({ name: 'policy_overrides', type: 'jsonb', default: () => `'{}'` })
   policyOverrides!: Record<string, unknown>;
 

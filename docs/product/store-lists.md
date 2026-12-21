@@ -2,7 +2,7 @@
 
 > **Extended 2026-12-21 (not released):** [store-workspace.md](store-workspace.md) adds "Not live yet", "Live on eBay" with edit, end and relist, all Catalog and PIM filters, and photo templates per store. It also hides stores whose eBay login has expired.
 
-**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
+**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. **Release 3 (export and import):** built 2026-12-21, not deployed. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
 
 ## Why
 
@@ -67,13 +67,39 @@ Rules for prices:
 - Up to 3 calls from the shared 5,000-a-day Trading allowance per price. A batch is refused when it would leave fewer than 1,500.
 - A refusal (for example a price rise during a markdown sale) is shown on the part; the eBay price stays as it was.
 
+## Export, enrich, import (release 3)
+
+A team can take parts out of Omni Core, have Claude or any other tool improve them, and bring the result back for its own store.
+
+**Export.** Chosen parts, or everything the page is filtered to; at most 2,000 per file, larger lists in several files. Excel has an instruction sheet (also behind "Copy instructions for Claude"), the parts, their vehicles now, and an empty "New vehicles" sheet. CSV has the parts only. Exporting changes nothing, and people with view access can do it.
+- Each part is shown as this store would publish it now: its own values first, else the row for the store's marketplace, else the PIM.
+- Every field has a "now" column to read and a **"New" column that starts empty**. Fields: title, description, item specifics, category ID, condition note, price, vehicles.
+- Photo links go through the app's public photo address, because stored photos are private in S3. They do not expire.
+- "Specifics eBay asks for" lists the required and up to 12 recommended specifics of the part's category. When eBay does not answer, the column is empty and the export goes on.
+- **Version** is a short code for the part, the store and each field's value at export.
+
+**Import.** The file is read in the browser; the server gets rows. Nothing is saved until the person confirms the preview.
+- An empty cell, a missing column or an untouched part means **no change**. `CLEAR` goes back to the PIM value.
+- Matched by SKU. The Version code must belong to the same part and store. A row without a code is accepted with a note.
+- **Refused, with the reason:** a SKU not in this store's list or twice in the file, a title over 80 characters or with HTML, a description over 4,000 characters or with scripts, styles or forms, a category that is not a lowest-level eBay Motors category, a specific over 65 characters, a price that isn't a plain number, and vehicles of which none is in eBay's vehicle list. One bad cell refuses the whole row.
+- Brand, MPN and UPC belong to the part and are corrected in the PIM. An unchanged Brand line in the specifics is ignored.
+- **Vehicles** replace the part's list for this store. The ones eBay's US list does not have are left out and named. A trim or engine eBay does not list is dropped and the vehicle kept.
+- **Changed since export:** someone edited one of the row's fields in Omni Core after the export. Such parts are saved only when the person ticks that option. An edit between the preview and saving is skipped too.
+- A price more than 30% under the PIM price needs a tick, as when typing it.
+- A part-number-like code in the new text that is nowhere on the part's record is pointed out, because AI tools can invent them. It doesn't block.
+- Single parts can be unticked.
+
+**What saving does.** It writes to `listing_store_overrides` for the store's eBay account and marketplace, so every publish to that store uses it (list, Catalog, MCP connector). The PIM record and other stores never change. The list shows the store's own title and which fields are the store's own. A saved part loses its last check or failure and needs a new check. **Listings already live keep their eBay text**; there is no "update the live listing" from the list yet.
+
+**Undo.** The latest 20 saved imports are listed and can be undone as a whole: every part gets back what it had before, including a value the store had already set. A part published since, or a field edited since, stays as it is and is counted as kept.
+
 ## Permissions
 
 | Key | Use |
 |---|---|
 | `pim.claim` | Open store lists; add, remove and sync in stores with `operate` access. The key is kept from My Store so that customised production roles need no change. |
 | `catalog.view` | See which lists a part is in |
-| `ebay.publish` | With `pim.claim`: set prices and the price rule, check, publish and send prices |
+| `ebay.publish` | With `pim.claim`: set prices and the price rule, check, publish and send prices; import and undo an import. Exporting needs `pim.claim` only |
 | `teams.manage` | Set a team's stores (with rule 4) |
 
 ## API
@@ -93,9 +119,15 @@ All routes take `organizationId` (query for GET, body for POST).
 | POST | `/api/store-lists/:storeId/prices/send` | `{ items: [{ catalogProductId, price }] }` (≤200) |
 | POST | `/api/store-lists/:storeId/check` | `{ catalogProductIds }` (≤100): `ready`, `held` with reasons, `alreadyLive`, `publishing`, `soldOut` |
 | POST | `/api/store-lists/:storeId/publish` | Same body; also `queued` and `jobId` |
+| POST | `/api/store-lists/:storeId/export` | `{ catalogProductIds (≤200) }` or `{ stage, q, offset }`; 200 parts per call: values now, reference data and version |
+| POST | `/api/store-lists/:storeId/imports` | `{ fileName, rows (≤200), importId? }`: checks rows and keeps a preview; later calls add to `importId` (≤2,000 parts) |
+| GET | `/api/store-lists/:storeId/imports` | The latest 20 saved imports |
+| GET | `/api/store-lists/:storeId/imports/:importId` | Its parts, 50 per page, with before and after; `status` = `ok`, `conflict`, `refused`, `unchanged` |
+| POST | `/api/store-lists/:storeId/imports/:importId/apply` | `{ includeConflicts, confirmLow, leaveOut }` |
+| POST | `/api/store-lists/:storeId/imports/:importId/undo` | Puts the parts back |
 | PUT | `/api/teams/:id/stores` | `{ storeIds }`; replaces a team's stores |
 
-`GET /api/teams` now also returns each team's `stores`. List items now also carry `pimPrice`, `storePrice`, `priceSource` (`typed`, `rule` or `pim`), `pimPriceMoved`, `checkErrors`, `publishError`, `priceSendStatus` and `priceSendError`.
+`GET /api/teams` now also returns each team's `stores`. List items now also carry `pimPrice`, `storePrice`, `priceSource` (`typed`, `rule` or `pim`), `pimPriceMoved`, `checkErrors`, `publishError`, `priceSendStatus`, `priceSendError`, `ownTitle` and `ownFields`.
 
 ## Data
 
@@ -108,6 +140,8 @@ Migrations `1794300000000-CreateStoreLists` (new tables only) and `1794300000001
 
 Release 2, migration `1794410000000-StoreListPricesAndPublish`: new table `store_price_rules` (one row per store) and new columns on `store_list_items`: `price_set_against` (the PIM price a typed price was set against), `check_status`, `check_errors`, `checked_at`, `publish_status` (`none`, `queued`, `failed`), `publish_job_id`, `publish_error`, `publish_at`, `price_send_status`, `price_send_error`, `price_send_at`.
 
+Release 3, migration `1794800000000-StoreListEnrichFiles`: `listing_store_overrides.aspect_overrides` (the store's own specifics by name) and `.condition_note_override`; `store_list_imports` (file, who, preview / applied / undone) and `store_list_import_rows` (result, messages, before and after, new values, what the part had before). Previews nobody saved are deleted after a week, at the store's next import.
+
 ## Not in this release
 
-Export and import, templates, MCP tools and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.
+Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), templates, MCP tools and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.

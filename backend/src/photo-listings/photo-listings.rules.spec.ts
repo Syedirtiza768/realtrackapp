@@ -12,7 +12,12 @@ import {
   readinessGaps,
   samePart,
   shippingProfileFor,
+  NO_LISTED_VEHICLE,
+  carCodeVehicles,
+  listedSpelling,
+  sisterMakes,
   titleNames,
+  withoutVehicleGaps,
   titleYears,
   vehiclesFromTitles,
   votedCategory,
@@ -146,6 +151,63 @@ describe('vehiclesFromTitles', () => {
       to: 2006,
     });
   });
+});
+
+describe('carCodeVehicles', () => {
+  const cars = (number: string | null) =>
+    carCodeVehicles(number).vehicles.map(
+      (v) => `${v.model} ${v.yearFrom}-${v.yearTo}`,
+    );
+
+  it('reads the car from numbers that name one', () => {
+    expect(cars('4L0820681')).toEqual(['Q7 2007-2015']);
+    expect(cars('4L0 864 375 6PS')).toEqual(['Q7 2007-2015']);
+    expect(cars('4LO867294')).toEqual(['Q7 2007-2015']);
+    expect(cars('4G0819724A')).toEqual(['A6 2012-2018', 'A7 2012-2018']);
+    expect(cars('C1BB-A240A40-A')).toEqual(['Fiesta 2011-2019']);
+    expect(cars('GX63-519A96-BJ')).toEqual(['XF 2016-2024']);
+  });
+
+  it('says nothing for shared codes, other makers and short numbers', () => {
+    for (const number of ['1K0909606C', '8P0820951', '06E121044AB']) {
+      expect(cars(number)).toEqual([]);
+    }
+    expect(cars('86160-06400')).toEqual([]);
+    expect(cars('4L0')).toEqual([]);
+    expect(cars(null)).toEqual([]);
+  });
+
+  it('tells body parts from parts that cars share', () => {
+    expect(carCodeVehicles('4L0820681').body).toBe(true);
+    expect(carCodeVehicles('4H0907064GF').body).toBe(false);
+    expect(carCodeVehicles('C1BB-A240A40-A').body).toBe(false);
+  });
+});
+
+it('spells a model like eBay’s vehicle list, and leaves others alone', () => {
+  const models = new Map([
+    ['GMC', ['Sierra 2500', 'Sierra 2500 HD']],
+    ['Lexus', ['IS250']],
+  ]);
+  const spelled = (make: string, model: string) =>
+    listedSpelling({ make, model }, models);
+  expect(spelled('GMC', 'Sierra 2500HD')).toBe('Sierra 2500 HD');
+  expect(spelled('lexus', 'IS 250')).toBe('IS250');
+  expect(spelled('Lexus', 'IS')).toBe('IS');
+  expect(spelled('Fiat', 'Panda')).toBe('Panda');
+});
+
+it('offers sister makes for the vehicle research', () => {
+  expect(sisterMakes('lexus')).toContain('Toyota');
+  expect(sisterMakes('General Motors')).toContain('GMC');
+  expect(sisterMakes('Volvo')).toEqual(['Volvo']);
+  expect(sisterMakes(null)).toEqual([]);
+});
+
+it('drops notes about vehicles once they are settled, and no others', () => {
+  expect(withoutVehicleGaps([NO_LISTED_VEHICLE, 'Only one photo'])).toEqual([
+    'Only one photo',
+  ]);
 });
 
 describe('photo listing rules', () => {

@@ -13,6 +13,22 @@
 - **Speed:** with 240,000 listings in one store, every query of "Live on eBay" took under 0.3 s locally; without the index the same questions took 19 to 25+ s on production.
 - **Not proven yet:** speed on production's disk; any real eBay change. See `docs/product/store-workspace.md`.
 
+## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (not deployed yet)
+
+- **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.
+- **Import** shows every change before saving: refused rows with reasons, parts changed since the export, prices far below the PIM price, vehicles eBay does not list, and part numbers that are not on the record. An empty cell means no change; `CLEAR` goes back to the PIM value.
+- **Undo** puts a whole import back, except parts published or edited since.
+- Saved content belongs to one store and is used by every publish to it. The PIM and live listings do not change.
+- **Publishing** auto parts now also reads a store's own item specifics and condition note. **Fixed:** a store's own category was replaced by the generic one (9886) when the PIM's category name was "Engines & Components".
+- **Database:** migration `1794800000000-StoreListEnrichFiles`.
+
+## 2026-12-21 — Listings from photos: vehicles for listings that had none
+
+- **More from the vehicle list:** part numbers that name their car (`4L0` Audi Q7, `7L0` Touareg, `C1BB` Fiesta and 18 more codes, checked against our own settled parts) get its vehicles without Claude. Names are matched whatever the spacing ("Sierra 2500HD" is "Sierra 2500 HD").
+- **Then Claude:** a listing that still has none gets a search of its own on the PC, once per part number. Only vehicles eBay's list knows are written.
+- **Listings already made** are done too, before new folders; those from before "vehicle list first" are looked at again. Published listings and titles a person changed are left alone.
+- **Fixed:** titles written by this feature counted as a second, independent source for the next item with the same number.
+
 ## 2026-12-21 — Listings from photos: eight folders at a time (PC worker live 08:34 UTC)
 
 - **Pace:** the PC worker keeps up to eight folders going instead of two in lockstep: about 600 an hour instead of about 100.

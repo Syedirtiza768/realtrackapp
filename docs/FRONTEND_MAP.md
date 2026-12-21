@@ -476,6 +476,7 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 - Route `/auto-parts/store-lists` → `src/components/store-lists/StoreListsPage.tsx` (permission `pim.claim`; sidebar "Store lists"). `/auto-parts/my-store` redirects here.
 - Store workspace (2026-12-21, not released): `?view=` is `list`, `not_live`, `live`, `photos` or `activity`; filters are also in the address. `StoreFilters.tsx` (filters), `LiveListings.tsx` (live listings and change log), `LivePanels.tsx` (edit and bulk changes), `PhotoTemplates.tsx` (templates, closing photos, preview).
 - `StoreListPanels.tsx` (release 2): price rule, set price, send prices and publish panels.
+- `StoreListFiles.tsx` (release 3): export and import panels. `enrichFile.ts` builds and reads the Excel (`exceljs`, loaded only when needed) and CSV files in the browser, and holds the instructions for AI tools.
 - `AddToStoreListDrawer.tsx` opens from the Catalog bulk bar and from Product data → Review & stock.
 - Settings → Teams has a Stores dialog (`TeamsAdminPage.tsx`).
 - `src/components/virtual-stores/` is no longer routed; it goes with the last store lists release.
