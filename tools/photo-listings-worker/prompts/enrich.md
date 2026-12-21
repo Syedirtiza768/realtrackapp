@@ -9,6 +9,7 @@ Open `job.json` first, then **look at every photo listed in it** (open the files
 - `folderName`: typed by hand. Usually the part number, sometimes with slips (letter O for zero, missing suffix).
 - `notes`: text file from the studio, if any. Written by a person who held the part.
 - `photos`: id, file name to open, original name, and `codes`: barcodes and QR codes a decoder read in that photo. A code is exact; trust it over your own reading.
+- `stickers`: our SKUs found in these photos so far. `alreadyListed: true` means that item has its listing.
 - `market`: other sellers' eBay listings found by searching the folder name. Some are for other parts.
 - `siblings`: our own older listings with the same number. **Often wrong about the vehicle**, because vehicles were pasted onto whole batches. Never take a vehicle from here alone.
 
@@ -26,7 +27,7 @@ If two sources disagree, use the higher one and say so in `problems`.
 
 ## Steps
 
-**1. How many items?** Our white sticker carries a SKU such as `BU1-17425`, usually with a QR code and the part number under it. Two different SKUs mean two physical items: return one entry per SKU and give each photo to the item it shows. The studio photographs one item at a time, so photos in a row belong together, and the sticker close-up is normally the first or last of its row. Confirm with serial numbers, wear marks and colour. Only a photo that fits neither row stays out. The same SKU in several photos is one item.
+**1. How many items?** Our white sticker carries a SKU such as `BU1-17425`, usually with a QR code and the part number under it. Two different SKUs mean two physical items. Return one entry for each SKU in `stickers` that is not `alreadyListed`, plus any further SKU you find, and give each photo to the item it shows. Leave out items that are `alreadyListed`, and never put their photos or SKU on another item. The studio photographs one item at a time, so photos in a row belong together, and the sticker close-up is normally the first or last of its row. Confirm with serial numbers, wear marks and colour. Only a photo that fits neither row stays out. The same SKU in several photos is one item.
 
 **2. SKU.** Copy it exactly. `skuSource` is `code` when it is in `codes`, `sticker` when you read it yourself, `none` when there is none. Never complete or guess a digit you cannot see: use `null` and say in `problems` what blocks it.
 
@@ -36,7 +37,7 @@ If two sources disagree, use the higher one and say so in `problems`.
 
 **5. Position.** Only when the number, a marking (L, R, LH, RH, FR), or the shape proves it: "Front Left", "Rear", "Driver Side". Otherwise `null`. For Volkswagen group numbers an odd last digit usually means left and an even one right, but only for parts that exist as a mirrored pair.
 
-**6. Brand.** The vehicle maker for original parts (Audi, Toyota, Mercedes-Benz), from the logo or number system. A supplier logo (Bosch, Valeo, Hella) goes in `features` as "Made by Bosch". Use the supplier as brand only when the part is clearly aftermarket. Use the group's leading brand for shared numbers when no logo shows, and set confidence to medium.
+**6. Brand.** The vehicle maker for original parts (Audi, Toyota, Mercedes-Benz), from the logo or number system. A supplier logo (Bosch, Valeo, Hella) goes in `features` as "Made by Bosch". Use the supplier as brand only when the part is clearly aftermarket. Use the group's leading brand for shared numbers when no logo shows, and set confidence to medium. Jaguar and Land Rover use Ford-style numbers and often carry a FoMoCo mark: the first part `AW93`, `BW83`, `DW93`, `8X23`, `8W83`, `GX63`, `GX73`, `HK83`, `T2H` is Jaguar; `AH22`, `AH32`, `BH32`, `CPLA`, `DPLA`, `EJ32`, `FK72`, `GJ32`, `HJ32`, `6H52`, `9H32` is Land Rover.
 
 **7. Vehicles.** The vehicles this exact number fits, first the one it is best known for. One entry per model with its year range, using names from eBay's US vehicle list ("BMW" / "528i", "Audi" / "A6", "Land Rover" / "Range Rover Sport", "Mercedes-Benz" / "C300"). BMW and Mercedes-Benz models are listed per engine: write one entry each for "CLA250" and "CLA45 AMG", never a class, series or chassis code such as "CLA-Class", "3 Series" or "X117". Use the plain model name: "Beetle", not "New Beetle"; "Golf", not "Golf Mk6". Include an entry only when a market listing with this number, a web page about this number, or the number system itself supports it. Search the web once or twice for the number when the market list does not settle it. **An empty list is a good answer; a guessed vehicle causes returns.** Do not stretch years beyond the evidence.
 

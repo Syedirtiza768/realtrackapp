@@ -125,7 +125,10 @@ export function tidyItems(answer, job) {
   return items.map((item) => {
     const problems = clipList(item.problems, 10, 300);
     let sku = cleanSku(item.sku);
-    if (decoded.length === 1 && items.length === 1 && sku !== decoded[0]) {
+    // Only when it is the folder's one sticker: with two items in a folder, a
+    // different SKU is the other item, not a misreading.
+    const only = decoded.length === 1 && items.length === 1 && (job.skus ?? []).length <= 1;
+    if (only && sku !== decoded[0]) {
       if (sku) problems.push(`The QR code says ${decoded[0]}, the text was read as ${sku}`);
       sku = decoded[0];
     }
@@ -174,6 +177,23 @@ export function tidyItems(answer, job) {
       problems,
     };
   });
+}
+
+/**
+ * SKUs that need a listing but were left out of the answer go to a person: an
+ * item must never disappear because Claude described only its neighbour.
+ */
+export function addMissing(items, skus, listed, partNumber) {
+  const given = new Set(items.map((item) => item.sku));
+  const missing = skus.filter((sku) => !given.has(sku) && !listed.includes(sku));
+  return [
+    ...items,
+    ...missing.map((sku) => ({
+      ...knownItem(sku, partNumber, []),
+      confidence: 'low',
+      problems: ['Its sticker is in this folder, but its photos could not be told apart'],
+    })),
+  ];
 }
 
 /** Read the JSON result line of `claude -p --output-format json`. */

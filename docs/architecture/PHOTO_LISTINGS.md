@@ -39,7 +39,8 @@ An existing listing's text, price and category are never changed here.
 ## Rules
 
 - **One folder can hold several items** of the same part number, each with its own SKU
-  sticker. Each gets its own listing and its own photos.
+  sticker. Each gets its own listing and its own photos. A sticker Claude found but
+  did not describe goes to review, so no item disappears.
 - **Same part photographed twice** shows as copies of a file name (`photoSeries`). With fewer
   QR codes than series, Claude also reads the stickers, so no item is missed.
 - **Other part numbers** must be on the part itself. The number of the part for the other
@@ -56,7 +57,8 @@ An existing listing's text, price and category are never changed here.
 - **Vehicles:** only those the evidence supports, checked against eBay's vehicle list. The
   first one is named in the title. No vehicle is better than a guessed one.
   A model the list does not know is tried once more under its plain name (`plainModel`:
-  "New Beetle" is "Beetle" there).
+  "New Beetle" is "Beetle" there). Audi's "Quattro" models are tried too. The title takes the first
+  vehicle eBay knows and only the years it knows.
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.

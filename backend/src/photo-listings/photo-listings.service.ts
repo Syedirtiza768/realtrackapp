@@ -35,8 +35,8 @@ import {
   composeTitle,
   fitmentRows,
   marketCategory,
+  listedModels,
   partKey,
-  plainModel,
   readinessGaps,
   samePart,
   shippingProfileFor,
@@ -544,11 +544,16 @@ export class PhotoListingsService {
     input: PhotoItem,
     market: MarketListing[],
   ) {
+    const checked = await this.checkVehicles(
+      input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
+    );
     const item: PhotoItem = {
       ...input,
       brand: normalizeBrand(input.brand!.trim()),
-      vehicles: input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
+      // The title names the first one: one eBay knows, with the years it knows.
+      vehicles: checked.vehicles,
     };
+    const fitment = checked.accepted;
     const sku = item.sku!;
     const title = composeTitle(item);
     const urls = await this.photoUrls(folderId, item.photoIds);
@@ -560,13 +565,6 @@ export class PhotoListingsService {
 
     const category = await this.categoryFor(sku, title, item, market);
 
-    const wanted = fitmentRows(item.vehicles);
-    const checked = await this.checkVehicles(
-      item.vehicles,
-      category.categoryId ?? EbayMvlService.MOTORS_PARTS_CATEGORY,
-    );
-    const fitment = checked?.accepted ?? [];
-
     const gaps = readinessGaps({
       title,
       photoCount: urls.length,
@@ -577,9 +575,9 @@ export class PhotoListingsService {
     if (category.categoryId && !category.sure) {
       gaps.push(`Check the eBay category (${category.categoryName})`);
     }
-    if (wanted.length && !fitment.length) {
+    if (item.vehicles.length && !fitment.length) {
       gaps.push(
-        !checked || checked.apiUnavailable
+        checked.unavailable
           ? 'The vehicles could not be checked against eBay’s vehicle list'
           : 'None of the vehicles is in eBay’s vehicle list',
       );
@@ -701,36 +699,45 @@ export class PhotoListingsService {
   }
 
   /**
-   * Rows eBay's vehicle list knows. A vehicle it does not know is tried once
-   * more under its plain model name. Null when the list could not be read.
+   * Rows eBay's vehicle list knows, and the vehicles with the ones it knows
+   * first, cut to the years it knows.
    */
-  private async checkVehicles(
-    vehicles: PhotoVehicle[],
-    categoryId: string,
-  ): Promise<{
+  private async checkVehicles(vehicles: PhotoVehicle[]): Promise<{
     accepted: Record<string, unknown>[];
-    apiUnavailable: boolean;
-  } | null> {
-    const check = (list: PhotoVehicle[]) =>
-      this.mvl.validateFitmentData(fitmentRows(list), categoryId, {
-        keepNeedsReview: false,
-      });
-    try {
-      const accepted: Record<string, unknown>[] = [];
-      let apiUnavailable = false;
-      for (const vehicle of vehicles) {
-        const plain = plainModel(vehicle.model);
-        let result = await check([vehicle]);
-        if (!result.accepted.length && plain) {
-          result = await check([{ ...vehicle, model: plain }]);
-        }
-        accepted.push(...result.accepted);
-        apiUnavailable ||= result.apiUnavailable;
+    vehicles: PhotoVehicle[];
+    unavailable: boolean;
+  }> {
+    const accepted: Record<string, unknown>[] = [];
+    const known: PhotoVehicle[] = [];
+    const unknown: PhotoVehicle[] = [];
+    let unavailable = false;
+    for (const vehicle of vehicles) {
+      const rows: Record<string, unknown>[] = [];
+      for (const names of listedModels(vehicle)) {
+        const result = await this.mvl
+          .validateFitmentData(
+            fitmentRows(names.map((model) => ({ ...vehicle, model }))),
+            EbayMvlService.MOTORS_PARTS_CATEGORY,
+            { keepNeedsReview: false },
+          )
+          .catch(() => null);
+        unavailable ||= !result || result.apiUnavailable;
+        rows.push(...(result?.accepted ?? []));
+        if (rows.length) break;
       }
-      return { accepted, apiUnavailable };
-    } catch {
-      return null;
+      const years = rows.map((row) => Number(row.Year)).filter(Boolean);
+      if (years.length) {
+        accepted.push(...rows);
+        known.push({
+          ...vehicle,
+          yearFrom: Math.min(...years),
+          yearTo: Math.max(...years),
+        });
+      } else {
+        unknown.push(vehicle);
+      }
     }
+    return { accepted, vehicles: [...known, ...unknown], unavailable };
   }
 
   /**
