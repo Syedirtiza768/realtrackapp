@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 4: a listing design per store (not deployed yet)
+
+- **Listing design** (Store lists → a store): the page buyers see under "Item description", built from blocks and filled from each part, with a live preview on a real part for desktop and phone. Three designs to start from, a default per store, other designs for chosen eBay categories, and copying to another store.
+- **Applied to every publish to the store** (`EbayPublishService.publishToStore`). A store without a default design publishes exactly as before. Live listings do not change.
+- **Older layouts are taken out:** 44,262 of 52,250 auto-parts descriptions carry one of four older designs with fixed shipping and return terms, 9,653 of them with Blackline's banner. A store's design uses only the product text. Checked on 5,800 real descriptions.
+- **Return terms and handling time** come from the policy the listing is published with. eBay Germany gets German words.
+- **Database:** migration `1795000000000-StoreDesigns`.
+- **Fixed:** the nightly fetch of eBay's item specifics gave up after five numbers that are no Motors category.
+- Rules: `docs/product/store-designs.md`.
+
 ## 2026-12-21 — Listings from photos: "Chevy" is not a model
 
 - eBay's vehicle list has a model "Chevy" (a small car sold in Mexico). The word in sellers' titles was read as that model: seven unpublished listings, corrected the same day. Other models that are ordinary words in parts titles (Volt, Bolt, Spark, Classic, Premier, Limited, City, One) are no longer read from titles either; Claude can still find them.
@@ -13,7 +23,7 @@
 - **Safety:** nothing is marked ended after an unfinished or empty read, and each unseen listing is still looked up by SKU first.
 - A store that is already being read is not queued again. Logs left open by a restart are closed by the next read.
 
-## 2026-12-21 — Store lists: first exports no longer wait for eBay (not deployed yet)
+## 2026-12-21 — Store lists: first exports no longer wait for eBay (released 2026-12-21 11:55 UTC, PR #152; `stquick-42824502-20261221`)
 
 - The specifics eBay asks for per category are kept in Redis for 30 to 40 days instead of in memory for a day, and a nightly run (04:50 UTC) fetches the ones the store lists need. A first export of 200 parts took about 30 s; it now waits at most 8 s, and usually not at all.
 - When some categories are not ready, the page says so and fetches them behind the export. They are asked one at a time, so publishing keeps its share of eBay's limit.

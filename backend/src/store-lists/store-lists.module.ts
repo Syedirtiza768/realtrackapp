@@ -6,7 +6,9 @@ import { ChannelsModule } from '../channels/channels.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { VirtualStoreGuardModule } from '../virtual-stores/virtual-store-guard.module.js';
+import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
 import {
@@ -34,6 +36,7 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
     PimOperationsModule,
     PublishedListingsModule,
     SchedulerModule,
+    StorageModule,
     VirtualStoreGuardModule,
   ],
   controllers: [StoreListsController],
@@ -47,6 +50,7 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
     StoreLiveProcessor,
     StorePhotoTemplatesService,
     StoreListEnrichService,
+    StoreListDesignsService,
     StoreListSpecificsService,
   ],
   exports: [StoreListsService],

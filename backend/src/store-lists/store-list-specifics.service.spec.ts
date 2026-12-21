@@ -95,6 +95,22 @@ describe('StoreListSpecificsService', () => {
     expect((await service.wanted(ids)).known.size).toBe(20);
   });
 
+  it('remembers numbers that are no Motors category, and goes on past them', async () => {
+    getItemAspectsForCategory.mockImplementation((id: string) =>
+      Number(id) < 108
+        ? Promise.reject(
+            Object.assign(new Error('400'), { response: { status: 400 } }),
+          )
+        : Promise.resolve([aspect('Brand', true)]),
+    );
+    const ids = Array.from({ length: 10 }, (_, i) => String(100 + i));
+    const { known } = await service.wanted(ids);
+    expect(known.size).toBe(10);
+    expect(known.get('100')).toEqual({ required: [], recommended: [] });
+    await service.wanted(ids);
+    expect(getItemAspectsForCategory).toHaveBeenCalledTimes(10);
+  });
+
   it('works without Redis answers', async () => {
     redis.mget.mockRejectedValueOnce(new Error('down'));
     redis.mget.mockRejectedValueOnce(new Error('down'));

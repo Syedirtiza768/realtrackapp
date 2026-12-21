@@ -378,6 +378,36 @@ export class StoreListEnrichService {
     );
   }
 
+  /**
+   * One part of the list for a design preview: the one that matches, else the
+   * newest with photos.
+   */
+  async sample(store: StoreRow, search?: string) {
+    const text = search?.trim();
+    const [row] = await this.db.query<Array<{ id: string }>>(
+      `SELECT p.id FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id
+        WHERE i.store_id = $1 AND p.sku IS NOT NULL
+          AND ($2::text IS NULL OR p.sku ILIKE $2 OR p.title ILIKE $2 OR p.mpn ILIKE $2)
+        ORDER BY (p.sku = $3) DESC, (cardinality(p.image_urls) > 0) DESC NULLS LAST, i.created_at DESC, i.id LIMIT 1`,
+      [
+        store.storeId,
+        text ? `%${text.replace(/[\\%_]/g, '\\$&')}%` : null,
+        text ?? '',
+      ],
+    );
+    if (!row) return null;
+    const [part] = await this.parts(store, { ids: [row.id] });
+    return {
+      sku: part.sku,
+      title: part.values.title,
+      description: part.values.description,
+      condition: part.values.conditionNote,
+      specifics: part.values.specifics,
+      vehicles: groupVehicles(part.values.vehicles),
+      photos: part.ref.photos.map((u) => this.photoLink(u)),
+    };
+  }
+
   // ─── Export ───
 
   async export(user: User, storeId: string, dto: ExportPartsDto) {

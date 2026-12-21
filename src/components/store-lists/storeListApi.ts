@@ -173,6 +173,19 @@ export type ImportCheckedRow = {
   outcome: 'applied' | 'skipped' | 'undone' | 'kept' | null;
 };
 
+export type DesignBlockType = 'header' | 'title' | 'photos' | 'description' | 'condition' | 'specifics' | 'vehicles' | 'shipping' | 'returns' | 'text' | 'html';
+export type DesignBlock = {
+  type: DesignBlockType;
+  heading?: string;
+  text?: string;
+  imageUrl?: string;
+  imageStyle?: 'logo' | 'banner';
+  count?: number;
+};
+export type DesignDraft = { name: string; look: { accent: string; font: string }; blocks: DesignBlock[]; categoryIds: string[] };
+export type StoreDesign = DesignDraft & { id: string; isDefault: boolean; version: number; updatedAt: string };
+export type DesignSetup = { designs: StoreDesign[]; starters: Array<Omit<DesignDraft, 'categoryIds'>> };
+
 export const FIELD_LABEL: Record<string, string> = {
   title: 'Title',
   description: 'Description',
@@ -431,6 +444,23 @@ export const storeListApi = {
     post<PhotoPreview>(`${storeId}/photo-templates/preview`, { organizationId: org, catalogProductId, template }),
   chooseTemplate: (org: string, storeId: string, catalogProductIds: string[], template: string) =>
     post<{ changed: number }>(`${storeId}/items/photo-template`, { organizationId: org, catalogProductIds, template }, 'PUT'),
+  designs: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<DesignSetup>(`${API}/${storeId}/designs?${query(org)}`, { signal }),
+  saveDesign: (org: string, storeId: string, d: DesignDraft, id?: string) =>
+    post<StoreDesign>(`${storeId}/designs${id ? `/${id}` : ''}`, { organizationId: org, ...d }, id ? 'PUT' : 'POST'),
+  defaultDesign: (org: string, storeId: string, id: string | null) =>
+    post<DesignSetup>(`${storeId}/designs/default`, { organizationId: org, id }, 'PUT'),
+  removeDesign: (org: string, storeId: string, id: string) =>
+    fetchWithAuth<{ removed: boolean }>(`${API}/${storeId}/designs/${id}?${query(org)}`, { method: 'DELETE' }),
+  copyDesign: (org: string, storeId: string, id: string, targetStoreId: string) =>
+    post<{ storeName: string; withoutPictures: boolean }>(`${storeId}/designs/${id}/copy`, { organizationId: org, targetStoreId }),
+  previewDesign: (org: string, storeId: string, d: Pick<DesignDraft, 'look' | 'blocks'> & { search?: string }) =>
+    post<{ sku: string; title: string; html: string }>(`${storeId}/designs/preview`, { organizationId: org, ...d }),
+  uploadDesignImage: (org: string, storeId: string, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return fetchWithAuth<{ url: string }>(`${API}/${storeId}/designs/upload?${query(org)}`, { method: 'POST', body });
+  },
   products: (org: string, ids: string[], signal?: AbortSignal) =>
     fetchWithAuth<{ items: ProductStoreLists[] }>(`${API}/products?${query(org, { ids: ids.join(',') })}`, { signal }),
   items: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>

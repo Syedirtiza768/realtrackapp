@@ -966,6 +966,66 @@ describe('EbayPublishService', () => {
     });
   });
 
+  describe("a store's listing design", () => {
+    const store = {
+      id: 'store-1',
+      storeName: 'My Store',
+      config: { marketplace: 'EBAY_US' },
+    };
+
+    it('goes on the listing, while the inventory item keeps the plain text', () => {
+      const req = validRequest({ listingHtml: '<div>Design</div>' });
+      expect((svc as any).buildOffer(req, store).listingDescription).toBe(
+        '<div>Design</div>',
+      );
+      expect((svc as any).buildInventoryItem(req, store).product.description).toBe(
+        '<p>Great brake pad</p>',
+      );
+      expect(
+        (svc as any).buildOffer(validRequest(), store).listingDescription,
+      ).toBe('<p>Great brake pad</p>');
+    });
+
+    it('is made per store with the vehicles the site itself does not take', async () => {
+      const forPublish = jest.fn().mockResolvedValue('<div>Design</div>');
+      (svc as any).storeDesigns = { forPublish };
+      storeRepo.findOneBy = jest.fn().mockResolvedValue({
+        ...store,
+        ebayMarketplaceId: 'EBAY_DE',
+        config: { marketplace: 'EBAY_DE' },
+      });
+      const compatibility = {
+        compatibleProducts: [
+          { compatibilityProperties: [{ name: 'Make', value: 'Audi' }] },
+        ],
+      };
+      await (svc as any)
+        .publishToStore('store-1', validRequest({ compatibility }))
+        .catch(() => undefined);
+      expect(forPublish).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'store-1', storeName: 'My Store' }),
+        'EBAY_DE',
+        expect.objectContaining({ compatibility }),
+      );
+    });
+
+    it('is sent when a listing on eBay is revised', async () => {
+      const reviseFixedPriceItem = jest.fn().mockResolvedValue(undefined);
+      (svc as any).tradingApi = { reviseFixedPriceItem };
+      await (svc as any).reviseExistingTradingListing(
+        store,
+        'store-1',
+        validRequest({ listingHtml: '<div>Design</div>' }),
+        null,
+        'EBAY_US',
+        { listingId: '1', internalSku: 'SKU-001' },
+      );
+      expect(reviseFixedPriceItem.mock.calls[0][2].description).toBe(
+        '<div>Design</div>',
+      );
+    });
+  });
+
   describe('shouldAppendNewConditionImages', () => {
     const fashionStore = { verticalConfig: { enabledVerticals: ['fashion'] } };
     const mixedStore = {

@@ -180,7 +180,7 @@ export class SellerpunditListingAdapter {
 
     const csku = {
       title: listingText.title,
-      description: listingText.description,
+      description: req.listingHtml ?? listingText.description,
       price: String(req.price),
       quantity: String(req.quantity),
       currency,
