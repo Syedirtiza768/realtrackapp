@@ -283,6 +283,31 @@ describe('CrossStoreSaleSyncService', () => {
     expect(t.mirrorUpdates()).toEqual([['pl-b', 'ended', 0, '200']]);
   });
 
+  it('shows the ended copy as ended in the store lists straight away', async () => {
+    const t = setup({
+      targets: [target({ id: 'pl-b', ebay_item_id: '200' })],
+      live: { '200': { quantity: 1, quantitySold: 0 } },
+    });
+    await t.service.syncOrder('order-1');
+    const list = t.queries.filter((q) =>
+      q.sql.includes('UPDATE store_list_items'),
+    );
+    expect(list).toHaveLength(1);
+    expect(list[0].params).toEqual(['store-b', '200', 'ended', 0]);
+  });
+
+  it('shows a lowered copy as live with its new quantity in the store lists', async () => {
+    const t = setup({
+      targets: [target({ id: 'pl-b', ebay_item_id: '200' })],
+      live: { '200': { quantity: 5, quantitySold: 1 } },
+    });
+    await t.service.syncOrder('order-1');
+    const list = t.queries.filter((q) =>
+      q.sql.includes('UPDATE store_list_items'),
+    );
+    expect(list.map((q) => q.params)).toEqual([['store-b', '200', 'live', 3]]);
+  });
+
   it('excludes the listing that sold from the target query', async () => {
     const t = setup({ targets: [] });
     await t.service.syncOrder('order-1');

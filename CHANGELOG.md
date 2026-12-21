@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — A sale takes the part off shared PIM stock and out of every store list (not deployed yet)
+
+- A live eBay sale now subtracts the sold quantity from the shared PIM quantity once per order line (new table `catalog_sale_deductions`, migration `1795000000000`). The part shows *Sold out* in every store list and cannot be published again. Parts with warehouse stock, SKUs shared by two parts, other verticals and past imported orders are left alone.
+- When the cross-store sale sync ends or lowers another store's listing, the store list item is updated at once instead of at the next 04:25 UTC refresh.
+
 ## 2026-12-21 — Managers and listing managers can let an assistant make changes (released 2026-12-21 13:54 UTC, PR #173; `mcpmgr-c766cb99-20261221`)
 
 - `mcp.write` is now a default of the roles `manager` and `listing_manager` (owner's decision). They can tick "Also allow changes" when connecting Claude and approve their own prepared changes in AI approvals. The changes stay within what the role could already do.

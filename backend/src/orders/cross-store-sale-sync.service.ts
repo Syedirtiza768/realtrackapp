@@ -558,6 +558,7 @@ export class CrossStoreSaleSyncService {
       const live = await this.readLive(t);
       if (!live.active) {
         if (!ctx.dryRun) await this.markMirror(t, { status: 'ended', qty: 0 });
+        if (!ctx.dryRun) await this.markStoreLists(t, 'ended', 0);
         return {
           ...result,
           reason: 'already_ended',
@@ -579,9 +580,11 @@ export class CrossStoreSaleSyncService {
       if (plan.action === 'end') {
         await this.endListing(t);
         await this.markMirror(t, { status: 'ended', qty: 0 });
+        await this.markStoreLists(t, 'ended', 0);
       } else {
         await this.setQuantity(t, plan.remaining, live.quantitySold);
         await this.markMirror(t, { status: 'active', qty: plan.remaining });
+        await this.markStoreLists(t, 'live', plan.remaining);
       }
       return { ...result, status: 'done' };
     } catch (err) {
@@ -744,6 +747,33 @@ export class CrossStoreSaleSyncService {
         WHERE ($1::uuid IS NOT NULL AND id = $1::uuid) OR ($4::varchar IS NOT NULL AND ebay_item_id = $4)`,
       [isLiveOnlyTarget(t.id) ? null : t.id, s.status, s.qty, t.ebay_item_id],
     );
+  }
+
+  /**
+   * Store lists keep their own copy of eBay's state (store_list_items.live_*),
+   * refreshed from the mirror once a night. Copy a sale's result to them right
+   * away, so a part that just sold shows as ended in every store that listed
+   * it instead of "live" until the next morning. Never fails the sale sync: the
+   * nightly refresh corrects a missed update.
+   */
+  private async markStoreLists(
+    t: Pick<TargetRow, 'store_id' | 'ebay_item_id'>,
+    status: 'ended' | 'live',
+    qty: number,
+  ): Promise<void> {
+    if (!t.ebay_item_id) return;
+    try {
+      await this.db.query(
+        `UPDATE store_list_items
+            SET live_status = $3, live_quantity = $4, live_checked_at = now()
+          WHERE store_id = $1 AND ebay_item_id = $2`,
+        [t.store_id, t.ebay_item_id, status, qty],
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Store list update after sale failed for item ${t.ebay_item_id}: ${(err as Error).message}`,
+      );
+    }
   }
 
   /**
