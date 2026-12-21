@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: vehicles for older listings too
+
+- Unpublished listings from older imports that turn up in a photo folder and have no vehicles get them by the same rule: vehicle list first, then Claude. Only the vehicles are written; title, price, description and photos stay as they are, and nothing on eBay is touched.
+
 ## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (not released)
 
 - **Connected stores only** on Store lists; stores with an expired eBay login are named below with a link to reconnect. Each card shows all active eBay listings beside those from our catalogue.

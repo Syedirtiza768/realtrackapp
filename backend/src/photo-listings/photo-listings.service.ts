@@ -85,7 +85,25 @@ type Outcome = 'created' | 'existing' | 'review' | 'dismissed';
 
 const numberKey = (number: string | null) =>
   (number ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const SAME_NUMBER = `lower(regexp_replace(part_number, '[^A-Za-z0-9]', '', 'g')) = $2`;
+/** The product's number: an older listing's sticker may have been misread. */
+const PRODUCT_NUMBER = `lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g'))`;
+const NO_VEHICLES = `coalesce(p.fitment_data, '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)`;
+/**
+ * Listings whose vehicles may be filled: made by this feature (source $2), or
+ * older ones found in a photo folder that have none. Never one on eBay.
+ */
+const VEHICLES_MAY_CHANGE = `
+  i.data #>> '{vehicleSearch,done}' IS NULL
+  AND l.status IN ('ready', 'draft') AND l."ebayListingId" IS NULL AND l."deletedAt" IS NULL
+  AND NOT EXISTS (SELECT 1 FROM ebay_published_listings e
+                   WHERE e.sku = i.sku AND e.listing_status = 'ACTIVE')
+  AND ((i.outcome = 'created' AND p.source_file = $2)
+       OR (i.outcome = 'existing' AND p.source_file IS DISTINCT FROM $2
+           AND p.ebay_item_id IS NULL AND ${NO_VEHICLES}
+           AND coalesce(p.vertical, 'automotive') = 'automotive'))`;
+const VEHICLE_ROW = `i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
+  p.title AS product_title, NOT (${NO_VEHICLES}) AS has_fitment,
+  p.source_file IS NOT DISTINCT FROM $2 AS own, p.mpn, p.brand, p.part_type`;
 
 interface JobRow {
   id: string;
@@ -134,6 +152,11 @@ interface VehicleRow {
   listing_id: string;
   product_title: string;
   has_fitment: boolean;
+  /** Made by this feature; of others only the vehicles are written. */
+  own: boolean;
+  mpn: string | null;
+  brand: string | null;
+  part_type: string | null;
 }
 
 @Injectable()
@@ -837,9 +860,10 @@ export class PhotoListingsService {
   // ─── Vehicles of listings made without them ──────────────────
 
   /**
-   * Listings of this feature that still need vehicles. What eBay's vehicle
-   * list settles is written right away; the rest goes to Claude on the PC.
-   * Listings from before the list came first are looked at once as well.
+   * Listings that still need vehicles: this feature's, then older ones found in
+   * a photo folder. What eBay's vehicle list settles is written right away; the
+   * rest goes to Claude on the PC. Listings of this feature from before the
+   * list came first are looked at once as well.
    */
   async vehicleTasks(limit: number) {
     const tasks: Array<Record<string, unknown>> = [];
@@ -855,23 +879,18 @@ export class PhotoListingsService {
            FROM catalog_products p, listing_records l
           WHERE p.id = i.catalog_product_id AND l.id = i.listing_id
             AND i.id IN (
-              SELECT i2.id FROM photo_listing_items i2
-                JOIN catalog_products p2 ON p2.id = i2.catalog_product_id
-                JOIN listing_records l2 ON l2.id = i2.listing_id
-               WHERE i2.outcome = 'created' AND p2.source_file = $2
-                 AND l2.status IN ('ready', 'draft') AND l2."ebayListingId" IS NULL
-                 AND l2."deletedAt" IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM ebay_published_listings e
-                                  WHERE e.sku = i2.sku AND e.listing_status = 'ACTIVE')
-                 AND (p2.fitment_data IS NULL
-                      OR p2.vertical_attributes ->> '_photoVehicleBasis' IS NULL)
-                 AND i2.data #>> '{vehicleSearch,done}' IS NULL
-                 AND coalesce((i2.data #>> '{vehicleSearch,tries}')::int, 0) < $3
-                 AND coalesce((i2.data #>> '{vehicleSearch,askedAt}')::timestamptz, '-infinity')
+              SELECT i.id FROM photo_listing_items i
+                JOIN catalog_products p ON p.id = i.catalog_product_id
+                JOIN listing_records l ON l.id = i.listing_id
+               WHERE ${VEHICLES_MAY_CHANGE}
+                 AND (${NO_VEHICLES}
+                      OR p.vertical_attributes ->> '_photoVehicleBasis' IS NULL)
+                 AND coalesce((i.data #>> '{vehicleSearch,tries}')::int, 0) < $3
+                 AND coalesce((i.data #>> '{vehicleSearch,askedAt}')::timestamptz, '-infinity')
                      < now() - make_interval(mins => $4)
-               ORDER BY i2.created_at DESC LIMIT $1 FOR UPDATE OF i2 SKIP LOCKED)
-         RETURNING i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
-                   p.title AS product_title, p.fitment_data IS NOT NULL AS has_fitment`,
+               ORDER BY i.outcome = 'existing', i.created_at DESC
+               LIMIT $1 FOR UPDATE OF i SKIP LOCKED)
+         RETURNING ${VEHICLE_ROW}`,
         [
           limit - tasks.length,
           SOURCE,
@@ -882,11 +901,25 @@ export class PhotoListingsService {
       more = rows.length > 0;
       if (!more) break;
       for (const row of rows) {
-        const { item, market } = row.data;
+        // An older listing was only recognised by its sticker: what the part
+        // is stands in the catalogue, and nobody searched eBay for it yet.
+        const item: PhotoItem = row.own
+          ? row.data.item
+          : {
+              ...row.data.item,
+              partNumber: row.mpn,
+              brand: row.brand,
+              partName: row.part_type ?? row.product_title,
+            };
+        const market =
+          row.own || !row.mpn
+            ? row.data.market
+            : await this.searchEbay(row.mpn);
         const checked = await this.vehiclesFor(
           [item.partNumber],
           market,
-          !row.has_fitment,
+          // Claude has not looked at an older one yet: it may know more cars.
+          row.own && !row.has_fitment,
         );
         if (checked.known) {
           await this.setVehicles(row, checked, 'vehicle list');
@@ -952,32 +985,35 @@ export class PhotoListingsService {
     const [twin] = await this.db.query<
       Array<{ done: string | null; vehicles: PhotoVehicle[] }>
     >(
-      `SELECT data #>> '{vehicleSearch,done}' AS done, data #> '{item,vehicles}' AS vehicles
-         FROM photo_listing_items
-        WHERE outcome = 'created' AND id <> $1 AND ${SAME_NUMBER}
-          AND data #>> '{vehicleSearch,given}' = 'true'
-          AND (data #>> '{vehicleSearch,done}' IS NOT NULL
-               OR (data #>> '{vehicleSearch,askedAt}')::timestamptz
-                  > now() - make_interval(mins => $3))
-        ORDER BY data #>> '{vehicleSearch,done}' IS NULL LIMIT 1`,
-      [row.id, numberKey(row.data.item.partNumber), VEHICLE_SEARCH_MINUTES],
+      `SELECT coalesce(i.data #>> '{vehicleSearch,done}',
+                       CASE WHEN NOT (${NO_VEHICLES})
+                            THEN p.vertical_attributes ->> '_photoVehicleBasis' END) AS done,
+              i.data #> '{item,vehicles}' AS vehicles
+         FROM photo_listing_items i JOIN catalog_products p ON p.id = i.catalog_product_id
+        WHERE i.outcome IN ('created', 'existing') AND i.id <> $1 AND ${PRODUCT_NUMBER} = $2
+          AND ((i.data #>> '{vehicleSearch,given}' = 'true'
+                AND (i.data #>> '{vehicleSearch,done}' IS NOT NULL
+                     OR (i.data #>> '{vehicleSearch,askedAt}')::timestamptz
+                        > now() - make_interval(mins => $3)))
+               OR (p.source_file = $4 AND NOT (${NO_VEHICLES})
+                   AND p.vertical_attributes ->> '_photoVehicleBasis' IS NOT NULL))
+        ORDER BY jsonb_array_length(i.data #> '{item,vehicles}') DESC, 1 NULLS LAST LIMIT 1`,
+      [row.id, numberKey(row.mpn), VEHICLE_SEARCH_MINUTES, SOURCE],
     );
     return twin ?? null;
   }
 
   async saveVehicles(itemId: string, dto: VehicleResultDto) {
     const rows = await this.db.query<VehicleRow[]>(
-      `SELECT i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
-              p.title AS product_title, p.fitment_data IS NOT NULL AS has_fitment
+      `SELECT ${VEHICLE_ROW}
          FROM photo_listing_items i
          JOIN catalog_products p ON p.id = i.catalog_product_id
          JOIN listing_records l ON l.id = i.listing_id
-        WHERE i.outcome = 'created' AND p.source_file = $2 AND p.fitment_data IS NULL
-          AND l.status IN ('ready', 'draft') AND l."ebayListingId" IS NULL
-          AND i.data #>> '{vehicleSearch,done}' IS NULL
-          AND lower(regexp_replace(i.part_number, '[^A-Za-z0-9]', '', 'g')) =
-              (SELECT lower(regexp_replace(part_number, '[^A-Za-z0-9]', '', 'g'))
-                 FROM photo_listing_items WHERE id = $1)`,
+        WHERE ${VEHICLES_MAY_CHANGE} AND ${NO_VEHICLES}
+          AND ${PRODUCT_NUMBER} =
+              (SELECT ${PRODUCT_NUMBER} FROM photo_listing_items one
+                 JOIN catalog_products p ON p.id = one.catalog_product_id
+                WHERE one.id = $1)`,
       [itemId, SOURCE],
     );
     if (!rows.length) {
@@ -998,17 +1034,25 @@ export class PhotoListingsService {
     if (checked.unavailable && !checked.known) {
       throw new ConflictException('eBay’s vehicle list is not available');
     }
+    // Nothing found: the car the number names is still better than none.
+    const settled = checked.known
+      ? checked
+      : await this.vehiclesFor([rows[0].mpn], [], true);
+    const basis = checked.known ? 'Claude' : 'vehicle list';
     for (const row of rows) {
-      if (checked.known) await this.setVehicles(row, checked, 'Claude');
+      if (settled.known) await this.setVehicles(row, settled, basis);
       else await this.endVehicleSearch(row, dto.reason || 'Nothing found');
     }
     return {
-      vehicles: checked.vehicles.slice(0, checked.known),
+      vehicles: settled.vehicles.slice(0, settled.known),
       listings: rows.length,
     };
   }
 
-  /** Write settled vehicles to the listing, unless a person changed its title. */
+  /**
+   * Write settled vehicles to the listing. The title follows unless a person
+   * changed it; of an older listing nothing but the vehicles is touched.
+   */
   private async setVehicles(
     row: VehicleRow,
     checked: {
@@ -1019,6 +1063,7 @@ export class PhotoListingsService {
     basis: string,
   ): Promise<void> {
     const vehicles = checked.vehicles.slice(0, checked.known);
+    if (!row.own) return this.setOlderVehicles(row, checked, basis);
     const item: PhotoItem = { ...row.data.item, vehicles };
     const brand = normalizeBrand((item.brand ?? '').trim());
     const edited = row.product_title !== row.title;
@@ -1072,6 +1117,37 @@ export class PhotoListingsService {
           JSON.stringify(vehicles),
           basis,
         ],
+      );
+    });
+    this.syncPimSoon(row.product_id);
+  }
+
+  private async setOlderVehicles(
+    row: VehicleRow,
+    checked: {
+      accepted: Record<string, unknown>[];
+      vehicles: PhotoVehicle[];
+      known: number;
+    },
+    basis: string,
+  ): Promise<void> {
+    const vehicles = checked.vehicles.slice(0, checked.known);
+    await this.db.transaction(async (m) => {
+      await m.query(
+        `UPDATE catalog_products p SET fitment_data = $2::jsonb, fitment_rows = $2::jsonb,
+                fitment_status = 'validated',
+                vertical_attributes = coalesce(vertical_attributes, '{}'::jsonb)
+                  || jsonb_build_object('_photoVehicleBasis', $3::text),
+                "updatedAt" = now()
+          WHERE id = $1 AND ${NO_VEHICLES}`,
+        [row.product_id, JSON.stringify(checked.accepted), basis],
+      );
+      await m.query(
+        `UPDATE photo_listing_items SET updated_at = now(),
+                data = jsonb_set(jsonb_set(data, '{item,vehicles}', $2::jsonb),
+                                 '{vehicleSearch,done}', to_jsonb($3::text))
+          WHERE id = $1`,
+        [row.id, JSON.stringify(vehicles), basis],
       );
     });
     this.syncPimSoon(row.product_id);
