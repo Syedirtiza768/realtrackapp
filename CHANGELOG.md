@@ -9,7 +9,7 @@
   - The repricer skips an offer priced in a currency other than USD (result `skipped`), since its suggestion is in USD.
 - **Tests:** a description-edit case in `published-listings.spec.ts`; the reprice case now checks the full body, plus a non-USD skip case in `auto-reprice.service.spec.ts`.
 
-## 2026-12-21 — PIM page crash "sources.map is not a function" (not released yet)
+## 2026-12-21 — PIM page crash "sources.map is not a function" (released 2026-12-21: main `24c53067`; backend `pimsrc-24c53067-20261221` 03:37 UTC)
 
 - **Bug:** `/auto-parts/pim` showed "Runtime Error: c.sources.map is not a function" after every daily or manual analysis run. Since the 2026-12-19 catalogue sync (`2b21d74a`), a run stored its refresh counts (`{catalog, listing, record, …}`) under `summary.sources`, over the "By source" list the page draws.
 - **Fix (backend only):**
