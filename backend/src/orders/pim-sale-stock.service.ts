@@ -15,7 +15,6 @@ type ProductRow = { id: string; sku: string; quantity: number | null };
  * Left alone on purpose:
  * - a part with warehouse stock (a stocked inventory item): the stock ledger
  *   owns its quantity and rewrites it, so subtracting here would count twice;
- * - a unit a personal virtual store sold: VirtualStoreUpkeepService books it;
  * - fashion and other verticals: their quantity means something else;
  * - past orders imported for the record: they emit no `order.new`.
  */
@@ -46,11 +45,10 @@ export class PimSaleStockService {
       Array<{
         status: string;
         channel_status: string | null;
-        store_id: string | null;
         organization_id: string | null;
       }>
     >(
-      `SELECT o.status, o.channel_status, o.store_id, s.organization_id
+      `SELECT o.status, o.channel_status, s.organization_id
          FROM orders o LEFT JOIN stores s ON s.id = o.store_id
         WHERE o.id = $1 AND o.channel = 'ebay'`,
       [orderId],
@@ -67,15 +65,13 @@ export class PimSaleStockService {
     );
     let applied = 0;
     for (const line of lines) {
-      if (await this.applyLine(line, order.store_id, order.organization_id))
-        applied++;
+      if (await this.applyLine(line, order.organization_id)) applied++;
     }
     return applied;
   }
 
   private async applyLine(
     line: LineRow,
-    storeId: string | null,
     organizationId: string | null,
   ): Promise<boolean> {
     const sku = (line.sku ?? '').trim();
@@ -105,23 +101,6 @@ export class PimSaleStockService {
         [product.id],
       );
       if (ledger) return false;
-      // Virtual stores book their own sales in VirtualStoreUpkeepService, which
-      // also takes the quantity off. That runs on the same order.new event, so
-      // the order of the two is not fixed: a live virtual listing of this part
-      // in this store means the sale is theirs, whichever runs first.
-      const [virtualSale] = await m.query<Array<{ one: number }>>(
-        `SELECT 1 AS one FROM virtual_store_sales WHERE order_item_id = $1 LIMIT 1`,
-        [line.id],
-      );
-      if (virtualSale) return false;
-      const [virtualListing] = await m.query<Array<{ one: number }>>(
-        `SELECT 1 AS one FROM virtual_store_listings
-          WHERE store_id = $1 AND catalog_product_id = $2 AND status IN ('live', 'pending')
-          LIMIT 1`,
-        [storeId, product.id],
-      );
-      if (virtualListing) return false;
-
       // Lock the part, then record the line: a repeated event finds the row.
       const [locked] = await m.query<Array<{ quantity: number | null }>>(
         `SELECT quantity FROM catalog_products WHERE id = $1 FOR UPDATE`,

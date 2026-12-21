@@ -18,7 +18,7 @@ import {
   pimPriceForStore,
   type StorePriceRule,
 } from '../listings/utils/store-price.js';
-import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { updateReturning } from '../common/utils/update-returning.js';
 import { sourceRowJoin } from './store-list.sql.js';
 import type { SetPricesDto, SendPricesDto } from './store-lists.dto.js';
 import { StoreListsService, type StoreRow } from './store-lists.service.js';

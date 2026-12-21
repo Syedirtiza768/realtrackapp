@@ -21,6 +21,15 @@ export type StoreListStore = {
   toSend?: number;
 };
 
+export type OverviewMetric = 'added' | 'improved' | 'priced' | 'published' | 'failed' | 'changed' | 'ended' | 'orders' | 'sold';
+export type OverviewRow = {
+  storeId: string;
+  who: 'person' | 'others' | 'unknown';
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+} & Partial<Record<OverviewMetric, number>>;
+
 export type StoreListItem = {
   /** null when the part is not in this store's list ("Not live yet" view). */
   id: string | null;
@@ -420,6 +429,8 @@ export const storeListApi = {
   /** Connected stores, plus the names of those whose eBay login has expired. */
   storesWithExpired: (org: string, signal?: AbortSignal) =>
     fetchWithAuth<{ stores: StoreListStore[]; disconnected: Array<{ storeId: string; storeName: string }> }>(`${API}/stores?${query(org)}`, { signal }),
+  overview: (org: string, days: number, signal?: AbortSignal) =>
+    fetchWithAuth<{ days: number; seesEveryone: boolean; rows: OverviewRow[] }>(`${API}/overview?${query(org, { days })}`, { signal }),
   facets: (org: string, storeId: string, view: 'list' | 'not_live', signal?: AbortSignal) =>
     fetchWithAuth<Facets>(`${API}/${storeId}/facets?${query(org, { view })}`, { signal }),
   live: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>

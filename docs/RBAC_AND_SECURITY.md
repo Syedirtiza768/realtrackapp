@@ -448,6 +448,8 @@ model's description HTML is sanitised to a small tag list before it is stored.
 
 ## Virtual stores and store access on publish (2026-12-15)
 
+> **Removed 2026-12-21** with store lists release 6. What stays: people limited to assigned stores can publish only to stores they have at `operate` or higher (`StoreAccessService.assertStores` and `assertAccounts`), and the key `virtual_store.view_all`, now "See what each person did in the store lists" (managers and up, supervisor). `virtual_store.manage` left the registry; its row stays in `permissions` without any effect.
+
 - New permissions: `pim.claim` (READ_WRITE roles + listing_user + supervisor), `virtual_store.view_all` and `virtual_store.manage` (MANAGER_UP + supervisor). Sidebar module `my-store` → `pim.claim`.
 - `user_store_assignments` is now enforced on the server for eBay publishing. A user with `store_access_all = false` needs `operate` or `admin` on the target store for catalog publish, bulk publish, `/api/channels/ebay/*` publish/price-quantity/end, and `POST /api/stores/publish-multi-store` (`VirtualStorePublishGuard` and `StoreAccessService.assertStoreAccess`). Before, only the publish dialog hid other stores.
 - `users.store_access_all` still defaults to `true`, so store assignments limit nobody until an admin turns it off for that user (Settings → Store access).

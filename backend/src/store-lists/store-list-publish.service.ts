@@ -2,8 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { User } from '../auth/entities/user.entity.js';
 import { EbayMultiStoreListingService } from '../integrations/ebay/services/ebay-multi-store-listing.service.js';
-import { VirtualStorePublishGuard } from '../virtual-stores/virtual-store-publish.guard.js';
-import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { updateReturning } from '../common/utils/update-returning.js';
 import {
   StoreListPricesService,
   type ItemPrice,
@@ -28,7 +27,6 @@ export class StoreListPublishService {
     private readonly lists: StoreListsService,
     private readonly prices: StoreListPricesService,
     private readonly listings: EbayMultiStoreListingService,
-    private readonly guard: VirtualStorePublishGuard,
   ) {}
 
   private async open(user: User, org: string, storeId: string) {
@@ -140,7 +138,6 @@ export class StoreListPublishService {
     const { open, ...rest } = await this.sort(storeId, [
       ...new Set(productIds),
     ]);
-    await this.guard.assertOutsideVirtualStore(user, open);
     const { ready, held, prices } = await this.runChecks(org, store, open);
 
     // Claim first, so two people cannot publish the same part twice.

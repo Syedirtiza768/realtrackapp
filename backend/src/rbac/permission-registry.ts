@@ -281,15 +281,10 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   ),
   p(
     'virtual_store.view_all',
-    "See everyone's virtual stores",
+    'See what each person did in the store lists',
     'catalog',
     [...MANAGER_UP, ROLE_SLUGS.SUPERVISOR],
-  ),
-  p(
-    'virtual_store.manage',
-    "Release or reassign other people's virtual store items",
-    'catalog',
-    [...MANAGER_UP, ROLE_SLUGS.SUPERVISOR],
+    "The people part of the store lists overview. Without it, a person sees their own numbers and everyone else's together.",
   ),
   p('catalog.update', 'Update catalog products', 'catalog', READ_WRITE),
   p('catalog.import', 'Import catalog CSV', 'catalog', MANAGER_UP),

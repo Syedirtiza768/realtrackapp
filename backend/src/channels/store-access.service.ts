@@ -112,6 +112,46 @@ export class StoreAccessService {
   }
 
   /**
+   * Publishing: a user limited to assigned stores may use only stores they
+   * have at `operate` or higher.
+   */
+  async assertStores(
+    user: User,
+    storeIds: string[],
+    minLevel: StoreAccessLevel = 'operate',
+  ): Promise<void> {
+    if (user.storeAccessAll) return;
+    for (const id of new Set(storeIds))
+      await this.assertStoreAccess(user, id, minLevel);
+  }
+
+  /** The same for targets given by eBay account (its primary store). */
+  async assertAccounts(
+    user: User,
+    organizationId: string,
+    ebayAccountIds: string[],
+  ): Promise<void> {
+    if (user.storeAccessAll || !ebayAccountIds.length) return;
+    const ids = [...new Set(ebayAccountIds)];
+    const rows = await this.assignmentRepo.manager.query<
+      Array<{ id: string; primary_store_id: string | null }>
+    >(
+      `SELECT id, primary_store_id FROM connected_ebay_accounts
+        WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+      [organizationId, ids],
+    );
+    const byId = new Map(rows.map((r) => [r.id, r.primary_store_id]));
+    for (const id of ids) {
+      const storeId = byId.get(id);
+      if (!storeId)
+        throw new ForbiddenException(
+          `You do not have access to eBay account ${id}`,
+        );
+      await this.assertStoreAccess(user, storeId, 'operate');
+    }
+  }
+
+  /**
    * Get all assignments for a user (admin use).
    */
   async getUserAssignments(userId: string): Promise<UserStoreAssignment[]> {

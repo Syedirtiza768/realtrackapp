@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 6: overview for managers, My Store removed (not released yet)
+
+- **Overview** in Store lists: parts per stage now, and what was added, published, sold, not published and handled in the last 24 hours, 7, 30 or 90 days, per store and per person. Numbers open the parts behind them.
+- **Who sees what:** managers and up see each person; others see their own numbers and everyone else's as one total.
+- **My Store is gone:** page, API (`/api/virtual-stores`), hourly job and the exception in the cross-store sale sync. It never had a user or a row on production. Its four empty tables are dropped later.
+- **Unchanged:** people limited to assigned stores can publish only to those stores. The check moved to `StoreAccessService`.
+- `virtual_store.manage` is no longer used.
+- Rules: `docs/product/store-lists.md`.
+
 ## 2026-12-21 — A sale takes the part off shared PIM stock and out of every store list (not deployed yet)
 
 - A live eBay sale now subtracts the sold quantity from the shared PIM quantity once per order line (new table `catalog_sale_deductions`, migration `1795300000000`; renamed from `1795000000000`, which clashed with StoreDesigns). The part shows *Sold out* in every store list and cannot be published again. Parts with warehouse stock, SKUs shared by two parts, other verticals and past imported orders are left alone.

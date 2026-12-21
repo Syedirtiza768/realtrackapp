@@ -21,7 +21,7 @@ import {
 } from '../fitment/fitment-mvl.util.js';
 import { marketplaceKeyForEbay } from '../listings/utils/marketplace-price.js';
 import { pimImageBase } from '../pim/pim-sources.js';
-import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { updateReturning } from '../common/utils/update-returning.js';
 import {
   CLEAR,
   ENRICH_FIELDS,

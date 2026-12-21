@@ -8,7 +8,6 @@ import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.m
 import { OrdersModule } from '../orders/orders.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
 import { StorageModule } from '../storage/storage.module.js';
-import { VirtualStoreGuardModule } from '../virtual-stores/virtual-store-guard.module.js';
 import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
@@ -16,6 +15,7 @@ import {
   STORE_LIST_PRICE_QUEUE,
   StoreListPricesService,
 } from './store-list-prices.service.js';
+import { StoreListOverviewService } from './store-list-overview.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { StoreListsController } from './store-lists.controller.js';
@@ -43,7 +43,6 @@ import { StoreReturnsService } from './store-returns.service.js';
     PublishedListingsModule,
     SchedulerModule,
     StorageModule,
-    VirtualStoreGuardModule,
   ],
   controllers: [StoreListsController, StoreOrdersController],
   providers: [
@@ -51,6 +50,7 @@ import { StoreReturnsService } from './store-returns.service.js';
     StoreListPricesService,
     StoreListPricesProcessor,
     StoreListPublishService,
+    StoreListOverviewService,
     StoreLiveEbayService,
     StoreLiveService,
     StoreLiveProcessor,

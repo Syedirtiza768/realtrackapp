@@ -567,6 +567,8 @@ Separately, a Postgres, Alpine/musl or locale upgrade can change how pg_trgm spl
 
 ## Virtual stores (2026-12-15)
 
+> **Removed 2026-12-21** with store lists release 6. These no longer apply.
+
 - `users.store_access_all` defaults to `true`, so everyone counts as assigned to every store until an admin turns it off per person.
 - Other routes that call eBay and were not part of this change (for example Fashion Studio, `/api/channels/publish` by channel connection, published-listings bulk actions) still do not check store assignments on the server.
 - A cancelled or refunded order does not return its units to the claim.

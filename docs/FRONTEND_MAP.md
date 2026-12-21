@@ -481,9 +481,11 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 - `StoreDesigns.tsx` (release 4): the "Listing design" view, with the block editor and a preview in a sandboxed frame.
 - `AddToStoreListDrawer.tsx` opens from the Catalog bulk bar and from Product data → Review & stock.
 - Settings → Teams has a Stores dialog (`TeamsAdminPage.tsx`).
-- `src/components/virtual-stores/` is no longer routed; it goes with the last store lists release.
+- `StoreListsOverview.tsx`: the Overview tab (`?view=overview&days=`), release 6. `src/components/virtual-stores/` was removed with it.
 
 ## My Store / virtual stores UI (2026-12-15)
+
+> **Removed 2026-12-21** with store lists release 6. The old address redirects to store lists.
 
 - Route `/auto-parts/my-store` → `src/components/virtual-stores/MyStorePage.tsx` (permission `pim.claim`; sidebar "My Store").
 - `AddToStoreDrawer.tsx` is opened from the new Units column on `PimCatalogPage.tsx` (PIM Operations).

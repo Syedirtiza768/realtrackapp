@@ -13,7 +13,6 @@ import { PimService } from '../catalog-import/pim/pim.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { StorePriceRuleService } from '../integrations/ebay/services/store-price-rule.service.js';
-import { VirtualStorePublishGuard } from '../virtual-stores/virtual-store-publish.guard.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListsService } from './store-lists.service.js';
@@ -176,7 +175,6 @@ suite('Store list prices and publishing with PostgreSQL', () => {
       lists,
       prices,
       { checkListingForStores, createBulkPublishJob } as never,
-      new VirtualStorePublishGuard(db, access),
     );
   }, 60_000);
 

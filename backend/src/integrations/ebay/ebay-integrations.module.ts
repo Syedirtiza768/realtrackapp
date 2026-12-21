@@ -61,7 +61,6 @@ import { SellerpunditEbayController } from '../sellerpundit/sellerpundit-ebay.co
 import { FitmentModule } from '../../fitment/fitment.module.js';
 import { StorageModule } from '../../storage/storage.module.js';
 import { StorePriceRuleService } from './services/store-price-rule.service.js';
-import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guard.module.js';
 
 @Module({
   imports: [
@@ -102,7 +101,6 @@ import { VirtualStoreGuardModule } from '../../virtual-stores/virtual-store-guar
     OrdersModule,
     FitmentModule,
     StorageModule,
-    VirtualStoreGuardModule,
   ],
   controllers: [
     IntegrationsEbayController,

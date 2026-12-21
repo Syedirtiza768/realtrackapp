@@ -1,5 +1,12 @@
 # Testing
 
+## Store lists release 6: overview, My Store removed (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest src/store-lists` (PostgreSQL with all migrations): 140 pass, 3 of them new in `store-list-overview.int.spec.ts` (each part counted once, credit for sales, other people hidden without the right, publish access per store).
+- `src/orders`, `src/integrations/ebay/controllers`, `src/rbac`, `src/channels/store*`: 100 pass; the 10 in `stores.service.spec.ts` fail on unchanged main too.
+- The query on production data (read-only): 0.2 s for 30 and 90 days.
+- In the running app: wide, phone, links into a stage, a person without the manager right, and the redirect of `/auto-parts/my-store`.
+
 ## Store workspace, release B: orders and returns (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest src/store-lists/store-orders`: 25 pass, on PostgreSQL with every migration: two refunds at the same moment pay once, a refund after a timeout is refused, amounts over eBay's limit, permissions, other stores, partial parcels, a refusal by eBay leaves Omni unchanged, a shipment counts as done when eBay can't be read afterwards, cancellations named by item and transaction number.
