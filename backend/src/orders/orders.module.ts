@@ -14,6 +14,7 @@ import { ChannelsModule } from '../channels/channels.module.js';
 import { FeatureFlagModule } from '../common/feature-flags/feature-flag.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { CrossStoreSaleSyncService } from './cross-store-sale-sync.service.js';
+import { PimSaleStockService } from './pim-sale-stock.service.js';
 import { CrossStoreSaleSyncController } from './cross-store-sale-sync.controller.js';
 import { CrossStoreSaleSyncProcessor } from './processors/cross-store-sale-sync.processor.js';
 import { CROSS_STORE_SALE_SYNC_QUEUE } from './cross-store-sale-sync.util.js';
@@ -34,6 +35,7 @@ import { CROSS_STORE_SALE_SYNC_QUEUE } from './cross-store-sale-sync.util.js';
     OrderFulfillmentService,
     EbayOrderImportService,
     CrossStoreSaleSyncService,
+    PimSaleStockService,
     CrossStoreSaleSyncProcessor,
   ],
   exports: [OrdersService, OrderFulfillmentService, EbayOrderImportService],
