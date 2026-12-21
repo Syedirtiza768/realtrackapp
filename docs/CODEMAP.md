@@ -370,6 +370,7 @@ docker/
 - Backend: `backend/src/store-lists/`, team stores in `backend/src/teams/`
 - Frontend: `src/components/store-lists/` (StoreListsPage, AddToStoreListDrawer, storeListApi)
 - Product rules: `docs/product/store-lists.md`
+- Store workspace: `StoreFilters`, `LiveListings`, `LivePanels`, `PhotoTemplates` in the same folder; rules in `docs/product/store-workspace.md`
 
 ### Virtual stores (2026-12-15)
 - Backend: `backend/src/virtual-stores/` (rules, service, upkeep, publish guard, migration `1793700000000-CreateVirtualStores`)

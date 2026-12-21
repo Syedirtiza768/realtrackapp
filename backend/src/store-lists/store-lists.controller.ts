@@ -8,30 +8,45 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
+import { IMAGE_UPLOAD_MULTER_OPTIONS } from '../storage/upload-limits.js';
 import {
   AddStoreListItemsDto,
+  ChoosePhotoTemplateDto,
+  LiveChangesDto,
+  LiveChangesQueryDto,
+  LiveListingsQueryDto,
+  PhotoSettingsDto,
+  PreviewPhotosDto,
   ApplyImportDto,
   ExportPartsDto,
   ImportRowsQueryDto,
   PreviewImportDto,
   PriceRuleDto,
   RemoveStoreListItemsDto,
+  SavePhotoTemplateDto,
   SendPricesDto,
   SetPricesDto,
+  StoreListFacetsQueryDto,
   StoreListItemsQueryDto,
   StoreListPartsDto,
   StoreListProductsQueryDto,
   StoreListScopeDto,
+  UploadPhotoQueryDto,
 } from './store-lists.dto.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListsService } from './store-lists.service.js';
+import { StoreLiveService } from './store-live.service.js';
+import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
 
 /**
  * Store lists: the parts each eBay store's team picked from PIM.
@@ -45,6 +60,8 @@ export class StoreListsController {
     private readonly lists: StoreListsService,
     private readonly prices: StoreListPricesService,
     private readonly publishing: StoreListPublishService,
+    private readonly live: StoreLiveService,
+    private readonly templates: StorePhotoTemplatesService,
     private readonly enrich: StoreListEnrichService,
   ) {}
 
@@ -77,7 +94,7 @@ export class StoreListsController {
     const page = await this.lists.items(user, storeId, query);
     const ids = page.items.map((i) => i.catalogProductId);
     const [prices, own] = await Promise.all([
-      this.prices.pricesFor(page.store, ids),
+      this.prices.pricesFor(page.store, ids, true),
       this.enrich.ownContent(page.store, ids),
     ]);
     return {
@@ -95,6 +112,192 @@ export class StoreListsController {
         };
       }),
     };
+  }
+
+  /** Suggestions for the filter boxes. */
+  @Get(':storeId/facets')
+  @RequirePermissions('pim.claim')
+  facets(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() query: StoreListFacetsQueryDto,
+  ) {
+    return this.lists.facets(user, storeId, query);
+  }
+
+  // ─── Live on eBay ───
+
+  @Get(':storeId/live')
+  @RequirePermissions('pim.claim')
+  liveListings(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() query: LiveListingsQueryDto,
+  ) {
+    return this.live.list(user, storeId, query);
+  }
+
+  @Get(':storeId/live/changes')
+  @RequirePermissions('pim.claim')
+  liveChanges(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() query: LiveChangesQueryDto,
+  ) {
+    return this.live.changes(
+      user,
+      query.organizationId,
+      storeId,
+      query.batchId,
+    );
+  }
+
+  @Post(':storeId/live/changes')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  changeLive(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: LiveChangesDto,
+  ) {
+    return this.live.request(user, storeId, dto);
+  }
+
+  @Post(':storeId/live/refresh')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  refreshLive(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() scope: StoreListScopeDto,
+  ) {
+    return this.live.refreshStore(user, scope.organizationId, storeId);
+  }
+
+  /** Reads one listing from eBay for editing. */
+  @Get(':storeId/live/:itemId')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  liveListing(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('itemId') itemId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.live.details(user, scope.organizationId, storeId, itemId);
+  }
+
+  @Get(':storeId/policies')
+  @RequirePermissions('pim.claim')
+  policies(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.live.policies(user, scope.organizationId, storeId);
+  }
+
+  // ─── Photo templates ───
+
+  @Get(':storeId/photo-templates')
+  @RequirePermissions('pim.claim')
+  photoTemplates(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.templates.overview(user, scope.organizationId, storeId);
+  }
+
+  @Post(':storeId/photo-templates/upload')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_MULTER_OPTIONS))
+  uploadPhotoTemplate(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() query: UploadPhotoQueryDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.templates.upload(
+      user,
+      query.organizationId,
+      storeId,
+      file?.buffer,
+      query.kind,
+    );
+  }
+
+  @Post(':storeId/photo-templates/preview')
+  @RequirePermissions('pim.claim')
+  previewPhotos(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: PreviewPhotosDto,
+  ) {
+    return this.templates.preview(
+      user,
+      dto.organizationId,
+      storeId,
+      dto.catalogProductId,
+      dto.template,
+    );
+  }
+
+  @Put(':storeId/photo-templates/settings')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  photoSettings(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: PhotoSettingsDto,
+  ) {
+    return this.templates.saveSettings(user, storeId, dto);
+  }
+
+  @Post(':storeId/photo-templates')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  addPhotoTemplate(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: SavePhotoTemplateDto,
+  ) {
+    return this.templates.save(user, storeId, dto);
+  }
+
+  @Put(':storeId/photo-templates/:id')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  changePhotoTemplate(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SavePhotoTemplateDto,
+  ) {
+    return this.templates.save(user, storeId, dto, id);
+  }
+
+  @Delete(':storeId/photo-templates/:id')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  removePhotoTemplate(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.templates.remove(user, scope.organizationId, storeId, id);
+  }
+
+  /** The design chosen parts are published with. */
+  @Put(':storeId/items/photo-template')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  choosePhotoTemplate(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: ChoosePhotoTemplateDto,
+  ) {
+    return this.templates.choose(
+      user,
+      dto.organizationId,
+      storeId,
+      dto.catalogProductIds,
+      dto.template,
+    );
   }
 
   @Post(':storeId/items')

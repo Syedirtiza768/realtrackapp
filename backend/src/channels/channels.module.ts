@@ -57,6 +57,7 @@ import { FitmentModule } from '../fitment/fitment.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { PartsBazar360Client } from './partsbazar360/partsbazar360.client.js';
 import { PartsBazar360Controller } from './partsbazar360/partsbazar360.controller.js';
+import { StorePhotosService } from './ebay/store-photos.service.js';
 import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
 
 @Module({
@@ -119,6 +120,7 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbayTradingApiService,
     EbayMediaApiService,
     EbayCompatibilityReconciliationService,
+    StorePhotosService,
     EbayPublishService,
     EbayMarketplaceConfigService,
     EbaySellAccountApiService,
@@ -145,6 +147,7 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbayMediaApiService,
     EbayCompatibilityReconciliationService,
     EbayPublishService,
+    StorePhotosService,
     EbayPaReturnPolicyService,
     TokenEncryptionService,
     StoreAccessService,

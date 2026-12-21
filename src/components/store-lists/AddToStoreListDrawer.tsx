@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Drawer, Empty, Notice, PrimaryButton, btn, useLoad } from '../stock/stockUi';
+import { Drawer, Empty, Notice, PrimaryButton, btn, useLoad } from '../stock/stockUi';
 import { marketplace, storeListApi, type AddResult, type StoreListPick } from './storeListApi';
 
 const parts = (n: number) => `${n.toLocaleString()} part${n === 1 ? '' : 's'}`;
@@ -87,7 +87,6 @@ export default function AddToStoreListDrawer({ org, pick, onClose, onDone }: {
               <label key={s.storeId} className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
                 <input type="checkbox" checked={stores.length === 1 || chosen.has(s.storeId)} disabled={stores.length === 1} onChange={() => toggle(s.storeId)} />
                 <span className="flex-1 font-medium">{s.storeName}<span className="block text-xs font-normal text-slate-500">{marketplace(s.marketplaceId).label}</span></span>
-                {!s.connected && <Badge tone="amber">eBay login expired</Badge>}
               </label>
             ))}
           </fieldset>

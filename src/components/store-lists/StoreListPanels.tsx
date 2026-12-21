@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Drawer, Notice, PrimaryButton, btn, field, fmtMoney, useAction } from '../stock/stockUi';
+import { Drawer, Notice, PrimaryButton, btn, field, fmtMoney, useAction, useLoad } from '../stock/stockUi';
+import { PhotoPreviewPanel, TemplateSelect } from './PhotoTemplates';
 import {
   marketplace, storeListApi,
   type PriceAction, type PriceRule, type PriceRounding, type PublishResult, type SetPricesResult, type StoreListItem, type StoreListStore,
@@ -209,10 +210,22 @@ export function PublishPanel({ org, store, items, onClose, onDone }: PanelProps 
   const { busy, error, run } = useAction();
   const [doing, setDoing] = useState<'check' | 'publish'>('check');
   const [result, setResult] = useState<(PublishResult & { published: boolean }) | null>(null);
+  const [refused, setRefused] = useState<Array<{ sku: string | null; reason: string }>>([]);
+  const setup = useLoad((signal) => storeListApi.photoSetup(org, store.storeId, signal), [org, store.storeId]).data;
+  // Parts that already have their own choice keep it unless a new one is made.
+  const own = new Set(items.map((i) => i.photoTemplate ?? 'default'));
+  const [template, setTemplate] = useState(own.size === 1 ? [...own][0] : 'keep');
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const withPhotos = items.find((i) => i.photoCount > 0);
   const start = async (publish: boolean) => {
     setDoing(publish ? 'publish' : 'check');
     const ids = items.map((i) => i.catalogProductId);
-    const out = await run(() => (publish ? storeListApi.publish : storeListApi.check)(org, store.storeId, ids));
+    const out = await run(async () => {
+      const unlisted = items.filter((i) => !i.id).map((i) => i.catalogProductId);
+      if (unlisted.length) setRefused((await storeListApi.add(org, store.storeId, { kind: 'products', ids: unlisted })).blocked);
+      if (template !== 'keep') await storeListApi.chooseTemplate(org, store.storeId, ids, template);
+      return (publish ? storeListApi.publish : storeListApi.check)(org, store.storeId, ids);
+    });
     if (!out) return;
     setResult({ ...out, published: publish });
     onDone();
@@ -224,6 +237,19 @@ export function PublishPanel({ org, store, items, onClose, onDone }: PanelProps 
         {!result && <p className="text-sm text-slate-600 dark:text-slate-300">
           Every part is checked first: photo, title, category, condition, price, stock and policies. Ready parts are listed on eBay at this store's price. The rest stay in the list with the reason.
         </p>}
+        {setup && !result?.published && (setup.templates.length > 0 || setup.closingImages.length > 0) && (
+          <div className="space-y-2">
+            {template === 'keep' ? (
+              <p className="text-sm">These parts use different photo templates. <button type="button" className="text-blue-700 underline dark:text-blue-300" onClick={() => setTemplate('default')}>Use one for all</button></p>
+            ) : <TemplateSelect setup={setup} value={template} onChange={setTemplate} label="Photo template" />}
+            {setup.closingImages.length > 0 && <p className="text-xs text-slate-500">{setup.closingImages.length} closing photo{setup.closingImages.length === 1 ? ' is' : 's are'} added at the end.</p>}
+            {withPhotos && <button type="button" className={btn} onClick={() => setPreviewing(withPhotos.catalogProductId)}>Preview photos of {withPhotos.sku ?? 'the first part'}</button>}
+          </div>
+        )}
+        {refused.length > 0 && <Line>
+          <p className="font-medium text-amber-700 dark:text-amber-300">{parts(refused.length)} can't be sold on eBay yet</p>
+          <ul className="mt-1 text-xs text-slate-600 dark:text-slate-300">{refused.map((r) => <li key={`${r.sku}${r.reason}`}><span className="font-medium">{r.sku}</span>: {r.reason}</li>)}</ul>
+        </Line>}
         {result && (
           <ul className="space-y-2">
             <Line><span className="font-medium">{result.published ? `${parts(ready)} being published` : `${parts(ready)} ready`}</span>{result.published && ready > 0 && <span className="block text-xs text-slate-500">The list updates as eBay answers.</span>}</Line>
@@ -246,6 +272,7 @@ export function PublishPanel({ org, store, items, onClose, onDone }: PanelProps 
           <button type="button" className={btn} onClick={onClose}>{result?.published ? 'Close' : 'Cancel'}</button>
         </div>
       </div>
+      {previewing && setup && <PhotoPreviewPanel org={org} store={store} catalogProductId={previewing} setup={setup} onClose={() => setPreviewing(null)} />}
     </Drawer>
   );
 }
