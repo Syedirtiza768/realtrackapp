@@ -246,6 +246,9 @@ tools above change one store's list. They go through the same routes as the stor
   applies it, so it appears under Import → Earlier imports and can be undone there. `appendTo`
   adds parts to the same pending proposal, up to 2,000. Values more than 30% under the PIM
   price are saved only with `allowLowPrices`, which the approval page then says.
+- `add_to_store_list` leaves out parts that cannot be sold or are already in the list while
+  preparing. Parts the add route leaves out itself (for example the same part number under
+  another SKU) are reported in the run.
 - `publish_store_parts` runs the page's ready check while preparing. Only ready parts are in
   the plan, and each is checked again when it runs.
 - The approval page shows every old and new value from the import, and every part to add or

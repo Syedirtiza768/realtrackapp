@@ -837,12 +837,13 @@ export class McpActionRunner {
       })) as {
         added: number;
         alreadyInList: number;
-        samePart: { sku: string | null; sameAs: string | null }[];
+        /** Missing until "one part number once per store" (#167) is live. */
+        samePart?: { sku: string | null; sameAs: string | null }[];
         blocked: { sku: string | null; reason: string }[];
       };
       record.done = res.added + res.alreadyInList;
       record.failed = record.total - record.done;
-      for (const s of res.samePart)
+      for (const s of res.samePart ?? [])
         record.errors.push({
           item: s.sku ?? undefined,
           message: `left out: the same part as ${s.sameAs ?? 'another SKU'} in this list`,
