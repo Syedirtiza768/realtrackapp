@@ -18,6 +18,8 @@ import {
   knownItem,
   numbersFromCodes,
   photoSeries,
+  planPause,
+  planUse,
   readClaudeOutput,
   skusFromCodes,
   tidyItems,
@@ -32,8 +34,14 @@ const config = {
   effort: 'medium',
   /** Runs of Claude a day; the rest waits until tomorrow. */
   aiCallsPerDay: 300,
-  runMinutes: 25,
-  parallel: 2,
+  /** Just under a multiple of the schedule's five minutes: the next run follows at once. */
+  runMinutes: 53,
+  /** Folders at a time. Claude is mostly waited for, so this sets the pace. */
+  parallel: 8,
+  /** Below this much free memory (MB) no further folder is started. */
+  minFreeMemory: 1200,
+  /** Share of the Claude plan's limits this may fill; the rest is the owner's. */
+  planLimits: { fiveHour: 0.85, week: 0.9 },
   maxPhotos: 48,
   claude: 'claude',
   /** Arguments before the worker's own (used by the tests' stand-in). */
@@ -45,6 +53,11 @@ const LOCK = path.join(DATA, 'worker.lock');
 const LOG = path.join(DATA, 'worker.log');
 
 class StopRun extends Error {}
+
+/** Why no further folder is started; shown on the Listings from photos page. */
+let problem = null;
+let lastUse = null;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
@@ -63,7 +76,7 @@ async function api(route, body) {
     } catch (err) {
       const down = !err.status || [502, 503, 504].includes(err.status);
       if (!down || attempt >= 8) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      await pause(15_000);
     }
   }
 }
@@ -108,13 +121,13 @@ function takeLock() {
 
 function aiState() {
   const today = new Date().toISOString().slice(0, 10);
+  let state = {};
   try {
-    const state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
-    if (state.day === today) return state;
+    state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
   } catch {
     // First run.
   }
-  return { day: today, calls: 0 };
+  return state.day === today ? state : { ...state, day: today, calls: 0 };
 }
 
 const saveState = (change) =>
@@ -136,6 +149,12 @@ function stillSignedOut() {
   return signedOut;
 }
 
+/** A pause for the plan's limits outlasts the run that noticed it. */
+function stillPaused() {
+  const { paused } = aiState();
+  return paused?.until > Date.now() ? paused.reason : null;
+}
+
 // ─── Claude ──────────────────────────────────────────────────────
 
 function runClaude(dir, promptFile, schema, tools) {
@@ -150,7 +169,8 @@ function runClaude(dir, promptFile, schema, tools) {
     'Follow the instructions in your system prompt for the folder you are in. Start with job.json.',
     '--system-prompt-file', path.join(HERE, 'prompts', promptFile),
     '--json-schema', JSON.stringify(schema),
-    '--output-format', 'json',
+    // Unlike plain JSON it also says how full the plan's limits are.
+    '--output-format', 'stream-json', '--verbose',
     '--model', config.model,
     '--effort', config.effort,
     // Only these tools exist for it: it can look, not write or run anything.
@@ -175,6 +195,12 @@ function runClaude(dir, promptFile, schema, tools) {
     });
     child.on('close', () => {
       clearTimeout(timer);
+      lastUse = planUse(out) ?? lastUse;
+      const paused = planPause(planUse(out), config.planLimits);
+      if (paused) {
+        saveState({ paused });
+        problem ??= paused.reason;
+      }
       const { answer, error, kind } = readClaudeOutput(out);
       if (answer) return resolve(answer);
       if (kind === 'signed_out') saveState({ signedOut: true });
@@ -214,16 +240,19 @@ async function processFolder(job) {
     const wanted = job.photos.slice(0, config.maxPhotos);
     const opened = new Map();
     const open = async (list) => {
-      for (const photo of list) {
-        if (opened.has(photo.id)) continue;
-        try {
-          const read = await readPhoto(config.server, photo, wanted.indexOf(photo), dir);
-          opened.set(photo.id, read);
-          seen.codes[photo.id] = read.codes;
-        } catch (err) {
-          log(`${job.folderName}: ${err.message}`);
+      const left = list.filter((p) => !opened.has(p.id));
+      const next = async () => {
+        for (let photo; (photo = left.shift()); ) {
+          try {
+            const read = await readPhoto(config.server, photo, wanted.indexOf(photo), dir);
+            opened.set(photo.id, read);
+            seen.codes[photo.id] = read.codes;
+          } catch (err) {
+            log(`${job.folderName}: ${err.message}`);
+          }
         }
-      }
+      };
+      await Promise.all([next(), next()]);
       // The sticker may be on a missing one: better try again than guess.
       const missing = list.filter((p) => !opened.has(p.id)).length;
       if (!list.length || missing > (list.length - missing) / 3) {
@@ -319,38 +348,74 @@ async function processFolder(job) {
   }
 }
 
+/** One folder from start to end; a failed one goes back to the server's queue. */
+async function handle(job) {
+  try {
+    await processFolder(job);
+  } catch (err) {
+    log(`${job.folderName}: ${err.message}`);
+    if (err instanceof StopRun) problem ??= err.message;
+    // 409: new photos arrived meanwhile; the folder is queued again.
+    if (err.status === 409) return;
+    await api(`jobs/${job.id}/fail`, {
+      claimToken: job.claimToken,
+      error: err.message.slice(0, 1000),
+      release: err instanceof StopRun,
+    }).catch((e) => log(`${job.folderName}: ${e.message}`));
+  }
+}
+
+const heartbeat = () =>
+  api('heartbeat', { host: os.hostname(), problem, aiCallsToday: aiState().calls });
+
 async function main() {
   fs.mkdirSync(DATA, { recursive: true });
   if (!takeLock()) return;
-  let problem = stillSignedOut() ? SIGNED_OUT : null;
-  try {
-    const end = Date.now() + config.runMinutes * 60_000;
+  problem = stillSignedOut() ? SIGNED_OUT : stillPaused();
+  const end = Date.now() + config.runMinutes * 60_000;
+  let busy = 0;
+  let folders = 0;
+  // Each slot takes the next folder as soon as its last one is done, so a slow
+  // folder holds nobody up.
+  const slot = async (index) => {
+    // One after the other: free memory shows only what already started.
+    await pause(index * 3000);
     while (!problem && Date.now() < end) {
-      const { jobs } = await api('claim', { limit: config.parallel });
-      if (!jobs.length) break;
-      await Promise.all(
-        jobs.map(async (job) => {
-          try {
-            await processFolder(job);
-          } catch (err) {
-            log(`${job.folderName}: ${err.message}`);
-            if (err instanceof StopRun) problem = err.message;
-            // 409: new photos arrived meanwhile; the folder is queued again.
-            if (err.status === 409) return;
-            await api(`jobs/${job.id}/fail`, {
-              claimToken: job.claimToken,
-              error: err.message.slice(0, 1000),
-              release: err instanceof StopRun,
-            }).catch((e) => log(`${job.folderName}: ${e.message}`));
-          }
-        }),
-      );
+      if (busy && os.freemem() < config.minFreeMemory * 1024 * 1024) {
+        await pause(5000);
+        continue;
+      }
+      busy++;
+      try {
+        const { jobs } = await api('claim', { limit: 1 });
+        if (!jobs.length) return;
+        folders++;
+        await handle(jobs[0]);
+      } finally {
+        busy--;
+      }
     }
-    await api('heartbeat', { host: os.hostname(), problem, aiCallsToday: aiState().calls });
+  };
+  const beat = setInterval(() => heartbeat().catch(() => {}), 5 * 60_000);
+  try {
+    const slots = await Promise.allSettled(
+      Array.from({ length: config.parallel }, (_, index) => slot(index)),
+    );
+    const failed = slots.find((s) => s.status === 'rejected');
+    if (failed) throw failed.reason;
+    await heartbeat();
   } catch (err) {
     log(`Run stopped: ${err.message}`);
     process.exitCode = 1;
   } finally {
+    clearInterval(beat);
+    if (folders) {
+      const percent = (window) => `${Math.round(window.used * 100)}%`;
+      const plan = lastUse
+        ? `, Claude plan: 5 hours ${percent(lastUse.fiveHour)}, week ${percent(lastUse.week)}`
+        : '';
+      log(`Run done: ${folders} folders, ${aiState().calls} Claude runs today${plan}`);
+    }
     fs.rmSync(LOCK, { force: true });
   }
 }

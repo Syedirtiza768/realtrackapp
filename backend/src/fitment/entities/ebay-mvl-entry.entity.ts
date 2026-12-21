@@ -12,6 +12,8 @@ import { EbayMvlRelease } from './ebay-mvl-release.entity.js';
 @Index('idx_ebay_mvl_entries_lookup', ['marketplace', 'make', 'model', 'year'])
 @Index('idx_ebay_mvl_entries_make', ['marketplace', 'make'])
 @Index('idx_ebay_mvl_entries_release', ['releaseId'])
+// On lower(make), lower(model): migration 1794700000000.
+@Index('idx_ebay_mvl_entries_names', { synchronize: false })
 export class EbayMvlEntry {
   @PrimaryGeneratedColumn({ type: 'bigint' })
   id!: string;

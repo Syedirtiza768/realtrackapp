@@ -53,7 +53,7 @@ const SETTLE_MINUTES = 5;
 const CLAIM_MINUTES = 45;
 const MAX_ATTEMPTS = 3;
 /** eBay searches a day this feature may use, out of 5,000 shared by the app. */
-const MARKET_SEARCHES_PER_DAY = 1400;
+const MARKET_SEARCHES_PER_DAY = 3500;
 /** Left for the folders already being worked on when the queue pauses. */
 const MARKET_SEARCHES_IN_HAND = 20;
 const HEARTBEAT_KEY = 'photo-listings:worker';

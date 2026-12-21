@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: eight folders at a time (PC worker live 08:34 UTC)
+
+- **Pace:** the PC worker keeps up to eight folders going instead of two in lockstep: about 600 an hour instead of about 100.
+- **Shared Claude plan:** it pauses at 85% of the 5-hour or 90% of the weekly plan limit until the limit is renewed, so the owner's own Claude work goes on. Below 1.2 GB of free memory it starts nothing new.
+- **eBay searches:** 3,500 a day for this feature instead of 1,400, which would have lasted two hours at this pace.
+- **Vehicle list:** new index `idx_ebay_mvl_entries_names` (migration `1794700000000`). Every vehicle check in the app compared names without regard to case and read the whole list each time (380,000 rows for the US, about half a second on three processes).
+
 ## 2026-12-21 — Store lists release 2: each store's own prices, and publishing from the list (released 2026-12-21, PR #131, main `423270fd`; backend and frontend `stprice-a027fedc-20261221`)
 
 - **Prices:** a store's price for a part can be typed, worked out by a store price rule (percent, amount, rounding, minimum), or left at the PIM price in the store's currency. Typed prices are saved in `listing_store_overrides`; the rule is applied by `ListingBuilderService`, so every publish to that store uses it. A price more than 30% under the PIM price needs confirming.
