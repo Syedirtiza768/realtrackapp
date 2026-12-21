@@ -102,7 +102,7 @@ function PimCatalog({ org }: { org: string }) {
           <button type="button" className={btn} onClick={() => preset({ partClass: 'engine' })}>Engines</button>
           <button type="button" className={btn} onClick={() => preset({ partClass: 'bumper' })}>Bumpers</button>
           <button type="button" className={btn} onClick={() => preset({ source: 'new_vendor' })}>New vendor</button>
-          <button type="button" className={btn} onClick={() => preset({ source: 'used_vendor' })}>Used vendor</button>
+          <button type="button" className={btn} onClick={() => preset({ source: 'used_vendor' })}>Used Vendor</button>
           <button type="button" className={btn} onClick={() => preset({ review: 'submitted' })}>Awaiting owner review</button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -126,7 +126,7 @@ function PimCatalog({ org }: { org: string }) {
           <PimInput label="Stocked through" type="date" value={inputs.stockedTo ?? ''} onChange={(e) => set('stockedTo', e.target.value)} />
           <PrimaryButton className="self-end" type="submit">Apply filters</PrimaryButton>
         </form>
-        {filters.source === 'used_vendor' && <p className="text-sm text-slate-600 dark:text-slate-400">Used-vendor intake is reserved for a later phase.</p>}
+        {filters.source === 'used_vendor' && <p className="text-sm text-slate-600 dark:text-slate-400">Used Vendor intake is reserved for a later phase.</p>}
       </section>
       <section className={`${panel} space-y-2`} aria-busy={loading}>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}

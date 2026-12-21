@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — PIM stock source label "Used Vendor"
+
+- The existing `used_vendor` PIM stock source is now labelled **Used Vendor** in the stock-source dropdowns (`src/components/catalog/pim/pimApi.ts`) and in the Catalog preset button and hint (`PimCatalogPage.tsx`). The stored value is unchanged (`used_vendor`), so no migration is needed.
+- Unchanged: PIM import rejects `used_vendor`, and publishing is blocked for it ("reserved for offline sales", `backend/src/catalog-import/pim/pim-publish.ts`).
+- Not deployed.
+
 ## 2026-12-21 — Offer updates send the whole offer (description edit, auto-repricer) (released 2026-12-21: main `65d5f87b`; backend `offerbody-65d5f87b-20261221` 03:51 UTC)
 
 - **Why:** eBay's `PUT /offer` replaces the whole offer. The published-listing description edit sent only `{ listingDescription }` and the auto-repricer only `{ pricingSummary }`, so eBay would reject the change on a live listing or clear the fields left out (KNOWN_ISSUES R36). No prod listing was affected: neither path has ever completed there.

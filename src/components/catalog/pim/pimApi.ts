@@ -5,7 +5,7 @@ export const SOURCES = {
   owned_new: 'AK · Owned new',
   donor_600: '600-car inventory',
   new_vendor: 'New vendor',
-  used_vendor: 'Used vendor',
+  used_vendor: 'Used Vendor',
 };
 export const PRODUCTION = { studio: 'Studio Listing', catalog: 'Catalog Listing' };
 export const PART_CLASSES = { engine: 'Engines', bumper: 'Bumpers', other: 'Other parts' };
