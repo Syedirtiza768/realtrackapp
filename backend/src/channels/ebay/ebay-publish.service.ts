@@ -22,6 +22,7 @@ import { pimPublishBlock } from '../../catalog-import/pim/pim-publish.js';
 import { EbayCategory } from '../../listings/entities/ebay-category.entity.js';
 import { EbayInventoryApiService } from './ebay-inventory-api.service.js';
 import { EbayMediaApiService } from './ebay-media-api.service.js';
+import { EbayPublishedCopyService } from './ebay-published-copy.service.js';
 import { StoreDesignsService } from './store-designs.service.js';
 import { listingKey, StorePhotosService } from './store-photos.service.js';
 import { EbayCompatibilityReconciliationService } from './ebay-compatibility-reconciliation.service.js';
@@ -361,6 +362,8 @@ export class EbayPublishService {
     private readonly storePhotos?: StorePhotosService,
     @Optional()
     private readonly storeDesigns?: StoreDesignsService,
+    @Optional()
+    private readonly publishedCopy?: EbayPublishedCopyService,
   ) {}
 
   /** eBay AU vehicle lists (make / model / variant), cached for a day per process. */
@@ -1341,11 +1344,14 @@ export class EbayPublishService {
 
     // Process stores in parallel (eBay rate limits are per-app, so serial may be safer at scale)
     for (const storeId of req.storeIds) {
+      const sent: { save?: (result: PublishResult) => Promise<void> } = {};
       const result = await this.publishToStore(
         storeId,
         normalizedReq,
         catalogForText?.vertical ?? listing?.vertical ?? null,
+        sent,
       );
+      if (result.success) await sent.save?.(result);
       results.push(result);
     }
 
@@ -1608,6 +1614,8 @@ export class EbayPublishService {
     storeId: string,
     req: PublishRequest,
     catalogVertical: string | null = null,
+    /** Gets the step that puts the listing into Omni's copy of eBay. */
+    sent: { save?: (result: PublishResult) => Promise<void> } = {},
   ): Promise<PublishResult> {
     const store = await this.storeRepo.findOneBy({ id: storeId });
     if (!store) {
@@ -1769,6 +1777,25 @@ export class EbayPublishService {
         req = { ...req, categoryId: resolved.id };
       }
     }
+
+    // The photos and category are final here.
+    const final = req;
+    sent.save = async (result) => {
+      if (!account || !result.listingId) return;
+      await this.publishedCopy?.record(store, account, {
+        item: result.listingId,
+        offerId: result.offerId,
+        sku: result.effectiveSku ?? final.sku,
+        sourceId: final.listingId,
+        title: final.title,
+        categoryId: final.categoryId,
+        price: final.price,
+        currency: final.currency ?? marketplace.currency,
+        quantity: final.quantity,
+        imageUrls: final.imageUrls,
+        itemSpecifics: final.aspects,
+      });
+    };
 
     if (!req.compatibility?.compatibleProducts?.length) {
       const requiresCompatibility = await this.categoryRequiresCompatibility(

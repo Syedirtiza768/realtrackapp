@@ -19,6 +19,7 @@ import type {
 import {
   ebayChannelStatus,
   ebayChannelStatusDetail,
+  ebayShipBy,
 } from './order-channel-status.util.js';
 
 /** First import for a store looks back this far. */
@@ -487,7 +488,7 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
   }
 
   /** Save eBay's current state on a known order; true when it changed. */
-  private async applyChannelStatus(
+  async applyChannelStatus(
     existing: Order,
     ebayOrder: EbayOrder,
   ): Promise<boolean> {
@@ -496,8 +497,10 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
     // Compare field by field: jsonb read back from Postgres has its keys in
     // a different order, so comparing JSON strings always saw a change.
     const before = existing.channelStatusDetail ?? {};
+    const shipBy = ebayShipBy(ebayOrder);
     const unchanged =
       existing.channelStatus === channelStatus &&
+      (!shipBy || existing.shipBy?.getTime() === shipBy.getTime()) &&
       Object.keys(channelStatusDetail).every(
         (k) => (before[k] ?? null) === channelStatusDetail[k],
       );
@@ -507,6 +510,7 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
       channelStatus,
       channelStatusDetail,
       channelUpdatedAt: Number.isNaN(changedAt.getTime()) ? null : changedAt,
+      ...(shipBy ? { shipBy } : {}),
     });
     return true;
   }
@@ -597,6 +601,7 @@ export class EbayOrderImportService implements OnApplicationBootstrap {
       channelStatus,
       channelStatusDetail,
       channelUpdatedAt,
+      shipBy: ebayShipBy(ebayOrder),
       historical: options.historical ?? false,
     });
 
