@@ -1,5 +1,11 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — index live, backend staged only
+
+- **PC worker** updated 08:34 UTC (eight folders at a time, pauses for the Claude plan's limits). No server change.
+- **Index** `idx_ebay_mvl_entries_names` created on production with `CREATE INDEX CONCURRENTLY`, valid since 08:58 UTC. A vehicle check went from 547 ms on three processes to 4 ms; the server's load fell from 13 to 3 with the worker running. `CONCURRENTLY` had to wait 14 minutes for a PIM analysis, which is one long transaction.
+- **Backend `photopace-cb5410e2-20261221` is staged, not live**: `stprice-a027fedc-20261221` + 7 files (3,500 eBay searches a day instead of 1,400, the migration, one entity). All settings present, only the image line changes. Before switching: run the migration (`1794700000000`, the index exists, so it only gets recorded), and wait until no PIM analysis and no Google Drive copy is running, because a restart cuts both off.
+
 ## Store lists, release 2: prices and publishing (2026-12-21 08:41 UTC, PR #131, main `423270fd`) — current backend and frontend
 
 **Backend `stprice-a027fedc-20261221`** (switched 07:28:12 UTC, healthy 07:28:59) = `dfirst2-7b4fba10-20261221` image + 39 files (21 new): `store-lists/`, `listings/utils/store-price`, `integrations/ebay/` (store price rule service, listing builder, Trading service, module), migration `1794410000000`.

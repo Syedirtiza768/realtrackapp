@@ -92,7 +92,7 @@ An existing listing's text, price and category are never changed here.
 - Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
   the server, and text is escaped.
 - Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 3,000), 3,500
-  eBay searches a day (eBay gives the whole app 5,000, renewed at 08:00 UTC; a new part takes one
+  eBay searches a day (1,400 until backend `photopace-cb5410e2-20261221` is live; eBay gives the whole app 5,000, renewed at 08:00 UTC; a new part takes one
   or two). When they are used up, the queue waits for the next day.
 - The runs use the owner's Claude plan, which their own work shares. Claude Code reports with every
   run how full its limits are; at 85% of the 5-hour or 90% of the weekly limit (`planLimits`) the
