@@ -20,7 +20,7 @@ export interface AiApproval {
   id: string;
   status: ApprovalStatus;
   title: string;
-  kind: 'publish' | 'update' | 'pim_suggestions';
+  kind: string;
   vertical?: string;
   items: number;
   summary: Record<string, unknown>;
@@ -62,8 +62,9 @@ export function getAiApproval(id: string) {
   }>(`${base}/${encodeURIComponent(id)}`);
 }
 
-export function approveAiAction(id: string) {
-  return authPost<AiApproval>(`${base}/${encodeURIComponent(id)}/approve`);
+/** `seenExpiresAt`: expiresAt as shown; refused when the assistant added more since. */
+export function approveAiAction(id: string, seenExpiresAt: string) {
+  return authPost<AiApproval>(`${base}/${encodeURIComponent(id)}/approve`, { seenExpiresAt });
 }
 
 export function rejectAiAction(id: string) {

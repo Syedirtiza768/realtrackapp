@@ -27,6 +27,7 @@ import {
   type ProposalItem,
 } from './mcp-action-tools.js';
 import { McpImageStager } from './mcp-image-stager.js';
+import { STORE_PUBLISH_CHUNK } from './mcp-store-list-tools.js';
 import {
   InternalApiError,
   McpInternalApi,
@@ -193,6 +194,10 @@ export class McpActionRunner {
 
       if (record.kind === 'pim_suggestions') {
         await this.runPim(record, call);
+      } else if (record.kind.startsWith('store_')) {
+        record.status = 'running';
+        await this.store.saveAction(record);
+        await this.runStoreList(record, call);
       } else {
         record.status = 'selecting';
         await this.store.saveAction(record);
@@ -812,6 +817,111 @@ export class McpActionRunner {
       }
       await this.store.saveAction(record);
     }
+  }
+
+  // ── Store lists ─────────────────────────────────────────────────────
+
+  /** One store's list, through the routes its page uses. */
+  private async runStoreList(
+    record: ActionRecord,
+    call: Caller,
+  ): Promise<void> {
+    const p = record.params;
+    const base = `/store-lists/${p.storeId as string}`;
+    const organizationId = record.workspaceId;
+    const ids = (p.ids ?? []) as string[];
+
+    if (record.kind === 'store_add') {
+      const res = (await call('POST', `${base}/items`, {
+        body: { organizationId, catalogProductIds: ids },
+      })) as {
+        added: number;
+        alreadyInList: number;
+        samePart: { sku: string | null; sameAs: string | null }[];
+        blocked: { sku: string | null; reason: string }[];
+      };
+      record.done = res.added + res.alreadyInList;
+      record.failed = record.total - record.done;
+      for (const s of res.samePart)
+        record.errors.push({
+          item: s.sku ?? undefined,
+          message: `left out: the same part as ${s.sameAs ?? 'another SKU'} in this list`,
+        });
+      for (const b of res.blocked)
+        record.errors.push({ item: b.sku ?? undefined, message: b.reason });
+      return;
+    }
+
+    if (record.kind === 'store_content') {
+      const path = `${base}/imports/${p.importId as string}`;
+      type Import = { status: string; counts: { applied: number } };
+      let saved: Import;
+      try {
+        saved = (await call('POST', `${path}/apply`, {
+          body: { organizationId, confirmLow: p.allowLowPrices === true },
+        })) as Import;
+      } catch (err) {
+        // 409: already saved, by this run before a restart.
+        if (!(err instanceof InternalApiError) || err.status !== 409) throw err;
+        saved = (
+          (await call('GET', path, { query: { organizationId } })) as {
+            import: Import;
+          }
+        ).import;
+        if (saved.status !== 'applied') throw err;
+      }
+      record.done = saved.counts.applied;
+      record.failed = Math.max(0, record.total - record.done);
+      if (record.failed)
+        record.notes.push(
+          `${record.failed} not saved: changed or taken off the list since the proposal.`,
+        );
+      record.notes.push(
+        'To undo: Store lists, the store, Import, Earlier imports. Listings already on eBay were not changed.',
+      );
+      return;
+    }
+
+    for (let i = record.done + record.failed; i < ids.length; ) {
+      if (await this.store.cancelRequested(record.id)) return;
+      const part = ids.slice(i, i + STORE_PUBLISH_CHUNK);
+      try {
+        const res = (await call('POST', `${base}/publish`, {
+          body: { organizationId, catalogProductIds: part },
+        })) as {
+          queued: number;
+          jobId: string | null;
+          held: { sku: string | null; reasons: string[] }[];
+          alreadyLive: number;
+          publishing: number;
+        };
+        if (res.jobId) record.jobIds.push(`automotive:${res.jobId}`);
+        const done = Math.min(
+          part.length,
+          res.queued + res.alreadyLive + res.publishing,
+        );
+        record.done += done;
+        record.failed += part.length - done;
+        for (const h of res.held)
+          record.errors.push({
+            item: h.sku ?? undefined,
+            message: h.reasons.join('; '),
+          });
+      } catch (err) {
+        if (!(err instanceof InternalApiError)) throw err;
+        record.failed += part.length;
+        // A refusal (no access, login expired) would repeat for every part.
+        if (err.status < 500) throw err;
+        record.errors.push({
+          message: `${err.message}. ${part.length} parts may still have been sent; look at their stage in the store list.`,
+        });
+      }
+      i += part.length;
+      await this.store.saveAction(record);
+    }
+    record.notes.push(
+      'Sent to the eBay publish queue. The store list shows each part as Live or Failed as eBay answers; get_action_status with includeJobs=true counts them.',
+    );
   }
 
   // ── PIM suggestions ─────────────────────────────────────────────────

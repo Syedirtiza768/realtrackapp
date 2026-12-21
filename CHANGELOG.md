@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 5: work on a store's list from Claude (not released yet)
+
+- **Six new tools in the assistant connector:** read the store lists, search one, read parts in full; and, with approval in Omni Core, add parts, propose the store's own text, prices and vehicles, and publish ready parts. Prompt: "Improve and publish a store's parts".
+- **Same rules as the page:** the assistant's values go through the import check, are saved for that store only, and can be undone under Earlier imports.
+- **The approval page** shows every old and new value, and every part to add or publish.
+- **Approving what you saw:** a proposal that grew after you opened it is refused until you reload the page. This covers all assistant proposals.
+- The assistant's photo tool also opens parts from a store list.
+- Rules: `docs/product/store-lists.md`; technical: `docs/architecture/MCP_SERVER.md`.
+
 ## 2026-12-21 — Store workspace, release B: orders and returns (not released)
 
 - **Orders** (Store lists → a store): what has to be sent, most urgent first, with late ones marked. Send one order, part of it or several at once with tracking, print packing slips, cancel, and refund part or all. Store cards and the tab show how many orders wait.
@@ -36,6 +45,7 @@
 - **Return terms and handling time** come from the policy the listing is published with. eBay Germany gets German words.
 - **Database:** migration `1795000000000-StoreDesigns`.
 - **Fixed:** the nightly fetch of eBay's item specifics gave up after five numbers that are no Motors category.
+- **Tried on eBay** the same day with one part (item 920278992376, Salvage Auto Parts): design, terms and 72 vehicles were right on the live page. The test listing was then ended.
 - Rules: `docs/product/store-designs.md`.
 
 ## 2026-12-21 — Listings from photos: "Chevy" is not a model

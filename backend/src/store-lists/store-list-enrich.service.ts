@@ -439,6 +439,7 @@ export class StoreListEnrichService {
       /** Categories whose specifics eBay has not told us yet. */
       specificsWaiting: waiting,
       rows: list.map((p) => ({
+        catalogProductId: p.id,
         sku: p.sku,
         version: versionCode(p.id, storeId, p.values),
         live: p.live,
@@ -504,7 +505,9 @@ export class StoreListEnrichService {
       const result = !part
         ? asResult('refused', ["This SKU is not in this store's list"])
         : already.has(part.id)
-          ? asResult('refused', ['This SKU is in the file more than once'])
+          ? asResult('refused', [
+              'This SKU is in here more than once; only its first row counts',
+            ])
           : this.checkRow(store, part, row, vehicles.get(row));
       if (part && result.status !== 'refused') already.add(part.id);
       return {
