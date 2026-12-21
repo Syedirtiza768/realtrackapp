@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## R36 price read-back + GetItem price fix (2026-12-20 19:24 UTC, PR #115, main `48c53406`) — current backend
+## PIM Overview crash fix (2026-12-21 03:37 UTC, PR #119, main `24c53067`) — current backend
+
+**Backend `pimsrc-24c53067-20261221`** (switched 03:37:16 UTC, healthy 03:37:51) = `pricerb-48c53406-20261220` image + 8 files: `pim/pim-analysis` and `pim/pim.service` (`.js`, `.js.map`, `.d.ts`), `scripts/pim-run` (`.js`, `.js.map`).
+- **Overlay check:** the 8 live files were byte-identical to a `nest build` of the parent commit `74805964`; builds of `74805964` and `24c53067` differ in exactly these 8 files (plus `tsbuildinfo`, not shipped).
+- **Image:** 2,422 dist files, same as before. Smoke test with no network: `app.module` loads; the merge keeps the by-source list; a run stored the wrong way reads as an empty list.
+- **Config:** only the image line changes; required env vars and `order-poll-1min` kept. No migration.
+- **Switch:** `fashion-batch-publish` paused 03:37:15, no job active, resumed 03:37:53. No errors in the backend log.
+- **Live check:** `summary.sources` in the live overview is `[]` and the refresh counts are under `sourceRefresh`. "By source" fills with the next analysis run (daily 01:30 UTC, or "Re-run analysis").
+
+**Release dir:** `/home/ubuntu/realtrackapp-pimsrc-24c53067-20261221/` (`rollback.sh` → backend `pricerb-48c53406-20261220`). Frontend unchanged (`pubbtn-d94b6aff-20261220`).
+
+## R36 price read-back + GetItem price fix (2026-12-20 19:24 UTC, PR #115, main `48c53406`) — backend superseded by pimsrc-24c53067
 
 **Backend `pricerb-48c53406-20261220`** (switched 19:24:30 UTC, healthy) = `qtyrb-f94d5c20-20261220` image + 13 files: `channels/ebay/ebay-offer-quantity.util`, `ebay-publish.service`, `ebay-trading-get-item.util` and `published-listings/services/published-listings-action.service` (`.js`, `.js.map`, `.d.ts` each), plus `ebay-publish.controller.d.ts`.
 - **Overlay check:** the four live `.js` files are byte-identical to an LF `nest build` of the parent commit `2248035c`. A whole-dist md5 diff between builds of `2248035c` and `48c53406` shows exactly these 13 files (plus `tsbuildinfo`, not shipped).
