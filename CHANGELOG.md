@@ -7,6 +7,7 @@
 - **The approval page** shows every old and new value, and every part to add or publish.
 - **Approving what you saw:** a proposal that grew after you opened it is refused until you reload the page. This covers all assistant proposals.
 - The assistant's photo tool also opens parts from a store list.
+- Adding parts works with and without "one part number once per store" (#167), which is released on its own.
 - Rules: `docs/product/store-lists.md`; technical: `docs/architecture/MCP_SERVER.md`.
 
 ## 2026-12-21 — Store workspace, release B: orders and returns (released 2026-12-21 13:32 UTC, PR #165; `stborders-8ce2485a-20261221`)

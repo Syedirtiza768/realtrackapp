@@ -575,9 +575,7 @@ export function storeListTools(host: ActionHost): ToolDefinition[] {
                 ? `also in ${p.stores.map((s) => s.storeName).join(', ')}`
                 : undefined,
             })),
-            warnings: [
-              'Nothing is published. A part number the store already lists under another SKU is left out.',
-            ],
+            warnings: ['Nothing is published by this.'],
           },
         });
         return withoutLongLists({ ...(prepared as object), ...result });
