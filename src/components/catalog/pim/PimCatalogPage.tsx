@@ -134,6 +134,8 @@ function PimCatalog({ org }: { org: string }) {
           <PimInput label="Maximum price" type="number" min="0" step="0.01" value={inputs.maxPrice ?? ''} onChange={(e) => set('maxPrice', e.target.value)} />
           <PimInput label="Stocked from" type="date" value={inputs.stockedFrom ?? ''} onChange={(e) => set('stockedFrom', e.target.value)} />
           <PimInput label="Stocked through" type="date" value={inputs.stockedTo ?? ''} onChange={(e) => set('stockedTo', e.target.value)} />
+          <PimInput label="Date added from" type="date" value={inputs.dateAddedFrom ?? ''} onChange={(e) => set('dateAddedFrom', e.target.value)} />
+          <PimInput label="Date added through" type="date" value={inputs.dateAddedTo ?? ''} onChange={(e) => set('dateAddedTo', e.target.value)} />
           <PrimaryButton className="self-end" type="submit">Apply filters</PrimaryButton>
         </form>
         {filters.source === 'used_vendor' && <p className="text-sm text-slate-600 dark:text-slate-400">Used-vendor intake is reserved for a later phase.</p>}
