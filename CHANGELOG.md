@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Offer updates send the whole offer (description edit, auto-repricer) (not deployed)
+
+- **Why:** eBay's `PUT /offer` replaces the whole offer. The published-listing description edit sent only `{ listingDescription }` and the auto-repricer only `{ pricingSummary }`, so eBay would reject the change on a live listing or clear the fields left out (KNOWN_ISSUES R36). No prod listing was affected: neither path has ever completed there.
+- **Code:**
+  - New `offerReplaceBody` (`backend/src/channels/ebay/ebay-offer-body.util.ts`) builds the body from the offer just read, minus eBay's read-only fields.
+  - `PublishedListingsActionService.revise` uses it for description edits; `AutoRepriceService.repriceProduct` uses it for price.
+  - The repricer skips an offer priced in a currency other than USD (result `skipped`), since its suggestion is in USD.
+- **Tests:** a description-edit case in `published-listings.spec.ts`; the reprice case now checks the full body, plus a non-USD skip case in `auto-reprice.service.spec.ts`.
+
 ## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (released 2026-12-20: main `48c53406`; backend `pricerb-48c53406-20261220` 19:24 UTC)
 
 - **Code:**

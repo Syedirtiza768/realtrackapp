@@ -8,6 +8,7 @@ import { CompetitorPrice } from '../listings/entities/competitor-price.entity.js
 import { MarketSnapshot } from '../listings/entities/market-snapshot.entity.js';
 import { Store } from '../channels/entities/store.entity.js';
 import { EbayInventoryApiService } from '../channels/ebay/ebay-inventory-api.service.js';
+import { offerReplaceBody } from '../channels/ebay/ebay-offer-body.util.js';
 import {
   PricingAnalysisPipeline,
   type PricingSuggestion,
@@ -191,12 +192,37 @@ export class AutoRepriceService {
       }
 
       try {
-        // Push new price to eBay via Inventory API
-        await this.inventoryApi.updateOffer(offer.storeId, offer.ebayOfferId!, {
-          pricingSummary: {
-            price: { value: newPrice.toFixed(2), currency: 'USD' },
-          },
-        } as Record<string, unknown>);
+        // PUT /offer replaces the whole offer, so read it and send it back
+        // complete with only the price changed.
+        const current = await this.inventoryApi.getOffer(
+          offer.storeId,
+          offer.ebayOfferId!,
+        );
+        const currency = current.pricingSummary?.price?.currency ?? 'USD';
+        if (currency !== 'USD') {
+          // The suggestion is a USD figure; a non-USD store needs it
+          // converted first (KNOWN_ISSUES R35), so leave it for a person.
+          results.push({
+            offerId: offer.id,
+            storeId: offer.storeId,
+            storeName,
+            oldPrice,
+            newPrice,
+            action: 'skipped',
+            error: `offer is priced in ${currency}, suggestion is USD`,
+          });
+          continue;
+        }
+        await this.inventoryApi.updateOffer(
+          offer.storeId,
+          offer.ebayOfferId!,
+          offerReplaceBody(current, {
+            pricingSummary: {
+              ...current.pricingSummary,
+              price: { value: newPrice.toFixed(2), currency },
+            },
+          }),
+        );
 
         // Update local offer record
         await this.offerRepo.update(offer.id, {

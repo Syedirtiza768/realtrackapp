@@ -500,7 +500,11 @@ Make/Model/Year, and `fitmentDataToCompatibilityPayload` omits `Submodel`.
   - The relist path (`toTradingRelistInput`, `details.price ?? …`) would have relisted at price 0.
   
   A zero `BuyItNowPrice` is now skipped, and the parser returns a new `startPrice`.
-- **Seen in passing, not changed:** `PublishedListingsActionService.revise` sends `PUT /offer` with only `{ listingDescription }` when a description is edited. eBay's `updateOffer` replaces the whole offer, so that call may clear the offer's other fields. Needs a check before anyone uses description edits on Inventory listings.
+- **Partial `PUT /offer` bodies (fixed 2026-12-21, not deployed):** eBay's updateOffer "does a complete replacement of the existing offer object" (Inventory API spec).
+  - Two callers sent only their own field: `PublishedListingsActionService.revise` sent `{ listingDescription }` on a description edit, and `AutoRepriceService.repriceProduct` sent `{ pricingSummary }`.
+  - On a published offer eBay would most likely reject that (price, quantity, category, location and policies are required to revise), after the inventory-item change had already gone through. Where eBay accepted it, optional fields such as store categories, Best Offer and the per-buyer limit would be cleared.
+  - No damage found on prod: no screen sends a description edit or calls `POST /api/pricing/reprice`. The 3 bulk `update_description` jobs (52 listings, 2026-07-16) all failed before the offer step, as did the title-only jobs that day. `ebay_published_listing_revisions` is empty, and `ebay_offers` (what the repricer reads) is empty.
+  - Both now read the offer and send it back whole with one field changed (`offerReplaceBody`, `backend/src/channels/ebay/ebay-offer-body.util.ts`). The repricer also skips a non-USD offer, because its suggestion is a USD figure (R35).
 - **Still open:**
   - Whether a bulk quantity change reaches a Motors listing. Testing it needs one eBay write on a quantity-above-1 listing, with the owner's yes.
   - Whether to align the drifted offers to the live price (no live change) or the live listings to the offers (a price change). Both need the owner's yes.
