@@ -211,6 +211,17 @@ it('drops notes about vehicles once they are settled, and no others', () => {
   ]);
 });
 
+it('does not take the word Chevy for a model', () => {
+  const models = new Map([['Chevrolet', ['Chevy', 'Traverse']]]);
+  const listings = ['a', 'b'].map((seller) => ({
+    seller,
+    title: `${seller} 2009-2012 Chevy Chevrolet Traverse Yaw Sensor 0265005764`,
+  }));
+  expect(
+    vehiclesFromTitles(listings, ['0265005764'], models).map((v) => v.model),
+  ).toEqual(['Traverse']);
+});
+
 describe('photo listing rules', () => {
   it('accepts our SKUs only', () => {
     expect(cleanSku('bu1- 14062')).toBe('BU1-14062');
