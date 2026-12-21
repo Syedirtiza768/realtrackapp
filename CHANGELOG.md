@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: vehicles for older listings too
+
+- Unpublished listings from older imports that turn up in a photo folder and have no vehicles get them by the same rule: vehicle list first, then Claude. Only the vehicles are written; title, price, description and photos stay as they are, and nothing on eBay is touched.
+
 ## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 
 - **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.

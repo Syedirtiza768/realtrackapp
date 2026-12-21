@@ -200,6 +200,7 @@ it('spells a model like eBay’s vehicle list, and leaves others alone', () => {
 it('offers sister makes for the vehicle research', () => {
   expect(sisterMakes('lexus')).toContain('Toyota');
   expect(sisterMakes('General Motors')).toContain('GMC');
+  expect(sisterMakes('Cadillac Cts')).toContain('Cadillac');
   expect(sisterMakes('Volvo')).toEqual(['Volvo']);
   expect(sisterMakes(null)).toEqual([]);
 });
