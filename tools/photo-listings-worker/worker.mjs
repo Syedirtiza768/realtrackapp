@@ -339,7 +339,8 @@ async function processFolder(job) {
     saveSeen(job.id, seen);
     const { outcomes } = await api(`jobs/${job.id}/result`, {
       claimToken: job.claimToken,
-      items,
+      // The server takes 60 photos an item and lists the first 24.
+      items: items.map((item) => ({ ...item, photoIds: item.photoIds.slice(0, 60) })),
     });
     for (const o of outcomes) {
       log(`${job.folderName}: ${o.sku ?? 'no SKU'} ${o.outcome} ${o.reasons.join('; ')}`);
