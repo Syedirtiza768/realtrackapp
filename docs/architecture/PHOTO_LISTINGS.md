@@ -80,6 +80,19 @@ An existing listing's text, price and category are never changed here.
 - **New photos later** queue the folder again. Known SKUs only get the extra photos, without AI. The PC
   remembers what it read per folder (`data\seen`), so only the new photos are downloaded.
 
+## Google Drive date
+
+The studio sorts its Drive by shift and day (`STUDIO IMAGES/MORNING SHIFT/14 DEC 2026/<part number>/`).
+`photo_listing_items.production_days` holds the day folders of an item's photos
+(`production-days.ts`, set whenever a folder is finished; migration `1795100000000`). It is the
+folder's day, not the upload day: in 403 of the folders they differ, by up to 21 days. A part folder can
+hold units photographed on different days; an older listing, of which only the sticker was read,
+gets the latest day before it entered the catalogue.
+
+PIM filters by it: **Google Drive from / to** (`driveFrom`, `driveTo` on `/api/pim/products`, its
+facets and exports), with the column "Google Drive date" shown while the filter is on and in the
+CSV export. Items under review have no product yet and are not in PIM.
+
 ## Safety
 
 - The worker key (`PHOTO_LISTINGS_WORKER_TOKEN`, 32 characters or more) opens only

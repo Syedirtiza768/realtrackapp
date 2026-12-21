@@ -182,6 +182,10 @@ export interface PimFilters {
   createdFrom?: string;
   /** Imported on or before this day (YYYY-MM-DD). */
   createdTo?: string;
+  /** Photographed by the studio on or after this day: its Google Drive day folder (YYYY-MM-DD). */
+  driveFrom?: string;
+  /** Photographed by the studio on or before this day (YYYY-MM-DD). */
+  driveTo?: string;
   /** true: no eBay account has a live listing of the product. */
   notListed?: boolean;
 }
@@ -224,6 +228,8 @@ export interface PimListItem {
   importedAt?: string | null;
   /** When the source last changed the product. */
   sourceUpdatedAt?: string | null;
+  /** Days the studio photographed it (YYYY-MM-DD, comma-separated), from its Google Drive day folders. */
+  driveDate?: string | null;
 }
 
 export interface PimSearchResult {

@@ -606,16 +606,26 @@ export class StorageService implements OnModuleDestroy {
     return this.tryKeyFromOurUrl(url);
   }
 
+  /** A path as it stands in a web address, back to the storage key: `%20` is a space. */
+  static decodeKey(path: string): string {
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path; // A bare percent sign: it was never encoded.
+    }
+  }
+
   private tryKeyFromOurUrl(url: string): string | null {
     try {
       const parsed = new URL(url);
       const host = parsed.hostname.toLowerCase();
+      const key = StorageService.decodeKey(parsed.pathname.replace(/^\//, ''));
       if (this.cdnDomain && host === this.cdnDomain.toLowerCase()) {
-        return parsed.pathname.replace(/^\//, '');
+        return key;
       }
       const bucketHost = `${this.bucket.toLowerCase()}.s3`;
       if (host.includes(bucketHost)) {
-        return parsed.pathname.replace(/^\//, '');
+        return key;
       }
     } catch {
       /* ignore */

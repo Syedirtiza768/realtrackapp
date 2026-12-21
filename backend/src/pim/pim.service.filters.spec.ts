@@ -72,6 +72,20 @@ describe('PIM product filters (SellerPundit parity)', () => {
     });
   });
 
+  it('finds what the studio photographed on a day, in its own day folders', () => {
+    const { sql, params } = build({
+      driveFrom: '2026-12-14',
+      driveTo: '2026-12-15',
+    });
+    expect(sql).toMatch(/^WHERE p\.sku IN \(SELECT i\.sku FROM photo_listing_items i /);
+    expect(sql).toContain('day >= $1::date AND day <= $2::date)');
+    expect(params).toEqual(['2026-12-14', '2026-12-15']);
+    expect(build({ driveTo: '2026-12-15' }).params).toEqual(['2026-12-15']);
+    expect(() => build({ driveFrom: '2026-02-30' })).toThrow(
+      BadRequestException,
+    );
+  });
+
   it('rejects a day that does not exist', () => {
     expect(() => build({ createdFrom: '2026-02-30' })).toThrow(
       BadRequestException,
