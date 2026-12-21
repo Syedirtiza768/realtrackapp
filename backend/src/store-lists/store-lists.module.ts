@@ -5,6 +5,7 @@ import { PimOperationsModule } from '../catalog-import/pim/pim.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
+import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
 import { VirtualStoreGuardModule } from '../virtual-stores/virtual-store-guard.module.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
 import {
@@ -14,14 +15,22 @@ import {
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListsController } from './store-lists.controller.js';
 import { StoreListsService } from './store-lists.service.js';
+import { StoreLiveEbayService } from './store-live-ebay.service.js';
+import { StoreLiveProcessor } from './store-live.processor.js';
+import { STORE_LIVE_QUEUE, StoreLiveService } from './store-live.service.js';
+import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
 
 @Module({
   imports: [
-    BullModule.registerQueue({ name: STORE_LIST_PRICE_QUEUE }),
+    BullModule.registerQueue(
+      { name: STORE_LIST_PRICE_QUEUE },
+      { name: STORE_LIVE_QUEUE },
+    ),
     AuthModule,
     ChannelsModule,
     EbayIntegrationsModule,
     PimOperationsModule,
+    PublishedListingsModule,
     SchedulerModule,
     VirtualStoreGuardModule,
   ],
@@ -31,6 +40,10 @@ import { StoreListsService } from './store-lists.service.js';
     StoreListPricesService,
     StoreListPricesProcessor,
     StoreListPublishService,
+    StoreLiveEbayService,
+    StoreLiveService,
+    StoreLiveProcessor,
+    StorePhotoTemplatesService,
   ],
   exports: [StoreListsService],
 })

@@ -168,6 +168,8 @@ Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListings
 - Release 2 (migration `1794410000000`): `store_price_rules` (store_id PK → stores, percent, amount, rounding none|0.99|0.95|whole, minimum, updated_by, updated_at) and new `store_list_items` columns for the typed price's PIM price, the last check, the last publish and the last price sent.
 Rules: [docs/product/store-lists.md](../product/store-lists.md).
 
+Store workspace (2026-12-21, not released): `store_photo_templates`, `store_photo_settings` (default template, closing photos), `store_photo_originals` (gallery before a template), `store_live_changes` (each change sent to a live listing, with the old values; one open per listing), `store_list_items.photo_template`, and index `idx_epl_store_workspace` on `ebay_published_listings`.
+
 ## Virtual store tables (2026-12-15)
 
 Migration `1793700000000-CreateVirtualStores` (new tables only):

@@ -16,9 +16,14 @@ import { StoreAccessService } from '../channels/store-access.service.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
-import { AUTO_STORE_SQL, STAGE_SQL } from './store-list.sql.js';
+import {
+  AUTO_STORE_SQL,
+  STAGE_OR_NEW_SQL,
+  STAGE_SQL,
+} from './store-list.sql.js';
 import type {
   AddStoreListItemsDto,
+  StoreListFacetsQueryDto,
   StoreListItemsQueryDto,
   StoreListStage,
 } from './store-lists.dto.js';
@@ -38,6 +43,18 @@ export type StoreRow = {
   /** False when the eBay login has expired. */
   connected: boolean;
 };
+
+/** eBay's condition numbers in the groups people filter by. */
+const CONDITION_GROUP_SQL = `CASE
+  WHEN trim(COALESCE(p.condition_id, '')) IN ('1000','1500','1750') THEN 'new'
+  WHEN trim(COALESCE(p.condition_id, '')) IN ('2000','2010','2020','2030','2500') THEN 'refurbished'
+  WHEN trim(COALESCE(p.condition_id, '')) IN ('2750','3000','4000','5000','6000') THEN 'used'
+  WHEN trim(COALESCE(p.condition_id, '')) = '7000' THEN 'parts'
+  WHEN p.condition_label ~* 'parts|not working' THEN 'parts'
+  WHEN p.condition_label ~* 'refurb|reman' THEN 'refurbished'
+  WHEN p.condition_label ~* 'new' THEN 'new'
+  WHEN p.condition_label ~* 'used|open' THEN 'used'
+  ELSE 'none' END`;
 
 /** Product fields pimPublishBlock() reads. */
 const BLOCK_COLUMNS = [
@@ -123,7 +140,38 @@ export class StoreListsService {
     return { ...row, currency: this.currency(row.marketplaceId) };
   }
 
-  /** Every store list the user may open, with its team and counts. */
+  /** Active eBay listings per store, counted again at most every 10 minutes. */
+  private onEbay: { at: number; counts: Promise<Map<string, number>> } | null =
+    null;
+
+  private async onEbayCounts(): Promise<Map<string, number> | null> {
+    if (!this.onEbay || Date.now() - this.onEbay.at > 10 * 60_000) {
+      const counts = this.db
+        .query<
+          Array<{ id: string; n: number }>
+        >(`SELECT store_id AS id, count(*)::int AS n FROM ebay_published_listings WHERE listing_status = 'active' GROUP BY 1`)
+        .then((rows) => new Map(rows.map((r) => [r.id, r.n])));
+      this.onEbay = { at: Date.now(), counts };
+      counts.catch(() => (this.onEbay = null));
+    }
+    // The page does not wait for a slow first count; the next visit shows it.
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), 1500);
+    });
+    try {
+      return await Promise.race([this.onEbay.counts, late]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The connected stores the user may open, with team and counts. A store whose
+   * eBay login has expired is only named, so someone can reconnect it.
+   */
   async stores(user: User, org: string) {
     await this.automotive.buildFilter(user, 'p', org);
     const [visible, editable] = user.storeAccessAll
@@ -163,11 +211,18 @@ export class StoreListsService {
         ORDER BY s.store_name`,
       [org, visible && [...visible]],
     );
+    const onEbay = await this.onEbayCounts();
     return {
-      stores: rows.map((r) => ({
-        ...r,
-        canEdit: !editable || editable.has(r.storeId),
-      })),
+      stores: rows
+        .filter((r) => r.connected)
+        .map((r) => ({
+          ...r,
+          onEbay: onEbay ? (onEbay.get(r.storeId) ?? 0) : null,
+          canEdit: !editable || editable.has(r.storeId),
+        })),
+      disconnected: rows
+        .filter((r) => !r.connected)
+        .map(({ storeId, storeName }) => ({ storeId, storeName })),
     };
   }
 
@@ -216,6 +271,158 @@ export class StoreListsService {
       .getMany();
   }
 
+  /** Parts of the workspace by id, with their photos. */
+  async findParts(user: User, org: string, ids: string[]) {
+    const access = await this.automotive.buildFilter(user, 'p', org);
+    return this.db
+      .getRepository(CatalogProduct)
+      .createQueryBuilder('p')
+      .where(access!.sql, access!.params)
+      .andWhere('p.id = ANY(:ids)', { ids })
+      .select(['p.id', 'p.sku', 'p.title', 'p.imageUrls'])
+      .getMany();
+  }
+
+  /**
+   * The parts a view and its filters cover, as SQL over `p` (catalog_products)
+   * and `i` (store_list_items; NULL when the part is not in the list).
+   */
+  private async scope(
+    user: User,
+    storeId: string,
+    accountId: string | null,
+    query: StoreListItemsQueryDto,
+  ) {
+    const qb = await this.pim.filteredProducts(user, query);
+    const text = (v: string) => `%${v.trim().replace(/[\\%_]/g, '\\$&')}%`;
+    if (query.sku?.trim())
+      qb.andWhere('p.sku ILIKE :fSku', { fSku: text(query.sku) });
+    if (query.title?.trim())
+      qb.andWhere('p.title ILIKE :fTitle', { fTitle: text(query.title) });
+    if (query.mpn?.trim())
+      qb.andWhere('(p.mpn ILIKE :fMpn OR p.oemPartNumber ILIKE :fMpn)', {
+        fMpn: text(query.mpn),
+      });
+    if (query.brand?.trim())
+      qb.andWhere('lower(trim(p.brand)) = :fBrand', {
+        fBrand: query.brand.trim().toLowerCase(),
+      });
+    if (query.category?.trim())
+      qb.andWhere(
+        '(p.categoryName ILIKE :fCategory OR p.categoryId = :fCategoryId)',
+        {
+          fCategory: text(query.category),
+          fCategoryId: query.category.trim(),
+        },
+      );
+    if (query.partType?.trim())
+      qb.andWhere('lower(trim(p.partType)) = :fPartType', {
+        fPartType: query.partType.trim().toLowerCase(),
+      });
+    if (query.condition)
+      qb.andWhere(`${CONDITION_GROUP_SQL} = :fCondition`, {
+        fCondition: query.condition,
+      });
+    if (query.stock)
+      qb.andWhere(
+        {
+          in_stock: 'COALESCE(p.quantity, 0) > 0',
+          low_stock: 'p.quantity BETWEEN 1 AND 2',
+          out_of_stock: 'COALESCE(p.quantity, 0) <= 0',
+        }[query.stock],
+      );
+    if (query.photos)
+      qb.andWhere(
+        {
+          yes: 'cardinality(p.image_urls) > 0',
+          no: 'COALESCE(cardinality(p.image_urls), 0) = 0',
+          one: 'cardinality(p.image_urls) = 1',
+        }[query.photos],
+      );
+    if (query.fitment)
+      qb.andWhere(
+        `(CASE WHEN jsonb_typeof(p.fitment_data) = 'array' THEN jsonb_array_length(p.fitment_data) ELSE 0 END) ${query.fitment === 'yes' ? '> 0' : '= 0'}`,
+      );
+    if (query.elsewhere)
+      qb.andWhere(
+        `${query.elsewhere === 'no' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM store_list_items o WHERE o.catalog_product_id = p.id AND o.store_id <> :fStore AND o.live_status = 'live')`,
+        { fStore: storeId },
+      );
+    if (query.ebayStatus?.trim())
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM pim_products q WHERE q.sku = p.sku AND q.ebay_status = :fEbayStatus)',
+        { fEbayStatus: query.ebayStatus.trim() },
+      );
+    const [ids, found] = qb.select('p.id', 'id').getQueryAndParameters();
+    const params: unknown[] = [...(found as unknown[]), storeId];
+    const store = `$${params.length}`;
+    const notLive = query.view === 'not_live';
+    const where = [`p.id IN (${ids})`];
+    if (notLive) where.push(`(i.id IS NULL OR i.live_status <> 'live')`);
+    if (query.addedAs) {
+      params.push(query.addedAs);
+      where.push(`i.source = $${params.length}`);
+    }
+    if (query.priceDiffers) {
+      params.push(accountId);
+      where.push(
+        `i.live_status = 'live' AND EXISTS (SELECT 1 FROM listing_store_overrides v
+           WHERE v.catalog_product_id = p.id AND v.ebay_account_id = $${params.length}
+             AND v.price_override IS NOT NULL AND v.price_override IS DISTINCT FROM i.live_price)`,
+      );
+    }
+    return {
+      from: `catalog_products p ${notLive ? 'LEFT' : ''} JOIN store_list_items i
+               ON i.catalog_product_id = p.id AND i.store_id = ${store}`,
+      store,
+      where,
+      params,
+      stage: notLive ? STAGE_OR_NEW_SQL : STAGE_SQL,
+    };
+  }
+
+  /** The values the filter boxes suggest, most common first. */
+  async facets(user: User, storeId: string, query: StoreListFacetsQueryDto) {
+    const store = await this.resolveStore(
+      user,
+      query.organizationId,
+      storeId,
+      'view',
+    );
+    const { from, where, params } = await this.scope(
+      user,
+      storeId,
+      store.accountId,
+      query,
+    );
+    const [row] = await this.db.query<
+      Array<
+        Record<
+          'brand' | 'category' | 'partType' | 'make',
+          Array<{ value: string; n: number }> | null
+        >
+      >
+    >(
+      `WITH parts AS MATERIALIZED (
+         SELECT NULLIF(trim(p.brand), '') AS brand, NULLIF(trim(p.category_name), '') AS category,
+                NULLIF(trim(p.part_type), '') AS "partType", NULLIF(trim(p.donor_make), '') AS make
+           FROM ${from} WHERE ${where.join(' AND ')})
+       SELECT ${(['brand', 'category', 'partType', 'make'] as const)
+         .map(
+           (c) =>
+             `(SELECT json_agg(x) FROM (SELECT min("${c}") AS value, count(*)::int AS n FROM parts WHERE "${c}" IS NOT NULL GROUP BY lower("${c}") ORDER BY 2 DESC, 1 LIMIT 300) x) AS "${c}"`,
+         )
+         .join(', ')}`,
+      params,
+    );
+    return {
+      brand: row.brand ?? [],
+      category: row.category ?? [],
+      partType: row.partType ?? [],
+      make: row.make ?? [],
+    };
+  }
+
   async items(user: User, storeId: string, query: StoreListItemsQueryDto) {
     const store = await this.resolveStore(
       user,
@@ -224,32 +431,18 @@ export class StoreListsService {
       'view',
     );
     await this.refreshPublishing(storeId);
-    const params: unknown[] = [storeId];
-    const where = ['i.store_id = $1'];
-    if (query.source) {
-      params.push(query.source);
-      where.push(`i.source = $${params.length}`);
-    }
-    if (query.q?.trim()) {
-      params.push(`%${query.q.trim().replace(/[\\%_]/g, '\\$&')}%`);
-      const n = `$${params.length}`;
-      where.push(
-        `(p.sku ILIKE ${n} OR p.title ILIKE ${n} OR p.mpn ILIKE ${n} OR p.oem_part_number ILIKE ${n})`,
-      );
-    }
-    const pageItems = () => this.itemsPage(where, params, query);
-    let items = await pageItems();
+    const scope = await this.scope(user, storeId, store.accountId, query);
+    let items = await this.itemsPage(scope, query);
     // The rows on screen are checked against eBay's latest known state first.
     const changed = await this.refreshLive(
       storeId,
       items.map((r) => r.catalogProductId),
     );
-    if (changed) items = await pageItems();
+    if (changed) items = await this.itemsPage(scope, query);
     const counts = await this.db.query<Array<{ stage: string; n: number }>>(
-      `SELECT ${STAGE_SQL} AS stage, count(*)::int AS n
-         FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id
-        WHERE ${where.join(' AND ')} GROUP BY 1`,
-      params,
+      `SELECT ${scope.stage} AS stage, count(*)::int AS n FROM ${scope.from}
+        WHERE ${scope.where.join(' AND ')} GROUP BY 1`,
+      scope.params,
     );
     const byStage = Object.fromEntries(counts.map((c) => [c.stage, c.n]));
     return {
@@ -264,35 +457,44 @@ export class StoreListsService {
   }
 
   private itemsPage(
-    baseWhere: string[],
-    baseParams: unknown[],
+    scope: Awaited<ReturnType<StoreListsService['scope']>>,
     query: StoreListItemsQueryDto,
   ) {
-    const params = [...baseParams];
-    const where = [...baseWhere];
+    const params = [...scope.params];
+    const where = [...scope.where];
     if (query.stage) {
       params.push(query.stage);
-      where.push(`${STAGE_SQL} = $${params.length}`);
+      where.push(`${scope.stage} = $${params.length}`);
     }
+    const order = {
+      added: 'i.created_at DESC NULLS LAST, p."createdAt" DESC',
+      oldest: 'COALESCE(i.created_at, p."createdAt")',
+      sku: 'p.sku',
+      title: 'p.title',
+      price_asc: 'p.price',
+      price_desc: 'p.price DESC NULLS LAST',
+      stock_asc: 'COALESCE(p.quantity, 0)',
+      stock_desc: 'COALESCE(p.quantity, 0) DESC',
+    }[query.sort ?? 'added'];
     params.push(STORE_LIST_PAGE_SIZE, query.offset ?? 0);
     return this.db.query<Array<{ catalogProductId: string }>>(
-      `SELECT i.id, i.catalog_product_id AS "catalogProductId", i.source, ${STAGE_SQL} AS stage,
-              p.sku, p.title, p.mpn, p.price AS "basePrice", COALESCE(p.quantity, 0) AS quantity,
-              (p.image_urls)[1] AS "imageUrl",
+      `SELECT i.id, p.id AS "catalogProductId", i.source, ${scope.stage} AS stage,
+              p.sku, p.title, p.mpn, p.brand, p.category_name AS category, p.price AS "basePrice", COALESCE(p.quantity, 0) AS quantity,
+              (p.image_urls)[1] AS "imageUrl", COALESCE(cardinality(p.image_urls), 0) AS "photoCount",
               i.ebay_item_id AS "ebayItemId", i.live_price AS "livePrice", i.live_currency AS "liveCurrency",
+              i.live_quantity AS "liveQuantity", i.photo_template AS "photoTemplate",
               i.check_errors AS "checkErrors", i.publish_error AS "publishError",
-              i.price_send_status AS "priceSendStatus", i.price_send_error AS "priceSendError",
+              COALESCE(i.price_send_status, 'none') AS "priceSendStatus", i.price_send_error AS "priceSendError",
               i.created_at AS "addedAt",
               COALESCE(NULLIF(trim(u.name), ''), u.email) AS "addedBy",
               COALESCE((SELECT json_agg(json_build_object('storeName', s.store_name, 'live', o.live_status = 'live')
                                         ORDER BY s.store_name)
                           FROM store_list_items o JOIN stores s ON s.id = o.store_id
-                         WHERE o.catalog_product_id = i.catalog_product_id AND o.store_id <> i.store_id), '[]'::json) AS "otherStores"
-         FROM store_list_items i
-         JOIN catalog_products p ON p.id = i.catalog_product_id
+                         WHERE o.catalog_product_id = p.id AND o.store_id <> ${scope.store}), '[]'::json) AS "otherStores"
+         FROM ${scope.from}
          LEFT JOIN users u ON u.id = i.added_by
         WHERE ${where.join(' AND ')}
-        ORDER BY i.created_at DESC, i.id
+        ORDER BY ${order}, p.id
         LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );

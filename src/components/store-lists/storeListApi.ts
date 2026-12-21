@@ -4,30 +4,38 @@ import { fetchWithAuth } from '../../lib/authApi';
 
 /** The parts each eBay store's team picked from PIM: /api/store-lists. Rules: docs/product/store-lists.md */
 
-export type StoreListStage = 'picked' | 'needs_work' | 'ready' | 'publishing' | 'live' | 'failed' | 'ended' | 'sold_out';
+export type StoreListStage = 'picked' | 'needs_work' | 'ready' | 'publishing' | 'live' | 'failed' | 'ended' | 'sold_out' | 'not_added';
 
 export type StoreListStore = {
   storeId: string;
   storeName: string;
   marketplaceId: string;
-  /** false when the store's eBay login has expired, so stock changes cannot reach it. */
+  /** Only connected stores are listed; it can still expire while the page is open. */
   connected: boolean;
   canEdit: boolean;
   teams: Array<{ id: string; name: string; color: string }>;
   counts: Partial<Record<StoreListStage, number>>;
+  /** All active listings on eBay, also those not in our catalogue; null while being counted. */
+  onEbay: number | null;
 };
 
 export type StoreListItem = {
-  id: string;
+  /** null when the part is not in this store's list ("Not live yet" view). */
+  id: string | null;
   catalogProductId: string;
-  source: 'picked' | 'existing';
+  source: 'picked' | 'existing' | null;
   stage: StoreListStage;
   sku: string | null;
   title: string;
   mpn: string | null;
+  brand: string | null;
+  category: string | null;
   basePrice: string | null;
   quantity: number;
   imageUrl: string | null;
+  photoCount: number;
+  /** This part's own design: a template id or 'none'; null follows the store. */
+  photoTemplate: string | null;
   ebayItemId: string | null;
   livePrice: string | null;
   liveCurrency: string | null;
@@ -42,7 +50,7 @@ export type StoreListItem = {
   publishError: string | null;
   priceSendStatus: 'none' | 'queued' | 'failed';
   priceSendError: string | null;
-  addedAt: string;
+  addedAt: string | null;
   addedBy: string | null;
   otherStores: Array<{ storeName: string; live: boolean }>;
 };
@@ -97,8 +105,144 @@ export type PublishResult = {
   soldOut: number;
 };
 
-export const STAGES: StoreListStage[] = ['picked', 'needs_work', 'ready', 'publishing', 'live', 'failed', 'ended', 'sold_out'];
+/** Everything the store has on eBay, whether or not the part is in our catalogue. */
+export type LiveListing = {
+  id: string;
+  itemId: string;
+  sku: string | null;
+  title: string;
+  brand: string | null;
+  price: string | null;
+  currency: string;
+  quantity: number;
+  sold: number | null;
+  imageUrl: string | null;
+  catalogImage: string | null;
+  photoCount: number;
+  category: string | null;
+  listedAt: string | null;
+  status: string;
+  syncedAt: string | null;
+  catalogProductId: string | null;
+  lastChange: { action: LiveAction; status: LiveChangeStatus; result: string | null } | null;
+};
+export type LivePage = {
+  items: LiveListing[];
+  total: number;
+  pageSize: number;
+  /** When the whole store was last read from eBay. */
+  syncedAt: string | null;
+  /** Changes still being carried out. */
+  changing: number;
+};
+export type LiveAction = 'edit' | 'price' | 'quantity' | 'policies' | 'photos' | 'restore_photos' | 'refresh' | 'end' | 'relist';
+export type LiveChangeStatus = 'queued' | 'running' | 'done' | 'failed';
+export type LiveDetails = {
+  itemId: string;
+  currency: string;
+  active: boolean;
+  sku: string | null;
+  title: string | null;
+  description: string | null;
+  price: number | null;
+  quantity: number;
+  sold: number;
+  categoryId: string | null;
+  imageUrls: string[];
+  itemSpecifics: Record<string, string[]>;
+  shippingPolicyId: string | null;
+  returnPolicyId: string | null;
+  paymentPolicyId: string | null;
+  fitmentCount: number;
+  hasEarlierPhotos: boolean;
+  catalogProductId: string | null;
+};
+export type LiveFields = Partial<{
+  title: string;
+  description: string;
+  price: number;
+  quantity: number;
+  categoryId: string;
+  imageUrls: string[];
+  itemSpecifics: Record<string, string[]>;
+  shippingPolicyId: string;
+  returnPolicyId: string;
+  paymentPolicyId: string;
+}>;
+export type LiveChangeRequest = {
+  itemIds: string[];
+  action: LiveAction;
+  fields?: LiveFields;
+  mode?: 'set' | 'percent' | 'amount';
+  value?: number;
+  template?: string;
+  confirmLow?: boolean;
+};
+export type LiveChange = {
+  id: string;
+  batchId: string;
+  itemId: string;
+  sku: string | null;
+  title: string | null;
+  action: LiveAction;
+  status: LiveChangeStatus;
+  result: string | null;
+  createdAt: string;
+  by: string | null;
+};
+export type LiveChanges = { items: LiveChange[]; open: number; done: number; failed: number };
+export type Policy = { id: string; name: string; isDefault: boolean };
+export type Policies = { shipping: Policy[]; return: Policy[]; payment: Policy[] };
+
+export type PhotoArea = { x: number; y: number; w: number; h: number };
+export type PhotoTemplate = {
+  id: string;
+  name: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  area: PhotoArea;
+  /** under: the photo shows through the design's clear window. over: it is placed on top. */
+  layer: 'under' | 'over';
+  fit: 'contain' | 'cover';
+  positions: number[];
+};
+export type PhotoTemplateDraft = Omit<PhotoTemplate, 'id' | 'width' | 'height'>;
+export type ClosingImage = { url: string; name: string };
+export type PhotoSetup = {
+  templates: PhotoTemplate[];
+  defaultTemplateId: string | null;
+  closingImages: ClosingImage[];
+  partsWithOwnChoice: Record<string, number>;
+};
+export type UploadedSample = { url: string; width: number; height: number; area: PhotoArea; layer: 'under' | 'over'; found: boolean };
+export type PhotoPreview = {
+  sku: string | null;
+  title: string;
+  pictures: Array<{ position: number; kind: 'photo' | 'designed' | 'closing'; image: string | null }>;
+  warnings: string[];
+};
+export type Facet = { value: string; n: number };
+export type Facets = { brand: Facet[]; category: Facet[]; partType: Facet[]; make: Facet[] };
+
+export const LIVE_ACTION_LABEL: Record<LiveAction, string> = {
+  edit: 'Edit',
+  price: 'Price',
+  quantity: 'Quantity',
+  policies: 'Policies',
+  photos: 'Photo template',
+  restore_photos: 'Undo photo template',
+  refresh: 'Read from eBay',
+  end: 'End listing',
+  relist: 'Relist',
+};
+/** The API changes at most this many live listings per request. */
+export const MAX_LIVE_CHANGES = 200;
+
+/** Stages of a list; `not_added` exists only in the "Not live yet" view. */
+export const STAGES: StoreListStage[] = ['not_added', 'picked', 'needs_work', 'ready', 'publishing', 'live', 'failed', 'ended', 'sold_out'];
 export const STAGE_LABEL: Record<StoreListStage, string> = {
+  not_added: 'Not added',
   picked: 'Picked',
   needs_work: 'Needs work',
   ready: 'Ready',
@@ -109,6 +253,7 @@ export const STAGE_LABEL: Record<StoreListStage, string> = {
   sold_out: 'Sold out',
 };
 export const STAGE_TONE: Record<StoreListStage, string> = {
+  not_added: 'slate',
   picked: 'blue',
   needs_work: 'amber',
   ready: 'violet',
@@ -174,9 +319,43 @@ async function add(org: string, storeId: string, pick: StoreListPick): Promise<A
 export const storeListApi = {
   stores: (org: string, signal?: AbortSignal) =>
     fetchWithAuth<{ stores: StoreListStore[] }>(`${API}/stores?${query(org)}`, { signal }).then((r) => r.stores),
+  /** Connected stores, plus the names of those whose eBay login has expired. */
+  storesWithExpired: (org: string, signal?: AbortSignal) =>
+    fetchWithAuth<{ stores: StoreListStore[]; disconnected: Array<{ storeId: string; storeName: string }> }>(`${API}/stores?${query(org)}`, { signal }),
+  facets: (org: string, storeId: string, view: 'list' | 'not_live', signal?: AbortSignal) =>
+    fetchWithAuth<Facets>(`${API}/${storeId}/facets?${query(org, { view })}`, { signal }),
+  live: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+    fetchWithAuth<LivePage>(`${API}/${storeId}/live?${query(org, filters)}`, { signal }),
+  liveDetails: (org: string, storeId: string, itemId: string, signal?: AbortSignal) =>
+    fetchWithAuth<LiveDetails>(`${API}/${storeId}/live/${itemId}?${query(org)}`, { signal }),
+  changeLive: (org: string, storeId: string, change: LiveChangeRequest) =>
+    post<{ batchId: string; queued: number; skipped: number }>(`${storeId}/live/changes`, { organizationId: org, ...change }),
+  liveChanges: (org: string, storeId: string, batchId?: string, signal?: AbortSignal) =>
+    fetchWithAuth<LiveChanges>(`${API}/${storeId}/live/changes?${query(org, { batchId })}`, { signal }),
+  refreshLive: (org: string, storeId: string) =>
+    post<{ started: boolean; calls: number }>(`${storeId}/live/refresh`, { organizationId: org }),
+  policies: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<Policies>(`${API}/${storeId}/policies?${query(org)}`, { signal }),
+  photoSetup: (org: string, storeId: string, signal?: AbortSignal) =>
+    fetchWithAuth<PhotoSetup>(`${API}/${storeId}/photo-templates?${query(org)}`, { signal }),
+  uploadSample: (org: string, storeId: string, file: File, kind: 'template' | 'closing') => {
+    const body = new FormData();
+    body.append('file', file);
+    return fetchWithAuth<UploadedSample>(`${API}/${storeId}/photo-templates/upload?${query(org, { kind })}`, { method: 'POST', body });
+  },
+  saveTemplate: (org: string, storeId: string, t: PhotoTemplateDraft, id?: string) =>
+    post<PhotoTemplate>(`${storeId}/photo-templates${id ? `/${id}` : ''}`, { organizationId: org, ...t }, id ? 'PUT' : 'POST'),
+  removeTemplate: (org: string, storeId: string, id: string) =>
+    fetchWithAuth<{ removed: boolean }>(`${API}/${storeId}/photo-templates/${id}?${query(org)}`, { method: 'DELETE' }),
+  savePhotoSettings: (org: string, storeId: string, settings: { defaultTemplateId: string | null; closingImages: ClosingImage[] }) =>
+    post<PhotoSetup>(`${storeId}/photo-templates/settings`, { organizationId: org, ...settings }, 'PUT'),
+  previewPhotos: (org: string, storeId: string, catalogProductId: string, template: string) =>
+    post<PhotoPreview>(`${storeId}/photo-templates/preview`, { organizationId: org, catalogProductId, template }),
+  chooseTemplate: (org: string, storeId: string, catalogProductIds: string[], template: string) =>
+    post<{ changed: number }>(`${storeId}/items/photo-template`, { organizationId: org, catalogProductIds, template }, 'PUT'),
   products: (org: string, ids: string[], signal?: AbortSignal) =>
     fetchWithAuth<{ items: ProductStoreLists[] }>(`${API}/products?${query(org, { ids: ids.join(',') })}`, { signal }),
-  items: (org: string, storeId: string, filters: { stage?: string; q?: string; offset?: number }, signal?: AbortSignal) =>
+  items: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>
     fetchWithAuth<StoreListPage>(`${API}/${storeId}/items?${query(org, filters)}`, { signal }),
   add,
   remove: (org: string, storeId: string, catalogProductIds: string[]) =>

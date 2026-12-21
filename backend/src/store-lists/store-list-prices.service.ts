@@ -97,9 +97,11 @@ export class StoreListPricesService {
 
   // ─── Prices ───
 
+  /** Parts outside the store's list are left out unless `unlisted` is set. */
   async pricesFor(
     store: StoreRow,
     productIds: string[],
+    unlisted = false,
   ): Promise<Map<string, ItemPrice>> {
     if (!productIds.length) return new Map();
     const [rule, rows] = await Promise.all([
@@ -118,12 +120,12 @@ export class StoreListPricesService {
       >(
         `SELECT p.id, p.sku, src.id AS source_id, src.price AS row_price, src.marketplace AS row_marketplace,
                 p.price AS base_price, o.price_override AS typed, i.price_set_against AS set_against
-           FROM store_list_items i
-           JOIN catalog_products p ON p.id = i.catalog_product_id
+           FROM catalog_products p
+           ${unlisted ? 'LEFT' : ''} JOIN store_list_items i ON i.catalog_product_id = p.id AND i.store_id = $1
            ${sourceRowJoin('$3::text')}
            LEFT JOIN listing_store_overrides o
              ON o.catalog_product_id = p.id AND o.ebay_account_id = $4 AND o.marketplace_id = $5
-          WHERE i.store_id = $1 AND i.catalog_product_id = ANY($2::uuid[])`,
+          WHERE p.id = ANY($2::uuid[])`,
         [
           store.storeId,
           productIds,

@@ -1,5 +1,15 @@
 # Testing
 
+## Store workspace, release A (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 59 pass (34 new in `store-workspace.int.spec.ts`), on PostgreSQL 16 with every migration applied, both new ones included.
+- Speed, 240,000 active listings in one store, table cleaned: count 69 ms, title search 258 ms, newest first 79 ms, price range at page 100 102 ms, first page under 1 ms. All are index-only scans of a 63 MB index; the table itself is 268 MB there and 4 GB on production. With 13% of the rows changed and not yet cleaned, search and sorts read the table again (170 to 450 ms here, all in memory), which is why the migration also makes cleanup more frequent.
+- `npx jest src/channels/ebay/store-photo-render`: 8 pass (finding the window, both ways of placing the photo, size limit).
+- `npx jest src/channels/ebay/ebay-publish`: 15 of 63 fail, the same 15 as on unchanged `main`.
+- `tsc` passes for backend and frontend.
+- Browser, with stand-ins for eBay and S3: connected stores only, visible photos, filters, a sample whose window was found by itself, template on photos 2, 3 and 5 with a closing photo last, an edit, the 30% price question, a refusal by eBay, a bulk photo change, ending two listings, the change log, and phone width.
+- **Not tested:** speed on production's slower disk (the test data was in memory), and any change on real eBay.
+
 ## Store lists release 2 (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists src/virtual-stores`: 45 pass (14 new in `store-list-selling.int.spec.ts`: prices per store and marketplace row, rule and typed price, percent from the PIM price, low-price confirmation, view-only access, held parts, one publish per part, job results, rollback when the job fails, live / sold out / expired login, sending a price through Trading and through an offer, a refused price, and a listing that looks like another part).
