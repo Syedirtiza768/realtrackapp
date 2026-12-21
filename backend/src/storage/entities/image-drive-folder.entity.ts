@@ -46,6 +46,10 @@ export class ImageDriveFolder {
   @Column({ name: 'total_size_bytes', type: 'bigint', default: 0 })
   totalSizeBytes!: number;
 
+  /** Text of a .txt file uploaded with the photos. */
+  @Column({ type: 'text', nullable: true })
+  notes!: string | null;
+
   @OneToMany(() => ImageDriveAsset, (asset) => asset.folder)
   assets!: ImageDriveAsset[];
 

@@ -51,6 +51,8 @@ export interface CatalogSyncResult {
 
 export interface CatalogSyncOptions {
   batchSize?: number;
+  /** Only these catalogue products (new listings that should show at once). */
+  onlyIds?: string[];
   /** Stop after this many products (for trying the sync out). */
   limit?: number;
   log?: (message: string) => void;
@@ -90,6 +92,7 @@ const CATALOG_KEYS = `
   FROM catalog_products c
   WHERE coalesce(c.vertical, 'automotive') = 'automotive'
     AND coalesce(btrim(c.sku), '') <> '' AND coalesce(btrim(c.title), '') <> ''
+    AND ($1::uuid[] IS NULL OR c.id = ANY($1::uuid[]))
   ORDER BY upper(btrim(c.sku)), c."updatedAt" DESC NULLS LAST, c.id`;
 
 /**
@@ -454,7 +457,9 @@ export async function syncCatalogToPim(
   let skipped = 0;
   let candidates = 0;
   try {
-    const todo = await inTransaction((q) => q(CANDIDATES_SQL));
+    const todo = await inTransaction((q) =>
+      q(CANDIDATES_SQL, [options.onlyIds ?? null]),
+    );
     const ids = todo.slice(0, options.limit ?? todo.length).map((r) => ({
       id: String(r.id),
       isNew: r.is_new === true,

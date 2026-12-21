@@ -1,0 +1,158 @@
+import {
+  blockingReasons,
+  buildDescriptionHtml,
+  choosePrice,
+  cleanSku,
+  composeTitle,
+  fitmentRows,
+  HOUSE_PRICE,
+  marketCategory,
+  readinessGaps,
+  samePart,
+  shippingProfileFor,
+  type MarketListing,
+  type PhotoItem,
+} from './photo-listings.rules.js';
+
+const item = (extra: Partial<PhotoItem> = {}): PhotoItem => ({
+  sku: 'BU1-18514',
+  skuSource: 'code',
+  partNumber: 'GX7353508AC',
+  otherPartNumbers: [],
+  brand: 'Jaguar',
+  partName: 'Sunroof Motor',
+  position: null,
+  vehicles: [{ make: 'Jaguar', model: 'XF', yearFrom: 2016, yearTo: 2019 }],
+  condition: 'used',
+  description: 'Sunroof motor with gearbox and connector.',
+  color: 'Black',
+  material: null,
+  countryOfOrigin: null,
+  features: [],
+  packedWeightKg: 1.2,
+  categoryId: null,
+  comparableIds: [],
+  photoIds: ['a', 'b'],
+  confidence: 'high',
+  problems: [],
+  ...extra,
+});
+const offer = (
+  id: string,
+  price: number,
+  extra: Partial<MarketListing> = {},
+) => ({
+  id,
+  title: 't',
+  price,
+  condition: 'Used',
+  seller: `s${id}`,
+  categoryId: '262172',
+  categoryName: 'Sunroofs & Parts',
+  ...extra,
+});
+
+describe('samePart', () => {
+  it.each([
+    ['4FO857511AA', '4F0857511AA'],
+    ['89245-0D080', '892450D080'],
+    ['31357757', '31357757AA'],
+    ['GM22786827', '22786827'],
+  ])('%s is %s', (a, b) => expect(samePart(a, b)).toBe(true));
+
+  it.each([
+    ['34147423', '31357757AA'],
+    ['224257', '285820'],
+    ['8K0864376', '8K0864377'],
+    ['', '8K0864376'],
+    ['1234', '12345'],
+  ])('%s is not %s', (a, b) => expect(samePart(a, b)).toBe(false));
+});
+
+describe('photo listing rules', () => {
+  it('accepts our SKUs only', () => {
+    expect(cleanSku('bu1- 14062')).toBe('BU1-14062');
+    expect(cleanSku('BLA-06947')).toBe('BLA-06947');
+    expect(cleanSku('GX7353508AC')).toBeNull();
+  });
+
+  it('never goes below the house price, and needs three sellers to go above', () => {
+    const cheap = [offer('1', 36), offer('2', 55), offer('3', 47)];
+    expect(choosePrice(cheap, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
+    const dear = [offer('1', 331.83), offer('2', 456.26), offer('3', 288.69)];
+    expect(choosePrice(dear, ['1', '2', '3']).price).toBe(331.99);
+    expect(choosePrice(dear, ['1', '2']).price).toBe(HOUSE_PRICE);
+    const oneSeller = dear.map((o) => ({ ...o, seller: 'same' }));
+    expect(choosePrice(oneSeller, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
+    const brandNew = dear.map((o) => ({ ...o, condition: 'New' }));
+    expect(choosePrice(brandNew, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
+  });
+
+  it('takes the category other sellers use, not the generic one', () => {
+    const market = [
+      offer('1', 1, { categoryId: '9886', categoryName: 'Other' }),
+      offer('2', 1, {
+        categoryId: '33543',
+        categoryName: 'Starter Motor Parts',
+      }),
+      offer('3', 1),
+      offer('4', 1),
+    ];
+    expect(
+      marketCategory(item({ comparableIds: ['1', '2', '3', '4'] }), market),
+    ).toEqual({ categoryId: '262172', categoryName: 'Sunroofs & Parts' });
+    expect(marketCategory(item({ comparableIds: ['1'] }), market)).toBeNull();
+    expect(marketCategory(item({ categoryId: '77' }), market)).toBeNull();
+  });
+
+  it('writes the title in the app’s structure, within 80 characters', () => {
+    expect(composeTitle(item())).toBe(
+      '2016-2019 Jaguar XF Sunroof Motor GX7353508AC OEM Used',
+    );
+    expect(composeTitle(item({ vehicles: [] }))).toBe(
+      'Jaguar Sunroof Motor GX7353508AC OEM Used',
+    );
+    expect(
+      composeTitle(item({ partName: 'Very '.repeat(20) + 'Long Name' })).length,
+    ).toBeLessThanOrEqual(80);
+  });
+
+  it('puts one fitment row per year', () => {
+    expect(fitmentRows(item().vehicles).map((r) => r.Year)).toEqual([
+      '2016',
+      '2017',
+      '2018',
+      '2019',
+    ]);
+  });
+
+  it('escapes what came from photos and notes', () => {
+    const html = buildDescriptionHtml(
+      item({ description: '<script>x</script>', color: '"red"' }),
+    );
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&quot;red&quot;');
+  });
+
+  it('rounds the weight up to a shipping band, 3 kg at least', () => {
+    expect(shippingProfileFor(1.2)).toBe('BLAP shipping policy 3 KG');
+    expect(shippingProfileFor(6.1)).toBe('BLAP shipping policy 7 KG');
+    expect(shippingProfileFor(null)).toBe('BLAP shipping policy 3 KG');
+  });
+
+  it('says why something cannot become a listing', () => {
+    expect(blockingReasons(item())).toEqual([]);
+    expect(
+      blockingReasons(item({ sku: null, brand: ' ', confidence: 'low' })),
+    ).toHaveLength(3);
+    expect(
+      readinessGaps({
+        title: 'Jaguar Sunroof Motor GX7353508AC OEM Used',
+        photoCount: 1,
+        categoryId: '1',
+        descriptionText: 'x'.repeat(90),
+        problems: [],
+      }),
+    ).toEqual(['Only one photo']);
+  });
+});

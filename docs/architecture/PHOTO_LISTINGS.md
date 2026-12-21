@@ -1,0 +1,110 @@
+# Photo listings: Image Drive folders become catalogue listings
+
+**Last reviewed:** 2026-12-21 · **Status:** live since 2026-12-21 05:55 UTC; the PC worker is scheduled and waits for Claude Code to be signed in
+
+A folder of part photos in Image Drive turns into a finished listing in the catalogue and
+PIM, without a spreadsheet. The AI work runs on the owner's PC with Claude Code (owner
+decision 2026-12-21: enrichment is done there, not with server AI keys). The server keeps
+the queue, checks every answer and does all writing. Nothing is published to eBay.
+
+## Flow
+
+1. **Trigger.** `ImageDriveService.addFile` emits `image-drive.file-added` for every new
+   photo: page upload, folder upload or [Google Drive sync](IMAGE_DRIVE_GOOGLE_SYNC.md).
+   `PhotoListingsService.onFileAdded` queues the folder, ready five minutes after its last photo.
+2. **Pick-up.** Windows Task Scheduler runs `tools/photo-listings-worker` every five
+   minutes. It claims folders, newest uploads first. An empty queue costs one request and no AI.
+3. **Sticker.** The worker decodes QR codes and barcodes at full size. Our white sticker
+   holds the SKU (`BU1-17425`) and usually the part number. When no code is readable, Claude
+   reads the sticker (`prompts/labels.md`).
+4. **Lookup.** The server says whether each SKU already has a listing for this part. If all
+   do, the folder is finished without further AI.
+5. **Enrichment.** For the rest the server searches eBay for the number, and Claude looks at
+   all photos and fills a fixed answer format (`prompts/enrich.md`, `schemas.mjs`).
+6. **Checks and writing.** `PhotoListingsService.decide` creates the listing, adds photos to
+   an existing one, or puts the item under review.
+
+## Outcomes
+
+| Outcome | When |
+|---|---|
+| `created` | New SKU, part identified. One `catalog_products` and one `listing_records` row (US), `ready` when nothing is left to fix, otherwise `draft` with the reasons |
+| `existing` | The SKU already has a listing with the same part number. Photos are added only when the listing has none, or was made here, and is not live on eBay |
+| `review` | No readable SKU, part not identified, number and folder disagree, or **the SKU already belongs to a different part**. Nothing is written until a person decides |
+| `dismissed` | A person closed the review |
+
+An existing listing's text, price and category are never changed here.
+
+## Rules
+
+- **One folder can hold several items** of the same part number, each with its own SKU
+  sticker. Each gets its own listing and its own photos.
+- **Same part** (`samePart`): letters and digits only, O = 0, I = 1, and up to three extra
+  characters on the longer number (31357757 / 31357757AA).
+- **Title:** the app's structure (`buildStructuredEbayTitle`): years, make, model, position,
+  part, number, "OEM Used".
+- **Price:** $93.99, the house price, or the median of at least three other sellers' used
+  listings when that is higher. Never lower, because prices include worldwide shipping.
+- **Category:** the one comparable eBay listings use; the app's category resolver only when
+  nobody else sells the part.
+- **Vehicles:** only those the evidence supports, checked against eBay's vehicle list. The
+  first one is named in the title. No vehicle is better than a guessed one.
+- **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
+  least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
+  ones the import pipeline uses.
+- **Description:** facts from the photos in the pipeline's page layout. Sentences about our
+  stickers, folders or sources are removed in code (`buyerText`).
+- **Text file:** a `.txt` in the part folder is kept in `image_drive_folders.notes` and given
+  to Claude as information about the part.
+- **PIM:** new products are synced within half a minute (`PimService.syncCatalogProducts`);
+  readiness scores follow with the nightly analysis.
+- **New photos later** queue the folder again. Known SKUs only get the extra photos, without AI.
+
+## Safety
+
+- The worker key (`PHOTO_LISTINGS_WORKER_TOKEN`, 32 characters or more) opens only
+  `/api/photo-listings/worker/*`. Those routes are closed while it is empty.
+- Every claim has its own token. If photos arrive while a folder is being worked on, the
+  old answer is refused and the folder is done again.
+- Claude gets the tools `Read` and `WebSearch` only, no settings and no connectors, and
+  runs in a folder that holds one job.
+- Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
+  the server, and text is escaped.
+- Limits: 300 Claude runs a day (`aiCallsPerDay`), 800 eBay searches a day.
+- Three failed attempts mark a folder failed. A signed-out Claude or a reached limit gives
+  the folder back without counting, and the page says what to do.
+
+## Page and API
+
+`/auto-parts/image-drive/listings` ("Listings from photos", linked from Image Drive):
+review with editable SKU, part number, brand and part; made, already listed, dismissed and
+failed; and **Add older folders** for folders uploaded before this existed.
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/api/photo-listings/summary`, `/items`, `/failed` | image_drive.view |
+| POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | listings.create |
+| POST | `/api/photo-listings/worker/…` | worker key |
+
+Tables: `photo_listing_jobs` (one per folder), `photo_listing_items` (one per SKU found, with
+the full answer in `data`). Migration `1794400000000`.
+
+## The PC
+
+```
+powershell -ExecutionPolicy Bypass -File tools\photo-listings-worker\install.ps1 -TokenFile <file with the worker key>
+```
+
+Installs to `%LOCALAPPDATA%\OmniPhotoListings` and creates the scheduled task "Omni photo
+listings". Run it again to update; `-Uninstall` removes the schedule. Settings are in
+`data\config.json` (`model`, `effort`, `aiCallsPerDay`, `parallel`), the log in
+`data\worker.log`. It needs Node 22 or later and a signed-in Claude Code (`claude`), and runs
+while the user is signed in to Windows.
+
+## Measured on 2026-12-21
+
+- 48 random folders: 26 stickers readable by code, 22 only by eye. Two folders held two items.
+- Of 26 SKUs read by code, 19 had the right listing and 7 had none.
+- Haiku 5.5 on six folders: SKU, number and part right in all; about one minute each.
+- Two of four other SKUs checked by eye (BU1-17425, BU1-17673) carry a different part in the
+  catalogue than on the shelf. Those go to review.

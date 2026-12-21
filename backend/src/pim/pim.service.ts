@@ -1372,6 +1372,15 @@ export class PimService implements OnModuleInit {
     }
   }
 
+  /** Bring these catalogue products into PIM now; the nightly run analyses them. */
+  async syncCatalogProducts(ids: string[]): Promise<CatalogSyncResult> {
+    return syncCatalogToPim(
+      (sql, params) => this.rows(sql, params),
+      (fn) => this.inTransaction(fn),
+      { onlyIds: ids },
+    );
+  }
+
   /**
    * Catalogue → PIM sync and the source refresh, outside the analysis
    * transaction and in small transactions, so they need little disk. Stops

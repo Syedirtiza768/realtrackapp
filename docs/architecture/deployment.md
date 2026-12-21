@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists, release 1 (2026-12-21 05:29 UTC, PR #126, main `929b0927`) — current backend and frontend
+## Listings from photos (2026-12-21 05:55 UTC, PR #129, main `a36830b6`) — current backend and frontend
+
+PR #127 (PIM "date added" filter) is still on main but not live.
+
+**Backend `photolst-a36830b6-20261221`** (switched 05:54:20 UTC, healthy 05:54:56) = `stlists-c8e853da-20261221` image + 41 files (18 new): `photo-listings/`, `image-drive-sync/`, `storage/` (image-drive controller, service, folder entity, folder-upload util), `pim/pim.service` and `pim-catalog-sync`, `app.module`, migration `1794400000000`.
+- **Overlay check:** the 23 existing live files were byte-identical to a `nest build` of the parent `e22c94ce`. 2,485 dist files (2,467 + 18). The running files match; no errors in the log.
+- **Migration:** `1794400000000` was the only one pending and was run with the staged image before the switch.
+- **Config:** the chain has one more file, `/home/ubuntu/.config/realtrack/photo-listings.yml`, which loads `photo-listings.env` (mode 600) with `PHOTO_LISTINGS_WORKER_TOKEN`. **Keep it in later chains**, or the PC worker is locked out.
+
+**Frontend `photolst-a36830b6-20261221`** (05:55:19 UTC) = whole dist from the live source (the rebuild matched all 190 live asset names) + the src diff `e22c94ce a36830b6`. 192 assets.
+
+**PC worker:** installed on the owner's PC in `%LOCALAPPDATA%\OmniPhotoListings`, scheduled task "Omni photo listings", every 5 minutes. Checked through the task: two folders with existing listings were recognised by QR code without AI. A third, a new part, waits because Claude Code on that PC is signed out, so **no listing has been created on production yet**. The 4,897 older folders are not queued.
+
+**Release dir:** `/home/ubuntu/realtrackapp-photolst-a36830b6-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stlists-c8e853da-20261221`; the new tables can stay).
+
+## Store lists, release 1 (2026-12-21 05:29 UTC, PR #126, main `929b0927`) — superseded by photolst-a36830b6
 
 Built from `c8e853da` (the PR before main was merged in), so **PR #127 (PIM "date added" filter) is on main but not live**.
 
