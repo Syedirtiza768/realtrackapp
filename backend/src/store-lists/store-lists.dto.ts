@@ -20,6 +20,12 @@ import {
 } from 'class-validator';
 import { PimCatalogQueryDto } from '../catalog-import/pim/pim.dto.js';
 import {
+  DESIGN_BLOCKS,
+  DESIGN_FONTS,
+  type DesignBlockType,
+  type DesignFont,
+} from '../channels/ebay/store-design.util.js';
+import {
   STORE_PRICE_ROUNDINGS,
   type StorePriceRounding,
 } from '../listings/utils/store-price.js';
@@ -731,4 +737,90 @@ export class ApplyImportDto extends StoreListScopeDto {
   @ArrayMaxSize(2000)
   @IsUUID(undefined, { each: true })
   leaveOut?: string[];
+}
+
+// ─── Listing designs (release 4) ───
+
+class DesignLookDto {
+  @Matches(/^#[0-9a-f]{6}$/i)
+  accent!: string;
+
+  @IsIn(DESIGN_FONTS)
+  font!: DesignFont;
+}
+
+class DesignBlockDto {
+  @IsIn(DESIGN_BLOCKS)
+  type!: DesignBlockType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  heading?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60_000)
+  text?: string;
+
+  /** The address returned by the picture upload. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string;
+
+  @IsOptional()
+  @IsIn(['logo', 'banner'])
+  imageStyle?: 'logo' | 'banner';
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  count?: number;
+}
+
+class DesignDto extends StoreListScopeDto {
+  @ValidateNested()
+  @Type(() => DesignLookDto)
+  look!: DesignLookDto;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => DesignBlockDto)
+  blocks!: DesignBlockDto[];
+}
+
+export class SaveDesignDto extends DesignDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(80)
+  name!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @Matches(/^\d{1,10}$/, { each: true })
+  categoryIds?: string[];
+}
+
+export class PreviewDesignDto extends DesignDto {
+  /** SKU, title or part number; empty takes a part with photos. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+}
+
+export class DefaultDesignDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string | null;
+}
+
+export class CopyDesignDto extends StoreListScopeDto {
+  @IsUUID()
+  targetStoreId!: string;
 }

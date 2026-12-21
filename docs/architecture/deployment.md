@@ -1,6 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — current backend and frontend
+## Store lists: quick first export (2026-12-21 11:55 UTC, PR #152, main `42824502`)
+
+**Backend `stquick-42824502-20261221`** (healthy 11:54:58 UTC) = `photoold-1c7d1a51-20261221` image + 9 files (3 new) under `store-lists/`. No migration, no setting. **Frontend `stquick-42824502-20261221`** (11:55:09 UTC) = `stmanage-6e299108-20261221` source + the src diff `1c7d1a51 42824502`; the rebuild matched all 197 staged files of stmanage first. Later backend releases (`storeread-d4beca2c` and on) are built on it.
+- **Checks:** live files equal the parent build (source-map paths aside), isolated boot test, running files match, no errors.
+- **First fill:** run by hand at 11:58 UTC with the release's own code (`fill.cjs` in the release dir; writes only `store-lists:specifics:*` in Redis). All 518 categories in 259 s.
+- **Flaw found by it:** eBay answers 400 for a number that is not a Motors category, and 121 of the 518 are such numbers. The code counted that as a failure and stopped after five in a row, so the nightly run would have stopped too. The fill stored those as "nothing asked for", which covers them for 30 to 40 days; the fix is in the release 4 branch.
+- **Data finding:** 573 live parts carry one of those numbers, for example 181382 "Camping Ice Boxes & Coolers" (33 parts). Not changed.
+- **Release dir:** `/home/ubuntu/realtrackapp-stquick-42824502-20261221/`.
+
+## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — superseded
 
 **Backend `stenrich-bcddbd8b-20261221`** (switched 10:48:05 UTC, healthy 10:48:40) = `photoveh-6ccd6c27-20261221` image + 25 files (9 new): `store-lists/`, `listing-builder.service`, `listing-store-override.entity`, migration `1794800000000`.
 - **Overlay check:** all 16 changed live files equal a build of the parent `f3ca52d8`; only source-map paths differ. 2,515 → 2,524 dist files.

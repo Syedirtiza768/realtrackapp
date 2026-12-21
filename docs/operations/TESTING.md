@@ -1,5 +1,12 @@
 # Testing
 
+## Store lists release 4: listing designs (2026-12-21)
+
+- `npx jest src/channels/ebay/store-design` (24) and, on PostgreSQL, `src/store-lists/store-list-designs.int.spec.ts` (8). `ebay-publish.service.spec.ts` has 3 new cases; its 15 older failures are unchanged. All of `src/store-lists` and `src/channels/ebay/store*`: 140 pass. `src/integrations`, `src/rbac`, `src/virtual-stores`: 281 pass.
+- **Real data:** the text extraction ran on 5,800 production descriptions of all four older layouts and the plain ones: none came out empty or unbalanced, none kept a return, payment or shipping term, a picture, a link or Blackline's name.
+- Browser on seeded data with real descriptions: editor, live preview, refused scripts and forms, moving and removing blocks, save, default, copy, delete, phone width. Starting the app found a missing module import that no unit test could.
+- **Not tested:** a real publish with a design, how eBay shows it, and an upload to the real storage.
+
 ## Weekly read of a store (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/published-listings`: 56 pass. New `published-listings-store-read.int.spec.ts` (10 on PostgreSQL): page by page, going on after a killed process, waiting for the allowance, a failed page, unseen listings, an empty answer from eBay, old copies under another marketplace, abandoned logs, no double queueing, and the call limit of the SKU check.

@@ -37,6 +37,12 @@ needs that level of ceremony.
   - The sticker's SKU, not the folder's part number, names the listing: 1,142 part numbers in the catalogue belong to several SKUs, and one folder can hold two items.
   - Spot checks found live SKUs whose catalogue part differs from the part on the shelf (BU1-17425, BU1-17673). Which one is right needs a person, so nothing is overwritten.
   - The market may raise the house price but not lower it: used parts sell for less in the US, and ours ship worldwide from Dubai for free.
+## 2026-12-21 — A store's design uses only the product text of a stored description
+
+- **Why not wrap the stored description as it is:** 85% of the auto-parts descriptions already contain an older design, often another store's, with fixed return terms. Wrapping them would show two designs and could contradict the return policy.
+- **Why not clean the catalogue instead:** stores without a design still publish those descriptions, and they are the only copy of some texts. The text is taken out when a design is rendered; the stored one stays.
+- **Two fields to eBay:** the design goes on the listing (`offer.listingDescription`, Trading `Description`). The inventory item keeps the plain text, because eBay limits that field to 4,000 characters and the publish check compares it.
+
 ## 2026-12-21 — Photo templates are applied at publish, and the plain gallery is kept
 
 - **Where:** in `EbayPublishService.publishToStore`, the one step every publish passes, not in the store page. Otherwise a part published from the Catalog would miss the store's design.

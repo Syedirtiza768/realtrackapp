@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type Redis from 'ioredis';
 import { DataSource } from 'typeorm';
+import type { EbayAspect } from '../channels/ebay/ebay-api.types.js';
 import { EbayTaxonomyApiService } from '../channels/ebay/ebay-taxonomy-api.service.js';
 import { APP_REDIS } from '../common/redis/app-redis.constants.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
@@ -117,13 +118,28 @@ export class StoreListSpecificsService {
     return done;
   }
 
-  private async fetch(id: string): Promise<void> {
-    if (this.failures >= GIVE_UP_AFTER) return;
+  /**
+   * eBay answers 400 for a number that is not a Motors category (some parts
+   * carry one). That is an answer, not a failure: nothing is asked for there.
+   */
+  private async aspects(id: string): Promise<EbayAspect[]> {
     try {
-      const aspects = await this.taxonomy.getItemAspectsForCategory(
+      return await this.taxonomy.getItemAspectsForCategory(
         id,
         EbayTaxonomyApiService.EBAY_MOTORS_TREE_ID,
       );
+    } catch (err) {
+      const status = (err as { response?: { status?: number } }).response
+        ?.status;
+      if (status === 400 || status === 404) return [];
+      throw err;
+    }
+  }
+
+  private async fetch(id: string): Promise<void> {
+    if (this.failures >= GIVE_UP_AFTER) return;
+    try {
+      const aspects = await this.aspects(id);
       const names = (required: boolean) =>
         aspects
           .filter(({ aspectConstraint: c }) =>

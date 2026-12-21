@@ -13,6 +13,7 @@ import { ExportPanel, ImportPanel } from './StoreListFiles';
 import { PricePanel, PriceRulePanel, PublishPanel, SendPricesPanel, describeRule, priceToSend } from './StoreListPanels';
 import LiveListings, { BatchProgress, Pager, StoreActivity } from './LiveListings';
 import { LiveBulkPanel, LiveEditPanel, type BulkAction, type Chosen } from './LivePanels';
+import { StoreDesigns } from './StoreDesigns';
 import PhotoTemplates, { PhotoPreviewPanel } from './PhotoTemplates';
 import StoreFilters, { LIST_ONLY_FILTERS, LIVE_FILTERS, PART_FILTERS, PART_SORTS } from './StoreFilters';
 
@@ -26,6 +27,7 @@ const VIEWS = [
   ['not_live', 'Not live yet'],
   ['live', 'Live on eBay'],
   ['photos', 'Photo templates'],
+  ['designs', 'Listing design'],
   ['activity', 'Changes'],
 ] as const;
 type View = (typeof VIEWS)[number][0];
@@ -305,7 +307,7 @@ function StoreList({ org, store, notLive, filters, onFilters, onChanged }: {
 }
 
 /** One store: its views, each with its own filters kept in the page address. */
-function StoreWorkspace({ org, store, onChanged }: { org: string; store: StoreListStore; onChanged: () => void }) {
+function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store: StoreListStore; stores: StoreListStore[]; onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
   const { has } = usePermissions();
   const canSell = store.canEdit && has('ebay.publish');
@@ -332,6 +334,7 @@ function StoreWorkspace({ org, store, onChanged }: { org: string; store: StoreLi
       </nav>
       {view === 'live' ? <LiveListings org={org} store={store} canSell={canSell} filters={filters} onFilters={onFilters} />
         : view === 'photos' ? <PhotoTemplates org={org} store={store} canEdit={canSell} />
+          : view === 'designs' ? <StoreDesigns org={org} store={store} stores={stores} canEdit={canSell} />
           : view === 'activity' ? <StoreActivity org={org} store={store} />
             : <StoreList key={view} org={org} store={store} notLive={view === 'not_live'} filters={filters} onFilters={onFilters} onChanged={onChanged} />}
     </div>
@@ -372,7 +375,7 @@ export default function StoreListsPage() {
         : !stores && (loading || org === undefined) ? <p role="status" className="text-sm">Loading your stores…</p>
           : !stores || error ? null
             : !stores.length ? <Empty title={expired.length ? 'None of your stores is connected to eBay' : 'No stores for you yet'}>{expired.length ? 'Reconnect a store in Settings → eBay stores.' : 'Ask an admin to add your team to a store in Settings → Teams.'}</Empty>
-              : store && org ? <StoreWorkspace key={store.storeId} org={org} store={store} onChanged={reload} />
+              : store && org ? <StoreWorkspace key={store.storeId} org={org} store={store} stores={stores} onChanged={reload} />
                 : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
       {!store && expired.length > 0 && (
         <p className="text-sm text-slate-500">

@@ -599,6 +599,7 @@ Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListings
 - Index `idx_epl_store_sku_active` on `ebay_published_listings` (store_id, sku) for active rows.
 - Release 2 (migration `1794410000000`): `store_price_rules` (store_id PK → stores, percent, amount, rounding none|0.99|0.95|whole, minimum, updated_by, updated_at) and new `store_list_items` columns for the typed price's PIM price, the last check, the last publish and the last price sent.
 - Release 3 (migration `1794800000000`): `store_list_imports` (one import: store, file, status preview|applied|undone, who and when) and `store_list_import_rows` (one part: status ok|conflict|unchanged|refused, messages, before and after, new values, `previous` for the undo, outcome). `listing_store_overrides` gained `aspect_overrides` (jsonb, item specifics by name) and `condition_note_override`; publishing auto parts reads both.
+- Release 4 (migration `1795000000000`): `store_designs` (store, name, `look` and `blocks` jsonb, `is_default` with one per store, `category_ids` text[], version, updated_by).
 Rules: [docs/product/store-lists.md](product/store-lists.md).
 
 Store workspace (2026-12-21, not released): `store_photo_templates`, `store_photo_settings` (default template, closing photos), `store_photo_originals` (gallery before a template), `store_live_changes` (each change sent to a live listing, with the old values; one open per listing), `store_list_items.photo_template`, and index `idx_epl_store_workspace` on `ebay_published_listings`.

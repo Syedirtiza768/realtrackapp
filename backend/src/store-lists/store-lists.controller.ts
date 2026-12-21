@@ -20,6 +20,8 @@ import { IMAGE_UPLOAD_MULTER_OPTIONS } from '../storage/upload-limits.js';
 import {
   AddStoreListItemsDto,
   ChoosePhotoTemplateDto,
+  CopyDesignDto,
+  DefaultDesignDto,
   LiveChangesDto,
   LiveChangesQueryDto,
   LiveListingsQueryDto,
@@ -28,9 +30,11 @@ import {
   ApplyImportDto,
   ExportPartsDto,
   ImportRowsQueryDto,
+  PreviewDesignDto,
   PreviewImportDto,
   PriceRuleDto,
   RemoveStoreListItemsDto,
+  SaveDesignDto,
   SavePhotoTemplateDto,
   SendPricesDto,
   SetPricesDto,
@@ -41,6 +45,7 @@ import {
   StoreListScopeDto,
   UploadPhotoQueryDto,
 } from './store-lists.dto.js';
+import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
@@ -63,6 +68,7 @@ export class StoreListsController {
     private readonly live: StoreLiveService,
     private readonly templates: StorePhotoTemplatesService,
     private readonly enrich: StoreListEnrichService,
+    private readonly designs: StoreListDesignsService,
   ) {}
 
   @Get('stores')
@@ -485,5 +491,109 @@ export class StoreListsController {
     @Body() scope: StoreListScopeDto,
   ) {
     return this.enrich.undo(user, scope.organizationId, storeId, importId);
+  }
+
+  // ─── Listing designs ───
+
+  @Get(':storeId/designs')
+  @RequirePermissions('pim.claim')
+  designsOverview(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.designs.overview(user, scope.organizationId, storeId);
+  }
+
+  @Post(':storeId/designs/preview')
+  @RequirePermissions('pim.claim')
+  previewDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: PreviewDesignDto,
+  ) {
+    return this.designs.preview(user, storeId, dto);
+  }
+
+  @Put(':storeId/designs/default')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  defaultDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: DefaultDesignDto,
+  ) {
+    return this.designs.setDefault(
+      user,
+      dto.organizationId,
+      storeId,
+      dto.id ?? null,
+    );
+  }
+
+  @Post(':storeId/designs')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  addDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: SaveDesignDto,
+  ) {
+    return this.designs.save(user, storeId, dto);
+  }
+
+  @Put(':storeId/designs/:id')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  changeDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveDesignDto,
+  ) {
+    return this.designs.save(user, storeId, dto, id);
+  }
+
+  @Delete(':storeId/designs/:id')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  removeDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.designs.remove(user, scope.organizationId, storeId, id);
+  }
+
+  @Post(':storeId/designs/:id/copy')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  copyDesign(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CopyDesignDto,
+  ) {
+    return this.designs.copy(
+      user,
+      dto.organizationId,
+      storeId,
+      id,
+      dto.targetStoreId,
+    );
+  }
+
+  @Post(':storeId/designs/upload')
+  @RequirePermissions('pim.claim', 'ebay.publish')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_MULTER_OPTIONS))
+  uploadDesignImage(
+    @CurrentUser() user: User,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Query() scope: StoreListScopeDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.designs.upload(
+      user,
+      scope.organizationId,
+      storeId,
+      file?.buffer,
+    );
   }
 }
