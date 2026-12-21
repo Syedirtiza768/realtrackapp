@@ -22,6 +22,16 @@ const FX = {
   deVat: 19,
 };
 
+/**
+ * The Seller Hub Location column is the city only: the country comes from the
+ * Action header (Country=AE). "Dubai, AE" in the column made the item show as
+ * "Dubai, US" (the header said US) on 2026-12-21.
+ */
+function uaeCityOnly(location: string): string {
+  const city = location.replace(/,\s*[A-Za-z]{2}$/, '').trim();
+  return city || 'Dubai';
+}
+
 @Injectable()
 export class TemplateGeneratorService {
   private readonly logger = new Logger(TemplateGeneratorService.name);
@@ -86,7 +96,7 @@ export class TemplateGeneratorService {
 
   private buildUSWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
     const headers = [
-      '*Action(SiteID=eBayMotors|Country=US|Currency=USD|Version=1193)',
+      '*Action(SiteID=eBayMotors|Country=AE|Currency=USD|Version=1193)',
       'Custom label (SKU)',
       'Category ID',
       'Category Name',
@@ -198,7 +208,7 @@ export class TemplateGeneratorService {
     };
 
     set(
-      '*Action(SiteID=eBayMotors|Country=US|Currency=USD|Version=1193)',
+      '*Action(SiteID=eBayMotors|Country=AE|Currency=USD|Version=1193)',
       'Add',
     );
     set('Custom label (SKU)', p.sku);
@@ -214,7 +224,7 @@ export class TemplateGeneratorService {
     set('Duration', p.duration ?? DEFAULTS.duration);
     set('Best Offer Enabled', 1);
     set('Immediate pay required', 1);
-    set('Location', p.location ?? DEFAULTS.location);
+    set('Location', uaeCityOnly(p.location ?? DEFAULTS.location));
     set('Max dispatch time', 3);
     set('Returns accepted option', 'ReturnsAccepted');
     set('Returns within option', 'Days_30');

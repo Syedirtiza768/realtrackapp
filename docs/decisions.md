@@ -1237,3 +1237,8 @@ it its own field rather than reusing the Trading-sync one.
 *(These two entries were backfilled from recent commit history and
 `docs/context/CURRENT_STATE.md` when this log was created on 2026-08-06. Keep adding
 to it going forward — don't let it go stale.)*
+
+## 2026-12-21 — Seller Hub item country comes from the Action header; location is the city only
+
+- The Seller Hub Motors template's `Action` header sets the item country, not the Location column. `Country=US` listed Dubai items as "Dubai, United States". The US template now uses `Country=AE` and writes the city only (`Dubai`) in Location. Alternatives rejected: putting `AE` into the Location column (eBay reads it as the city).
+- The AU and DE templates still use their own site countries; their Location column still reads "Dubai, AE". Open: decide whether those items should also list from the UAE.

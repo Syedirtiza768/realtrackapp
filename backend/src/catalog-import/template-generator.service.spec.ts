@@ -1,0 +1,46 @@
+import * as XLSX from 'xlsx';
+import { TemplateGeneratorService } from './template-generator.service.js';
+import type { CatalogProduct } from './entities/catalog-product.entity.js';
+
+function product(location: string | null): CatalogProduct {
+  return {
+    sku: 'BU1-1',
+    categoryId: '33705',
+    categoryName: 'Trim',
+    title: '2013 BMW X5 Trim Panel 51166969545 OEM Used',
+    price: 93.99,
+    quantity: 1,
+    location,
+    imageUrls: ['https://i.ebayimg.com/x/1.JPG'],
+  } as unknown as CatalogProduct;
+}
+
+function readUs(location: string | null) {
+  const buf = new TemplateGeneratorService().generateSingleTemplate([product(location)], 'us');
+  const rows = XLSX.read(buf, { type: 'buffer' }).Sheets[
+    XLSX.read(buf, { type: 'buffer' }).SheetNames[0]
+  ];
+  const data = XLSX.utils.sheet_to_json<string[]>(rows, { header: 1, defval: '' });
+  const hi = data.findIndex((r) => String(r[0]).startsWith("*Action"));
+  const header = data[hi].map((h) => String(h).trim());
+  const row = data[hi + 1];
+  const col = (name: string) => String(row[header.indexOf(name)] ?? '');
+  return { action: header[0], location: col('Location') };
+}
+
+describe('US Motors template item location', () => {
+  it('sets the Action header country to AE, not US', () => {
+    expect(readUs('Dubai, AE').action).toBe(
+      '*Action(SiteID=eBayMotors|Country=AE|Currency=USD|Version=1193)',
+    );
+  });
+
+  it('writes the city only in the Location column', () => {
+    expect(readUs('Dubai, AE').location).toBe('Dubai');
+    expect(readUs('Sharjah').location).toBe('Sharjah');
+  });
+
+  it('defaults to Dubai when the product has no location', () => {
+    expect(readUs(null).location).toBe('Dubai');
+  });
+});
