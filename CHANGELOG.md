@@ -1,10 +1,10 @@
 # Changelog
 
-## 2026-12-21 — US Motors template lists items in Dubai, AE
+## 2026-12-21 — Seller Hub templates list items in Dubai, AE
 
 - Bug: the US Motors Seller Hub template had `Country=US` in its Action header, so eBay listed the items with country US, while the Location column said "Dubai, AE". The buyer sees "Dubai, United States".
-- Fix: the header is `Country=AE`, and the Location column holds the city only (`Dubai`). A location that ends in a country code has the code stripped; an empty location is `Dubai`. The AU and DE templates are unchanged.
-- Live listing 820509639047 was revised to Location `Dubai`, Country `AE` on 2026-12-21 (price, quantity and photos unchanged).
+- Fix: the header is `Country=AE`, and the Location column holds the city only (`Dubai`). A location that ends in a country code has the code stripped; an empty location is `Dubai`. The AU and DE templates get the same change: all stock is in Dubai, AE (the 2026-12-18 location fix already revised the live Omni listings to AE).
+- Live listing 820509639047 (a Seller Hub upload, not an Omni listing) was revised to Location `Dubai`, Country `AE` on 2026-12-21 (price, quantity and photos unchanged).
 - Not deployed. Not pushed.
 
 ## 2026-12-21 — Seller Hub template export hosts photos on eBay

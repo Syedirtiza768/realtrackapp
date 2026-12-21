@@ -24,8 +24,9 @@ const FX = {
 
 /**
  * The Seller Hub Location column is the city only: the country comes from the
- * Action header (Country=AE). "Dubai, AE" in the column made the item show as
- * "Dubai, US" (the header said US) on 2026-12-21.
+ * Action header, which is Country=AE for every template (all stock is in
+ * Dubai). "Dubai, AE" in the column made the item show as "Dubai, US" when the
+ * header said US (2026-12-21).
  */
 function uaeCityOnly(location: string): string {
   const city = location.replace(/,\s*[A-Za-z]{2}$/, '').trim();
@@ -251,7 +252,7 @@ export class TemplateGeneratorService {
 
   private buildAUWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
     const headers = [
-      '*Action(SiteID=Australia|Country=AU|Currency=AUD|Version=1193)',
+      '*Action(SiteID=Australia|Country=AE|Currency=AUD|Version=1193)',
       'Custom label (SKU)',
       'Category ID',
       'Category name',
@@ -362,7 +363,7 @@ export class TemplateGeneratorService {
         : null;
 
     set(
-      '*Action(SiteID=Australia|Country=AU|Currency=AUD|Version=1193)',
+      '*Action(SiteID=Australia|Country=AE|Currency=AUD|Version=1193)',
       'Add',
     );
     set('Custom label (SKU)', p.sku);
@@ -378,7 +379,7 @@ export class TemplateGeneratorService {
     set('Duration', p.duration ?? DEFAULTS.duration);
     set('Best Offer Enabled', 1);
     set('Immediate pay required', 1);
-    set('Location', p.location ?? DEFAULTS.location);
+    set('Location', uaeCityOnly(p.location ?? DEFAULTS.location));
     set('Max dispatch time', 5);
     set('Returns accepted option', 'ReturnsAccepted');
     set('Returns within option', 'Days_30');
@@ -405,7 +406,7 @@ export class TemplateGeneratorService {
 
   private buildDEWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
     const headers = [
-      '*Action(SiteID=Germany|Country=DE|Currency=EUR|Version=1193)',
+      '*Action(SiteID=Germany|Country=AE|Currency=EUR|Version=1193)',
       'Custom label (SKU)',
       'Category ID',
       'Category name',
@@ -512,7 +513,7 @@ export class TemplateGeneratorService {
         ? Math.round(p.price * FX.deMultiplier * 100) / 100
         : null;
 
-    set('*Action(SiteID=Germany|Country=DE|Currency=EUR|Version=1193)', 'Add');
+    set('*Action(SiteID=Germany|Country=AE|Currency=EUR|Version=1193)', 'Add');
     set('Custom label (SKU)', p.sku);
     set('Category ID', p.categoryId);
     set('Category name', p.categoryName);
@@ -527,7 +528,7 @@ export class TemplateGeneratorService {
     set('Best Offer Enabled', 1);
     set('VAT%', FX.deVat);
     set('Immediate pay required', 1);
-    set('Location', p.location ?? DEFAULTS.location);
+    set('Location', uaeCityOnly(p.location ?? DEFAULTS.location));
     set('Max dispatch time', 5);
     set('Returns accepted option', 'ReturnsAccepted');
     set('Returns within option', 'Days_30');

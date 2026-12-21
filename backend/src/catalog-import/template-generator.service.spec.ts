@@ -15,8 +15,8 @@ function product(location: string | null): CatalogProduct {
   } as unknown as CatalogProduct;
 }
 
-function readUs(location: string | null) {
-  const buf = new TemplateGeneratorService().generateSingleTemplate([product(location)], 'us');
+function read(format: 'us' | 'au' | 'de', location: string | null) {
+  const buf = new TemplateGeneratorService().generateSingleTemplate([product(location)], format);
   const rows = XLSX.read(buf, { type: 'buffer' }).Sheets[
     XLSX.read(buf, { type: 'buffer' }).SheetNames[0]
   ];
@@ -28,7 +28,17 @@ function readUs(location: string | null) {
   return { action: header[0], location: col('Location') };
 }
 
-describe('US Motors template item location', () => {
+function readUs(location: string | null) {
+  return read('us', location);
+}
+
+describe('template item location', () => {
+  it.each(['au', 'de'] as const)('%s template lists items in Dubai, AE', (format) => {
+    const got = read(format, 'Dubai, AE');
+    expect(got.action).toMatch(/Country=AE\|/);
+    expect(got.location).toBe('Dubai');
+  });
+
   it('sets the Action header country to AE, not US', () => {
     expect(readUs('Dubai, AE').action).toBe(
       '*Action(SiteID=eBayMotors|Country=AE|Currency=USD|Version=1193)',

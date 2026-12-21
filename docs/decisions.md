@@ -1241,4 +1241,4 @@ to it going forward — don't let it go stale.)*
 ## 2026-12-21 — Seller Hub item country comes from the Action header; location is the city only
 
 - The Seller Hub Motors template's `Action` header sets the item country, not the Location column. `Country=US` listed Dubai items as "Dubai, United States". The US template now uses `Country=AE` and writes the city only (`Dubai`) in Location. Alternatives rejected: putting `AE` into the Location column (eBay reads it as the city).
-- The AU and DE templates still use their own site countries; their Location column still reads "Dubai, AE". Open: decide whether those items should also list from the UAE.
+- Owner decision 2026-12-21: all items are located in AE, Dubai, so the AU and DE templates use Country=AE too (the site stays Australia or Germany) and write the city only. The 2026-12-18 location fix had already revised the Omni-created listings to Country=AE on every site.
