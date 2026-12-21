@@ -49,8 +49,9 @@ An existing listing's text, price and category are never changed here.
   part, number, "OEM Used".
 - **Price:** $93.99, the house price, or the median of at least three other sellers' used
   listings when that is higher. Never lower, because prices include worldwide shipping.
-- **Category:** the one comparable eBay listings use; the app's category resolver only when
-  nobody else sells the part.
+- **Category:** the one comparable eBay listings use; when nobody else sells the number, the
+  one most sellers use for the brand and part name (`votedCategory`). If they disagree, the
+  app's resolver guesses and the listing stays a draft with "Check the eBay category".
 - **Vehicles:** only those the evidence supports, checked against eBay's vehicle list. The
   first one is named in the title. No vehicle is better than a guessed one.
   A model the list does not know is tried once more under its plain name (`plainModel`:

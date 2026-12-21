@@ -37,6 +37,7 @@ import {
   readinessGaps,
   samePart,
   shippingProfileFor,
+  votedCategory,
   type MarketListing,
   type PhotoItem,
   type PhotoVehicle,
@@ -335,13 +336,25 @@ export class PhotoListingsService {
     partNumber: string | undefined,
   ): Promise<MarketListing[]> {
     if (!partNumber) return [];
+    const listings = await this.searchEbay(partNumber);
+    await this.redis.set(
+      `photo-listings:market:job:${jobId}`,
+      JSON.stringify(listings),
+      'EX',
+      86_400,
+    );
+    return listings;
+  }
+
+  /** Up to 25 used and new parts by other sellers; empty when eBay is not to be asked. */
+  private async searchEbay(query: string): Promise<MarketListing[]> {
     const day = `photo-listings:market:${new Date().toISOString().slice(0, 10)}`;
     const used = await this.redis.incr(day);
     if (used === 1) await this.redis.expire(day, 172_800);
     if (used > MARKET_SEARCHES_PER_DAY) return [];
     try {
       const result = await this.browse.search({
-        q: partNumber,
+        q: query,
         categoryIds: '6028',
         limit: 40,
         marketplaceId: 'EBAY_US',
@@ -354,7 +367,7 @@ export class PhotoListingsService {
         [items.map((i) => legacy(i.itemId))],
       );
       const ownIds = new Set(own.map((o) => o.id));
-      const listings = items
+      return items
         .filter(
           (i) => !ownIds.has(legacy(i.itemId)) && i.price?.currency === 'USD',
         )
@@ -368,16 +381,9 @@ export class PhotoListingsService {
           categoryId: i.categories?.[0]?.categoryId ?? null,
           categoryName: i.categories?.[0]?.categoryName ?? null,
         }));
-      await this.redis.set(
-        `photo-listings:market:job:${jobId}`,
-        JSON.stringify(listings),
-        'EX',
-        86_400,
-      );
-      return listings;
     } catch (err) {
       this.logger.warn(
-        `eBay search for ${partNumber} failed: ${(err as Error).message}`,
+        `eBay search for ${query} failed: ${(err as Error).message}`,
       );
       return [];
     }
@@ -564,6 +570,9 @@ export class PhotoListingsService {
       descriptionText: item.description ?? '',
       problems: item.problems,
     });
+    if (category.categoryId && !category.sure) {
+      gaps.push(`Check the eBay category (${category.categoryName})`);
+    }
     if (wanted.length && !fitment.length) {
       gaps.push(
         !checked || checked.apiUnavailable
@@ -721,25 +730,33 @@ export class PhotoListingsService {
   }
 
   /**
-   * The category other sellers use for the same part. Live listings always sit
-   * in a leaf category, so it needs no further check; the app's keyword map
-   * decides only when nobody else sells the part.
+   * The category other sellers use for the same part, else for parts of the
+   * same name. Live listings always sit in a leaf category, so neither needs a
+   * further check. The app's keyword map is the last resort and a person has to
+   * look at it: it put an airbag sensor under "Voltage Regulators".
    */
   private async categoryFor(
     sku: string,
     title: string,
     item: PhotoItem,
     market: MarketListing[],
-  ): Promise<{ categoryId: string | null; categoryName: string | null }> {
-    const top = marketCategory(item, market);
-    if (top) return top;
-    return this.categories.resolvePublishableCategory({
+  ): Promise<{
+    categoryId: string | null;
+    categoryName: string | null;
+    sure: boolean;
+  }> {
+    const known =
+      marketCategory(item, market) ??
+      votedCategory(await this.searchEbay(`${item.brand} ${item.partName}`));
+    if (known) return { ...known, sure: true };
+    const guess = await this.categories.resolvePublishableCategory({
       sku,
       title,
       brand: item.brand,
       partType: item.partName,
       placement: item.position,
     } as CatalogProduct);
+    return { ...guess, sure: false };
   }
 
   private async record(
