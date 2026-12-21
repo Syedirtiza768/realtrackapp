@@ -20,7 +20,10 @@ import {
   ListingRecord,
 } from '../listings/listing-record.entity.js';
 import { PimService } from '../pim/pim.service.js';
-import { IMAGE_DRIVE_FILE_ADDED } from '../storage/image-drive.service.js';
+import {
+  IMAGE_DRIVE_FILE_ADDED,
+  type ImageDriveFileAdded,
+} from '../storage/image-drive.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { HeartbeatDto, ResolveDto } from './dto/photo-listings.dto.js';
 import {
@@ -116,15 +119,16 @@ export class PhotoListingsService {
    * goes back in the queue too, and the worker's stale claim is refused.
    */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
-  async onFileAdded(event: { folderId: string }): Promise<void> {
+  async onFileAdded(event: ImageDriveFileAdded): Promise<void> {
     try {
       await this.db.query(
-        `INSERT INTO photo_listing_jobs (folder_id, priority, ready_at)
-         VALUES ($1, 10, now() + make_interval(mins => $2))
+        `INSERT INTO photo_listing_jobs (folder_id, added_at, ready_at)
+         VALUES ($1, coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
          ON CONFLICT (folder_id) DO UPDATE SET
-           status = 'queued', priority = 10, attempts = 0, claim_token = NULL,
+           added_at = greatest(photo_listing_jobs.added_at, EXCLUDED.added_at),
+           status = 'queued', attempts = 0, claim_token = NULL,
            error = NULL, ready_at = EXCLUDED.ready_at, updated_at = now()`,
-        [event.folderId, SETTLE_MINUTES],
+        [event.folderId, SETTLE_MINUTES, event.addedAt ?? null],
       );
     } catch (err) {
       // Never fail an upload over this; "Add existing folders" catches it up.
@@ -134,11 +138,11 @@ export class PhotoListingsService {
     }
   }
 
-  /** Queue every part folder that has never been looked at, behind new ones. */
+  /** Queue every part folder that has never been looked at. */
   async queueExisting(): Promise<{ queued: number }> {
     const rows = await this.db.query<unknown[]>(
-      `INSERT INTO photo_listing_jobs (folder_id, priority, ready_at)
-       SELECT id, 0, created_at FROM image_drive_folders
+      `INSERT INTO photo_listing_jobs (folder_id, added_at)
+       SELECT id, created_at FROM image_drive_folders
         WHERE file_count > 0 AND name ~ '[0-9]'
        ON CONFLICT (folder_id) DO NOTHING RETURNING id`,
     );
@@ -172,7 +176,7 @@ export class PhotoListingsService {
           SELECT id FROM photo_listing_jobs
            WHERE (status = 'queued' AND ready_at <= now())
               OR (status = 'claimed' AND claimed_at < now() - make_interval(mins => $2))
-           ORDER BY priority DESC, ready_at DESC
+           ORDER BY added_at DESC
            LIMIT $1 FOR UPDATE SKIP LOCKED)
         RETURNING j.id, j.claim_token, j.folder_id`,
       [limit, CLAIM_MINUTES],
@@ -907,7 +911,7 @@ export class PhotoListingsService {
     }
     if (dto.action === 'retry') {
       await this.db.query(
-        `UPDATE photo_listing_jobs SET status = 'queued', priority = 10, attempts = 0,
+        `UPDATE photo_listing_jobs SET status = 'queued', added_at = now(), attempts = 0,
                 claim_token = NULL, error = NULL, ready_at = now(), updated_at = now() WHERE id = $1`,
         [row.job_id],
       );
