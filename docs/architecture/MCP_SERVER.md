@@ -236,7 +236,7 @@ never queue variants themselves, which is why the run queues them explicitly.
 
 Every write tool also needs the `omni.write` grant and `mcp.write`.
 
-**Store lists (2026-12-21).** `backend/src/mcp/mcp-store-list-tools.ts`; rules in
+**Store lists (live since 2026-12-21 13:44 UTC).** `backend/src/mcp/mcp-store-list-tools.ts`; rules in
 [store-lists.md](../product/store-lists.md). `list_store_lists`, `search_store_list` and
 `get_store_parts` only read, so they work on every connection with `pim.claim`; the three
 tools above change one store's list. They go through the same routes as the store list page:

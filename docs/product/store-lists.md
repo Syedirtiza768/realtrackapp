@@ -2,7 +2,7 @@
 
 > **Extended 2026-12-21, live 11:39 UTC:** [store-workspace.md](store-workspace.md) adds "Not live yet", "Live on eBay" with edit, end and relist, all Catalog and PIM filters, and photo templates per store. It also hides stores whose eBay login has expired.
 
-**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. **Release 3 (export and import):** live since 2026-12-21 10:49 UTC. **Release 4 (listing designs):** live since 2026-12-21 12:16 UTC; see [store-designs.md](store-designs.md). (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
+**Added:** 2026-12-21, live since 05:29 UTC. **Release 2 (prices and publishing):** live since 2026-12-21 08:41 UTC. **Release 3 (export and import):** live since 2026-12-21 10:49 UTC. **Release 4 (listing designs):** live since 2026-12-21 12:16 UTC; see [store-designs.md](store-designs.md). **Release 5 (with Claude or another assistant):** live since 2026-12-21 13:44 UTC. (Release plan: the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
 
 ## Why
 
