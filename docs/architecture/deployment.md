@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM Overview crash fix (2026-12-21 03:37 UTC, PR #119, main `24c53067`) — current backend
+## Whole offer on PUT /offer (2026-12-21 03:51 UTC, PR #118, main `65d5f87b`) — current backend
+
+**Backend `offerbody-65d5f87b-20261221`** (switched 03:50:44 UTC, healthy 03:51:19) = `pimsrc-24c53067-20261221` image + 7 files: new `channels/ebay/ebay-offer-body.util` (`.js`, `.js.map`, `.d.ts`), `pricing-intelligence/auto-reprice.service` and `published-listings/services/published-listings-action.service` (`.js`, `.js.map`).
+- **Overlay check:** the 4 existing live files were byte-identical to a `nest build` of `24c53067`; the builds differ in exactly these 7 files (plus `tsbuildinfo`, not shipped). 2,425 dist files (2,422 + 3 new).
+- **Smoke test (no network):** `app.module` loads; `offerReplaceBody` keeps the whole offer and drops the read-only fields; both callers use it.
+- **Config:** only the image line changes; required env vars and `order-poll-1min` kept. No migration.
+- **Switch:** `fashion-batch-publish` paused 03:50:43, no job active, resumed 03:51:20. No errors in the backend log. The running files match the overlay checksums.
+- **Not exercised on eBay:** no screen calls either path, and no live offer was edited to test it.
+
+**Release dir:** `/home/ubuntu/realtrackapp-offerbody-65d5f87b-20261221/` (`rollback.sh` → backend `pimsrc-24c53067-20261221`). Frontend unchanged (`pubbtn-d94b6aff-20261220`).
+
+## PIM Overview crash fix (2026-12-21 03:37 UTC, PR #119, main `24c53067`) — backend superseded by offerbody-65d5f87b
 
 **Backend `pimsrc-24c53067-20261221`** (switched 03:37:16 UTC, healthy 03:37:51) = `pricerb-48c53406-20261220` image + 8 files: `pim/pim-analysis` and `pim/pim.service` (`.js`, `.js.map`, `.d.ts`), `scripts/pim-run` (`.js`, `.js.map`).
 - **Overlay check:** the 8 live files were byte-identical to a `nest build` of the parent commit `74805964`; builds of `74805964` and `24c53067` differ in exactly these 8 files (plus `tsbuildinfo`, not shipped).
