@@ -373,6 +373,8 @@ docker/
 - Store workspace: `StoreFilters`, `LiveListings`, `LivePanels`, `PhotoTemplates` in the same folder; rules in `docs/product/store-workspace.md`
 
 ### Virtual stores (2026-12-15)
+
+> **Removed 2026-12-21** with store lists release 6. See `backend/src/store-lists/`.
 - Backend: `backend/src/virtual-stores/` (rules, service, upkeep, publish guard, migration `1793700000000-CreateVirtualStores`)
 - Frontend: `src/components/virtual-stores/` (MyStorePage, AddToStoreDrawer, virtualStoreApi)
 - Product rules: `docs/product/virtual-stores.md`

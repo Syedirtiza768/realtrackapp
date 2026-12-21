@@ -15,7 +15,7 @@ import { PimService } from '../catalog-import/pim/pim.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
-import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { updateReturning } from '../common/utils/update-returning.js';
 import { onePerPart, partKeyOf } from './same-part.util.js';
 import {
   AUTO_STORE_SQL,
@@ -242,6 +242,21 @@ export class StoreListsService {
         .filter((r) => !r.connected)
         .map(({ storeId, storeName }) => ({ storeId, storeName })),
     };
+  }
+
+  /** The auto parts stores of the workspace the user may open. */
+  async visibleStoreIds(user: User, org: string): Promise<string[]> {
+    await this.automotive.buildFilter(user, 'p', org); // workspace membership
+    const visible = user.storeAccessAll
+      ? null
+      : [...(await this.storeAccess.getStoreIdsAtLevel(user, 'view'))];
+    const rows = await this.db.query<Array<{ id: string }>>(
+      `SELECT s.id FROM stores s
+        WHERE s.organization_id = $1 AND ${AUTO_STORE_SQL}
+          AND ($2::uuid[] IS NULL OR s.id = ANY($2::uuid[]))`,
+      [org, visible],
+    );
+    return rows.map((r) => r.id);
   }
 
   /** Which store lists each product is in, and why a product cannot be picked. */

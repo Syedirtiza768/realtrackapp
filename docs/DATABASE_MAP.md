@@ -608,6 +608,8 @@ Store workspace, orders and returns (migration `1795200000000`, live since 2026-
 
 ## Virtual store tables (2026-12-15)
 
+> **Unused since 2026-12-21** (store lists release 6). No code reads or writes them, and all four are empty on production. They are dropped in a later migration, so that rolling back the release stays possible.
+
 Migration `1793700000000-CreateVirtualStores` (new tables only):
 - `virtual_store_claims` (organization_id, user_id → users, catalog_product_id → catalog_products, qty_claimed, qty_sold, status active|released|expired|sold_out, expires_at, reminded_at, release_reason, released_by/at). Unique open claim per (user_id, catalog_product_id).
 - `virtual_store_listings` (claim_id, catalog_product_id, store_id, ebay_account_id, marketplace_id, qty_listed, status pending|live|ended|failed|sold_out, job_id, last_error, access_flagged_at). Unique open row per (catalog_product_id, ebay_account_id, marketplace_id) and per (claim_id, store_id).

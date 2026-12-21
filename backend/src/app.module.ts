@@ -48,7 +48,6 @@ import { StockModule } from './stock/stock.module.js';
 import { PartsSearchModule } from './parts-search/parts-search.module.js';
 import { PimModule } from './pim/pim.module.js';
 import { PimOperationsModule } from './catalog-import/pim/pim.module.js';
-import { VirtualStoresModule } from './virtual-stores/virtual-stores.module.js';
 import { StoreListsModule } from './store-lists/store-lists.module.js';
 import { WatiAssistantModule } from './wati-assistant/wati-assistant.module.js';
 import { ImageDriveSyncModule } from './image-drive-sync/image-drive-sync.module.js';
@@ -149,7 +148,6 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     PartsSearchModule,
     PimModule,
     PimOperationsModule,
-    VirtualStoresModule,
     StoreListsModule,
     WatiAssistantModule,
     ImageDriveSyncModule,

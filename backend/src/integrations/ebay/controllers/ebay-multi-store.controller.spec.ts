@@ -19,9 +19,8 @@ describe('EbayMultiStoreController publish-bulk policies (slice 4)', () => {
       }),
       assertCanPublish: jest.fn(),
     };
-    const virtualStores = {
+    const storeAccess = {
       assertStores: jest.fn(),
-      assertOutsideVirtualStore: jest.fn(),
     };
     const controller = new EbayMultiStoreController(
       listings as never,
@@ -29,7 +28,7 @@ describe('EbayMultiStoreController publish-bulk policies (slice 4)', () => {
       {} as never,
       {} as never,
       {} as never,
-      virtualStores as never,
+      storeAccess as never,
     );
     return { controller, listings };
   }

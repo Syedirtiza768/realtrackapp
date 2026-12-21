@@ -597,7 +597,11 @@ Store workspace (live since 2026-12-21 11:39 UTC): `StoreLiveService` (live list
 
 Store workspace, orders and returns (live since 2026-12-21 13:32 UTC): `StoreOrdersController` (`/api/store-lists/:storeId/orders`, `/returns`), `StoreOrdersService` (list, send, cancel, refund), `StoreReturnsService` (returns, cancellations, "item not received", cases), `StoreOrderActionsService` (one action at a time per order or return, log in `store_order_actions`). `backend/src/channels/ebay/ebay-post-order-api.service.ts` holds every Post-Order API call. `EbayPublishedCopyService` (same folder) adds a listing to `ebay_published_listings` right after `EbayPublishService.publish` succeeds.
 
+`StoreListOverviewService` (`GET /api/store-lists/overview`) counts activity from `store_list_events`, publish jobs, `store_live_changes`, `store_order_actions` and orders in one query.
+
 ## Virtual stores module (2026-12-15)
+
+> **Removed 2026-12-21** with store lists release 6. `updateReturning()` lives in `common/utils/update-returning.ts` now, the publish access checks in `StoreAccessService`. `CrossStoreSaleSyncService` no longer skips stores.
 
 `backend/src/virtual-stores/`:
 - `VirtualStoresModule`: controller `/api/virtual-stores`; `VirtualStoresService` handles claims, publishing through `EbayMultiStoreListingService.createPublishJob`, and ending listings.

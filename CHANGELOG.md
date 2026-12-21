@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 6: overview for managers, My Store removed (not released yet)
+
+- **Overview** in Store lists: parts per stage now, and what was added, published, sold, not published and handled in the last 24 hours, 7, 30 or 90 days, per store and per person. Numbers open the parts behind them.
+- **Who sees what:** managers and up see each person; others see their own numbers and everyone else's as one total.
+- **My Store is gone:** page, API (`/api/virtual-stores`), hourly job and the exception in the cross-store sale sync. It never had a user or a row on production. Its four empty tables are dropped later.
+- **Unchanged:** people limited to assigned stores can publish only to those stores. The check moved to `StoreAccessService`.
+- `virtual_store.manage` is no longer used.
+- Rules: `docs/product/store-lists.md`.
+
 ## 2026-12-21 — Managers and listing managers can let an assistant make changes (released 2026-12-21 13:54 UTC, PR #173; `mcpmgr-c766cb99-20261221`)
 
 - `mcp.write` is now a default of the roles `manager` and `listing_manager` (owner's decision). They can tick "Also allow changes" when connecting Claude and approve their own prepared changes in AI approvals. The changes stay within what the role could already do.

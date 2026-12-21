@@ -202,7 +202,7 @@ Frontend usage: `src/lib/authApi.ts` (token storage), `src/components/auth/*`.
 
 ## Store lists (2026-12-21)
 
-`/api/store-lists`: `GET stores`, `GET products?ids=`, `GET|POST :storeId/items`, `POST :storeId/items/remove`, `POST :storeId/sync`; release 2: `GET|PUT|DELETE :storeId/price-rule`, `POST :storeId/prices`, `POST :storeId/prices/send`, `POST :storeId/check`, `POST :storeId/publish`; release 3: `POST :storeId/export`, `GET|POST :storeId/imports`, `GET :storeId/imports/:importId`, `POST :storeId/imports/:importId/apply|undo`; release 4: `GET|POST :storeId/designs`, `PUT|DELETE :storeId/designs/:id`, `PUT :storeId/designs/default`, `POST :storeId/designs/preview|upload`, `POST :storeId/designs/:id/copy`. New `PUT /api/teams/:id/stores`; `GET /api/teams` also returns `stores`. Table with permissions: [docs/product/store-lists.md](../product/store-lists.md).
+`/api/store-lists`: `GET stores`, `GET overview?days=` (1 to 365, default 30: activity per store and person; other people are only named with `virtual_store.view_all`), `GET products?ids=`, `GET|POST :storeId/items`, `POST :storeId/items/remove`, `POST :storeId/sync`; release 2: `GET|PUT|DELETE :storeId/price-rule`, `POST :storeId/prices`, `POST :storeId/prices/send`, `POST :storeId/check`, `POST :storeId/publish`; release 3: `POST :storeId/export`, `GET|POST :storeId/imports`, `GET :storeId/imports/:importId`, `POST :storeId/imports/:importId/apply|undo`; release 4: `GET|POST :storeId/designs`, `PUT|DELETE :storeId/designs/:id`, `PUT :storeId/designs/default`, `POST :storeId/designs/preview|upload`, `POST :storeId/designs/:id/copy`. New `PUT /api/teams/:id/stores`; `GET /api/teams` also returns `stores`. Table with permissions: [docs/product/store-lists.md](../product/store-lists.md).
 
 Assistants use these routes through the MCP connector (release 5, [MCP_SERVER.md](MCP_SERVER.md)). `GET products` also returns `sku` and `title`; `POST :storeId/export` rows carry `catalogProductId`. `POST /api/mcp/approvals/:id/approve` takes an optional `seenExpiresAt` and answers 409 when the proposal grew since.
 
@@ -211,6 +211,8 @@ Store workspace (live since 2026-12-21 11:39 UTC): `GET :storeId/facets`, `GET :
 Orders and returns (live since 2026-12-21 13:32 UTC): `GET :storeId/orders`, `GET :storeId/orders/:id`, `POST :storeId/orders/:id/ship|cancel|refund`, `GET :storeId/returns`, `GET|POST :storeId/returns/:kind/:id`, `GET :storeId/returns/return/:id/photos`. `GET stores` also returns `toSend`. Permissions: [store-workspace.md](../product/store-workspace.md#release-b-orders-and-returns).
 
 ## Virtual stores (2026-12-15; superseded by store lists)
+
+> **Removed 2026-12-21** with store lists release 6. `/api/virtual-stores` answers 404. The store access checks named below stay, in `StoreAccessService`.
 
 `/api/virtual-stores`: `GET stores`, `GET availability`, `GET|POST claims`, `PATCH claims/:id`, `POST claims/:id/release|reassign|publish`, `POST listings/:id/end`, `GET claims/:id/history`, `GET team`, `GET people`. Table with permissions: [docs/product/virtual-stores.md](../product/virtual-stores.md#api).
 Changed: `POST /api/ebay/listings/publish` and `publish-bulk`, `/api/channels/ebay/publish|publish-batch|publish-by-listings|offers/*` and `POST /api/stores/publish-multi-store` now return 403 when a user limited to assigned stores targets a store they do not operate. They return 409 (catalog publish) when units of the auto-parts product are held in a virtual store.

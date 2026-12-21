@@ -1,6 +1,6 @@
 # Store lists: teams pick from PIM, price, enrich, template and publish
 
-> **2026-12-21, later the same day:** the owner asked for the whole of Seller Hub's daily work here. Photo templates and live listing management come first, in [store-workspace.md](store-workspace.md). Description templates followed as [store-designs.md](store-designs.md). The MCP tools followed as release 5 (see [store-lists.md](store-lists.md)). The manager overview below is still open.
+> **2026-12-21, later the same day:** the owner asked for the whole of Seller Hub's daily work here. Photo templates and live listing management come first, in [store-workspace.md](store-workspace.md). Description templates followed as [store-designs.md](store-designs.md). The MCP tools followed as release 5 (see [store-lists.md](store-lists.md)). The manager overview followed as release 6, which also removed My Store.
 
 **Status:** agreed 2026-12-21 (shared stock: yes). Release 1, release 2 (prices and publishing) and release 3 (export and import) are live since 2026-12-21; see [store-lists.md](store-lists.md). "Suggest to PIM" was left out of release 3. Release 4 (listing designs) is live since 2026-12-21; see [store-designs.md](store-designs.md). Releases 5 and 6 are not built. Auto Parts first. Replaces "My Store" ([virtual-stores.md](virtual-stores.md)), which had 0 items on production on 2026-12-21.
 

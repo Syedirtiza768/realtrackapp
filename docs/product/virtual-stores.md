@@ -1,6 +1,6 @@
 # Personal virtual stores ("My Store")
 
-> **Superseded 2026-12-21** by [store lists](store-lists.md). The page and menu entry are gone and its address redirects. The API, the hourly upkeep and the tables still exist (0 rows on production) and are removed in the last store lists release. The last sentence of rule 13 no longer holds: people limited to assigned stores may publish auto parts from the Catalog.
+> **Removed 2026-12-21** (store lists release 6), replaced by [store lists](store-lists.md). It was never used on production. The page, API and hourly job are gone; the four empty tables are dropped later. This page is kept for the history.
 
 **Added:** 2026-12-15 · **Route:** `/auto-parts/my-store` · **API:** `/api/virtual-stores` · **Code:** `backend/src/virtual-stores/`, `src/components/virtual-stores/`
 

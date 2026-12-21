@@ -211,6 +211,10 @@ Each eBay store has a list of the parts its team chose from PIM, with stage (pic
 
 **With Claude (release 5):** a connected assistant can read store lists, add parts, propose a store's own text, prices and vehicles, and publish ready parts. Every change waits for approval in AI approvals.
 
+**Overview (release 6):** where every store's parts stand, and what was added, published, sold and handled in the last 1, 7, 30 or 90 days, per store and person.
+
 ## Personal virtual stores — "My Store" (2026-12-15)
+
+> **Removed 2026-12-21** with store lists release 6. Replaced by store lists.
 
 People pick PIM units into their own store and publish them to their assigned eBay stores, split across stores. Units are exclusive and expire after 14 days unlisted. Sales and PIM stock drops are booked automatically. Managers get a team view and can release or move items. Full rules: [docs/product/virtual-stores.md](virtual-stores.md).

@@ -40,6 +40,7 @@ import {
   SetPricesDto,
   StoreListFacetsQueryDto,
   StoreListItemsQueryDto,
+  StoreListOverviewQueryDto,
   StoreListPartsDto,
   StoreListProductsQueryDto,
   StoreListScopeDto,
@@ -47,6 +48,7 @@ import {
 } from './store-lists.dto.js';
 import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
+import { StoreListOverviewService } from './store-list-overview.service.js';
 import { StoreListPricesService } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
 import { StoreListsService } from './store-lists.service.js';
@@ -69,12 +71,23 @@ export class StoreListsController {
     private readonly templates: StorePhotoTemplatesService,
     private readonly enrich: StoreListEnrichService,
     private readonly designs: StoreListDesignsService,
+    private readonly activity: StoreListOverviewService,
   ) {}
 
   @Get('stores')
   @RequirePermissions('pim.claim')
   stores(@CurrentUser() user: User, @Query() scope: StoreListScopeDto) {
     return this.lists.stores(user, scope.organizationId);
+  }
+
+  /** What was done in the last days, per store and person. */
+  @Get('overview')
+  @RequirePermissions('pim.claim')
+  overview(
+    @CurrentUser() user: User,
+    @Query() query: StoreListOverviewQueryDto,
+  ) {
+    return this.activity.overview(user, query.organizationId, query.days ?? 30);
   }
 
   @Get('products')

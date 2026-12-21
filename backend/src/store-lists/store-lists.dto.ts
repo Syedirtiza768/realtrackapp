@@ -49,6 +49,16 @@ export class StoreListScopeDto {
   organizationId!: string;
 }
 
+export class StoreListOverviewQueryDto extends StoreListScopeDto {
+  /** How many days back the activity is counted. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
+}
+
 /** ids: comma-separated catalog product UUIDs (at most 200 are used). */
 export class StoreListProductsQueryDto extends StoreListScopeDto {
   @IsString()

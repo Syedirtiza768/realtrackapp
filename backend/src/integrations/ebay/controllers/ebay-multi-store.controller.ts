@@ -27,7 +27,7 @@ import {
   EbayListingCheckDto,
 } from '../dto/ebay-integrations.dto.js';
 import { Throttle } from '@nestjs/throttler';
-import { VirtualStorePublishGuard } from '../../../virtual-stores/virtual-store-publish.guard.js';
+import { StoreAccessService } from '../../../channels/store-access.service.js';
 
 @ApiTags('ebay-multi-store')
 @ApiBearerAuth()
@@ -43,7 +43,7 @@ export class EbayMultiStoreController {
     private readonly errorRepo: Repository<EbayApiError>,
     @InjectRepository(ListingActionLog)
     private readonly logRepo: Repository<ListingActionLog>,
-    private readonly virtualStores: VirtualStorePublishGuard,
+    private readonly storeAccess: StoreAccessService,
   ) {}
 
   @Post('listings/validate')
@@ -68,14 +68,11 @@ export class EbayMultiStoreController {
     const { organizationId, member } =
       await this.permissions.resolveOrganization(user.id, dto.organizationId);
     this.permissions.assertCanPublish(member.role);
-    await this.virtualStores.assertAccounts(
+    await this.storeAccess.assertAccounts(
       user,
       organizationId,
       dto.targets.map((t) => t.ebayAccountId),
     );
-    await this.virtualStores.assertOutsideVirtualStore(user, [
-      dto.catalogProductId,
-    ]);
     const { job, skipped } = await this.listings.createPublishJob({
       organizationId,
       requestedByUserId: user.id,
@@ -99,8 +96,7 @@ export class EbayMultiStoreController {
     const { organizationId, member } =
       await this.permissions.resolveOrganization(user.id, dto.organizationId);
     this.permissions.assertCanPublish(member.role);
-    await this.virtualStores.assertStores(user, dto.storeIds);
-    await this.virtualStores.assertOutsideVirtualStore(user, dto.listingIds);
+    await this.storeAccess.assertStores(user, dto.storeIds);
     // Policy choices from the Publish dialog. Until 2026-12-20 (slice 4) this
     // controller dropped them, so bulk jobs always used the stored defaults.
     const policyNames = (row: {
@@ -155,8 +151,7 @@ export class EbayMultiStoreController {
       user.id,
       dto.organizationId,
     );
-    await this.virtualStores.assertStores(user, dto.storeIds);
-    await this.virtualStores.assertOutsideVirtualStore(user, [dto.listingId]);
+    await this.storeAccess.assertStores(user, dto.storeIds);
     return this.listings.checkListingForStores({
       organizationId,
       listingId: dto.listingId,

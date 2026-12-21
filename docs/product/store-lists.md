@@ -94,11 +94,36 @@ A team can take parts out of Omni Core, have Claude or any other tool improve th
 
 **Undo.** The latest 20 saved imports are listed and can be undone as a whole: every part gets back what it had before, including a value the store had already set. A part published since, or a field edited since, stays as it is and is counted as kept.
 
+## Overview (release 6)
+
+Store lists → **Overview** shows every store the person may open. The period is 24 hours, 7, 30 or 90 days.
+
+**Stores.** Parts now: picked, needs work, ready, failed, live; a number opens those parts. In the period: added, published, sold, not published, orders handled. A store whose eBay login has expired is shown when something happened in it.
+
+**People.** The same period per person, for all stores or one.
+
+| Column | Counts |
+|---|---|
+| Added | Parts put into a list |
+| Improved | Parts whose text, specifics or vehicles were saved from a file or an assistant |
+| Priced | Parts whose store price was set, reset or sent |
+| Published | Parts that went live, from a list, the Catalog or an assistant |
+| Sold | Units sold, without cancelled and refunded orders |
+| Not published | Parts that failed and that nobody got live in the period |
+| Listings edited, Ended | Live listings changed or ended from Omni Core |
+| Orders handled | Orders and returns sent, cancelled, refunded or answered from Omni Core |
+
+1. A part counts once per person and store in a period, however often it was touched.
+2. **A sale is credited to whoever last published the part to that store.** Parts listed outside Omni Core, and automatic jobs, have "No person on record".
+3. **People who share a login count as one person.** On 2026-12-21 almost all publishing on production was done under one shared admin login, so the people table only becomes useful once everyone signs in as themselves.
+4. The page counts parts and units, not money. Revenue is on Store performance.
+
 ## Permissions
 
 | Key | Use |
 |---|---|
 | `pim.claim` | Open store lists; add, remove and sync in stores with `operate` access. The key is kept from My Store so that customised production roles need no change. |
+| `virtual_store.view_all` | See in the overview what each person did (managers and up, supervisor). Without it a person sees their own numbers, and everyone else's as one total. The key is also kept from My Store. |
 | `catalog.view` | See which lists a part is in |
 | `ebay.publish` | With `pim.claim`: set prices and the price rule, check, publish and send prices; import and undo an import. Exporting needs `pim.claim` only |
 | `teams.manage` | Set a team's stores (with rule 4) |
@@ -161,4 +186,4 @@ People who connected Claude to Omni Core can work on a store's list from the cha
 
 ## Not in this release
 
-Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.
+Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design). See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.

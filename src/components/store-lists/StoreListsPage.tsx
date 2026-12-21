@@ -17,6 +17,7 @@ import { StoreDesigns } from './StoreDesigns';
 import PhotoTemplates, { PhotoPreviewPanel } from './PhotoTemplates';
 import StoreOrders from './StoreOrders';
 import StoreReturns from './StoreReturns';
+import StoreListsOverview from './StoreListsOverview';
 import StoreFilters, { LIST_ONLY_FILTERS, LIVE_FILTERS, PART_FILTERS, PART_SORTS } from './StoreFilters';
 
 /**
@@ -366,7 +367,8 @@ export default function StoreListsPage() {
   const expired = data?.disconnected ?? [];
   const wanted = params.get('store');
   const only = stores?.length === 1 ? stores[0] : undefined;
-  const store = stores?.find((s) => s.storeId === wanted) ?? only;
+  const overview = !wanted && params.get('view') === 'overview';
+  const store = stores?.find((s) => s.storeId === wanted) ?? (overview ? undefined : only);
 
   return (
     <main className="space-y-5 text-slate-900 dark:text-slate-100">
@@ -384,7 +386,10 @@ export default function StoreListsPage() {
               : 'Everything each connected eBay store sells, and what it could sell next. Stock is shared between stores.'}
           </p>
         </div>
-        <Link to="/auto-parts/catalog"><PrimaryButton tabIndex={-1}>Choose parts in Catalog</PrimaryButton></Link>
+        <div className="flex flex-wrap gap-2">
+          {only && store && <button type="button" className={btn} onClick={() => setParams({ view: 'overview' })}>Overview</button>}
+          <Link to="/auto-parts/catalog"><PrimaryButton tabIndex={-1}>Choose parts in Catalog</PrimaryButton></Link>
+        </div>
       </header>
       <Notice error={error} />
       {org === null ? <Empty title="Your account has no workspace access" />
@@ -392,8 +397,22 @@ export default function StoreListsPage() {
           : !stores || error ? null
             : !stores.length ? <Empty title={expired.length ? 'None of your stores is connected to eBay' : 'No stores for you yet'}>{expired.length ? 'Reconnect a store in Settings → eBay stores.' : 'Ask an admin to add your team to a store in Settings → Teams.'}</Empty>
               : store && org ? <StoreWorkspace key={store.storeId} org={org} store={store} stores={stores} onChanged={reload} />
-                : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
-      {!store && expired.length > 0 && (
+                : (
+                  <>
+                    <nav aria-label="Store lists views" className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
+                      {([['', 'Stores'], ['overview', 'Overview']] as const).map(([v, label]) => (
+                        <button key={label} type="button" aria-current={(v === 'overview') === overview ? 'page' : undefined} onClick={() => setParams(v ? { view: v } : {})}
+                          className={`border-b-2 px-3 py-2 text-sm font-medium ${(v === 'overview') === overview ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300'}`}>{label}</button>
+                      ))}
+                    </nav>
+                    {overview && org
+                      ? <StoreListsOverview org={org} stores={stores} expired={expired} days={Math.min(365, Math.max(1, Number(params.get('days')) || 30))}
+                          onDays={(d) => setParams({ view: 'overview', days: String(d) }, { replace: true })}
+                          onOpen={(id, stage) => setParams(stage ? { store: id, stage } : { store: id })} />
+                      : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
+                  </>
+                )}
+      {!store && !overview && expired.length > 0 && (
         <p className="text-sm text-slate-500">
           Not shown because their eBay login has expired: {expired.map((s) => s.storeName).join(', ')}. <Link className="text-blue-700 underline dark:text-blue-300" to="/auto-parts/settings/integrations/ebay">Reconnect in Settings</Link>
         </p>

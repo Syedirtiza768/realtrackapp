@@ -13,7 +13,7 @@ import {
 } from '../channels/ebay/store-photos.service.js';
 import { EbayTradingQuotaService } from '../integrations/ebay/services/ebay-trading-quota.service.js';
 import { PublishedListingsSyncService } from '../published-listings/services/published-listings-sync.service.js';
-import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { updateReturning } from '../common/utils/update-returning.js';
 import {
   LOW_PRICE_RATIO,
   PRICE_SEND_TRADING_RESERVE,
