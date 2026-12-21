@@ -1,5 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Listings from photos: older listings and the "Chevy" fix (2026-12-21, PRs #153 and #157) — current backend
+
+| Backend image | Live (UTC) | What |
+|---|---|---|
+| `photoold-1c7d1a51-20261221` | 11:48 | On `stmanage-6e299108`: vehicles for older unpublished listings found in photo folders (4 files) |
+| `photoword-d9aa7134-20261221` | 12:09 | On `storeread-d4beca2c`: "Chevy" and other ordinary words are not read as models (2 files) |
+
+- No migrations; only the image line changes; no errors after either switch. Both waited for PIM analyses and the Google Drive copy (`switch-when-free.sh`). `rollback.sh` in each release dir goes back to the image named above.
+- State before, on the owner's PC: `outputs/photo-listings-20261221/before-vehicles-older-2.jsonl` (241 older listings) and `before-chevy.jsonl` (7).
+
 ## Store lists: quick first export (2026-12-21 11:55 UTC, PR #152, main `42824502`)
 
 **Backend `stquick-42824502-20261221`** (healthy 11:54:58 UTC) = `photoold-1c7d1a51-20261221` image + 9 files (3 new) under `store-lists/`. No migration, no setting. **Frontend `stquick-42824502-20261221`** (11:55:09 UTC) = `stmanage-6e299108-20261221` source + the src diff `1c7d1a51 42824502`; the rebuild matched all 197 staged files of stmanage first. Later backend releases (`storeread-d4beca2c` and on) are built on it.
