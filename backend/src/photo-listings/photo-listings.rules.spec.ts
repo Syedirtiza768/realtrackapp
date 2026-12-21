@@ -12,6 +12,7 @@ import {
   readinessGaps,
   samePart,
   shippingProfileFor,
+  titleNames,
   votedCategory,
   type MarketListing,
   type PhotoItem,
@@ -70,6 +71,16 @@ describe('samePart', () => {
     ['', '8K0864376'],
     ['1234', '12345'],
   ])('%s is not %s', (a, b) => expect(samePart(a, b)).toBe(false));
+});
+
+describe('titleNames', () => {
+  const title =
+    'BMW Rear Left Push Rod Axle Suspension 33326766053 E88 OEM Used';
+  it('finds a number the title kept', () => {
+    expect(titleNames(title, [null, '33 32 6 766 053'])).toBe(true);
+    expect(titleNames(title, ['33326766054', 'E88', ''])).toBe(false);
+    expect(titleNames(null, ['33326766053'])).toBe(false);
+  });
 });
 
 describe('photo listing rules', () => {

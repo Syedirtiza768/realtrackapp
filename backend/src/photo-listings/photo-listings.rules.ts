@@ -88,6 +88,21 @@ export function anySamePart(
   return a.some((x) => b.some((y) => samePart(x, y)));
 }
 
+/**
+ * One of the numbers stands in the title. Spreadsheets turned some stored
+ * numbers into 3332680000000 while the title kept 33326766053.
+ */
+export function titleNames(
+  title: string | null | undefined,
+  numbers: Array<string | null | undefined>,
+): boolean {
+  const text = partKey(title);
+  return numbers.some((number) => {
+    const key = partKey(number);
+    return key.length >= 7 && text.includes(key);
+  });
+}
+
 export function cleanSku(raw: string | null | undefined): string | null {
   const sku = (raw ?? '').toUpperCase().replace(/\s+/g, '');
   return /^[A-Z]{2,5}\d{0,2}-\d{2,6}$/.test(sku) ? sku : null;
