@@ -1,6 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — current backend and frontend
+## Store workspace, release A (2026-12-21 11:39 UTC, PR #149, main `6e299108`) — current backend and frontend
+
+**Backend `stmanage-6e299108-20261221`** (switched 11:38:05 UTC, healthy 11:38:40) = `stenrich-bcddbd8b-20261221` image + 52 files (24 new).
+- **Overlay check:** all 24 changed live files equalled a build of the parent `691d36f2`. 2,524 → 2,548 dist files.
+- **PR #127's "date added" filter is now live too**, because the new page uses it: `pim.dto` from main and the live `pim.service.js` with only that filter added. Main's `pim.service` can't be used as it is: it reads `item_locations`, which production doesn't have.
+- **Migrations first:** `1794900000000` (4 tables, 1 column) and `1794900000001`, with the staged image at 11:34 UTC. The index `idx_epl_store_workspace` (340 MB) was built by hand before that in 90 s, so the migration only set the table's cleanup threshold. The previous backend works with all of it, so `rollback.sh` needs no database step.
+- **VACUUM on this server needs `PARALLEL 0`**: the container's shared memory is too small for parallel workers ("could not resize shared memory segment").
+- **Config:** only the image line changes. `switch-when-free.sh` waited for the Google Drive copy.
+
+**Frontend `stmanage-6e299108-20261221`** (11:39:04 UTC) = whole dist from the live source (the rebuild matched every live file byte for byte) + the src diff `691d36f2 6e299108`. 197 assets.
+
+**Checked on production:** the page's own services, run as an administrator: 11 connected stores and 4 hidden, list, not live yet, facets, live listings, policies; 0.1 to 3 s each, one filter combination 7.6 s on first use. No errors after the switch.
+
+**Not checked:** the pages while signed in, and any change on real eBay.
+
+**Still on main but not live:** PR #58, item locations, PR #152 and PR #153 (their releases follow this one).
+
+**Release dir:** `/home/ubuntu/realtrackapp-stmanage-6e299108-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stenrich-bcddbd8b-20261221`).
+
+## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — superseded by stmanage-6e299108
 
 **Backend `stenrich-bcddbd8b-20261221`** (switched 10:48:05 UTC, healthy 10:48:40) = `photoveh-6ccd6c27-20261221` image + 25 files (9 new): `store-lists/`, `listing-builder.service`, `listing-store-override.entity`, migration `1794800000000`.
 - **Overlay check:** all 16 changed live files equal a build of the parent `f3ca52d8`; only source-map paths differ. 2,515 → 2,524 dist files.

@@ -9,7 +9,7 @@
 
 - Unpublished listings from older imports that turn up in a photo folder and have no vehicles get them by the same rule: vehicle list first, then Claude. Only the vehicles are written; title, price, description and photos stay as they are, and nothing on eBay is touched.
 
-## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (not released)
+## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (released 2026-12-21, PR #149, main `6e299108`; backend and frontend `stmanage-6e299108-20261221`)
 
 - **Connected stores only** on Store lists; stores with an expired eBay login are named below with a link to reconnect. Each card shows all active eBay listings beside those from our catalogue.
 - **Photos:** thumbnails now load through the app's image proxy (`stockUi.Thumb`). The page opened private S3 links directly, which answer 403. This also fixes Warehouse and My Store thumbnails.
@@ -19,8 +19,8 @@
 - **Photo templates per store:** upload a sample, choose which photos carry it, and add closing photos to every listing. Applied in `EbayPublishService.publishToStore`, so to every publish to that store. Stores without a template publish exactly as before.
 - **API change:** the `source` filter of `GET /api/store-lists/:storeId/items` is now PIM's stock source; the old meaning is `addedAs`.
 - **Database:** migrations `1794900000000` (4 tables, 1 column) and `1794900000001` (covering index on `ebay_published_listings`, more frequent cleanup of that table).
-- **Speed:** with 240,000 listings in one store, every query of "Live on eBay" took under 0.3 s locally; without the index the same questions took 19 to 25+ s on production.
-- **Not proven yet:** speed on production's disk; any real eBay change. See `docs/product/store-workspace.md`.
+- **Speed on production, BLACKLINE's 240,854 listings:** count 19 s → 0.4 s, title search 25+ s → 1.7 s, newest first 25+ s → 0.4 s.
+- **Not proven yet:** any change on real eBay. See `docs/product/store-workspace.md`.
 
 ## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 

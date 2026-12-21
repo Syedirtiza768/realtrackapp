@@ -169,7 +169,7 @@ Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListings
 - Release 3 (migration `1794800000000`): `store_list_imports` (one import: store, file, status preview|applied|undone, who and when) and `store_list_import_rows` (one part: status ok|conflict|unchanged|refused, messages, before and after, new values, `previous` for the undo, outcome). `listing_store_overrides` gained `aspect_overrides` (jsonb, item specifics by name) and `condition_note_override`; publishing auto parts reads both.
 Rules: [docs/product/store-lists.md](../product/store-lists.md).
 
-Store workspace (2026-12-21, not released): `store_photo_templates`, `store_photo_settings` (default template, closing photos), `store_photo_originals` (gallery before a template), `store_live_changes` (each change sent to a live listing, with the old values; one open per listing), `store_list_items.photo_template`, and index `idx_epl_store_workspace` on `ebay_published_listings`.
+Store workspace (live since 2026-12-21 11:39 UTC): `store_photo_templates`, `store_photo_settings` (default template, closing photos), `store_photo_originals` (gallery before a template), `store_live_changes` (each change sent to a live listing, with the old values; one open per listing), `store_list_items.photo_template`, and index `idx_epl_store_workspace` on `ebay_published_listings`.
 
 ## Virtual store tables (2026-12-15)
 

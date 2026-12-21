@@ -1,6 +1,6 @@
 # Store workspace: run an eBay store without Seller Hub
 
-**Status (2026-12-21):** release A (listings and photo templates) is built on branch `feat/store-lists-manage`, not deployed and not tried on a real eBay listing. Releases B to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
+**Status (2026-12-21):** release A (listings and photo templates) is live since 11:39 UTC (PR #149, `stmanage-6e299108-20261221`), not yet tried on a real eBay listing. Releases B to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
 
 ## The request (owner, 2026-12-21)
 
@@ -110,7 +110,7 @@ Reading needs `pim.claim` and view access to the store. Changing needs `pim.clai
 - `idx_epl_store_workspace` on `ebay_published_listings`, and cleanup of that table after about 35,000 changed rows instead of 350,000 (migration `1794900000001`, built concurrently). Before it, on production: counting BLACKLINE's active listings took 19 s, and a title search or "newest first" passed 25 s.
 - Pictures with a template are stored once per photo and template version under `store-photo-renders/`.
 
-## Before going live
+## Still to do for release A
 
-1. Run the two migrations. The index build reads a 4 GB table; run it when no PIM analysis is running, then `VACUUM ebay_published_listings`, and time "Live on eBay" for BLACKLINE. In a local test with 240,000 listings every query took under 0.3 s (TESTING.md), but that data was in memory.
-2. Try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
+1. Try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
+2. **"Live on eBay" is only as fresh as the last full read.** The weekly read of 2026-12-20 failed or never finished for BLACKLINE (last good read 12-10), GMCadi and VW & RR (12-13), Primemotive (10-25) and Artistic Haul. The page shows each store's date. "Read from eBay" on chosen listings is always current.
