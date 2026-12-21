@@ -428,6 +428,53 @@ export class ImageDriveService {
     }
   }
 
+  /**
+   * Store one photo in a folder: S3 object, Image Drive row, then the
+   * thumbnail job. The folder upload endpoint and the Google Drive sync both use
+   * this, so a synced photo is handled exactly like an uploaded one.
+   */
+  async storeFolderFile(
+    folder: Pick<DriveFolderEntry, 'id' | 's3Prefix'>,
+    assetPath: string,
+    buffer: Buffer,
+    mimeType: string,
+    variantPriority?: number,
+  ): Promise<AddFileResult> {
+    const s3Key = `${folder.s3Prefix}${assetPath}`;
+    await this.storageService.putObject(s3Key, buffer, mimeType);
+    const result = await this.addFileIfMissing(folder.id, {
+      filename: assetPath,
+      s3Key,
+      cdnUrl: this.storageService.getCdnUrl(s3Key),
+      mimeType,
+      fileSizeBytes: buffer.length,
+    });
+    if (result.created) {
+      void this.storageService.queueDriveVariantGeneration(
+        result.entry.id,
+        s3Key,
+        variantPriority,
+      );
+    }
+    return result;
+  }
+
+  /** Rows for one S3 key in a folder, deleted ones included. */
+  async findAssetsByKey(
+    folderId: string,
+    s3Key: string,
+  ): Promise<Array<{ id: string; size: number; deleted: boolean }>> {
+    const rows = await this.assetRepo.find({
+      where: { folderId, s3Key },
+      withDeleted: true,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      size: Number(row.fileSizeBytes),
+      deleted: row.deletedAt !== null,
+    }));
+  }
+
   async updateFileVariants(
     assetId: string,
     variants: {

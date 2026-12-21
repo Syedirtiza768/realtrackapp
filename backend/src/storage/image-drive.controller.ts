@@ -305,30 +305,14 @@ export class ImageDriveController {
 
       if (!resolved.partNumber) unassigned++;
 
-      const mimeType = file.mimetype || 'image/jpeg';
-      const s3Key = `${folder.s3Prefix}${resolved.assetPath}`;
-      await this.storageService.putObject(s3Key, file.buffer, mimeType);
-      const cdnUrl = this.storageService.getCdnUrl(s3Key);
-      const result = await this.imageDriveService.addFileIfMissing(folder.id, {
-        filename: resolved.assetPath,
-        s3Key,
-        cdnUrl,
-        mimeType,
-        fileSizeBytes: file.size,
-      });
-
-      if (result.created) {
-        uploaded++;
-        this.storageService
-          .queueDriveVariantGeneration(result.entry.id, s3Key)
-          .catch((err) =>
-            this.storageService['logger']?.warn?.(
-              `Folder-upload variant queue failed for ${s3Key}: ${err}`,
-            ),
-          );
-      } else {
-        skipped++;
-      }
+      const result = await this.imageDriveService.storeFolderFile(
+        folder,
+        resolved.assetPath,
+        file.buffer,
+        file.mimetype || 'image/jpeg',
+      );
+      if (result.created) uploaded++;
+      else skipped++;
 
       const summary = folderSummary.get(folderKey) || {
         folderName: folder.name,

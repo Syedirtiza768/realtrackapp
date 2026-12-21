@@ -43,6 +43,7 @@ import {
   toImageDriveFolderFiles,
   type ImageDriveFolderFile,
 } from '../../lib/imageDriveUpload';
+import GoogleDriveSyncBar from './GoogleDriveSyncBar';
 import OptimizedImage from '../ui/OptimizedImage';
 import ImageZoom from '../ui/ImageZoom';
 import { toProxyUrl } from '../../lib/imageUrl';
@@ -250,6 +251,8 @@ export default function ImageDrivePage() {
           </button>
         </div>
       </div>
+
+      <GoogleDriveSyncBar />
 
       {/* Breadcrumbs + view toggle */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-2 dark:border-slate-700 dark:bg-slate-800">
