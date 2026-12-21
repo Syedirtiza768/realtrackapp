@@ -4,8 +4,8 @@
 
 - **Pace:** the PC worker keeps up to eight folders going instead of two in lockstep: about 600 an hour instead of about 100.
 - **Shared Claude plan:** it pauses at 85% of the 5-hour or 90% of the weekly plan limit until the limit is renewed, so the owner's own Claude work goes on. Below 1.2 GB of free memory it starts nothing new.
-- **eBay searches:** 3,500 a day for this feature instead of 1,400, which would have lasted two hours at this pace.
-- **Vehicle list:** new index `idx_ebay_mvl_entries_names` (migration `1794700000000`). Every vehicle check in the app compared names without regard to case and read the whole list each time (380,000 rows for the US, about half a second on three processes).
+- **eBay searches (server part, staged 2026-12-21, not live yet):** 3,500 a day for this feature instead of 1,400, which would have lasted two hours at this pace.
+- **Vehicle list:** new index `idx_ebay_mvl_entries_names` (migration `1794700000000`; on prod since 08:58 UTC, a check went from 547 ms to 4 ms). Every vehicle check in the app compared names without regard to case and read the whole list each time (380,000 rows for the US, about half a second on three processes).
 
 ## 2026-12-21 — Store lists release 2: each store's own prices, and publishing from the list (released 2026-12-21, PR #131, main `423270fd`; backend and frontend `stprice-a027fedc-20261221`)
 
