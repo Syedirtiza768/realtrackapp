@@ -208,7 +208,7 @@ Assistants use these routes through the MCP connector (release 5, [MCP_SERVER.md
 
 Store workspace (live since 2026-12-21 11:39 UTC): `GET :storeId/facets`, `GET :storeId/live`, `GET :storeId/live/:itemId`, `GET|POST :storeId/live/changes`, `POST :storeId/live/refresh`, `GET :storeId/policies`, `GET|POST :storeId/photo-templates`, `PUT|DELETE :storeId/photo-templates/:id`, `POST :storeId/photo-templates/upload`, `POST :storeId/photo-templates/preview`, `PUT :storeId/photo-templates/settings`, `PUT :storeId/items/photo-template`. Details: [store-workspace.md](../product/store-workspace.md).
 
-Orders and returns (not released): `GET :storeId/orders`, `GET :storeId/orders/:id`, `POST :storeId/orders/:id/ship|cancel|refund`, `GET :storeId/returns`, `GET|POST :storeId/returns/:kind/:id`, `GET :storeId/returns/return/:id/photos`. `GET stores` also returns `toSend`. Permissions: [store-workspace.md](../product/store-workspace.md#release-b-orders-and-returns).
+Orders and returns (live since 2026-12-21 13:32 UTC): `GET :storeId/orders`, `GET :storeId/orders/:id`, `POST :storeId/orders/:id/ship|cancel|refund`, `GET :storeId/returns`, `GET|POST :storeId/returns/:kind/:id`, `GET :storeId/returns/return/:id/photos`. `GET stores` also returns `toSend`. Permissions: [store-workspace.md](../product/store-workspace.md#release-b-orders-and-returns).
 
 ## Virtual stores (2026-12-15; superseded by store lists)
 

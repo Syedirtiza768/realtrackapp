@@ -1,6 +1,21 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM by Google Drive date, photos in folders with a space (2026-12-21, PR #162, main `c8c13b60`) — current backend and frontend
+## Store workspace, release B: orders and returns (2026-12-21 13:32 UTC, PR #165) — current backend and frontend
+
+**Backend `stborders-8ce2485a-20261221`** (healthy 13:32:44 UTC) = `drivedate-c8c13b60-20261221` image + 51 files (24 new): `store-lists/` (orders, returns, action log), `orders/`, `channels/ebay/` (Post-Order API, refunds, `ebay-published-copy.service`, publish service), migration `1795200000000`.
+- **Built from commit `8ce2485a`, not from main:** that commit is PR #165 on top of the live `c8c13b60`. Main also had PRs #166 and #167, whose release (`samepart-001630af`) was staged and waiting for the owner. **They are not live.** To release them, build again from main: `store-lists.service.js` holds changes of both.
+- **Overlay check:** every live file it replaces equalled a build of `c8c13b60`; 2,572 → 2,596 dist files. Isolated boot healthy, new routes answer 401 without a login.
+- **Migration first** (13:32:02), the only one pending. The previous backend works with it, so `rollback.sh` needs no database step.
+
+**Frontend `stborders-8ce2485a-20261221`** (13:32:49 UTC) = live source + the src diff `c8c13b60 8ce2485a`. The rebuild of the live source matched all 205 live files first. 199 assets.
+
+**Checked on production:** orders and returns of all 11 connected stores (0.3 to 1.7 s each), details of 6 real orders, no errors. The first visit corrected orders that had been sent on eBay in the meantime.
+
+**Not checked:** the pages while signed in, and any shipment, cancellation, refund or answer on real eBay. A publish that adds its listing to Omni's copy at once was tested locally, not on a real publish.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stborders-8ce2485a-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `drivedate-c8c13b60-20261221`).
+
+## PIM by Google Drive date, photos in folders with a space (2026-12-21, PR #162, main `c8c13b60`) — superseded
 
 `drivedate-c8c13b60-20261221`, built on `stdesign-2b6b4de8-20261221`: backend healthy 12:42:21 UTC, frontend 12:42:25 UTC.
 
@@ -11,7 +26,7 @@
 - **Checked live:** `P_N 188237` photos answer 200 (were 404); 19 December gives 164 PIM products; no errors in the log.
 - **Rollback:** `rollback-frontend.sh`, `rollback.sh` → `stdesign`; the column can stay.
 
-## Store lists, release 4: listing designs (2026-12-21 12:16 UTC, PR #158, main `2b6b4de8`) — current backend and frontend
+## Store lists, release 4: listing designs (2026-12-21 12:16 UTC, PR #158, main `2b6b4de8`) — superseded
 
 **Backend `stdesign-2b6b4de8-20261221`** (switched 12:15:17 UTC, healthy 12:15:53) = `photoword-d9aa7134-20261221` image + 33 files (12 new): `channels/ebay/` (publish service, `store-design*`), `channels.module`, the SellerPundit adapter, `store-lists/`, migration `1795000000000`.
 - **Overlay check:** every changed live file equals a build of the parent `d9aa7134`; only source-map paths differ. 2,554 → 2,566 dist files.

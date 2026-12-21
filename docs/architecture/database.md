@@ -172,7 +172,7 @@ Rules: [docs/product/store-lists.md](../product/store-lists.md).
 
 Store workspace (live since 2026-12-21 11:39 UTC): `store_photo_templates`, `store_photo_settings` (default template, closing photos), `store_photo_originals` (gallery before a template), `store_live_changes` (each change sent to a live listing, with the old values; one open per listing), `store_list_items.photo_template`, and index `idx_epl_store_workspace` on `ebay_published_listings`.
 
-Store workspace, orders and returns (migration `1795200000000`, not released): `store_order_actions` (each shipment, cancellation, refund and answer sent from the store page; `status` running, done, failed or unknown; one running per store and subject) and `orders.ship_by` (the date eBay wants the parcel sent).
+Store workspace, orders and returns (migration `1795200000000`, live since 2026-12-21 13:32 UTC): `store_order_actions` (each shipment, cancellation, refund and answer sent from the store page; `status` running, done, failed or unknown; one running per store and subject) and `orders.ship_by` (the date eBay wants the parcel sent).
 
 ## Virtual store tables (2026-12-15)
 
