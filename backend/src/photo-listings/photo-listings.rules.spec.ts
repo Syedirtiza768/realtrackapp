@@ -7,6 +7,7 @@ import {
   fitmentRows,
   HOUSE_PRICE,
   marketCategory,
+  plainModel,
   readinessGaps,
   samePart,
   shippingProfileFor,
@@ -125,6 +126,19 @@ describe('photo listing rules', () => {
       '2019',
     ]);
   });
+
+  it.each([
+    ['New Beetle', 'Beetle'],
+    ['A4 B8 Avant', 'A4'],
+    ['XF (X250)', 'XF'],
+    ['Golf Mk6', 'Golf'],
+    ['X5 E70', 'X5'],
+    ['Range Rover Sport', null],
+    ['Q50', null],
+    ['C300', null],
+  ])('eBay’s plain name for %s is %s', (model, plain) =>
+    expect(plainModel(model)).toBe(plain),
+  );
 
   it('escapes what came from photos and notes', () => {
     const html = buildDescriptionHtml(

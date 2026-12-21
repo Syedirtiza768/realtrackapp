@@ -228,6 +228,25 @@ export function fitmentRows(
   return [...rows.values()];
 }
 
+/**
+ * The model without words eBay's vehicle list leaves out: "New Beetle" is
+ * "Beetle", "A4 B8 Avant" is "A4", "CLA-Class" stays unknown. Null when
+ * nothing can be dropped. Only qualifiers go; it never becomes another model.
+ */
+export function plainModel(model: string): string | null {
+  const plain = model
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(
+      /\b(new|all[- ]new|sedan|saloon|coupe|convertible|cabriolet|cabrio|wagon|estate|avant|touring|variant|sportback|hatchback|hatch|suv|facelift|lci|lwb|swb|mk ?\d+|mk ?[ivx]+|gen ?\d+|[a-z]\d{2,3}|b[5-9]|c[4-8]|d[2-5]|8[a-z])\b/gi,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  // A chassis code pattern must not eat a real model ("Q50", "A4", "C300").
+  const changed = plain.toLowerCase() !== model.trim().toLowerCase();
+  return changed && plain.length >= 2 ? plain : null;
+}
+
 /** Why an item cannot become a listing by itself; empty when it can. */
 export function blockingReasons(item: PhotoItem): string[] {
   const reasons: string[] = [];
