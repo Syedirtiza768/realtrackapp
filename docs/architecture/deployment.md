@@ -1,5 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Listings from photos: vehicles for listings without any (2026-12-21, PR #145, main `d6096b83`) — staged
+
+- **Backend `photoveh-6ccd6c27-20261221`** = `photopace-cb5410e2-20261221` + 12 files (`photo-listings/` only). No migration, only the image line changes, all settings present. Switch with `switch-when-free.sh` (copy it from the photopace release dir): it waits for PIM analyses and the Google Drive copy.
+- **PC worker** installed 2026-12-21; it uses the new step as soon as the server has it (a 404 means "not yet").
+- **Changes existing listings:** those of this feature without vehicles and those from before "vehicle list first" (208 at 09:52 UTC) get vehicles and a title that names them. State before: `outputs/photo-listings-20261221/before-vehicles.jsonl` on the owner's PC.
+- **Rehearsed** on a local copy of the 844 listings with real Claude runs: every listing went through once, published ones and other sources untouched.
+
 ## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — current backend
 
 - **PC worker** updated 08:34 UTC (eight folders at a time, pauses for the Claude plan's limits). No server change.

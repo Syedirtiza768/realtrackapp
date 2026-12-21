@@ -376,7 +376,13 @@ let askVehiclesAt = 0;
 async function nextVehicleTask() {
   if (!vehicleTasks.length && Date.now() >= askVehiclesAt) {
     askVehiclesAt = Date.now() + VEHICLES_AGAIN_MS;
-    const { tasks, settled, more } = await api('vehicles/claim', { limit: config.parallel });
+    const { tasks, settled, more } = await api('vehicles/claim', {
+      limit: config.parallel,
+    }).catch((err) => {
+      // A server from before this step existed: folders go on as usual.
+      if (err.status === 404) return { tasks: [], settled: 0, more: false };
+      throw err;
+    });
     if (settled) log(`${settled} listings got vehicles from eBay's vehicle list`);
     vehicleTasks.push(...tasks);
     if (more) askVehiclesAt = 0;
