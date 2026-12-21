@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-21 — Store workspace, release A: manage a store's eBay listings and photo templates (not released)
+
+- **Connected stores only** on Store lists; stores with an expired eBay login are named below with a link to reconnect. Each card shows all active eBay listings beside those from our catalogue.
+- **Photos:** thumbnails now load through the app's image proxy (`stockUi.Thumb`). The page opened private S3 links directly, which answer 403. This also fixes Warehouse and My Store thumbnails.
+- **Not live yet:** every catalogue part without an active listing in the store, with publish from there.
+- **Live on eBay:** every listing in the store, also those not in our catalogue, with edit, price, quantity, policies, photo template, end and relist. Each change is queued, read back from eBay and logged with the old values (`store_live_changes`).
+- **Filters** of Catalog and PIM on both part views, kept in the page address.
+- **Photo templates per store:** upload a sample, choose which photos carry it, and add closing photos to every listing. Applied in `EbayPublishService.publishToStore`, so to every publish to that store. Stores without a template publish exactly as before.
+- **API change:** the `source` filter of `GET /api/store-lists/:storeId/items` is now PIM's stock source; the old meaning is `addedAs`.
+- **Database:** migrations `1794900000000` (4 tables, 1 column) and `1794900000001` (covering index on `ebay_published_listings`, more frequent cleanup of that table).
+- **Speed:** with 240,000 listings in one store, every query of "Live on eBay" took under 0.3 s locally; without the index the same questions took 19 to 25+ s on production.
+- **Not proven yet:** speed on production's disk; any real eBay change. See `docs/product/store-workspace.md`.
+
 ## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 
 - **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.

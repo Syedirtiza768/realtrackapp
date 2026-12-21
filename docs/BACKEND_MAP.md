@@ -589,6 +589,8 @@ Applied in order in `app.module.ts`:
 
 `backend/src/store-lists/`: controller `/api/store-lists`; `StoreListsService` lists, adds and removes parts, copies eBay's state onto items (`refreshLive`) and brings in live parts (`syncStore`, cron `store-lists-sync` 04:25 UTC under the scheduler leader lock). It reuses `PimService.filteredProducts` for "add everything that matches". Release 2: `StoreListPricesService` (prices, rule, sending prices; queue `store-list-prices` with `StoreListPricesProcessor`), `StoreListPublishService` (check and publish through `EbayMultiStoreListingService`), `StorePriceRuleService` in `integrations/ebay/services/` (read by `ListingBuilderService`), and the pure `listings/utils/store-price.ts`. Release 3: `StoreListEnrichService` (export, import preview, save, undo) with the pure `store-list-enrich.util.ts` (version codes, reading cells, vehicles); it only reads eBay's taxonomy. Team stores are in `backend/src/teams/`; access is resolved by `effectiveStoreLevels` in `channels/store-access.service.ts`.
 
+Store workspace (2026-12-21, not released): `StoreLiveService` (live listings, change queue `store-live-changes`), `StoreLiveEbayService` (one change on eBay, Trading or Inventory, with read-back), `StorePhotoTemplatesService` (managing templates). `StorePhotosService` and `store-photo-render.util.ts` in `backend/src/channels/ebay/` put the template on photos and are called by `EbayPublishService.publishToStore`.
+
 ## Virtual stores module (2026-12-15)
 
 `backend/src/virtual-stores/`:

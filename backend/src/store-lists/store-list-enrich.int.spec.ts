@@ -9,6 +9,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { UserOrganizationService } from '../auth/user-organization.service.js';
 import { Store } from '../channels/entities/store.entity.js';
 import { UserStoreAssignment } from '../channels/entities/user-store-assignment.entity.js';
+import { PimService } from '../catalog-import/pim/pim.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { StorePriceRuleService } from '../integrations/ebay/services/store-price-rule.service.js';
@@ -175,21 +176,23 @@ suite('Store list export and import with PostgreSQL', () => {
     );
 
     const config = new ConfigService({});
+    const automotive = new AutomotiveAccessScopeService(
+      new UserOrganizationService(
+        db.getRepository(Organization),
+        db.getRepository(OrganizationMember),
+        db.getRepository(User),
+      ),
+      config,
+    );
+    const access = new StoreAccessService(
+      db.getRepository(UserStoreAssignment),
+      db.getRepository(Store),
+    );
     lists = new StoreListsService(
       db,
-      new AutomotiveAccessScopeService(
-        new UserOrganizationService(
-          db.getRepository(Organization),
-          db.getRepository(OrganizationMember),
-          db.getRepository(User),
-        ),
-        config,
-      ),
-      new StoreAccessService(
-        db.getRepository(UserStoreAssignment),
-        db.getRepository(Store),
-      ),
-      null as never,
+      automotive,
+      access,
+      new PimService(db, automotive, null as never, null as never, access),
       null as never,
       config,
       new EbayMarketplaceConfigService(),
@@ -287,6 +290,14 @@ suite('Store list export and import with PostgreSQL', () => {
     expect(some.rows.map((r) => r.sku)).toEqual([sku.two]);
     const none = await enrich.export(user, id.us, { ...scope, stage: 'live' });
     expect(none).toMatchObject({ total: 0, rows: [] });
+    // Every other page filter counts too, so the file holds what the page shows.
+    const toyota = await enrich.export(user, id.us, {
+      ...scope,
+      brand: 'toyota',
+      maxPrice: 70,
+    });
+    expect(toyota.total).toBe(1);
+    expect(toyota.rows).toHaveLength(1);
   });
 
   it('saves nothing until confirmed, then changes this store only', async () => {

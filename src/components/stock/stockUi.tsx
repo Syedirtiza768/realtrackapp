@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { toProxyUrl } from '../../lib/imageUrl';
 import { stockError } from '../../lib/stockApi';
 
 export const field =
@@ -84,7 +85,7 @@ export function Drawer({ title, subtitle, onClose, children, wide }: { title: Re
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+    <div className="!m-0 fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
       <div ref={ref} tabIndex={-1} className={`relative flex h-[100dvh] w-full flex-col bg-slate-50 shadow-xl outline-none dark:bg-slate-950 ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
@@ -163,9 +164,11 @@ export const fmtMoney = (value: string | number | null | undefined, currency = '
   value == null || value === '' ? '—' : new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(value));
 export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
+/** Our photos are private on S3, so they are read through the app's image proxy. */
 export function Thumb({ src, alt }: { src: string | null | undefined; alt: string }) {
-  return src ? (
-    <img src={src} alt={alt} loading="lazy" className="h-10 w-10 shrink-0 rounded-md border border-slate-200 object-cover dark:border-slate-700" />
+  const [failed, setFailed] = useState<string | null>(null);
+  return src && failed !== src ? (
+    <img src={toProxyUrl(src)} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(src)} className="h-10 w-10 shrink-0 rounded-md border border-slate-200 object-cover dark:border-slate-700" />
   ) : (
     <div className="h-10 w-10 shrink-0 rounded-md border border-dashed border-slate-300 dark:border-slate-700" aria-hidden />
   );

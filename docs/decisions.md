@@ -30,6 +30,13 @@ needs that level of ceremony.
   - The sticker's SKU, not the folder's part number, names the listing: 1,142 part numbers in the catalogue belong to several SKUs, and one folder can hold two items.
   - Spot checks found live SKUs whose catalogue part differs from the part on the shelf (BU1-17425, BU1-17673). Which one is right needs a person, so nothing is overwritten.
   - The market may raise the house price but not lower it: used parts sell for less in the US, and ours ship worldwide from Dubai for free.
+## 2026-12-21 — Photo templates are applied at publish, and the plain gallery is kept
+
+- **Where:** in `EbayPublishService.publishToStore`, the one step every publish passes, not in the store page. Otherwise a part published from the Catalog would miss the store's design.
+- **Never twice:** a listing's photos on eBay already carry the design, so applying it again would frame a framed photo. The gallery from before is kept in `store_photo_originals`, and every later change starts from it.
+- **Live listings page reads the synced copy**, filtered only on columns in one covering index. On production, reading full rows took 19 to 25+ seconds for the largest store.
+- **Offers:** a change that needs `PUT /offer` is refused when the offer's stored price differs from the live one, because it would move the price (R36).
+
 ## 2026-12-21 — Store lists reserve nothing; a team's stores give real store access
 
 - **What:** a store list is a set of parts per eBay store. The same part can be in many lists (owner's decision). `team_stores` rows count as `operate` access in `StoreAccessService`, so they apply to publishing, listings, orders and dashboards too.

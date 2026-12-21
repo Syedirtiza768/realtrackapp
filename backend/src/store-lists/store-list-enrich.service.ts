@@ -391,8 +391,9 @@ export class StoreListEnrichService {
     const chosen = dto.catalogProductIds
       ? { ids: dto.catalogProductIds, total: dto.catalogProductIds.length }
       : await this.lists.matching(
-          storeId,
-          { stage: dto.stage, q: dto.q },
+          user,
+          store,
+          dto,
           EXPORT_PAGE,
           dto.offset ?? 0,
         );

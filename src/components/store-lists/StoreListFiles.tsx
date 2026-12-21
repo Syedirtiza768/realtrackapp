@@ -3,7 +3,7 @@ import { Copy, Download, Undo2, Upload } from 'lucide-react';
 import { Badge, Drawer, Empty, Notice, PrimaryButton, btn, card, field, fmtDate, useAction, useLoad } from '../stock/stockUi';
 import {
   FIELD_LABEL, marketplace, storeListApi,
-  type ExportRow, type ImportCheckedRow, type ImportStatus, type ImportSummary, type StoreListItem, type StoreListStage, type StoreListStore,
+  type ExportRow, type ImportCheckedRow, type ImportStatus, type ImportSummary, type StoreListItem, type StoreListStore,
 } from './storeListApi';
 import { batches, buildCsv, buildExcel, instructions, readFile } from './enrichFile';
 
@@ -27,7 +27,8 @@ type ExportProps = {
   org: string;
   store: StoreListStore;
   items: StoreListItem[];
-  filter: { stage?: StoreListStage; q?: string };
+  /** The page's filters, as they are in its address. */
+  filter: Record<string, string>;
   total: number;
   onClose: () => void;
 };
@@ -51,7 +52,7 @@ export function ExportPanel({ org, store, items, filter, total, onClose }: Expor
         }
       } else {
         for (let offset = start; offset < start + count; offset += PAGE) {
-          rows.push(...(await storeListApi.exportParts(org, store.storeId, { ...filter, offset })).rows);
+          rows.push(...(await storeListApi.exportParts(org, store.storeId, { filter, offset })).rows);
           setRead(rows.length);
         }
       }
@@ -71,7 +72,7 @@ export function ExportPanel({ org, store, items, filter, total, onClose }: Expor
     }
   }
 
-  const filtered = !!(filter.stage || filter.q);
+  const filtered = Object.keys(filter).some((k) => k !== 'sort');
   return (
     <Drawer title="Export for enrichment" subtitle={`${store.storeName} · ${marketplace(store.marketplaceId).label}`} onClose={onClose}>
       <div className="space-y-5">

@@ -247,12 +247,10 @@ suite('Store lists with PostgreSQL', () => {
     ]);
   });
 
-  it('shows managers every auto parts store, flags lost eBay logins, and keeps other verticals out', async () => {
-    const all = (await lists.stores(boss, org)).stores;
-    expect(all.map((s) => [s.storeName, s.connected])).toEqual([
-      ['AU store', false],
-      ['US store', true],
-    ]);
+  it('shows managers every connected auto parts store, names those with a lost eBay login, and keeps other verticals out', async () => {
+    const { stores: all, disconnected } = await lists.stores(boss, org);
+    expect(all.map((s) => s.storeName)).toEqual(['US store']);
+    expect(disconnected.map((s) => s.storeName)).toEqual(['AU store']);
     await expect(
       lists.add(boss, ids.fashion, { ...scope, catalogProductIds: [ids.p1] }),
     ).rejects.toThrow('Store was not found');
@@ -393,7 +391,7 @@ suite('Store lists with PostgreSQL', () => {
     expect(await lists.syncStore(ids.us)).toEqual({ added: 2, changed: 2 });
     const { items } = await lists.items(alice, ids.us, {
       ...scope,
-      source: 'existing',
+      addedAs: 'existing',
     });
     expect(items).toHaveLength(2);
     expect(items.every((i) => (i as { stage?: string }).stage === 'live')).toBe(

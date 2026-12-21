@@ -9,6 +9,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { UserOrganizationService } from '../auth/user-organization.service.js';
 import { Store } from '../channels/entities/store.entity.js';
 import { UserStoreAssignment } from '../channels/entities/user-store-assignment.entity.js';
+import { PimService } from '../catalog-import/pim/pim.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { StorePriceRuleService } from '../integrations/ebay/services/store-price-rule.service.js';
@@ -155,7 +156,7 @@ suite('Store list prices and publishing with PostgreSQL', () => {
       db,
       automotive,
       access,
-      null as never,
+      new PimService(db, automotive, null as never, null as never, access),
       null as never,
       config,
       new EbayMarketplaceConfigService(),

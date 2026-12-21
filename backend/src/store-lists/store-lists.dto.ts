@@ -8,9 +8,11 @@ import {
   IsInt,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -31,6 +33,8 @@ export const STORE_LIST_STAGES = [
   'failed',
   'ended',
   'sold_out',
+  // Only in the "not live yet" view: the part is not in the store's list.
+  'not_added',
 ] as const;
 export type StoreListStage = (typeof STORE_LIST_STAGES)[number];
 
@@ -46,25 +50,427 @@ export class StoreListProductsQueryDto extends StoreListScopeDto {
   ids!: string;
 }
 
-export class StoreListItemsQueryDto extends StoreListScopeDto {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The PIM page's filters (PimCatalogQueryDto) plus the Catalog's and the
+ * store's own. `view`: `list` = the store's list; `not_live` = every auto part
+ * that is not live in this store, in the list or not.
+ */
+export class StoreListItemsQueryDto extends PimCatalogQueryDto {
+  @IsOptional()
+  @IsIn(['list', 'not_live'])
+  view?: 'list' | 'not_live';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sku?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  mpn?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  brand?: string;
+
+  /** Category name or eBay category number. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  partType?: string;
+
+  @IsOptional()
+  @IsIn(['new', 'used', 'refurbished', 'parts', 'none'])
+  condition?: 'new' | 'used' | 'refurbished' | 'parts' | 'none';
+
+  @IsOptional()
+  @IsIn(['in_stock', 'low_stock', 'out_of_stock'])
+  stock?: 'in_stock' | 'low_stock' | 'out_of_stock';
+
+  @IsOptional()
+  @IsIn(['yes', 'no', 'one'])
+  photos?: 'yes' | 'no' | 'one';
+
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  fitment?: 'yes' | 'no';
+
+  /** Live in another store / in no store at all. */
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  elsewhere?: 'yes' | 'no';
+
+  /** PIM's readiness for eBay (pim_products.ebay_status). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  ebayStatus?: string;
+
+  /** Live here at a price other than the store's own typed price. */
+  @IsOptional()
+  @IsIn(['yes'])
+  priceDiffers?: 'yes';
+
+  @IsOptional()
+  @IsIn([
+    'added',
+    'sku',
+    'title',
+    'price_asc',
+    'price_desc',
+    'stock_asc',
+    'stock_desc',
+    'oldest',
+  ])
+  sort?: StoreListSort;
+
   @IsOptional()
   @IsIn(STORE_LIST_STAGES)
   stage?: StoreListStage;
 
+  /** How the part got into the list (`source` is PIM's stock source). */
   @IsOptional()
   @IsIn(['picked', 'existing'])
-  source?: 'picked' | 'existing';
+  addedAs?: 'picked' | 'existing';
+}
+export type StoreListSort =
+  | 'added'
+  | 'sku'
+  | 'title'
+  | 'price_asc'
+  | 'price_desc'
+  | 'stock_asc'
+  | 'stock_desc'
+  | 'oldest';
 
+export class StoreListFacetsQueryDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsIn(['list', 'not_live'])
+  view?: 'list' | 'not_live';
+}
+
+/** Everything the store has on eBay, from the synced copy. */
+export class LiveListingsQueryDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsIn(['active', 'out_of_stock', 'ended'])
+  status?: 'active' | 'out_of_stock' | 'ended';
+
+  /** Title, SKU or exact eBay item number. */
   @IsOptional()
   @IsString()
   @MaxLength(120)
   q?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sku?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  brand?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  category?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @Min(0)
+  @Max(9999999999)
+  minPrice?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @Min(0)
+  @Max(9999999999)
+  maxPrice?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  minQuantity?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  maxQuantity?: number;
+
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  hasSales?: 'yes' | 'no';
+
+  /** Whether the SKU is an auto part in our catalogue. */
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  inCatalog?: 'yes' | 'no';
+
+  @IsOptional()
+  @Matches(DAY)
+  listedFrom?: string;
+
+  @IsOptional()
+  @Matches(DAY)
+  listedTo?: string;
+
+  @IsOptional()
+  @IsIn(['sku', 'newest', 'oldest', 'price_desc', 'price_asc', 'sold', 'title'])
+  sort?:
+    | 'sku'
+    | 'newest'
+    | 'oldest'
+    | 'price_desc'
+    | 'price_asc'
+    | 'sold'
+    | 'title';
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   offset?: number;
+}
+
+export const LIVE_CHANGE_ACTIONS = [
+  'edit',
+  'price',
+  'quantity',
+  'policies',
+  'photos',
+  'restore_photos',
+  'refresh',
+  'end',
+  'relist',
+] as const;
+export type LiveChangeAction = (typeof LIVE_CHANGE_ACTIONS)[number];
+/** Most listings one request may change (3 eBay calls each). */
+export const MAX_LIVE_CHANGES = 200;
+
+class LiveFieldsDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(80)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(500_000)
+  description?: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(999999)
+  price?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  quantity?: number;
+
+  @IsOptional()
+  @Matches(/^\d{1,12}$/)
+  categoryId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(24)
+  @Matches(/^https:\/\/\S+$/, { each: true })
+  imageUrls?: string[];
+
+  /** Name to values; checked in StoreLiveService.checkRequest. */
+  @IsOptional()
+  @IsObject()
+  itemSpecifics?: Record<string, string[]>;
+
+  @IsOptional()
+  @Matches(/^\d{1,20}$/)
+  shippingPolicyId?: string;
+
+  @IsOptional()
+  @Matches(/^\d{1,20}$/)
+  returnPolicyId?: string;
+
+  @IsOptional()
+  @Matches(/^\d{1,20}$/)
+  paymentPolicyId?: string;
+}
+
+/** One change for each of the given eBay item numbers. */
+export class LiveChangesDto extends StoreListScopeDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_LIVE_CHANGES)
+  @Matches(/^\d{9,20}$/, { each: true })
+  itemIds!: string[];
+
+  @IsIn(LIVE_CHANGE_ACTIONS)
+  action!: LiveChangeAction;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LiveFieldsDto)
+  fields?: LiveFieldsDto;
+
+  /** For price: set it, or change today's eBay price by a percent or amount. */
+  @IsOptional()
+  @IsIn(['set', 'percent', 'amount'])
+  mode?: 'set' | 'percent' | 'amount';
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(-999999)
+  @Max(999999)
+  value?: number;
+
+  /** For photos: a template id, `default` or `none` (closing photos only). */
+  @IsOptional()
+  @Matches(/^(default|none|[0-9a-f-]{36})$/i)
+  template?: string;
+
+  /** Accept prices more than 30% under the current eBay price. */
+  @IsOptional()
+  @IsBoolean()
+  confirmLow?: boolean;
+}
+
+export class LiveChangesQueryDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsUUID()
+  batchId?: string;
+}
+
+// ─── Photo templates ───
+
+class PhotoAreaDto {
+  @IsNumber()
+  @Min(0)
+  @Max(0.98)
+  x!: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(0.98)
+  y!: number;
+
+  @IsNumber()
+  @Min(0.02)
+  @Max(1)
+  w!: number;
+
+  @IsNumber()
+  @Min(0.02)
+  @Max(1)
+  h!: number;
+}
+
+/** A template sample, or a photo added at the end of every listing. */
+export class UploadPhotoQueryDto extends StoreListScopeDto {
+  @IsIn(['template', 'closing'])
+  kind!: 'template' | 'closing';
+}
+
+export class SavePhotoTemplateDto extends StoreListScopeDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(80)
+  name!: string;
+
+  /** The address returned by the sample upload. */
+  @IsString()
+  @MaxLength(1000)
+  imageUrl!: string;
+
+  @ValidateNested()
+  @Type(() => PhotoAreaDto)
+  area!: PhotoAreaDto;
+
+  @IsIn(['under', 'over'])
+  layer!: 'under' | 'over';
+
+  @IsIn(['contain', 'cover'])
+  fit!: 'contain' | 'cover';
+
+  /** Which photos carry the design, counted from 1. */
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(24)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(24, { each: true })
+  positions!: number[];
+}
+
+class ClosingImageDto {
+  @IsString()
+  @MaxLength(1000)
+  url!: string;
+
+  @IsString()
+  @MaxLength(200)
+  name!: string;
+}
+
+export class PhotoSettingsDto extends StoreListScopeDto {
+  @IsOptional()
+  @IsUUID()
+  defaultTemplateId?: string | null;
+
+  /** Photos added after every listing's own photos, in this order. */
+  @IsArray()
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => ClosingImageDto)
+  closingImages!: ClosingImageDto[];
+}
+
+export class ChoosePhotoTemplateDto extends StoreListScopeDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @IsUUID(undefined, { each: true })
+  catalogProductIds!: string[];
+
+  /** `default` follows the store, `none` sends plain photos. */
+  @Matches(/^(default|none|[0-9a-f-]{36})$/i)
+  template!: string;
+}
+
+export class PreviewPhotosDto extends StoreListScopeDto {
+  @IsUUID()
+  catalogProductId!: string;
+
+  @Matches(/^(default|none|[0-9a-f-]{36})$/i)
+  template!: string;
 }
 
 /** Exactly one of catalogProductIds, listingIds or filter. */
@@ -176,28 +582,14 @@ export class PriceRuleDto extends StoreListScopeDto {
 
 // ─── Export and import (release 3) ───
 
-/** Chosen parts, or the parts the page's filters match; 200 per call. */
-export class ExportPartsDto extends StoreListScopeDto {
+/** Chosen parts, or the parts all the page's filters match; 200 per call. */
+export class ExportPartsDto extends StoreListItemsQueryDto {
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(200)
   @IsUUID(undefined, { each: true })
   catalogProductIds?: string[];
-
-  @IsOptional()
-  @IsIn(STORE_LIST_STAGES)
-  stage?: StoreListStage;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  q?: string;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  offset?: number;
 }
 
 class ImportVehicleDto {
