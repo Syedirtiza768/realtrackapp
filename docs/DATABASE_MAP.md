@@ -577,7 +577,7 @@ Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) an
 
 `google_drive_sync_files` (migration `1794200000000`): one row per Google Drive photo the Image Drive sync has handled: Drive file id (key), path, part number, status (`imported`/`existing`/`skipped`/`failed`), attempts, error, and the Image Drive asset id without a foreign key, so a deleted photo is not imported again.
 
-`photo_listing_jobs` (one per Image Drive folder: queue status, priority, claim) and `photo_listing_items` (one per SKU found: outcome, reasons, the worker's full answer, links to the catalogue rows), migration `1794400000000`. The same migration adds `image_drive_folders.notes`.
+`photo_listing_jobs` (one per Image Drive folder: queue status, priority, claim) and `photo_listing_items` (one per SKU found: outcome, reasons, the worker's full answer, links to the catalogue rows), migration `1794410000000`. The same migration adds `image_drive_folders.notes`.
 
 ## Related Documentation
 
@@ -597,7 +597,7 @@ Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListings
 - `store_list_items` (organization_id, store_id, catalog_product_id, source picked|existing, added_by, live_status none|live|ended, ebay_item_id, live_price, live_currency, live_quantity, live_checked_at). Unique (store_id, catalog_product_id).
 - `store_list_events` (organization_id, store_id, catalog_product_id, actor_user_id, action, detail): audit trail.
 - Index `idx_epl_store_sku_active` on `ebay_published_listings` (store_id, sku) for active rows.
-- Release 2 (migration `1794400000000`): `store_price_rules` (store_id PK → stores, percent, amount, rounding none|0.99|0.95|whole, minimum, updated_by, updated_at) and new `store_list_items` columns for the typed price's PIM price, the last check, the last publish and the last price sent.
+- Release 2 (migration `1794410000000`): `store_price_rules` (store_id PK → stores, percent, amount, rounding none|0.99|0.95|whole, minimum, updated_by, updated_at) and new `store_list_items` columns for the typed price's PIM price, the last check, the last publish and the last price sent.
 Rules: [docs/product/store-lists.md](product/store-lists.md).
 
 ## Virtual store tables (2026-12-15)

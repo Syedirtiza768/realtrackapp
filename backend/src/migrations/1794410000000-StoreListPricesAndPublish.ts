@@ -10,8 +10,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *   typed price itself lives in listing_store_overrides.price_override, which
  *   publishing already reads.
  */
-export class StoreListPricesAndPublish1794400000000 implements MigrationInterface {
-  name = 'StoreListPricesAndPublish1794400000000';
+export class StoreListPricesAndPublish1794410000000 implements MigrationInterface {
+  name = 'StoreListPricesAndPublish1794410000000';
 
   public async up(q: QueryRunner): Promise<void> {
     await q.query(`

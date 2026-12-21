@@ -104,7 +104,7 @@ All routes take `organizationId` (query for GET, body for POST).
 
 Migrations `1794300000000-CreateStoreLists` (new tables only) and `1794300000001-PublishedListingsStoreSkuIndex` (built concurrently, so it doesn't block writes).
 
-Release 2, migration `1794400000000-StoreListPricesAndPublish`: new table `store_price_rules` (one row per store) and new columns on `store_list_items`: `price_set_against` (the PIM price a typed price was set against), `check_status`, `check_errors`, `checked_at`, `publish_status` (`none`, `queued`, `failed`), `publish_job_id`, `publish_error`, `publish_at`, `price_send_status`, `price_send_error`, `price_send_at`.
+Release 2, migration `1794410000000-StoreListPricesAndPublish`: new table `store_price_rules` (one row per store) and new columns on `store_list_items`: `price_set_against` (the PIM price a typed price was set against), `check_status`, `check_errors`, `checked_at`, `publish_status` (`none`, `queued`, `failed`), `publish_job_id`, `publish_error`, `publish_at`, `price_send_status`, `price_send_error`, `price_send_at`.
 
 ## Not in this release
 

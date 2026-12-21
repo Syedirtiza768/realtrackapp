@@ -4,7 +4,7 @@
 
 PR #127 (PIM "date added" filter) is still on main but not live.
 
-**Backend `photolst-a36830b6-20261221`** (switched 05:54:20 UTC, healthy 05:54:56) = `stlists-c8e853da-20261221` image + 41 files (18 new): `photo-listings/`, `image-drive-sync/`, `storage/` (image-drive controller, service, folder entity, folder-upload util), `pim/pim.service` and `pim-catalog-sync`, `app.module`, migration `1794400000000`.
+**Backend `photolst-a36830b6-20261221`** (switched 05:54:20 UTC, healthy 05:54:56) = `stlists-c8e853da-20261221` image + 41 files (18 new): `photo-listings/`, `image-drive-sync/`, `storage/` (image-drive controller, service, folder entity, folder-upload util), `pim/pim.service` and `pim-catalog-sync`, `app.module`, migration `1794410000000`.
 - **Overlay check:** the 23 existing live files were byte-identical to a `nest build` of the parent `e22c94ce`. 2,485 dist files (2,467 + 18). The running files match; no errors in the log.
 - **Migration:** `1794400000000` was the only one pending and was run with the staged image before the switch.
 - **Config:** the chain has one more file, `/home/ubuntu/.config/realtrack/photo-listings.yml`, which loads `photo-listings.env` (mode 600) with `PHOTO_LISTINGS_WORKER_TOKEN`. **Keep it in later chains**, or the PC worker is locked out.
