@@ -34,6 +34,21 @@ export function skusFromCodes(photos) {
   return [...found];
 }
 
+/**
+ * How many photo series a folder holds. The Google Drive copy adds
+ * `-<8 characters>` to a name that is taken, so `X_01.jpg` next to
+ * `X_01-1a2b3c4d.jpg` means the part was photographed twice: two items.
+ */
+export function photoSeries(names) {
+  const all = new Set(names);
+  const copies = new Map();
+  for (const name of names) {
+    const base = name.replace(/-[\w-]{8}(\.[^.]+)$/, '$1');
+    if (base !== name && all.has(base)) copies.set(base, (copies.get(base) ?? 1) + 1);
+  }
+  return Math.max(1, ...copies.values());
+}
+
 /** Barcodes that can be a part number: not a SKU, not a long serial. */
 export function numbersFromCodes(photos) {
   const found = new Set();

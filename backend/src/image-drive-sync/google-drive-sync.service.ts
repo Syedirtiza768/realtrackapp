@@ -34,6 +34,14 @@ const MAX_ATTEMPTS = 5;
 /** This many failures in a row means Drive or S3 is down, not a bad photo. */
 const MAX_CONSECUTIVE_FAILURES = 5;
 const VARIANT_PRIORITY = 10;
+/**
+ * Listing the whole folder takes minutes (54,000 photos on 2026-12-21), so most
+ * runs ask only for recent uploads. A full look once a day also finds photos
+ * that were moved or whose folder was renamed.
+ */
+const FULL_LIST_KEY = 'image-drive:google-sync:full-list-at';
+const FULL_LIST_EVERY_MS = 24 * 3_600_000;
+const RECENT_MS = 2 * 24 * 3_600_000;
 
 export interface GoogleDriveSyncRun {
   trigger: 'schedule' | 'manual';
@@ -206,8 +214,11 @@ export class GoogleDriveSyncService {
     const folders = await this.drive.list(
       `mimeType = '${DRIVE_FOLDER_MIME}' and trashed = false`,
     );
+    const full = await this.needsFullList(run.trigger);
+    const since = new Date(Date.now() - RECENT_MS).toISOString();
     const photos = await this.drive.list(
-      `(mimeType contains 'image/' or mimeType = 'text/plain') and trashed = false`,
+      `(mimeType contains 'image/' or mimeType = 'text/plain') and trashed = false` +
+        (full ? '' : ` and createdTime > '${since}'`),
     );
     const plan = planSync(
       root,
@@ -265,6 +276,16 @@ export class GoogleDriveSyncService {
         await this.save(run);
       }
     }
+    // Only now is everything the full list showed dealt with.
+    if (full) await this.redis.set(FULL_LIST_KEY, String(Date.now()));
+  }
+
+  private async needsFullList(
+    trigger: GoogleDriveSyncRun['trigger'],
+  ): Promise<boolean> {
+    if (trigger === 'manual') return true;
+    const last = Number(await this.redis.get(FULL_LIST_KEY));
+    return !last || Date.now() - last > FULL_LIST_EVERY_MS;
   }
 
   /** Photos not to look at again. A manual run gives failed ones another go. */

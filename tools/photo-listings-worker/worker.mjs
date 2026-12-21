@@ -16,6 +16,7 @@ import {
   SIGNED_OUT,
   knownItem,
   numbersFromCodes,
+  photoSeries,
   readClaudeOutput,
   skusFromCodes,
   tidyItems,
@@ -32,7 +33,7 @@ const config = {
   aiCallsPerDay: 300,
   runMinutes: 25,
   parallel: 2,
-  maxPhotos: 24,
+  maxPhotos: 48,
   claude: 'claude',
   /** Arguments before the worker's own (used by the tests' stand-in). */
   claudeArgs: [],
@@ -199,10 +200,11 @@ async function processFolder(job) {
         path.join(dir, 'job.json'),
         JSON.stringify({ folderName: job.folderName, notes: job.notes, photos, ...extra }, null, 1),
       );
-    if (!skus.length) {
+    // Fewer codes than photo series: another sticker is there without a code.
+    if (skus.length < photoSeries(job.photos.map((p) => p.filename))) {
       writeJob({});
       const read = await runClaude(dir, 'labels.md', LABELS, 'Read');
-      skus = read.stickers.map((s) => s.sku);
+      skus = [...new Set([...skus, ...read.stickers.map((s) => s.sku)])];
       partNumbers = [...partNumbers, ...read.stickers.map((s) => s.partNumber).filter(Boolean)];
     }
 

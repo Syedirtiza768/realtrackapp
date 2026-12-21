@@ -125,9 +125,10 @@ export function planSync(
       settling += group.photos.length;
       continue;
     }
-    // Image Drive shows photos in the order they were added.
+    // Image Drive shows photos in the order they were added. The same part
+    // photographed on two days is two items: keep each day's photos together.
     group.photos.sort((a, b) =>
-      a.assetPath.localeCompare(b.assetPath, 'en', { numeric: true }),
+      a.drivePath.localeCompare(b.drivePath, 'en', { numeric: true }),
     );
     parts.push({ partNumber: group.partNumber, photos: group.photos });
   }

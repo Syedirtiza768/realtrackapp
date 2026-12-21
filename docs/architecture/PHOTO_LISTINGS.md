@@ -39,6 +39,10 @@ An existing listing's text, price and category are never changed here.
 
 - **One folder can hold several items** of the same part number, each with its own SKU
   sticker. Each gets its own listing and its own photos.
+- **Same part photographed twice** shows as copies of a file name (`photoSeries`). With fewer
+  QR codes than series, Claude also reads the stickers, so no item is missed.
+- **Other part numbers** must be on the part itself. The number of the part for the other
+  side (8R0827280 for 8R0827279) is removed in code.
 - **Same part** (`samePart`): letters and digits only, O = 0, I = 1, and up to three extra
   characters on the longer number (31357757 / 31357757AA).
 - **Title:** the app's structure (`buildStructuredEbayTitle`): years, make, model, position,

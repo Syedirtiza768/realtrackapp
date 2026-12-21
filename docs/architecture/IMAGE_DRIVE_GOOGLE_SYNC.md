@@ -20,7 +20,8 @@ backend copies new photos from there into Image Drive, as if someone had used
   They are picked up once they are moved into, or their folder is renamed to, a part number.
 - **Settling:** a part folder waits until its newest photo is five minutes old, so an
   upload in progress or a quick rename is not caught halfway.
-- **Order:** the newest part folders first; inside a folder, by file name.
+- **Order:** the newest part folders first; inside a part, by Drive folder and then file
+  name, so a part photographed on two days (two items) keeps each day's photos together.
 - **Same handling as an upload:** `ImageDriveService.storeFolderFile` stores the S3
   object, the Image Drive row and the thumbnail job for both paths. Sync thumbnail
   jobs have a lower priority than those of people's own uploads.
@@ -41,8 +42,10 @@ backend copies new photos from there into Image Drive, as if someone had used
 - Cron `google-drive-image-sync`, every 10 minutes, one instance at a time through
   `SchedulerLeaderService`. A run takes new photos for up to 8 minutes, one at a time to
   keep memory low; the next run carries on with the rest.
-- Each run lists all folders and photos the service account can see (1,000 per
-  request) and drops the ones already in `google_drive_sync_files`. It does not rely
+- Each run lists all folders, and the photos uploaded in the last two days. Once a day, on
+  **Sync now**, and until a backlog is copied, it lists all photos (54,000 took about three
+  minutes), which also finds moved photos and renamed folders. Photos already in
+  `google_drive_sync_files` are dropped. It does not rely
   on `modifiedTime`: for these photos that is the camera's clock.
 - A failed photo is tried in five runs, then only by **Sync now**. Five failures in a
   row stop the run, because then Drive or S3 is the problem.

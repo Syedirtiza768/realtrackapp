@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buyerText, cleanSku, isTwinNumber, numbersFromCodes, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+import { buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -74,4 +74,11 @@ test('leaves out the number of the part for the other side', () => {
     { photos: [photos[0]], market: [] },
   );
   assert.deepEqual(tidy.otherPartNumbers, ['10027987E']);
+});
+
+test('counts how often the part was photographed', () => {
+  assert.equal(photoSeries(['X_01.jpg', 'X_02.jpg']), 1);
+  assert.equal(photoSeries(['X_01.jpg', 'X_01-1a2b3c4d.jpg', 'X_01-_b-3c4dZ.jpg', 'X_02.jpg']), 3);
+  // A dash in the part number is not a copy.
+  assert.equal(photoSeries(['1J1-723-143-K_01.jpg', '1J1-723-143-K_02.jpg']), 1);
 });
