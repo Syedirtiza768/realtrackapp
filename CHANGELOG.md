@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — PIM catalogue: filter by date added
+
+- The PIM catalogue has **Date added from** and **Date added through** filters. They match when a product entered the catalogue (`catalog_products.created_at`), with both ends inclusive by calendar day.
+- `GET /api/pim-operations/products` takes `dateAddedFrom` and `dateAddedTo` (`YYYY-MM-DD`). A reversed range or a non-date value returns 400, as the stock-date filter does.
+- Not deployed.
+
 ## 2026-12-21 — Offer updates send the whole offer (description edit, auto-repricer) (released 2026-12-21: main `65d5f87b`; backend `offerbody-65d5f87b-20261221` 03:51 UTC)
 
 - **Why:** eBay's `PUT /offer` replaces the whole offer. The published-listing description edit sent only `{ listingDescription }` and the auto-repricer only `{ pricingSummary }`, so eBay would reject the change on a live listing or clear the fields left out (KNOWN_ISSUES R36). No prod listing was affected: neither path has ever completed there.
