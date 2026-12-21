@@ -1,12 +1,26 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## `mcp.write` for managers and listing managers (2026-12-21 13:54 UTC, PR #173) — current backend
+## Store lists release 6: overview, My Store removed (2026-12-21 15:31 UTC, PR #175) — current backend and frontend
+
+**Backend `stover-1b3ca586-20261221`** (healthy 15:31:19 UTC) = `mcpmgr-c766cb99-20261221` image + 40 dist files (6 new), and `dist/src/virtual-stores` (33 files) deleted in the image, because the entity glob would still load it. 2,599 → 2,572 dist files. No migration.
+- **Built from commit `d63b4f84`, not from main.** Main also has #166/#167 (one part number once per store, waiting for the owner) and #176/#177 (a sale takes the part off PIM stock, migration `1795300000000`, released by its own session). **None of these four is in this image.**
+- An overlay for `cross-store-sale-sync.service.js` made before this release (`saleq-d7782c84`) must be rebuilt: it queries the My Store tables again.
+
+**Frontend `stover-1b3ca586-20261221`** (15:31:25 UTC) = live source + `StoreListsOverview.tsx`, `StoreListsPage.tsx`, `storeListApi.ts` of PR #175. 200 assets.
+
+**Checked before:** the 20 live `.js` and `.d.ts` files it replaces equal the before-build; every live file that mentions `virtual-store` is replaced; smoke test; boot on a closed network (`/api/store-lists/overview` 401, `/api/virtual-stores/stores` 404). **After:** 40 files as built, no errors in the log, the Overview page opened while signed in: 13 stores, 30 days, 5 people; `/auto-parts/my-store` goes to Store lists.
+
+**Left behind on purpose:** the four empty `virtual_store_*` tables and the `virtual_store.manage` row in `permissions`, so that `rollback.sh` works. Drop them in a later migration.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stover-1b3ca586-20261221/` (`rollback.sh` → `mcpmgr-c766cb99-20261221`, `rollback-frontend.sh` → `stmcp-d0bb1f2c-20261221`). Next builds go FROM it.
+
+## `mcp.write` for managers and listing managers (2026-12-21 13:54 UTC, PR #173) — superseded
 
 **Backend `mcpmgr-c766cb99-20261221`** (healthy 13:54:38 UTC) = `stmcp-d0bb1f2c-20261221` image + `rbac/permission-registry.js` (+map). The startup sync added two rows to `role_permissions` (`manager` and `listing_manager`, `mcp.write`) and changed nothing else (779 to 781 rows, compared).
 
 **Release dir:** `/home/ubuntu/realtrackapp-mcpmgr-c766cb99-20261221/` (`rollback.sh` → `stmcp-d0bb1f2c-20261221`; its startup sync takes the permission away again). Next backend builds go FROM it. The frontend stays `stmcp-d0bb1f2c-20261221`.
 
-## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — current frontend; backend superseded
+## Store lists release 5: assistant tools (2026-12-21 13:44 UTC, PR #168 and #169) — superseded
 
 **Backend `stmcp-d0bb1f2c-20261221`** (healthy 13:44:27 UTC) = `stborders-8ce2485a-20261221` image + 28 dist files (3 new): `mcp/` and `store-lists/` (PR #168, #169). No migration. Built from main without PR #167 ("one part number once per store") in `store-lists.service.ts`, because that change waits for the owner; #166 and #167 are on main but not live.
 
