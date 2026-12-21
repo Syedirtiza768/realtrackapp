@@ -28,7 +28,7 @@ import { ENRICH, LABELS } from './schemas.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.PHOTO_LISTINGS_HOME ?? path.join(HERE, 'data');
 const config = {
-  model: 'haiku',
+  model: 'claude-haiku-5-5',
   effort: 'medium',
   /** Runs of Claude a day; the rest waits until tomorrow. */
   aiCallsPerDay: 300,
@@ -183,6 +183,24 @@ function runClaude(dir, promptFile, schema, tools) {
   });
 }
 
+// ─── What was read before ────────────────────────────────────────
+
+const seenFile = (id) => path.join(DATA, 'seen', `${id}.json`);
+
+function readSeen(id) {
+  const empty = { codes: {}, skus: [], partNumbers: [], labelled: [] };
+  try {
+    return { ...empty, ...JSON.parse(fs.readFileSync(seenFile(id), 'utf8')) };
+  } catch {
+    return empty;
+  }
+}
+
+function saveSeen(id, seen) {
+  fs.mkdirSync(path.dirname(seenFile(id)), { recursive: true });
+  fs.writeFileSync(seenFile(id), JSON.stringify(seen));
+}
+
 // ─── One folder ──────────────────────────────────────────────────
 
 async function processFolder(job) {
@@ -190,39 +208,37 @@ async function processFolder(job) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   try {
-    const photos = [];
-    for (const [index, photo] of job.photos.slice(0, config.maxPhotos).entries()) {
-      try {
-        photos.push(await readPhoto(config.server, photo, index, dir));
-      } catch (err) {
-        log(`${job.folderName}: ${err.message}`);
+    // What an earlier look at this folder read, so photos that were added later
+    // do not make us read the others again.
+    const seen = readSeen(job.id);
+    const wanted = job.photos.slice(0, config.maxPhotos);
+    const opened = new Map();
+    const open = async (list) => {
+      for (const photo of list) {
+        if (opened.has(photo.id)) continue;
+        try {
+          const read = await readPhoto(config.server, photo, wanted.indexOf(photo), dir);
+          opened.set(photo.id, read);
+          seen.codes[photo.id] = read.codes;
+        } catch (err) {
+          log(`${job.folderName}: ${err.message}`);
+        }
       }
-    }
-    const missing = Math.min(job.photos.length, config.maxPhotos) - photos.length;
-    // The sticker may be on a missing one: better try again than guess.
-    if (!photos.length || missing > photos.length / 3) {
-      throw new Error(`${missing} photos could not be opened`);
-    }
+      // The sticker may be on a missing one: better try again than guess.
+      const missing = list.filter((p) => !opened.has(p.id)).length;
+      if (!list.length || missing > (list.length - missing) / 3) {
+        throw new Error(`${missing} photos could not be opened`);
+      }
+    };
+    const fresh = wanted.filter((p) => !seen.codes[p.id]);
+    if (fresh.length || !wanted.length) await open(fresh);
     const allIds = job.photos.map((p) => p.id);
+    const codes = wanted.map((p) => ({ codes: seen.codes[p.id] ?? [] }));
 
-    // 1. Which items? Codes first, then what we knew, then ask Claude to read.
-    let skus = skusFromCodes(photos);
+    // 1. Which items? Codes first, then what was read or known before.
+    let skus = [...new Set([...skusFromCodes(codes), ...seen.skus])];
     if (!skus.length && job.knownSkus.length === 1) skus = job.knownSkus;
-    let partNumbers = numbersFromCodes(photos);
-    const writeJob = (extra) =>
-      fs.writeFileSync(
-        path.join(dir, 'job.json'),
-        JSON.stringify({ folderName: job.folderName, notes: job.notes, photos, ...extra }, null, 1),
-      );
-    // Fewer codes than photo series: another sticker is there without a code.
-    if (skus.length < photoSeries(job.photos.map((p) => p.filename))) {
-      writeJob({});
-      const read = await runClaude(dir, 'labels.md', LABELS, 'Read');
-      skus = [...new Set([...skus, ...read.stickers.map((s) => s.sku)])];
-      partNumbers = [...partNumbers, ...read.stickers.map((s) => s.partNumber).filter(Boolean)];
-    }
-
-    // 2. Do they already have a listing for this part?
+    let partNumbers = [...new Set([...numbersFromCodes(codes), ...seen.partNumbers])];
     const ask = (market) =>
       api(`jobs/${job.id}/lookup`, {
         claimToken: job.claimToken,
@@ -230,19 +246,53 @@ async function processFolder(job) {
         partNumbers: partNumbers.slice(0, 10),
         market,
       });
-    const { existing } = await ask(false);
-    const known = existing.filter((row) => row.samePart).map((row) => row.sku);
+    const knownOf = (rows) => rows.filter((row) => row.samePart).map((row) => row.sku);
+    const photosNow = () => wanted.map((p) => opened.get(p.id)).filter(Boolean);
+    const writeJob = (extra) =>
+      fs.writeFileSync(
+        path.join(dir, 'job.json'),
+        JSON.stringify(
+          { folderName: job.folderName, notes: job.notes, photos: photosNow(), ...extra },
+          null,
+          1,
+        ),
+      );
+
+    // 2. Do they already have a listing for this part? A sticker without a code
+    // is worth a look of its own only when we have an item with this number;
+    // otherwise the part is new and is described below in one go.
+    let found = await ask(false);
+    const series = photoSeries(job.photos.map((p) => p.filename));
+    const unread = wanted.some((p) => !seen.labelled.includes(p.id));
+    if (skus.length < series && found.numberListed && unread) {
+      await open(wanted);
+      writeJob({});
+      const read = await runClaude(dir, 'labels.md', LABELS, 'Read');
+      skus = [...new Set([...skus, ...read.stickers.map((s) => s.sku)])];
+      partNumbers = [
+        ...new Set([...partNumbers, ...read.stickers.map((s) => s.partNumber).filter(Boolean)]),
+      ];
+      Object.assign(seen, { skus, partNumbers, labelled: wanted.map((p) => p.id) });
+      saveSeen(job.id, seen);
+      found = await ask(false);
+    }
+    const known = knownOf(found.existing);
+    const complete = skus.length >= series || !unread || found.numberListed;
     let items;
-    if (skus.length && known.length === new Set(skus).size) {
+    if (skus.length && complete && known.length === new Set(skus).size) {
       items = known.map((sku) =>
         knownItem(sku, partNumbers[0] ?? null, known.length === 1 ? allIds : []),
       );
     } else {
       // 3. New: gather what others sell under this number and describe it.
-      const { market, siblings } = await ask(true);
+      await open(wanted);
+      const photos = photosNow();
+      const { market, siblings, vehicles } = await ask(true);
       const stickers = skus.map((sku) => ({ sku, alreadyListed: known.includes(sku) }));
-      writeJob({ stickers, market, siblings });
-      const answer = await runClaude(dir, 'enrich.md', ENRICH, 'Read,WebSearch');
+      writeJob({ stickers, vehicles, market, siblings });
+      // Vehicles settled by eBay's list: nothing is left to look up on the web.
+      const tools = vehicles.length ? 'Read' : 'Read,WebSearch';
+      const answer = await runClaude(dir, 'enrich.md', ENRICH, tools);
       items = tidyItems(answer, { photos, market, skus });
       // Photos beyond the ones looked at still belong to a single item.
       if (items.length === 1) {
@@ -250,7 +300,13 @@ async function processFolder(job) {
         items[0].photoIds.push(...extra);
       }
       items = addMissing(items, skus, known, job.partNumber);
+      const read = items.map((item) => item.sku).filter(Boolean);
+      Object.assign(seen, {
+        skus: [...new Set([...skus, ...read])],
+        labelled: wanted.map((p) => p.id),
+      });
     }
+    saveSeen(job.id, seen);
     const { outcomes } = await api(`jobs/${job.id}/result`, {
       claimToken: job.claimToken,
       items,

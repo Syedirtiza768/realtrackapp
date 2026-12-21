@@ -302,6 +302,162 @@ export function listedModels(
     );
 }
 
+const MAKE_WORDS: Record<string, string> = {
+  vw: 'Volkswagen',
+  mercedes: 'Mercedes-Benz',
+  chevy: 'Chevrolet',
+  'range rover': 'Land Rover',
+};
+/** Models that are ordinary words in a parts title. */
+const WORD_MODELS = new Set(
+  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base'.split(
+    ' ',
+  ),
+);
+const words = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** Years a title names: a range, or one year (a dismantler's donor car). */
+export function titleYears(title: string): { from: number; to: number } | null {
+  const last = new Date().getFullYear() + 2;
+  const years = [...title.matchAll(/\b(?:19|20)\d{2}\b/g)].map((m) => +m[0]);
+  for (const m of title.matchAll(
+    /(?<![\d/.-])(\d{2}|\d{4}) ?[-–] ?(\d{2})(?![\d/.-])/g,
+  )) {
+    const full = (n: string) =>
+      n.length === 4 ? +n : +n + (+n > 50 ? 1900 : 2000);
+    if (full(m[1]) < full(m[2])) years.push(full(m[1]), full(m[2]));
+  }
+  const known = years.filter((y) => y >= 1950 && y <= last);
+  if (!known.length) return null;
+  const [from, to] = [Math.min(...known), Math.max(...known)];
+  // "2004-2024 fits everything" says nothing about this part.
+  return to - from <= 15 ? { from, to } : null;
+}
+
+/**
+ * The vehicles a part number fits, from listings that show the number. A model
+ * counts when two independent sellers name it; copied titles are one voice.
+ * The names come from eBay's vehicle list, which has no part numbers itself.
+ */
+export function vehiclesFromTitles(
+  listings: Array<{ title: string; seller: string }>,
+  numbers: Array<string | null | undefined>,
+  models: Map<string, string[]>,
+): PhotoVehicle[] {
+  type Vote = { seller: string; years: { from: number; to: number } | null };
+  const votes = new Map<
+    string,
+    { make: string; model: string; votes: Vote[] }
+  >();
+  const seenTitles = new Set<string>();
+  const vote = (make: string, model: string, one: Vote) => {
+    const base = /^audi$/i.test(make) ? model.replace(/ quattro$/i, '') : model;
+    const entry = votes.get(`${make}|${base}`) ?? {
+      make,
+      model: base,
+      votes: [],
+    };
+    votes.set(`${make}|${base}`, entry);
+    const before = entry.votes.find((v) => v.seller === one.seller);
+    if (!before) entry.votes.push({ ...one });
+    else if (!before.years) before.years = one.years;
+    else if (one.years) {
+      const from = Math.min(before.years.from, one.years.from);
+      const to = Math.max(before.years.to, one.years.to);
+      if (to - from <= 15) before.years = { from, to };
+    }
+  };
+
+  for (const { title, seller } of listings) {
+    if (!titleNames(title, numbers)) continue;
+    // The number itself must not be read as years or a model.
+    const keys = numbers.map(partKey).filter((key) => key.length >= 7);
+    const text = title
+      .split(/\s+/)
+      .filter((token) => !keys.some((key) => partKey(token).includes(key)))
+      .join(' ');
+    const same = words(text);
+    if (seenTitles.has(same)) continue;
+    seenTitles.add(same);
+    const years = titleYears(text);
+    const makes = new Set(
+      Object.entries(MAKE_WORDS)
+        .filter(([word]) => same.includes(` ${word} `))
+        .map(([, make]) => make),
+    );
+    for (const make of models.keys()) {
+      if (same.includes(words(make))) makes.add(make);
+    }
+    for (const make of makes) {
+      let rest = same;
+      const names = [...(models.get(make) ?? [])].sort(
+        (a, b) => b.length - a.length,
+      );
+      for (const model of names) {
+        const word = words(model);
+        if (WORD_MODELS.has(word.trim())) continue;
+        // "500" is a model only right behind its make.
+        const wanted = /^ \d+ $/.test(word)
+          ? words(make).trimEnd() + word
+          : word;
+        if (!rest.includes(wanted)) continue;
+        rest = rest.replaceAll(word, ' | ');
+        vote(make, model, { seller, years });
+      }
+    }
+  }
+
+  const found: Array<PhotoVehicle & { n: number }> = [];
+  for (const entry of votes.values()) {
+    if (entry.votes.length < 2) continue;
+    const dated = entry.votes.flatMap((v) => (v.years ? [v.years] : []));
+    const ranges = dated.filter((y) => y.to > y.from);
+    let years: { from: number; to: number } | null = null;
+    if (ranges.length === 1) years = ranges[0];
+    else if (ranges.length > 1) {
+      const covered: number[] = [];
+      const first = Math.min(...ranges.map((y) => y.from));
+      const last = Math.max(...ranges.map((y) => y.to));
+      for (let y = first; y <= last; y++) {
+        if (ranges.filter((r) => r.from <= y && y <= r.to).length > 1) {
+          covered.push(y);
+        }
+      }
+      if (covered.length) {
+        years = { from: covered[0], to: covered[covered.length - 1] };
+      }
+    } else if (dated.length > 1) {
+      years = {
+        from: Math.min(...dated.map((y) => y.from)),
+        to: Math.max(...dated.map((y) => y.to)),
+      };
+      // Donor cars of two generations: which years lie between is a guess.
+      if (years.to - years.from > 7) years = null;
+    }
+    if (!years) continue;
+    found.push({
+      make: entry.make,
+      model: entry.model,
+      yearFrom: years.from,
+      yearTo: years.to,
+      n: entry.votes.length,
+    });
+  }
+  return found
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 12)
+    .map(({ make, model, yearFrom, yearTo }) => ({
+      make,
+      model,
+      yearFrom,
+      yearTo,
+    }));
+}
+
 /** Why an item cannot become a listing by itself; empty when it can. */
 export function blockingReasons(item: PhotoItem): string[] {
   const reasons: string[] = [];

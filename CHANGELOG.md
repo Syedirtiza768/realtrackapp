@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos: Google Drive folders first, vehicles from the vehicle list
+
+- **Only folders from Google Drive** are enriched for now, latest first. The older ones are on hold (`held`, migration `1794600000000`); "Add older folders" releases them.
+- **Vehicles** come from eBay's vehicle list when two independent sellers name the same model for the number. Claude researches them only when that settles nothing.
+- **Less repeated work:** one Claude run per new part instead of two, no web search when the vehicles are settled, and only new photos are downloaded when a folder changes.
+
 ## 2026-12-21 — Listings from photos (released 2026-12-21: main `a36830b6`; backend and frontend `photolst-a36830b6-20261221` 05:55 UTC; new listings start once Claude Code is signed in on the PC)
 
 - **New:** part folders in Image Drive become finished listings in the catalogue and PIM. The SKU comes from the sticker in the photos; part, vehicles, condition, category and price come from the photos, the part number and eBay. Unclear or conflicting items wait on the new page **Listings from photos**. Nothing is published to eBay. Rules: `docs/architecture/PHOTO_LISTINGS.md`.

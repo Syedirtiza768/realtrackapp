@@ -577,7 +577,7 @@ Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) an
 
 `google_drive_sync_files` (migration `1794200000000`): one row per Google Drive photo the Image Drive sync has handled: Drive file id (key), path, part number, status (`imported`/`existing`/`skipped`/`failed`), attempts, error, and the Image Drive asset id without a foreign key, so a deleted photo is not imported again.
 
-`photo_listing_jobs` (one per Image Drive folder: queue status, `added_at` for newest first, claim) and `photo_listing_items` (one per SKU found: outcome, reasons, the worker's full answer, links to the catalogue rows), migration `1794400000000`. The same migration adds `image_drive_folders.notes`.
+`photo_listing_jobs` (one per Image Drive folder: queue status, `held` = on hold, `added_at` for newest first, claim) and `photo_listing_items` (one per SKU found: outcome, reasons, the worker's full answer, links to the catalogue rows), migration `1794400000000`. The same migration adds `image_drive_folders.notes`.
 
 ## Related Documentation
 

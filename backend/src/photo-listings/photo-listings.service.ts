@@ -41,6 +41,7 @@ import {
   samePart,
   shippingProfileFor,
   titleNames,
+  vehiclesFromTitles,
   votedCategory,
   type MarketListing,
   type PhotoItem,
@@ -104,6 +105,7 @@ export class PhotoListingsService {
   private readonly pimPending = new Set<string>();
   private pimTimer: NodeJS.Timeout | null = null;
   private teamId: string | null | undefined;
+  private vehicleModels: Promise<Map<string, string[]>> | null = null;
 
   constructor(
     private readonly db: DataSource,
@@ -118,18 +120,23 @@ export class PhotoListingsService {
   // ─── Queue ───────────────────────────────────────────────────
 
   /**
-   * New photo in any folder, however it got there. A folder being worked on
+   * A new photo from Google Drive queues its folder. A folder being worked on
    * goes back in the queue too, and the worker's stale claim is refused.
+   * Folders filled any other way are put on hold (owner, 2026-12-21: only the
+   * Google Drive ones for now); the page's "Add older folders" releases them.
    */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
   async onFileAdded(event: ImageDriveFileAdded): Promise<void> {
     try {
       await this.db.query(
-        `INSERT INTO photo_listing_jobs (folder_id, added_at, ready_at)
-         VALUES ($1, coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
+        `INSERT INTO photo_listing_jobs (folder_id, status, added_at, ready_at)
+         VALUES ($1, CASE WHEN $3::timestamptz IS NULL THEN 'held' ELSE 'queued' END,
+                 coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
          ON CONFLICT (folder_id) DO UPDATE SET
            added_at = greatest(photo_listing_jobs.added_at, EXCLUDED.added_at),
-           status = 'queued', attempts = 0, claim_token = NULL,
+           status = CASE WHEN photo_listing_jobs.status IN ('queued', 'claimed')
+                         THEN 'queued' ELSE EXCLUDED.status END,
+           attempts = 0, claim_token = NULL,
            error = NULL, ready_at = EXCLUDED.ready_at, updated_at = now()`,
         [event.folderId, SETTLE_MINUTES, event.addedAt ?? null],
       );
@@ -141,7 +148,7 @@ export class PhotoListingsService {
     }
   }
 
-  /** Queue every part folder that has never been looked at. */
+  /** Queue the folders on hold and every part folder never looked at. */
   async queueExisting(): Promise<{ queued: number }> {
     const rows = await this.db.query<unknown[]>(
       `INSERT INTO photo_listing_jobs (folder_id, added_at)
@@ -149,7 +156,10 @@ export class PhotoListingsService {
         WHERE file_count > 0 AND name ~ '[0-9]'
        ON CONFLICT (folder_id) DO NOTHING RETURNING id`,
     );
-    return { queued: rows.length };
+    const [, released] = await this.db.query<[unknown[], number]>(
+      `UPDATE photo_listing_jobs SET status = 'queued', updated_at = now() WHERE status = 'held'`,
+    );
+    return { queued: rows.length + released };
   }
 
   async heartbeat(dto: HeartbeatDto): Promise<void> {
@@ -322,6 +332,11 @@ export class PhotoListingsService {
     const keys = [
       ...new Set(numbers.map((n) => n.toLowerCase().replace(/[^a-z0-9]/g, ''))),
     ];
+    const [{ listed }] = await this.db.query<Array<{ listed: boolean }>>(
+      `SELECT EXISTS (SELECT 1 FROM catalog_products WHERE mpn_normalized = ANY($1)) AS listed`,
+      [[...new Set([...keys, ...numbers.map(partKey)])]],
+    );
+    const market = input.market ? await this.market(id, numbers[0]) : [];
     const siblings = input.market
       ? await this.db.query<Array<Record<string, unknown>>>(
           `SELECT sku, title, brand, mpn, part_type AS "partType", category_id AS "categoryId",
@@ -339,9 +354,56 @@ export class PhotoListingsService {
         title: row.title,
         samePart: this.matches(row, numbers),
       })),
+      /** False: no item with this number exists, so its sticker cannot be a known one. */
+      numberListed: listed,
       siblings,
-      market: input.market ? await this.market(id, numbers[0]) : [],
+      market,
+      vehicles: input.market
+        ? (await this.vehiclesFor(numbers, market)).vehicles
+        : [],
     };
+  }
+
+  /**
+   * The vehicles of a number without asking Claude: what other sellers and our
+   * own titles agree on, as rows of eBay's vehicle list.
+   */
+  private async vehiclesFor(
+    numbers: Array<string | null>,
+    market: MarketListing[],
+  ) {
+    const own = await this.db.query<Array<{ title: string }>>(
+      `SELECT title FROM catalog_products
+        WHERE coalesce(vertical, 'automotive') = 'automotive' AND mpn_normalized = ANY($1)
+        ORDER BY "createdAt" DESC LIMIT 10`,
+      [[...new Set(numbers.map(partKey).filter((key) => key.length >= 7))]],
+    );
+    return this.checkVehicles(
+      vehiclesFromTitles(
+        // All of ours are one voice: vehicles were often copied between them.
+        [...market, ...own.map((o) => ({ title: o.title, seller: ' us' }))],
+        numbers,
+        await this.models(),
+      ),
+    ).then((checked) => ({
+      ...checked,
+      vehicles: checked.vehicles.slice(0, checked.known),
+    }));
+  }
+
+  /** Makes and models of eBay's US vehicle list; it changes a few times a year. */
+  private models(): Promise<Map<string, string[]>> {
+    this.vehicleModels ??= this.db
+      .query<Array<{ make: string; models: string[] }>>(
+        `SELECT make, array_agg(DISTINCT model) AS models FROM ebay_mvl_entries
+          WHERE marketplace = 'US' AND year >= 1985 GROUP BY make`,
+      )
+      .then((rows) => new Map(rows.map((r) => [r.make, r.models])))
+      .catch((err: Error) => {
+        this.vehicleModels = null;
+        throw err;
+      });
+    return this.vehicleModels;
   }
 
   /** Other sellers' eBay listings for the number, kept for the price step. */
@@ -560,9 +622,14 @@ export class PhotoListingsService {
     input: PhotoItem,
     market: MarketListing[],
   ) {
-    const checked = await this.checkVehicles(
-      input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
-    );
+    // eBay's vehicle list first; Claude's research when it settles nothing.
+    let checked = await this.vehiclesFor([input.partNumber], market);
+    const vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
+    if (!checked.known) {
+      checked = await this.checkVehicles(
+        input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
+      );
+    }
     const item: PhotoItem = {
       ...input,
       brand: normalizeBrand(input.brand!.trim()),
@@ -656,7 +723,10 @@ export class PhotoListingsService {
           optimizedAt: new Date(),
           optimizationWarnings: gaps.map((message) => ({ message })),
           manualReview: !ready,
-          verticalAttributes: { _photoPriceBasis: priceBasis },
+          verticalAttributes: {
+            _photoPriceBasis: priceBasis,
+            _photoVehicleBasis: vehicleBasis,
+          },
         } as Partial<CatalogProduct>),
       );
       const listing = await m.getRepository(ListingRecord).save(
@@ -721,6 +791,8 @@ export class PhotoListingsService {
   private async checkVehicles(vehicles: PhotoVehicle[]): Promise<{
     accepted: Record<string, unknown>[];
     vehicles: PhotoVehicle[];
+    /** How many of the vehicles, from the first, the list knows. */
+    known: number;
     unavailable: boolean;
   }> {
     const accepted: Record<string, unknown>[] = [];
@@ -753,7 +825,12 @@ export class PhotoListingsService {
         unknown.push(vehicle);
       }
     }
-    return { accepted, vehicles: [...known, ...unknown], unavailable };
+    return {
+      accepted,
+      vehicles: [...known, ...unknown],
+      known: known.length,
+      unavailable,
+    };
   }
 
   /**
@@ -845,7 +922,8 @@ export class PhotoListingsService {
     const [{ n: unqueued }] = await this.db.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM image_drive_folders f
         WHERE f.file_count > 0 AND f.name ~ '[0-9]'
-          AND NOT EXISTS (SELECT 1 FROM photo_listing_jobs j WHERE j.folder_id = f.id)`,
+          AND NOT EXISTS (SELECT 1 FROM photo_listing_jobs j
+                           WHERE j.folder_id = f.id AND j.status <> 'held')`,
     );
     const raw = await this.redis.get(HEARTBEAT_KEY);
     return {
