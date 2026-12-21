@@ -62,4 +62,4 @@ The test listing was ended from "Parts in this store" at 12:38 UTC, at the owner
 
 Not tried on eBay yet: a logo or banner, a German listing, own HTML, and a publish through the Inventory API (this one went through the Trading API).
 
-Seen, not fixed: the vehicle table can end with a row without trim and engine (here "2006 BMW 325i") although fuller rows cover that year. And "Live on eBay" does not show a part right after it is published, because that tab reads the synced copy of eBay; use "Parts in this store" until the next read.
+Seen, not fixed: the vehicle table can end with a row without trim and engine (here "2006 BMW 325i") although fuller rows cover that year. "Live on eBay" did not show the part right after publishing; store workspace release B fixes that.
