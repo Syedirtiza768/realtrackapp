@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Store lists: each eBay store's team picks its parts from PIM (release 1; not deployed yet)
+## 2026-12-21 — Store lists: each eBay store's team picks its parts from PIM (release 1; released 2026-12-21: PR #126, main `929b0927`; backend and frontend `stlists-c8e853da-20261221` 05:29 UTC)
 
 - **New page** Selling → Store lists (`/auto-parts/store-lists`): one list per eBay store with stage counts, search, "Bring in live listings" and Remove. It replaces My Store (`/auto-parts/my-store` redirects).
 - **Picking:** "Add to store list" in the Catalog's bulk bar and in Product data → Review & stock (one part, ticked parts, or everything a filter matches, up to 5,000). The same part can be in several lists; stock is shared.

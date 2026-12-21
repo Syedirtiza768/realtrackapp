@@ -1,6 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Google Drive photo sync, switched off (2026-12-21 04:39 UTC, PR #123, main `acd935fa`) — current backend and frontend
+## Store lists, release 1 (2026-12-21 05:29 UTC, PR #126, main `929b0927`) — current backend and frontend
+
+Built from `c8e853da` (the PR before main was merged in), so **PR #127 (PIM "date added" filter) is on main but not live**.
+
+**Backend `stlists-c8e853da-20261221`** (switched 05:28:11 UTC, healthy 05:28:46) = `gdrive-acd935fa-20261221` image + 44 files (21 new): `store-lists/`, `teams/`, `channels/store-access.service`, `mcp/mcp-access`, `rbac/permission-registry`, `catalog-import/pim/` (module and service), `virtual-stores/virtual-store-publish.guard`, `app.module`, two migrations.
+- **Overlay check:** the existing live files equal a build of the parent `1f43f9f3`, except `pim.service`, where main also has the undeployed item locations lookup. The live `pim.service.js` and `.d.ts` were patched with this change only (3-way merge, clean); its `.js.map` was left as it was, so its line numbers are a few lines off. 2,467 dist files (2,446 + 21).
+- **Migrations:** `1794300000000-CreateStoreLists` and `1794300000001-PublishedListingsStoreSkuIndex` were run with the staged image before the switch (`migrate.sh run`). The index is valid, 84 MB, built concurrently in about 2 minutes.
+- **Config:** only the image line changes; required env vars and `order-poll-1min` kept. The running files match the overlay checksums; no errors in the log.
+
+**Frontend `stlists-c8e853da-20261221`** (05:29:43 UTC) = whole dist from the live source (the rebuild matched all 189 live asset names) + the src diff `1f43f9f3 c8e853da`. 190 assets.
+
+**First fill (05:30 to 05:31 UTC, `slsync.cjs`, database only, no eBay calls):** 160,375 live parts brought into 15 store lists. Four stores had no active eBay login and show the warning: K. Brit Auto Depot - UK, K. Euro Japan Auto Parts, Parts Bazar 360, Superior Auto Parts. The nightly run is at 04:25 UTC.
+
+**Timing on production:** store overview 2.7 s, first page of a 26,134-part list 0.16 s, last page 3.2 s, search 0.6 s.
+
+**Not checked:** the pages while signed in on production.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stlists-c8e853da-20261221/` (`rollback.sh` and `rollback-frontend.sh` → `gdrive-acd935fa-20261221`; the new tables and index can stay).
+
+## Google Drive photo sync, switched off (2026-12-21 04:39 UTC, PR #123, main `acd935fa`) — superseded by stlists-c8e853da
 
 **Not syncing yet:** the service account's key is not on the server. The sync stays off, and its status line stays hidden, until it is.
 
