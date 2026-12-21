@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Store lists: one part number once per store
+
+- Adding parts to a store list from PIM or the Catalog skips a part whose part number the store's list already holds under another SKU, and cuts the same way among parts picked together. The drawer says which SKU matched. Several stores can still be ticked; each store is checked on its own.
+- Existing lists are not changed (14,096 such rows on prod).
+- Code: `store-lists.service.ts` `add()`, `same-part.util.ts`; tests in `same-part.util.spec.ts` and `store-lists.int.spec.ts`.
+
 ## 2026-12-21 — PIM: filter by Google Drive date; photos in folders with a space
 
 - **Google Drive from / to** in PIM's product filters: the day the studio photographed an item, read from its Google Drive day folders ("14 DEC 2026"). Also a column (shown while the filter is on) and part of the CSV export. Migration `1795100000000`.
