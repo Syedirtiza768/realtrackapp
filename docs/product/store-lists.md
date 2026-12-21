@@ -156,7 +156,7 @@ People who connected Claude to Omni Core can work on a store's list from the cha
 
 - **Every change waits for approval** in Omni Core (AI approvals), by the same person, within 30 minutes. The page shows each old and new value, or each part to be published.
 - **Text and prices are saved for that store only**, as an import named "AI assistant". Undo is under Import → Earlier imports. Listings already on eBay do not change.
-- **Changing needs three things:** the role may let assistants make changes (`mcp.write`), "Also allow changes" was ticked when connecting, and the person may edit the store. Reading needs only access to store lists.
+- **Changing needs three things:** the role may let assistants make changes (`mcp.write`: super admin, admin, fashion admin, manager, listing manager), "Also allow changes" was ticked when connecting, and the person may edit the store. Reading needs only access to store lists.
 - Not available through the assistant: ending or editing live listings, sending a price to a live listing, price rules, designs, photo templates, and taking parts off a list.
 
 ## Not in this release

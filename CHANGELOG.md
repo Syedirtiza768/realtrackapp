@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — Managers and listing managers can let an assistant make changes (not released yet)
+
+- `mcp.write` is now a default of the roles `manager` and `listing_manager` (owner's decision). They can tick "Also allow changes" when connecting Claude and approve their own prepared changes in AI approvals. The changes stay within what the role could already do.
+- Applied by the permission sync when the backend starts.
+
 ## 2026-12-21 — Store lists release 5: work on a store's list from Claude (released 2026-12-21 13:44 UTC, PR #168 and #169; `stmcp-d0bb1f2c-20261221`)
 
 - **Six new tools in the assistant connector:** read the store lists, search one, read parts in full; and, with approval in Omni Core, add parts, propose the store's own text, prices and vehicles, and publish ready parts. Prompt: "Improve and publish a store's parts".
