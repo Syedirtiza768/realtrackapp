@@ -3,6 +3,12 @@
 **Last reviewed:** 2026-12-20
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
+
+## 2026-12-21 — A sale takes stock off the shared PIM quantity, once per order line
+**Decision (owner):** the PIM stock is shared by every store's list; when a part sells in one store it is removed from the others and ended there.
+**Found:** ending other listings already worked (`CrossStoreSaleSyncService`, 177 ended on prod in 7 days) but nothing lowered `catalog_products.quantity`: 10 of 10 recent sold SKUs still showed quantity 1, so store lists would show them as ready, not sold out, and a team could publish them again. Store list items also kept `live_status = 'live'` until the 04:25 nightly refresh.
+**Change:** `PimSaleStockService` (on `order.new`, eBay, automotive/no-vertical, one matching part) subtracts the line's quantity, floor 0, idempotent through `catalog_sale_deductions`; the sale sync copies each end/lower to `store_list_items`. Parts with a stocked inventory item are skipped because the stock ledger rewrites `catalog_products.quantity` from warehouse stock. (A second skip, for parts listed from My Store, went with My Store itself in store lists release 6, the same day.)
+**Not done:** multi-unit parts are lowered, not ended, until the last unit sells; cancelled orders do not restore quantity; sales before this release are not back-filled.
 Add an entry whenever a change is driven by something that isn't obvious from the
 code alone (a past incident, an external constraint, a workaround for a broken
 dependency).
