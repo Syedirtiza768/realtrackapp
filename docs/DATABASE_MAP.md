@@ -588,6 +588,15 @@ Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) an
 
 *Last updated: 2026-05-29*
 
+## Store list tables (2026-12-21)
+
+Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListingsStoreSkuIndex`:
+- `team_stores` (team_id → teams, store_id → stores, created_by): the stores a team runs; members get `operate` access. Primary key (team_id, store_id).
+- `store_list_items` (organization_id, store_id, catalog_product_id, source picked|existing, added_by, live_status none|live|ended, ebay_item_id, live_price, live_currency, live_quantity, live_checked_at). Unique (store_id, catalog_product_id).
+- `store_list_events` (organization_id, store_id, catalog_product_id, actor_user_id, action, detail): audit trail.
+- Index `idx_epl_store_sku_active` on `ebay_published_listings` (store_id, sku) for active rows.
+Rules: [docs/product/store-lists.md](product/store-lists.md).
+
 ## Virtual store tables (2026-12-15)
 
 Migration `1793700000000-CreateVirtualStores` (new tables only):

@@ -18,6 +18,8 @@ export type TeamSummary = {
   color: string;
   active: boolean;
   memberCount: number;
+  /** Stores the team runs (team_stores). */
+  stores: Array<{ id: string; name: string }>;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -63,6 +65,15 @@ export class TeamsService {
       countRows.map((r) => [r.teamId, Number(r.cnt) || 0]),
     );
 
+    const storeRows = await this.teamRepo.manager.query<
+      Array<{ team_id: string; id: string; name: string }>
+    >(
+      `SELECT ts.team_id, s.id, s.store_name AS name
+         FROM team_stores ts JOIN stores s ON s.id = ts.store_id
+        WHERE ts.team_id = ANY($1::uuid[]) ORDER BY s.store_name`,
+      [teams.map((t) => t.id)],
+    );
+
     return teams.map((t) => ({
       id: t.id,
       name: t.name,
@@ -71,6 +82,9 @@ export class TeamsService {
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
       memberCount: countByTeam.get(t.id) ?? 0,
+      stores: storeRows
+        .filter((r) => r.team_id === t.id)
+        .map(({ id, name }) => ({ id, name })),
     }));
   }
 
@@ -127,6 +141,42 @@ export class TeamsService {
       );
     }
     return dto.userIds;
+  }
+
+  async getStoreIds(teamId: string): Promise<string[]> {
+    await this.getTeam(teamId);
+    const rows = await this.teamRepo.manager.query<Array<{ store_id: string }>>(
+      `SELECT store_id FROM team_stores WHERE team_id = $1`,
+      [teamId],
+    );
+    return rows.map((r) => r.store_id);
+  }
+
+  /** Replaces the stores a team runs. Its members get `operate` on them. */
+  async setStores(
+    teamId: string,
+    storeIds: string[],
+    actorId: string,
+  ): Promise<string[]> {
+    await this.getTeam(teamId);
+    await this.teamRepo.manager.transaction(async (m) => {
+      const found = await m.query<Array<{ id: string }>>(
+        `SELECT id FROM stores WHERE id = ANY($1::uuid[])`,
+        [storeIds],
+      );
+      if (found.length !== storeIds.length)
+        throw new NotFoundException('One or more stores were not found');
+      await m.query(
+        `DELETE FROM team_stores WHERE team_id = $1 AND NOT (store_id = ANY($2::uuid[]))`,
+        [teamId, storeIds],
+      );
+      await m.query(
+        `INSERT INTO team_stores (team_id, store_id, created_by)
+         SELECT $1, x, $3 FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING`,
+        [teamId, storeIds, actorId],
+      );
+    });
+    return storeIds;
   }
 
   async getUserTeamIds(userId: string): Promise<string[]> {

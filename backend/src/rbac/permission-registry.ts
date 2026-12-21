@@ -271,13 +271,13 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   p('pim.stock.lookup', 'Look up PIM stock and inquiries', 'catalog', READ_ONLY),
   p('pim.review.approve', 'Approve submitted PIM reviews', 'catalog', SUPER_AND_ADMIN),
   p('pim.inquiries.receive', 'Receive stock inquiries from a connector', 'catalog', []),
-  // Personal virtual stores (docs/product/virtual-stores.md)
+  // Store lists (docs/product/store-lists.md); the keys predate them (My Store)
   p(
     'pim.claim',
-    'Pick PIM stock into My Store and publish it',
+    'Pick parts from PIM into store lists',
     'catalog',
     [...READ_WRITE, ROLE_SLUGS.LISTING_USER, ROLE_SLUGS.SUPERVISOR],
-    'Hold units of a PIM product in your own virtual store and list them on your assigned eBay stores',
+    'Open the lists of the eBay stores you may use, and add or remove parts',
   ),
   p(
     'virtual_store.view_all',
@@ -873,7 +873,7 @@ export const SIDEBAR_MODULE_PERMISSIONS: Record<string, string> = {
   catalog: 'catalog.view',
   'catalog/pim': 'catalog.view',
   'pim-stock': 'pim.stock.lookup',
-  'my-store': 'pim.claim',
+  'store-lists': 'pim.claim',
   'catalog/import': 'catalog.import',
   'catalog/motors-filters': 'catalog.view',
   inventory: 'inventory.view',

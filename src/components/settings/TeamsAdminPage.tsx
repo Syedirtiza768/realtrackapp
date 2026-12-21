@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Loader2, Plus, Users } from 'lucide-react';
+import { Loader2, Plus, Store as StoreIcon, Users } from 'lucide-react';
 import Can from '../auth/Can';
 import ProtectedRoute from '../auth/ProtectedRoute';
 import {
@@ -7,9 +7,12 @@ import {
   getTeamMembers,
   listTeams,
   setTeamMembers,
+  setTeamStores,
   type TeamSummary,
 } from '../../lib/teamsApi';
 import { listRbacUsers, type RbacUser } from '../../lib/rbacApi';
+import { getEbayPublishStores } from '../../lib/multiStoreApi';
+import type { Store } from '../../types/multiStore';
 
 export default function TeamsAdminPage() {
   return (
@@ -26,6 +29,7 @@ function TeamsAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [membersTeam, setMembersTeam] = useState<TeamSummary | null>(null);
+  const [storesTeam, setStoresTeam] = useState<TeamSummary | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,7 +63,8 @@ function TeamsAdmin() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Teams</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Create teams and assign users. Uploads and catalog rows inherit the selected team.
+            Create teams, add their people and choose the eBay stores they run. Members can work on
+            those stores' lists. Uploads and catalog rows inherit the selected team.
           </p>
         </div>
         <Can permission="teams.manage">
@@ -82,6 +87,7 @@ function TeamsAdmin() {
             <tr>
               <th className="px-4 py-3 font-medium">Team</th>
               <th className="px-4 py-3 font-medium">Members</th>
+              <th className="px-4 py-3 font-medium">Stores</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
@@ -89,7 +95,7 @@ function TeamsAdmin() {
           <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
             {teams.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={5} className="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
                   No teams yet. Create one to enable team-scoped pipeline uploads.
                 </td>
               </tr>
@@ -106,6 +112,7 @@ function TeamsAdmin() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{team.memberCount}</td>
+                  <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{team.stores?.map((s) => s.name).join(', ') || '—'}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -126,6 +133,14 @@ function TeamsAdmin() {
                       <Users className="h-3.5 w-3.5" />
                       Members
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setStoresTeam(team)}
+                      className="ml-4 inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline text-xs font-medium"
+                    >
+                      <StoreIcon className="h-3.5 w-3.5" />
+                      Stores
+                    </button>
                   </td>
                 </tr>
               ))
@@ -139,6 +154,17 @@ function TeamsAdmin() {
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
+            void load();
+          }}
+        />
+      )}
+
+      {storesTeam && (
+        <StoresModal
+          team={storesTeam}
+          onClose={() => setStoresTeam(null)}
+          onSaved={() => {
+            setStoresTeam(null);
             void load();
           }}
         />
@@ -311,6 +337,93 @@ function MembersModal({
           type="button"
           onClick={() => void save()}
           disabled={busy || loading}
+          className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function StoresModal({
+  team,
+  onClose,
+  onSaved,
+}: {
+  team: TeamSummary;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [stores, setStores] = useState<Store[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set(team.stores?.map((s) => s.id)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getEbayPublishStores()
+      .then(setStores)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load stores'));
+  }, []);
+
+  const toggle = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setTeamStores(team.id, Array.from(selected));
+      onSaved();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to save stores');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`${team.name} — stores`} onClose={onClose}>
+      <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+        Everyone in this team can use the stores you tick: open their lists, add parts and publish.
+      </p>
+      {!stores && !error ? (
+        <div className="flex justify-center py-8">
+          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+        </div>
+      ) : (
+        <div className="space-y-2 max-h-80 overflow-y-auto">
+          {stores?.map((s) => (
+            <label
+              key={s.id}
+              className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
+            >
+              <input
+                type="checkbox"
+                checked={selected.has(s.id)}
+                onChange={() => toggle(s.id)}
+                className="rounded border-slate-300"
+              />
+              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{s.storeName}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {error && <p className="text-sm text-red-500 mt-3">{error}</p>}
+      <div className="flex justify-end gap-2 mt-4">
+        <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={busy || !stores}
           className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg disabled:opacity-50"
         >
           {busy ? 'Saving…' : 'Save'}

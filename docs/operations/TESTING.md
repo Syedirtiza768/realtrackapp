@@ -1,5 +1,12 @@
 # Testing
 
+## Store lists (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5549/listingpro npx jest --runInBand src/store-lists`: 11 pass on a disposable PostgreSQL 16 with every migration applied. They cover team access, other verticals and workspaces, blocked parts, Catalog rows, filters, stages, removal, live parts brought in, and the audit trail.
+- `src/virtual-stores`, `src/catalog-import/pim`, `src/mcp`, `src/rbac`, `src/dashboard`, `src/published-listings` pass. `stores.service.spec.ts` fails 10 tests as it did before this change.
+- Browser, on seeded data: gave a team its stores; added parts from the Catalog and by filter; removed parts (a live one stayed); signed in as a team member on a phone-sized screen and saw only the team's two stores.
+- Volume: 240,000 active listings against 50,005 products matched in 2.0 s and 30,001 parts were brought in.
+
 ## Item locations (2026-12-19)
 
 - Backend build type-check and frontend `tsc -b` pass. Scoped backend ESLint: prettier clean; only the repo-wide `no-unsafe-*` warnings on raw SQL results remain (same as the other stock services).

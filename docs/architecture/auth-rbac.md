@@ -127,6 +127,14 @@ role has `is_customized = true`, in which case grant it by hand. AI approvals ar
 `fashion_reviews` with `approval_source = 'ai_auto'` and notes starting `[ai_auto_approved]`. See
 [FASHION_PUBLISH_STUDIO.md](FASHION_PUBLISH_STUDIO.md).
 
+## Team stores and store lists (2026-12-21)
+
+- `StoreAccessService` counts a person's own `user_store_assignments` plus `operate` on the stores of every active team they belong to (`team_stores`); the higher level wins. `store_access_all` still means every store.
+- `PUT /api/teams/:id/stores`, `PUT /api/teams/:id/members` and reactivating a team need `teams.manage` and `admin` access to the stores concerned, because they give people store access.
+- `pim.claim` now means "Pick parts from PIM into store lists". Sidebar module `my-store` became `store-lists`.
+- The publish guard no longer sends people limited to assigned stores to My Store; they may publish auto parts to the stores they operate.
+- Details: [docs/product/store-lists.md](../product/store-lists.md).
+
 ## Virtual stores and store access on publish (2026-12-15)
 
 - New permissions: `pim.claim` (READ_WRITE roles + listing_user + supervisor), `virtual_store.view_all` and `virtual_store.manage` (MANAGER_UP + supervisor). Sidebar module `my-store` → `pim.claim`.
