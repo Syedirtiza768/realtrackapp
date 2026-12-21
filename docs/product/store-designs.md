@@ -45,6 +45,7 @@ Reading and previewing need `pim.claim` and view access to the store. Changing n
 
 ## Not included
 
+- Editing only the product text of a live listing. "Edit" in "Live on eBay" shows the description as eBay has it, so with a design it shows the whole designed page. To change the text, change it for the store (import) or in the PIM and publish the part again.
 - Applying a design to listings that are already live.
 - A design chosen for one single part.
 - A title pattern per store. Default policies and the price rule are set where they were before.
