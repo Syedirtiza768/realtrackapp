@@ -33,11 +33,13 @@ import {
   fitmentRows,
   marketCategory,
   partKey,
+  plainModel,
   readinessGaps,
   samePart,
   shippingProfileFor,
   type MarketListing,
   type PhotoItem,
+  type PhotoVehicle,
 } from './photo-listings.rules.js';
 
 /** A folder waits this long after its last photo. */
@@ -549,13 +551,10 @@ export class PhotoListingsService {
     const category = await this.categoryFor(sku, title, item, market);
 
     const wanted = fitmentRows(item.vehicles);
-    const checked = await this.mvl
-      .validateFitmentData(
-        wanted,
-        category.categoryId ?? EbayMvlService.MOTORS_PARTS_CATEGORY,
-        { keepNeedsReview: false },
-      )
-      .catch(() => null);
+    const checked = await this.checkVehicles(
+      item.vehicles,
+      category.categoryId ?? EbayMvlService.MOTORS_PARTS_CATEGORY,
+    );
     const fitment = checked?.accepted ?? [];
 
     const gaps = readinessGaps({
@@ -685,6 +684,39 @@ export class PhotoListingsService {
         };
       }
       throw err;
+    }
+  }
+
+  /**
+   * Rows eBay's vehicle list knows. A vehicle it does not know is tried once
+   * more under its plain model name. Null when the list could not be read.
+   */
+  private async checkVehicles(
+    vehicles: PhotoVehicle[],
+    categoryId: string,
+  ): Promise<{
+    accepted: Record<string, unknown>[];
+    apiUnavailable: boolean;
+  } | null> {
+    const check = (list: PhotoVehicle[]) =>
+      this.mvl.validateFitmentData(fitmentRows(list), categoryId, {
+        keepNeedsReview: false,
+      });
+    try {
+      const accepted: Record<string, unknown>[] = [];
+      let apiUnavailable = false;
+      for (const vehicle of vehicles) {
+        const plain = plainModel(vehicle.model);
+        let result = await check([vehicle]);
+        if (!result.accepted.length && plain) {
+          result = await check([{ ...vehicle, model: plain }]);
+        }
+        accepted.push(...result.accepted);
+        apiUnavailable ||= result.apiUnavailable;
+      }
+      return { accepted, apiUnavailable };
+    } catch {
+      return null;
     }
   }
 

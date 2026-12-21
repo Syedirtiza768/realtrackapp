@@ -53,6 +53,8 @@ An existing listing's text, price and category are never changed here.
   nobody else sells the part.
 - **Vehicles:** only those the evidence supports, checked against eBay's vehicle list. The
   first one is named in the title. No vehicle is better than a guessed one.
+  A model the list does not know is tried once more under its plain name (`plainModel`:
+  "New Beetle" is "Beetle" there).
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.
