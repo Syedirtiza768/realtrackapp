@@ -25,24 +25,34 @@ import {
   type ImageDriveFileAdded,
 } from '../storage/image-drive.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import type { HeartbeatDto, ResolveDto } from './dto/photo-listings.dto.js';
+import type {
+  HeartbeatDto,
+  ResolveDto,
+  VehicleResultDto,
+} from './dto/photo-listings.dto.js';
 import {
+  NO_LISTED_VEHICLE,
+  VEHICLES_NOT_CHECKED,
   anySamePart,
   blockingReasons,
   buildDescriptionHtml,
+  carCodeVehicles,
   choosePrice,
   cleanSku,
   composeTitle,
   fitmentRows,
   marketCategory,
   listedModels,
+  listedSpelling,
   partKey,
   readinessGaps,
   samePart,
   shippingProfileFor,
+  sisterMakes,
   titleNames,
   vehiclesFromTitles,
   votedCategory,
+  withoutVehicleGaps,
   type MarketListing,
   type PhotoItem,
   type PhotoVehicle,
@@ -58,6 +68,9 @@ const MARKET_SEARCHES_PER_DAY = 3500;
 const MARKET_SEARCHES_IN_HAND = 20;
 const HEARTBEAT_KEY = 'photo-listings:worker';
 const PIM_SYNC_DELAY_MS = 20_000;
+/** The worker had this long to answer about a listing's vehicles. */
+const VEHICLE_SEARCH_MINUTES = 30;
+const VEHICLE_SEARCH_TRIES = 2;
 const SOURCE = 'photo-listings';
 const PAGE_SIZE = 50;
 const MARKET = 'US';
@@ -69,6 +82,10 @@ const CONDITIONS = {
 } as const;
 
 type Outcome = 'created' | 'existing' | 'review' | 'dismissed';
+
+const numberKey = (number: string | null) =>
+  (number ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const SAME_NUMBER = `lower(regexp_replace(part_number, '[^A-Za-z0-9]', '', 'g')) = $2`;
 
 interface JobRow {
   id: string;
@@ -97,6 +114,26 @@ interface ExistingRow {
 interface Stored {
   item: PhotoItem;
   market: MarketListing[];
+  /** The search for vehicles of a listing that was made without any. */
+  vehicleSearch?: {
+    tries: number;
+    askedAt?: string;
+    /** Claude on the PC has it. */
+    given?: boolean;
+    /** Set when the search is over: where the vehicles come from, or why none. */
+    done?: string;
+  };
+}
+
+interface VehicleRow {
+  id: string;
+  data: Stored;
+  reasons: string[];
+  title: string | null;
+  product_id: string;
+  listing_id: string;
+  product_title: string;
+  has_fitment: boolean;
 }
 
 @Injectable()
@@ -366,29 +403,41 @@ export class PhotoListingsService {
 
   /**
    * The vehicles of a number without asking Claude: what other sellers and our
-   * own titles agree on, as rows of eBay's vehicle list.
+   * own titles agree on, else the car the number itself names, as rows of
+   * eBay's vehicle list.
    */
   private async vehiclesFor(
     numbers: Array<string | null>,
     market: MarketListing[],
+    /** Also for parts that cars share, where the list may be incomplete. */
+    anyCarCode = false,
   ) {
     const own = await this.db.query<Array<{ title: string }>>(
+      // Titles this feature wrote came from the same listings: no second voice.
       `SELECT title FROM catalog_products
         WHERE coalesce(vertical, 'automotive') = 'automotive' AND mpn_normalized = ANY($1)
+          AND source_file IS DISTINCT FROM $2
         ORDER BY "createdAt" DESC LIMIT 10`,
-      [[...new Set(numbers.map(partKey).filter((key) => key.length >= 7))]],
+      [
+        [...new Set(numbers.map(partKey).filter((key) => key.length >= 7))],
+        SOURCE,
+      ],
     );
-    return this.checkVehicles(
+    let checked = await this.checkVehicles(
       vehiclesFromTitles(
         // All of ours are one voice: vehicles were often copied between them.
         [...market, ...own.map((o) => ({ title: o.title, seller: ' us' }))],
         numbers,
         await this.models(),
       ),
-    ).then((checked) => ({
-      ...checked,
-      vehicles: checked.vehicles.slice(0, checked.known),
-    }));
+    );
+    if (!checked.known) {
+      const named = numbers
+        .map((number) => carCodeVehicles(number))
+        .find(({ vehicles, body }) => vehicles.length && (body || anyCarCode));
+      if (named) checked = await this.checkVehicles(named.vehicles);
+    }
+    return { ...checked, vehicles: checked.vehicles.slice(0, checked.known) };
   }
 
   /** Makes and models of eBay's US vehicle list; it changes a few times a year. */
@@ -624,11 +673,15 @@ export class PhotoListingsService {
   ) {
     // eBay's vehicle list first; Claude's research when it settles nothing.
     let checked = await this.vehiclesFor([input.partNumber], market);
-    const vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
+    let vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
     if (!checked.known) {
       checked = await this.checkVehicles(
         input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
       );
+      if (!checked.known) {
+        const named = await this.vehiclesFor([input.partNumber], market, true);
+        if (named.known) [checked, vehicleBasis] = [named, 'vehicle list'];
+      }
     }
     const item: PhotoItem = {
       ...input,
@@ -660,11 +713,7 @@ export class PhotoListingsService {
       gaps.push(`Check the eBay category (${category.categoryName})`);
     }
     if (item.vehicles.length && !fitment.length) {
-      gaps.push(
-        checked.unavailable
-          ? 'The vehicles could not be checked against eBay’s vehicle list'
-          : 'None of the vehicles is in eBay’s vehicle list',
-      );
+      gaps.push(checked.unavailable ? VEHICLES_NOT_CHECKED : NO_LISTED_VEHICLE);
     }
     const ready = gaps.length === 0;
     const description = buildDescriptionHtml(item);
@@ -785,6 +834,290 @@ export class PhotoListingsService {
     }
   }
 
+  // ─── Vehicles of listings made without them ──────────────────
+
+  /**
+   * Listings of this feature that still need vehicles. What eBay's vehicle
+   * list settles is written right away; the rest goes to Claude on the PC.
+   * Listings from before the list came first are looked at once as well.
+   */
+  async vehicleTasks(limit: number) {
+    const tasks: Array<Record<string, unknown>> = [];
+    let settled = 0;
+    let more = true;
+    // The list settles many without the PC: look a bit further than asked.
+    for (let round = 0; round < 3 && tasks.length < limit; round++) {
+      const [rows] = await this.db.query<[VehicleRow[], number]>(
+        `UPDATE photo_listing_items i
+            SET data = jsonb_set(i.data, '{vehicleSearch}', jsonb_build_object(
+                  'tries', coalesce((i.data #>> '{vehicleSearch,tries}')::int, 0) + 1,
+                  'askedAt', now()))
+           FROM catalog_products p, listing_records l
+          WHERE p.id = i.catalog_product_id AND l.id = i.listing_id
+            AND i.id IN (
+              SELECT i2.id FROM photo_listing_items i2
+                JOIN catalog_products p2 ON p2.id = i2.catalog_product_id
+                JOIN listing_records l2 ON l2.id = i2.listing_id
+               WHERE i2.outcome = 'created' AND p2.source_file = $2
+                 AND l2.status IN ('ready', 'draft') AND l2."ebayListingId" IS NULL
+                 AND l2."deletedAt" IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM ebay_published_listings e
+                                  WHERE e.sku = i2.sku AND e.listing_status = 'ACTIVE')
+                 AND (p2.fitment_data IS NULL
+                      OR p2.vertical_attributes ->> '_photoVehicleBasis' IS NULL)
+                 AND i2.data #>> '{vehicleSearch,done}' IS NULL
+                 AND coalesce((i2.data #>> '{vehicleSearch,tries}')::int, 0) < $3
+                 AND coalesce((i2.data #>> '{vehicleSearch,askedAt}')::timestamptz, '-infinity')
+                     < now() - make_interval(mins => $4)
+               ORDER BY i2.created_at DESC LIMIT $1 FOR UPDATE OF i2 SKIP LOCKED)
+         RETURNING i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
+                   p.title AS product_title, p.fitment_data IS NOT NULL AS has_fitment`,
+        [
+          limit - tasks.length,
+          SOURCE,
+          VEHICLE_SEARCH_TRIES,
+          VEHICLE_SEARCH_MINUTES,
+        ],
+      );
+      more = rows.length > 0;
+      if (!more) break;
+      for (const row of rows) {
+        const { item, market } = row.data;
+        const checked = await this.vehiclesFor(
+          [item.partNumber],
+          market,
+          !row.has_fitment,
+        );
+        if (checked.known) {
+          await this.setVehicles(row, checked, 'vehicle list');
+          settled++;
+          continue;
+        }
+        if (row.has_fitment) {
+          // Claude's research stands: the list has nothing better.
+          await this.endVehicleSearch(row, 'kept', 'Claude');
+          continue;
+        }
+        // Found before, but under a name eBay spells differently.
+        const before = await this.checkVehicles(item.vehicles);
+        if (before.known) {
+          await this.setVehicles(row, before, 'Claude');
+          settled++;
+          continue;
+        }
+        // Another item with this number: one search serves both.
+        const twin = await this.vehicleTwin(row);
+        if (twin?.done) {
+          const same = await this.checkVehicles(twin.vehicles);
+          if (same.known) {
+            await this.setVehicles(row, same, twin.done);
+            settled++;
+          } else await this.endVehicleSearch(row, twin.done);
+          continue;
+        }
+        if (twin) continue;
+        const models = await this.modelYears(sisterMakes(item.brand));
+        if (!Object.keys(models).length) {
+          await this.endVehicleSearch(
+            row,
+            `eBay’s US vehicle list has no ${item.brand}`,
+          );
+        } else {
+          await this.db.query(
+            `UPDATE photo_listing_items
+                SET data = jsonb_set(data, '{vehicleSearch,given}', 'true') WHERE id = $1`,
+            [row.id],
+          );
+          tasks.push({
+            id: row.id,
+            partNumber: item.partNumber,
+            otherPartNumbers: item.otherPartNumbers,
+            partName: item.partName,
+            position: item.position,
+            brand: item.brand,
+            description: item.description,
+            market: market.map(({ id, title }) => ({ id, title })),
+            models,
+          });
+        }
+      }
+    }
+    return { tasks, settled, more };
+  }
+
+  /** An item with the same number whose search is done or under way. */
+  private async vehicleTwin(
+    row: VehicleRow,
+  ): Promise<{ done: string | null; vehicles: PhotoVehicle[] } | null> {
+    const [twin] = await this.db.query<
+      Array<{ done: string | null; vehicles: PhotoVehicle[] }>
+    >(
+      `SELECT data #>> '{vehicleSearch,done}' AS done, data #> '{item,vehicles}' AS vehicles
+         FROM photo_listing_items
+        WHERE outcome = 'created' AND id <> $1 AND ${SAME_NUMBER}
+          AND data #>> '{vehicleSearch,given}' = 'true'
+          AND (data #>> '{vehicleSearch,done}' IS NOT NULL
+               OR (data #>> '{vehicleSearch,askedAt}')::timestamptz
+                  > now() - make_interval(mins => $3))
+        ORDER BY data #>> '{vehicleSearch,done}' IS NULL LIMIT 1`,
+      [row.id, numberKey(row.data.item.partNumber), VEHICLE_SEARCH_MINUTES],
+    );
+    return twin ?? null;
+  }
+
+  async saveVehicles(itemId: string, dto: VehicleResultDto) {
+    const rows = await this.db.query<VehicleRow[]>(
+      `SELECT i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
+              p.title AS product_title, p.fitment_data IS NOT NULL AS has_fitment
+         FROM photo_listing_items i
+         JOIN catalog_products p ON p.id = i.catalog_product_id
+         JOIN listing_records l ON l.id = i.listing_id
+        WHERE i.outcome = 'created' AND p.source_file = $2 AND p.fitment_data IS NULL
+          AND l.status IN ('ready', 'draft') AND l."ebayListingId" IS NULL
+          AND i.data #>> '{vehicleSearch,done}' IS NULL
+          AND lower(regexp_replace(i.part_number, '[^A-Za-z0-9]', '', 'g')) =
+              (SELECT lower(regexp_replace(part_number, '[^A-Za-z0-9]', '', 'g'))
+                 FROM photo_listing_items WHERE id = $1)`,
+      [itemId, SOURCE],
+    );
+    if (!rows.length) {
+      throw new ConflictException('This listing no longer needs vehicles');
+    }
+    // The number system alone counts only when Claude would rely on it.
+    const supported = dto.vehicles.filter(
+      (v) => v.yearTo >= v.yearFrom && (dto.sure || v.evidence !== 'number'),
+    );
+    const checked = await this.checkVehicles(
+      supported.map(({ make, model, yearFrom, yearTo }) => ({
+        make,
+        model,
+        yearFrom,
+        yearTo,
+      })),
+    );
+    if (checked.unavailable && !checked.known) {
+      throw new ConflictException('eBay’s vehicle list is not available');
+    }
+    for (const row of rows) {
+      if (checked.known) await this.setVehicles(row, checked, 'Claude');
+      else await this.endVehicleSearch(row, dto.reason || 'Nothing found');
+    }
+    return {
+      vehicles: checked.vehicles.slice(0, checked.known),
+      listings: rows.length,
+    };
+  }
+
+  /** Write settled vehicles to the listing, unless a person changed its title. */
+  private async setVehicles(
+    row: VehicleRow,
+    checked: {
+      accepted: Record<string, unknown>[];
+      vehicles: PhotoVehicle[];
+      known: number;
+    },
+    basis: string,
+  ): Promise<void> {
+    const vehicles = checked.vehicles.slice(0, checked.known);
+    const item: PhotoItem = { ...row.data.item, vehicles };
+    const brand = normalizeBrand((item.brand ?? '').trim());
+    const edited = row.product_title !== row.title;
+    const title = edited ? row.product_title : composeTitle({ ...item, brand });
+    const gaps = withoutVehicleGaps(row.reasons);
+    const fitment = JSON.stringify(checked.accepted);
+    const [first] = vehicles;
+    await this.db.transaction(async (m) => {
+      await m.query(
+        `UPDATE catalog_products SET fitment_data = $2::jsonb, fitment_rows = $2::jsonb,
+                fitment_status = 'validated', donor_make = $3, donor_model = $4,
+                title = $5, title_normalized = lower($5), manual_review = $6,
+                optimization_warnings = $7::jsonb,
+                vertical_attributes = coalesce(vertical_attributes, '{}'::jsonb)
+                  || jsonb_build_object('_photoVehicleBasis', $8::text),
+                "updatedAt" = now()
+          WHERE id = $1`,
+        [
+          row.product_id,
+          fitment,
+          first.make,
+          first.model,
+          title,
+          gaps.length > 0,
+          JSON.stringify(gaps.map((message) => ({ message }))),
+          basis,
+        ],
+      );
+      await m.query(
+        `UPDATE listing_records SET title = $2, "extractedMake" = $3, "extractedModel" = $4,
+                status = CASE WHEN status = 'draft' AND $5::boolean THEN 'ready' ELSE status END,
+                "updatedAt" = now()
+          WHERE id = $1`,
+        [
+          row.listing_id,
+          title,
+          first.make,
+          first.model,
+          row.reasons.length > 0 && gaps.length === 0,
+        ],
+      );
+      await m.query(
+        `UPDATE photo_listing_items SET title = $2, reasons = $3::jsonb, updated_at = now(),
+                data = jsonb_set(jsonb_set(data, '{item,vehicles}', $4::jsonb),
+                                 '{vehicleSearch,done}', to_jsonb($5::text))
+          WHERE id = $1`,
+        [
+          row.id,
+          edited ? row.title : title,
+          JSON.stringify(gaps),
+          JSON.stringify(vehicles),
+          basis,
+        ],
+      );
+    });
+    this.syncPimSoon(row.product_id);
+  }
+
+  private async endVehicleSearch(
+    row: VehicleRow,
+    note: string,
+    basis?: string,
+  ): Promise<void> {
+    await this.db.query(
+      `UPDATE photo_listing_items
+          SET data = jsonb_set(data, '{vehicleSearch,done}', to_jsonb($2::text))
+        WHERE id = $1`,
+      [row.id, note.slice(0, 1000)],
+    );
+    if (basis) {
+      await this.db.query(
+        `UPDATE catalog_products SET vertical_attributes =
+                coalesce(vertical_attributes, '{}'::jsonb) || jsonb_build_object('_photoVehicleBasis', $2::text)
+          WHERE id = $1`,
+        [row.product_id, basis],
+      );
+    }
+  }
+
+  /** Models of these makes with the years eBay's vehicle list has them. */
+  private async modelYears(
+    makes: string[],
+  ): Promise<Record<string, Record<string, string>>> {
+    const rows = await this.db.query<
+      Array<{ make: string; model: string; first: number; last: number }>
+    >(
+      `SELECT make, model, min(year)::int AS first, max(year)::int AS last
+         FROM ebay_mvl_entries
+        WHERE marketplace = 'US' AND year >= 1985 AND make = ANY($1)
+        GROUP BY make, model ORDER BY make, model`,
+      [makes],
+    );
+    const models: Record<string, Record<string, string>> = {};
+    for (const { make, model, first, last } of rows) {
+      (models[make] ??= {})[model] = `${first}-${last}`;
+    }
+    return models;
+  }
+
   /**
    * Rows eBay's vehicle list knows, and the vehicles with the ones it knows
    * first, cut to the years it knows.
@@ -800,7 +1133,12 @@ export class PhotoListingsService {
     const known: PhotoVehicle[] = [];
     const unknown: PhotoVehicle[] = [];
     let unavailable = false;
-    for (const vehicle of vehicles) {
+    const listed = vehicles.length ? await this.models() : new Map();
+    for (const given of vehicles) {
+      const vehicle = {
+        ...given,
+        model: listedSpelling(given, listed as Map<string, string[]>),
+      };
       const rows: Record<string, unknown>[] = [];
       for (const names of listedModels(vehicle)) {
         const result = await this.mvl

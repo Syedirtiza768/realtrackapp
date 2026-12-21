@@ -1108,7 +1108,15 @@ export class StoreListEnrichService {
         [importId, user.id],
       );
       if (!claimed) throw new ConflictException(DONE);
-      const rows = await m.query(
+      const rows = await m.query<
+        Array<{
+          id: string;
+          product: string;
+          new_values: Raw;
+          previous: { values: Raw; priceSetAgainst: string | null };
+          published: boolean;
+        }>
+      >(
         `SELECT r.id, r.catalog_product_id AS product, r.new_values, r.previous,
                 COALESCE(i.publish_status = 'queued' OR i.publish_at > $2
                          OR (i.live_status = 'live' AND NOT (r.previous->>'live')::boolean), false) AS published
