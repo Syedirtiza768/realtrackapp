@@ -1,10 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — index live, backend staged only
+## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — current backend
 
 - **PC worker** updated 08:34 UTC (eight folders at a time, pauses for the Claude plan's limits). No server change.
 - **Index** `idx_ebay_mvl_entries_names` created on production with `CREATE INDEX CONCURRENTLY`, valid since 08:58 UTC. A vehicle check went from 547 ms on three processes to 4 ms; the server's load fell from 13 to 3 with the worker running. `CONCURRENTLY` had to wait 14 minutes for a PIM analysis, which is one long transaction.
-- **Backend `photopace-cb5410e2-20261221` is staged, not live**: `stprice-a027fedc-20261221` + 7 files (3,500 eBay searches a day instead of 1,400, the migration, one entity). All settings present, only the image line changes. Before switching: run the migration (`1794700000000`, the index exists, so it only gets recorded), and wait until no PIM analysis and no Google Drive copy is running, because a restart cuts both off.
+- **Backend `photopace-cb5410e2-20261221`** (switched 09:08:12 UTC, healthy 09:08:48) = `stprice-a027fedc-20261221` + 7 files (3,500 eBay searches a day instead of 1,400, the migration, one entity). Only the image line changed; the running files match the overlay; no errors after the switch. Migration `1794700000000` was run first and only got recorded, as the index existed. `rollback.sh` in the release dir goes back to `stprice`; the index can stay.
+- **`switch-when-free.sh`** in the release dir waits until neither a PIM analysis nor a Google Drive copy is running, because a restart cuts both off. Copy it for the next release.
+- **Pace after it:** 141 folders in the ten minutes from 09:00 UTC.
 
 ## Store lists, release 2: prices and publishing (2026-12-21 08:41 UTC, PR #131, main `423270fd`) — current backend and frontend
 
