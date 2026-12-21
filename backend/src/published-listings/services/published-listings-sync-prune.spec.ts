@@ -31,7 +31,7 @@ function setup(rows: Row[], live: string[], unchecked: string[] = []) {
     markUnseenActiveAsEnded: (
       a: string,
       m: string,
-      seen: Set<string>,
+      readSince: Date,
       store?: string,
     ) => Promise<Record<string, number>>;
   };
@@ -48,7 +48,6 @@ describe('PublishedListingsSyncService prune', () => {
   it('ends only unseen listings eBay confirms are gone', async () => {
     const { service, updates } = setup(
       [
-        { ebay_item_id: 'seen', sku: 'A', listing_status: 'active' },
         { ebay_item_id: 'missed', sku: 'B', listing_status: 'active' },
         { ebay_item_id: 'gone', sku: 'C', listing_status: 'active' },
         { ebay_item_id: 'nosku', sku: '', listing_status: 'active' },
@@ -60,7 +59,7 @@ describe('PublishedListingsSyncService prune', () => {
     const out = await service.markUnseenActiveAsEnded(
       'acct',
       mp,
-      new Set([`${mp}:seen`]),
+      new Date(),
       'store',
     );
     expect(out).toMatchObject({ unseen: 4, ended: 1, keptLive: 1, unverified: 2 });
@@ -75,7 +74,7 @@ describe('PublishedListingsSyncService prune', () => {
       ],
       ['false-end'],
     );
-    const out = await service.markUnseenActiveAsEnded('acct', mp, new Set(), 'store');
+    const out = await service.markUnseenActiveAsEnded('acct', mp, new Date(), 'store');
     expect(out).toMatchObject({ ended: 0, revived: 1 });
     expect(updates).toEqual([{ status: 'active', ids: ['false-end'] }]);
   });
@@ -87,7 +86,7 @@ describe('PublishedListingsSyncService prune', () => {
         [{ ebay_item_id: 'x', sku: 'A', listing_status: 'active' }],
         ['x'],
       );
-      const out = await service.markUnseenActiveAsEnded('acct', mp, new Set(), 'store');
+      const out = await service.markUnseenActiveAsEnded('acct', mp, new Date(), 'store');
       expect(lookup).not.toHaveBeenCalled();
       expect(out.ended).toBe(1);
       expect(updates).toEqual([{ status: 'ended', ids: ['x'] }]);

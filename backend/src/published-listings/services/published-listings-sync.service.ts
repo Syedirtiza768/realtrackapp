@@ -15,7 +15,6 @@ import { resolveMarketplaceId } from '../../channels/ebay/ebay-marketplace-heade
 import { EbayInventoryApiService } from '../../channels/ebay/ebay-inventory-api.service.js';
 import { EbayTradingApiService } from '../../channels/ebay/ebay-trading-api.service.js';
 import { EbayBrowseApiService } from '../../channels/ebay/ebay-browse-api.service.js';
-import type { TradingSellerListItem } from '../../channels/ebay/ebay-trading-api.service.js';
 import type {
   EbayInventoryItem,
   EbayOffer,
@@ -30,6 +29,11 @@ import {
 } from '../../channels/ebay/ebay-listing-images.util.js';
 import { PublishedListingsHealthService } from './published-listings-health.service.js';
 import { PublishedListingsEnrichmentService } from './published-listings-enrichment.service.js';
+import {
+  PublishedListingsStoreReadService,
+  StoreReadPausedError,
+  type StoreReadProgress,
+} from './published-listings-store-read.service.js';
 
 export interface PublishedListingsSyncJobPayload {
   organizationId: string;
@@ -41,6 +45,8 @@ export interface PublishedListingsSyncJobPayload {
   trigger?: 'manual' | 'scheduled' | 'single';
   /** 'delta' fetches only listings modified since lastSuccessSyncAt; 'full' enumerates everything. */
   syncMode?: 'full' | 'delta';
+  /** Where a read of the whole store stands; written by the queue worker. */
+  progress?: StoreReadProgress;
 }
 
 /**
@@ -83,7 +89,23 @@ export class PublishedListingsSyncService {
     private readonly enrichment: PublishedListingsEnrichmentService,
     @InjectQueue('published-listings-sync')
     private readonly syncQueue: Queue<PublishedListingsSyncJobPayload>,
+    private readonly storeRead: PublishedListingsStoreReadService,
   ) {}
+
+  /** True while a read of the whole store is queued, waiting or running. */
+  async isBeingRead(ebayAccountId: string): Promise<boolean> {
+    const jobs = await this.syncQueue.getJobs([
+      'active',
+      'waiting',
+      'delayed',
+      'prioritized',
+      'paused',
+    ]);
+    return jobs.some(
+      (j) =>
+        j?.data?.ebayAccountId === ebayAccountId && !j.data.listingIds?.length,
+    );
+  }
 
   async enqueueSync(input: {
     organizationId: string;
@@ -107,6 +129,12 @@ export class PublishedListingsSyncService {
         throw new BadRequestException(
           `Account "${account.accountDisplayName}" is not active (${account.connectionStatus})`,
         );
+      }
+      if (!input.listingIds?.length && (await this.isBeingRead(account.id))) {
+        this.logger.log(
+          `${account.accountDisplayName} is already being read from eBay; not queued again`,
+        );
+        continue;
       }
 
       const syncLog = await this.syncLogRepo.save(
@@ -182,7 +210,14 @@ export class PublishedListingsSyncService {
     return this.listingRepo.findOneByOrFail({ id: listingId });
   }
 
-  async syncAccount(payload: PublishedListingsSyncJobPayload): Promise<{
+  /**
+   * `saveProgress` keeps a whole-store read's place, so the job can go on after
+   * a restart. A read that has to wait throws StoreReadPausedError.
+   */
+  async syncAccount(
+    payload: PublishedListingsSyncJobPayload,
+    saveProgress?: (progress: StoreReadProgress) => Promise<void>,
+  ): Promise<{
     processed: number;
     created: number;
     updated: number;
@@ -191,9 +226,15 @@ export class PublishedListingsSyncService {
     const syncLog = payload.syncLogId
       ? await this.syncLogRepo.findOneBy({ id: payload.syncLogId })
       : null;
+    if (syncLog?.status === 'completed' && payload.progress?.pagesDone) {
+      // Restarted while adding details after the read itself had finished.
+      return { processed: 0, created: 0, updated: 0, failed: 0 };
+    }
     if (syncLog) {
       syncLog.status = 'running';
       await this.syncLogRepo.save(syncLog);
+      if (!payload.listingIds?.length && !payload.progress)
+        await this.closeAbandonedLogs(syncLog);
     }
 
     const account = await this.accountRepo.findOne({
@@ -219,6 +260,11 @@ export class PublishedListingsSyncService {
     let failed = 0;
     /** Only advance lastSuccessfulSyncAt after a trustworthy *full* live Trading fetch. */
     let advanceSyncWatermark = false;
+    const progress =
+      payload.progress ?? PublishedListingsStoreReadService.begin();
+    /** Every listing found by this run is saved with a later lastSyncedAt. */
+    const readSince = new Date(progress.startedAt);
+    let readWholeStore = false;
 
     const channelLinks = await this.channelRepo.find({
       where: {
@@ -291,11 +337,18 @@ export class PublishedListingsSyncService {
             )
           : await this.syncFromTradingApi(
               account,
-              storeId,
               accountMarketplaceId,
-              seenKeys,
               channelByListing,
+              progress,
+              async (p) => {
+                await saveProgress?.(p);
+                if (syncLog && (p.pagesDone || p.page % 5 === 1)) {
+                  syncLog.itemsProcessed = p.processed;
+                  await this.syncLogRepo.save(syncLog);
+                }
+              },
             );
+        readWholeStore = !useBrowse && tradingResult.liveFetchOk;
         processed += tradingResult.processed;
         created += tradingResult.created;
         updated += tradingResult.updated;
@@ -311,11 +364,22 @@ export class PublishedListingsSyncService {
         // Never prune (or advance the live watermark) when Trading failed —
         // rate-limit / auth errors return 0 items and would wipe every active row.
         if (tradingResult.liveFetchOk && !isDelta) {
+          if (readWholeStore) {
+            const tidy = await this.storeRead.tidyOtherMarketplaces(
+              account,
+              accountMarketplaceId,
+            );
+            if (tidy.superseded || tidy.moved)
+              this.logger.log(
+                `${account.accountDisplayName}: ${tidy.superseded} old copies under another marketplace retired, ${tidy.moved} moved to ${accountMarketplaceId}`,
+              );
+          }
           const prune = await this.markUnseenActiveAsEnded(
             account.id,
             accountMarketplaceId,
-            seenKeys,
+            readSince,
             storeId,
+            useBrowse ? undefined : await this.storeRead.spareCalls(),
           );
           this.logger.log(
             `Prune for ${account.accountDisplayName}: ${prune.unseen} unseen; ended ${prune.ended}, still live ${prune.keptLive}, revived ${prune.revived}, unverified kept ${prune.unverified} (${prune.calls} SKU call(s))`,
@@ -331,10 +395,10 @@ export class PublishedListingsSyncService {
           errors.push({
             source: 'trading_api',
             message:
-              'Live Trading fetch failed — skipped ActiveList prune and sync watermark update',
+              'The store was not read to the end — nothing was marked ended',
           });
           this.logger.warn(
-            `Skipping ActiveList prune for ${account.accountDisplayName}: Trading live fetch failed`,
+            `Not ending unseen listings for ${account.accountDisplayName}: the store was not read to the end`,
           );
         } else if (isDelta) {
           this.logger.log(
@@ -446,9 +510,25 @@ export class PublishedListingsSyncService {
         syncLog.warnings = warnings;
         await this.syncLogRepo.save(syncLog);
       }
+      // Last, because it is slow and the store's copy is already up to date.
+      if (readWholeStore)
+        await this.addMissingDetails(account, accountMarketplaceId);
 
       return { processed, created, updated, failed };
     } catch (e) {
+      if (e instanceof StoreReadPausedError) {
+        if (syncLog) {
+          syncLog.itemsProcessed = progress.processed;
+          syncLog.warnings = [
+            { source: 'pause', until: e.until.toISOString(), message: e.message },
+          ];
+          await this.syncLogRepo.save(syncLog);
+        }
+        this.logger.log(
+          `Read of ${account.accountDisplayName} waits until ${e.until.toISOString()} at page ${progress.page}: ${e.message}`,
+        );
+        throw e;
+      }
       if (syncLog) {
         syncLog.status = 'failed';
         syncLog.completedAt = new Date();
@@ -1031,288 +1111,103 @@ export class PublishedListingsSyncService {
     return status === 'PUBLISHED' || Boolean(offer.listingId);
   }
 
+  /** A restart in the middle used to leave these on "running" for ever. */
+  private async closeAbandonedLogs(
+    current: EbayPublishedListingSyncLog,
+  ): Promise<void> {
+    await this.syncLogRepo.query(
+      `UPDATE ebay_published_listing_sync_logs
+          SET status = 'failed', completed_at = now(),
+              errors = '[{"message": "Stopped by a restart and replaced by a newer read"}]'::jsonb
+        WHERE ebay_account_id = $1 AND id <> $2 AND status IN ('pending', 'running') AND started_at < $3 AND trigger <> 'single'`,
+      [current.ebayAccountId, current.id, current.startedAt],
+    );
+  }
+
   private async syncFromTradingApi(
     account: ConnectedEbayAccount,
-    storeId: string,
-    marketplaceId: string | null,
-    seenKeys: Set<string>,
+    marketplaceId: string,
     channelByListing: Map<string, EbayListingChannel>,
+    progress: StoreReadProgress,
+    save: (progress: StoreReadProgress) => Promise<void>,
   ): Promise<{
     processed: number;
     created: number;
     updated: number;
     failed: number;
     warnings: Record<string, unknown>[];
-    /** False when Trading API threw (rate limit / auth) — never prune or advance sync watermark. */
+    /** True only when eBay's list was read to its end. */
     liveFetchOk: boolean;
   }> {
-    let processed = 0;
-    let created = 0;
-    let updated = 0;
-    let failed = 0;
+    await this.storeRead.readPages(
+      account,
+      marketplaceId,
+      channelByListing,
+      progress,
+      save,
+    );
     const warnings: Record<string, unknown>[] = [];
-    let liveFetchOk = false;
-    const enrichBudget = Math.max(
+    let liveFetchOk = progress.complete;
+    if (!progress.complete)
+      warnings.push({
+        source: 'trading_api',
+        message: `Stopped at our own limit after ${progress.processed} listings`,
+      });
+    if (liveFetchOk && progress.processed === 0) {
+      const known = await this.listingRepo.count({
+        where: {
+          ebayAccountId: account.id,
+          marketplaceId,
+          listingStatus: 'active',
+        },
+      });
+      // An empty answer for a store with many listings is a fault, not a fact.
+      if (known > 100) {
+        liveFetchOk = false;
+        warnings.push({
+          source: 'trading_api',
+          message: `eBay returned no listings although ${known} are known; nothing was marked ended`,
+        });
+      }
+    }
+    this.logger.log(
+      `Read ${account.accountDisplayName} from eBay: ${progress.processed} live, ${progress.created} new, ${progress.updated} updated, ${progress.failed} not saved, ${progress.page - 1} page(s)`,
+    );
+    return {
+      processed: progress.processed,
+      created: progress.created,
+      updated: progress.updated,
+      failed: progress.failed,
+      warnings,
+      liveFetchOk,
+    };
+  }
+
+  /** Photos, description and specifics for rows that lack them; best effort. */
+  private async addMissingDetails(
+    account: ConnectedEbayAccount,
+    marketplaceId: string,
+  ): Promise<void> {
+    const budget = Math.max(
       0,
       Number(process.env.PUBLISHED_LISTINGS_ENRICH_MAX_PER_SYNC ?? '500') ||
         500,
     );
-    let enrichUsed = 0;
-
     try {
-      const live = await this.tradingApi.getAllLiveListings(
-        storeId,
+      const n = await this.enrichSparseImageListings(
+        account,
         marketplaceId,
+        budget,
       );
-      const items = live.items;
-      // Only a complete GetSellerList set (including a legitimately empty
-      // seller) may prune unseen actives and advance lastSuccessfulSyncAt.
-      // An ActiveList-only fallback stops near 25,000 items: pruning against
-      // it would end every live listing past that cap.
-      liveFetchOk = live.complete;
-      if (!live.complete) {
-        warnings.push({
-          source: 'trading_api',
-          message: `Live set incomplete (${items.length} item(s), GetSellerList failed or capped) — no prune`,
-        });
-      }
-      const mp = marketplaceId ?? 'EBAY_US';
-
-      for (const item of items) {
-        const key = `${mp}:${item.itemId}`;
-        if (seenKeys.has(key)) continue;
-
-        processed += 1;
-        try {
-          const result = await this.upsertFromTradingItem(
-            account,
-            item,
-            mp,
-            channelByListing,
-            enrichUsed < enrichBudget,
-          );
-          if (result.enriched) enrichUsed += 1;
-          if (result.created) created += 1;
-          else updated += 1;
-          seenKeys.add(key);
-        } catch (e) {
-          failed += 1;
-          warnings.push({
-            itemId: item.itemId,
-            message: e instanceof Error ? e.message : String(e),
-          });
-        }
-      }
-
-      // Spend any leftover enrich budget on active rows that still have ≤1 image
-      // (Trading list responses usually only carry GalleryURL).
-      if (enrichUsed < enrichBudget) {
-        const backfilled = await this.enrichSparseImageListings(
-          account,
-          mp,
-          enrichBudget - enrichUsed,
-        );
-        enrichUsed += backfilled;
-        if (backfilled > 0) {
-          this.logger.log(
-            `Backfilled full image galleries for ${backfilled} listing(s) on ${account.accountDisplayName}`,
-          );
-        }
-      }
-
-      if (items.length > 0) {
+      if (n > 0)
         this.logger.log(
-          `Trading live list for ${account.accountDisplayName}: ${items.length} active, ${created} new, ${updated} updated, enriched=${enrichUsed}/${enrichBudget}`,
+          `Backfilled full image galleries for ${n} listing(s) on ${account.accountDisplayName}`,
         );
-      }
     } catch (e) {
-      warnings.push({
-        source: 'trading_api',
-        message: e instanceof Error ? e.message : String(e),
-      });
       this.logger.warn(
-        `Trading API fallback skipped for ${account.id}: ${
-          e instanceof Error ? e.message : String(e)
-        }`,
+        `Adding details for ${account.accountDisplayName} stopped: ${(e as Error).message}`,
       );
     }
-
-    return { processed, created, updated, failed, warnings, liveFetchOk };
-  }
-
-  private async upsertFromTradingItem(
-    account: ConnectedEbayAccount,
-    item: TradingSellerListItem,
-    marketplaceId: string,
-    channelByListing: Map<string, EbayListingChannel>,
-    allowEnrichment = true,
-  ): Promise<{ created: boolean; enriched: boolean }> {
-    const channel = channelByListing.get(item.itemId);
-    const listingStatus =
-      item.listingStatus.toLowerCase() !== 'active'
-        ? 'ended'
-        : item.quantityAvailable <= 0
-          ? 'out_of_stock'
-          : 'active';
-
-    const row = await this.listingRepo.findOne({
-      where: {
-        ebayAccountId: account.id,
-        marketplaceId,
-        ebayItemId: item.itemId,
-      },
-    });
-
-    // Trading ActiveList/SellerList often only returns GalleryURL (1 thumb).
-    // Never wipe a previously enriched multi-image gallery down to that single URL.
-    const tradingImages =
-      item.imageUrls?.length > 0
-        ? item.imageUrls
-        : item.imageUrl
-          ? [item.imageUrl]
-          : [];
-    let imageUrls = preferRicherImageUrls(row?.imageUrls, tradingImages);
-    let compatibility: Record<string, unknown> | null =
-      row?.compatibility ?? null;
-    let description = row?.description ?? null;
-    let itemSpecifics: Record<string, string[]> = {
-      ...(row?.itemSpecifics ?? {}),
-    };
-    let enriched = false;
-    let rawGetItem: Record<string, unknown> | undefined;
-
-    const enrichmentInput = {
-      storeId: account.primaryStoreId,
-      ebayItemId: item.itemId,
-      sku: item.sku,
-      marketplaceId,
-      listingUrl: item.listingUrl ?? row?.listingUrl ?? null,
-      title: item.title ?? row?.title ?? null,
-      imageUrls,
-      compatibility,
-      description,
-      itemSpecifics,
-      skipTrading:
-        (
-          process.env.PUBLISHED_LISTINGS_SKIP_TRADING_ENRICH ?? ''
-        ).toLowerCase() === '1' ||
-        (
-          process.env.PUBLISHED_LISTINGS_SKIP_TRADING_ENRICH ?? ''
-        ).toLowerCase() === 'true',
-    };
-
-    let enrichedTitle = item.title;
-    let enrichedListingUrl = item.listingUrl ?? row?.listingUrl ?? null;
-
-    if (
-      allowEnrichment &&
-      listingStatus === 'active' &&
-      this.enrichment.needsEnrichment(enrichmentInput)
-    ) {
-      const result = await this.enrichment.enrichListing(enrichmentInput);
-      imageUrls = preferRicherImageUrls(result.imageUrls, imageUrls);
-      compatibility = result.compatibility ?? compatibility;
-      if (result.description?.trim()) description = result.description;
-      if (result.title?.trim()) enrichedTitle = result.title.trim();
-      if (result.listingUrl?.trim())
-        enrichedListingUrl = result.listingUrl.trim();
-      if (Object.keys(result.itemSpecifics ?? {}).length > 0) {
-        itemSpecifics = result.itemSpecifics;
-      }
-      if (result.rawGetItem) {
-        rawGetItem = result.rawGetItem as unknown as Record<string, unknown>;
-      }
-      enriched =
-        result.sources.length > 0 &&
-        (result.imageUrls.length > tradingImages.length ||
-          result.compatibility != null ||
-          Boolean(result.description?.trim()) ||
-          Boolean(result.title?.trim()) ||
-          Boolean(result.listingUrl?.trim()) ||
-          Object.keys(result.itemSpecifics ?? {}).length > 0);
-    }
-
-    const performanceMetrics: Record<string, unknown> = {};
-    if (item.viewCount != null) performanceMetrics.viewCount = item.viewCount;
-    if (item.watchCount != null)
-      performanceMetrics.watchCount = item.watchCount;
-
-    imageUrls = isSingleImageBrand(itemSpecifics.Brand?.[0] ?? enrichedTitle)
-      ? selectPrimaryImageForBrand(
-          imageUrls,
-          itemSpecifics.Brand?.[0] ?? enrichedTitle,
-        )
-      : imageUrls;
-
-    const healthFlags = this.health.computeHealthFlags({
-      title: enrichedTitle,
-      imageUrls,
-      itemSpecifics,
-      compatibility,
-      quantityAvailable: item.quantityAvailable,
-      quantitySold: item.quantitySold,
-      performanceMetrics,
-      categoryId: item.categoryId,
-      price: item.price != null ? String(item.price) : null,
-      description,
-      lastSyncedAt: new Date(),
-    });
-
-    const data: Partial<EbayPublishedListing> = {
-      organizationId: account.organizationId,
-      ebayAccountId: account.id,
-      storeId: account.primaryStoreId,
-      marketplaceId,
-      ebayItemId: item.itemId,
-      // Preserve an existing Inventory offerId (or one from the channel map).
-      // Trading SellerList does not return offer ids — never wipe a known one.
-      offerId: row?.offerId ?? channel?.offerId ?? null,
-      sku: item.sku,
-      title: enrichedTitle,
-      description,
-      categoryId: item.categoryId,
-      price: item.price != null ? String(item.price) : null,
-      currency: item.currency,
-      quantityAvailable: item.quantityAvailable,
-      quantitySold: item.quantitySold,
-      listingStatus,
-      listingFormat:
-        item.listingFormat === 'auction' ? 'auction' : 'fixed_price',
-      condition: item.condition,
-      listingUrl:
-        enrichedListingUrl ??
-        this.health.buildListingUrl(
-          item.itemId,
-          marketplaceId,
-          account.environment,
-        ),
-      imageUrls,
-      itemSpecifics,
-      compatibility,
-      performanceMetrics,
-      healthFlags,
-      accountDisplayName: account.accountDisplayName,
-      ebayStartTime: item.startTime ? new Date(item.startTime) : null,
-      ebayEndTime: item.endTime ? new Date(item.endTime) : null,
-      lastSyncedAt: new Date(),
-      catalogProductId: channel?.catalogProductId ?? null,
-      ebayListingChannelId: channel?.id ?? row?.ebayListingChannelId ?? null,
-      rawEbayResponse: {
-        syncSource: 'trading_api',
-        item,
-        ...(rawGetItem ? { getItem: rawGetItem } : {}),
-      },
-    };
-
-    if (row) {
-      Object.assign(row, data);
-      await this.listingRepo.save(row);
-      return { created: false, enriched };
-    }
-
-    const created = this.listingRepo.create(data as EbayPublishedListing);
-    await this.listingRepo.save(created);
-    return { created: true, enriched };
   }
 
   /**
@@ -1478,8 +1373,11 @@ export class PublishedListingsSyncService {
   private async markUnseenActiveAsEnded(
     ebayAccountId: string,
     marketplaceId: string,
-    seenKeys: Set<string>,
+    /** Rows last saved before this moment were not found by the read. */
+    readSince: Date,
     storeId?: string,
+    /** eBay calls the SKU check may use (50 listings a call). */
+    maxCalls = Number.POSITIVE_INFINITY,
   ): Promise<{
     unseen: number;
     ended: number;
@@ -1491,7 +1389,6 @@ export class PublishedListingsSyncService {
     // Reads select only (ebay_item_id, sku, listing_status) and writes batch
     // by (account, marketplace, ebay_item_id) via uq_epl_account_item: the old
     // find()+UPDATE-by-id form degenerated into a 58s heap scan on Blackline.
-    const prefix = marketplaceId + ':';
     const reviveDays = Math.max(
       0,
       Number(process.env.PUBLISHED_LISTINGS_PRUNE_REVIVE_DAYS ?? '8') || 0,
@@ -1511,14 +1408,15 @@ export class PublishedListingsSyncService {
            FROM "ebay_published_listings"
           WHERE "ebay_account_id" = $1 AND "marketplace_id" = $2
             AND "ebay_item_id" IS NOT NULL AND "is_test_listing" = false
-            AND ("listing_status" = 'active'
+            AND (("listing_status" = 'active'
+                  AND ("last_synced_at" IS NULL OR "last_synced_at" < $4))
                  OR ($3::int > 0 AND "listing_status" = 'ended'
                      AND "last_synced_at" >= now() - make_interval(days => $3::int)))`,
-        [ebayAccountId, marketplaceId, verifyOn ? reviveDays : 0],
+        [ebayAccountId, marketplaceId, verifyOn ? reviveDays : 0, readSince],
       ),
     )) as { ebay_item_id: string; sku: string; listing_status: string }[];
 
-    const unseen = rows.filter((r) => !seenKeys.has(prefix + r.ebay_item_id));
+    const unseen = rows;
     const unseenActive = unseen.filter((r) => r.listing_status === 'active');
     const unseenEnded = unseen.filter((r) => r.listing_status === 'ended');
     const result = {
@@ -1539,7 +1437,7 @@ export class PublishedListingsSyncService {
       // Active rows first: they are the ones a missed check would end.
       const lookup = [...unseenActive, ...unseenEnded]
         .filter((r) => r.sku)
-        .slice(0, verifyMax)
+        .slice(0, Math.min(verifyMax, maxCalls * 50))
         .map((r) => ({ itemId: r.ebay_item_id, sku: r.sku }));
       const { live, checked, calls } =
         await this.tradingApi.findLiveItemIdsBySku(
