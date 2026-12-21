@@ -143,6 +143,22 @@ Release 2, migration `1794410000000-StoreListPricesAndPublish`: new table `store
 
 Release 3, migration `1794800000000-StoreListEnrichFiles`: `listing_store_overrides.aspect_overrides` (the store's own specifics by name) and `.condition_note_override`; `store_list_imports` (file, who, preview / applied / undone) and `store_list_import_rows` (result, messages, before and after, new values, what the part had before). Previews nobody saved are deleted after a week, at the store's next import.
 
+## With Claude or another assistant (release 5)
+
+People who connected Claude to Omni Core can work on a store's list from the chat. The assistant sees only the stores that person can open.
+
+| Ask for | What happens |
+|---|---|
+| "What is in our store list?" | Reads the stores, their stages, and the parts with their problems and prices. Nothing changes. |
+| "Improve these parts" | It reads each part as this store would list it, with photos and the specifics eBay asks for, and proposes values. They are checked like an imported file. |
+| "Add these parts" | It prepares the additions; parts that cannot be sold or are already listed are left out with the reason. |
+| "Publish the ready ones" | It runs the ready check and prepares only the parts that pass, at most 100 at a time. |
+
+- **Every change waits for approval** in Omni Core (AI approvals), by the same person, within 30 minutes. The page shows each old and new value, or each part to be published.
+- **Text and prices are saved for that store only**, as an import named "AI assistant". Undo is under Import → Earlier imports. Listings already on eBay do not change.
+- **Changing needs three things:** the role may let assistants make changes (`mcp.write`), "Also allow changes" was ticked when connecting, and the person may edit the store. Reading needs only access to store lists.
+- Not available through the assistant: ending or editing live listings, sending a price to a live listing, price rules, designs, photo templates, and taking parts off a list.
+
 ## Not in this release
 
-Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), MCP tools and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.
+Updating the text of a listing that is already live, sending a correction from a file to the PIM ("Suggest to PIM" in the design), and the manager overview. See the build order in the design. Also not yet: a filter for live parts whose eBay price differs from the store price, and checks on more than 100 parts at once.

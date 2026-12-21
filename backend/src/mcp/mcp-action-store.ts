@@ -35,7 +35,10 @@ export type ActionKind =
   | 'images'
   | 'fitment'
   | 'revise_fitment'
-  | 'pim_suggestions';
+  | 'pim_suggestions'
+  | 'store_add'
+  | 'store_content'
+  | 'store_publish';
 export type ActionStatus =
   | 'queued'
   | 'selecting'
@@ -239,6 +242,8 @@ export class McpActionStore {
     userId: string,
     decision: 'approved' | 'rejected',
     onApprove?: (record: ApprovalRecord) => Promise<string>,
+    /** expiresAt of the version the user looked at; it moves when items are added. */
+    seenExpiresAt?: string,
   ): Promise<ApprovalRecord> {
     const lock = await this.redis.set(LOCK + id, '1', 'EX', 60, 'NX');
     if (lock !== 'OK') throw new ApprovalStateError('Already being decided');
@@ -247,6 +252,11 @@ export class McpActionStore {
       if (!record) throw new ApprovalStateError('Unknown approval', 404);
       if (record.status !== 'pending') {
         throw new ApprovalStateError(`This action is ${record.status}`);
+      }
+      if (seenExpiresAt && seenExpiresAt !== record.expiresAt) {
+        throw new ApprovalStateError(
+          'Your assistant added more to this since you opened it. Reload the page and look again.',
+        );
       }
       if (decision === 'approved' && onApprove) {
         record.actionId = await onApprove(record);

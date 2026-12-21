@@ -73,6 +73,7 @@ const CONDITION_GROUP_SQL = `CASE
 const BLOCK_COLUMNS = [
   'p.id',
   'p.sku',
+  'p.title',
   'p.mpnNormalized',
   'p.vertical',
   'p.quantity',
@@ -263,6 +264,8 @@ export class StoreListsService {
     return {
       items: products.map((p) => ({
         catalogProductId: p.id,
+        sku: p.sku,
+        title: p.title,
         quantity: Math.max(0, Number(p.quantity ?? 0)),
         blocked: pimPublishBlock(p) ?? null,
         stores: byId.get(p.id) ?? [],

@@ -209,6 +209,8 @@ Opening a store shows its parts, the parts not live there yet, everything it has
 
 Each eBay store has a list of the parts its team chose from PIM, with stage (picked, live, ended, sold out), stock, price and the other stores that have the part. Teams are given stores in Settings → Teams. Stock is shared, so a part can be in several lists. Since release 2 each store has its own prices (typed, or a price rule) and publishes from its list, with a ready check and the reason for anything held back; a changed price can be sent to live listings after confirming. Since release 3 it exports parts to Excel or CSV for Claude or any other tool, and imports the result for that store only, with a preview of every change and an undo. Since release 4 each store can have its own listing design, applied to every publish ([store-designs.md](store-designs.md)). Rules: [store-lists.md](store-lists.md).
 
+**With Claude (release 5):** a connected assistant can read store lists, add parts, propose a store's own text, prices and vehicles, and publish ready parts. Every change waits for approval in AI approvals.
+
 ## Personal virtual stores — "My Store" (2026-12-15)
 
 People pick PIM units into their own store and publish them to their assigned eBay stores, split across stores. Units are exclusive and expire after 14 days unlisted. Sales and PIM stock drops are booked automatically. Managers get a team view and can release or move items. Full rules: [docs/product/virtual-stores.md](virtual-stores.md).

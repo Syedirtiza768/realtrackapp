@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 5: work on a store's list from Claude (not released yet)
+
+- **Six new tools in the assistant connector:** read the store lists, search one, read parts in full; and, with approval in Omni Core, add parts, propose the store's own text, prices and vehicles, and publish ready parts. Prompt: "Improve and publish a store's parts".
+- **Same rules as the page:** the assistant's values go through the import check, are saved for that store only, and can be undone under Earlier imports.
+- **The approval page** shows every old and new value, and every part to add or publish.
+- **Approving what you saw:** a proposal that grew after you opened it is refused until you reload the page. This covers all assistant proposals.
+- The assistant's photo tool also opens parts from a store list.
+- Rules: `docs/product/store-lists.md`; technical: `docs/architecture/MCP_SERVER.md`.
+
 ## 2026-12-21 — Store lists: one part number once per store
 
 - Adding parts to a store list from PIM or the Catalog skips a part whose part number the store's list already holds under another SKU, and cuts the same way among parts picked together. The drawer says which SKU matched. Several stores can still be ticked; each store is checked on its own.

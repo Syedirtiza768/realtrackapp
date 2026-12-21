@@ -147,7 +147,8 @@ function CheckedRow({ row, included, held, onToggle }: { row: ImportCheckedRow; 
         <div className="flex flex-wrap justify-end gap-1">
           {row.lowPrice && <Badge tone="amber">Low price</Badge>}
           {row.outcome ? <Badge tone={row.outcome === 'applied' ? 'green' : 'slate'}>{OUTCOME[row.outcome]}</Badge>
-            : <Badge tone={STATUS[row.status].tone}>{STATUS[row.status].label}</Badge>}
+            : held && !onToggle && (row.status === 'ok' || row.status === 'conflict') ? <Badge tone="slate">Not saved</Badge>
+              : <Badge tone={STATUS[row.status].tone}>{STATUS[row.status].label}</Badge>}
         </div>
       </div>
       {row.messages.length > 0 && (
@@ -166,12 +167,12 @@ function outcome(i: ImportSummary): string {
   return `${parts(c.applied)} saved${c.skipped ? `, ${c.skipped.toLocaleString()} not saved` : ''}${c.refused ? `, ${c.refused.toLocaleString()} refused` : ''}`;
 }
 
-function Rows({ org, store, id, status, leaveOut, goes, onToggle }: {
-  org: string; store: StoreListStore; id: string; status?: ImportStatus;
+export function ImportRows({ org, storeId, id, status, leaveOut, goes, onToggle }: {
+  org: string; storeId: string; id: string; status?: ImportStatus;
   leaveOut?: Map<string, ImportCheckedRow>; goes?: (row: ImportCheckedRow) => boolean; onToggle?: (row: ImportCheckedRow) => void;
 }) {
   const [offset, setOffset] = useState(0);
-  const { data, error, loading } = useLoad((signal) => storeListApi.importRows(org, store.storeId, id, { status, offset }, signal), [org, store.storeId, id, status, offset]);
+  const { data, error, loading } = useLoad((signal) => storeListApi.importRows(org, storeId, id, { status, offset }, signal), [org, storeId, id, status, offset]);
   if (!data) return error ? <Notice error={error} /> : <p role="status" className="text-sm">Loading…</p>;
   return (
     <div className="space-y-3" aria-busy={loading}>
@@ -306,7 +307,7 @@ export function ImportPanel({ org, store, onClose, onDone }: { org: string; stor
                 <PrimaryButton disabled={busy || willSave < 1} onClick={() => void apply()}><Upload className="h-4 w-4" /> {busy ? 'Saving…' : `Save ${parts(Math.max(0, willSave))} to ${store.storeName}`}</PrimaryButton>
               </div>
             )}
-            <Rows key={`${current.id}${status}${current.status}`} org={org} store={store} id={current.id} status={status}
+            <ImportRows key={`${current.id}${status}${current.status}`} org={org} storeId={store.storeId} id={current.id} status={status}
               leaveOut={leaveOut} goes={goes} onToggle={current.status === 'preview' ? toggle : undefined} />
           </>
         )}

@@ -10,6 +10,7 @@ import {
   type AiAction,
   type AiApproval,
 } from '../../lib/aiApprovalsApi';
+import { ImportRows } from '../store-lists/StoreListFiles';
 
 /**
  * /ai-approvals and /ai-approvals/:id — changes an AI assistant prepared
@@ -160,7 +161,7 @@ function ApprovalDetail({ id }: { id: string }) {
     setBusy(true);
     setError(null);
     try {
-      await (approve ? approveAiAction(id) : rejectAiAction(id));
+      await (approve ? approveAiAction(id, approval!.expiresAt) : rejectAiAction(id));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -228,6 +229,10 @@ function ApprovalDetail({ id }: { id: string }) {
         stores: string[];
       }[])
     : [];
+  const storeParts = Array.isArray(summary.storeParts)
+    ? (summary.storeParts as { sku: string | null; title: string | null; price?: number | null; note?: string }[])
+    : [];
+  const storeImport = summary.storeImport as { organizationId: string; storeId: string; importId: string; allowLowPrices: boolean } | undefined;
   const details = Object.entries(summary).filter(
     ([k]) =>
       ![
@@ -239,6 +244,8 @@ function ApprovalDetail({ id }: { id: string }) {
         'itemImages',
         'itemFitment',
         'itemRevisions',
+        'storeParts',
+        'storeImport',
       ].includes(k),
   );
 
@@ -359,6 +366,31 @@ function ApprovalDetail({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {storeParts.length > 0 && (
+          <div className="mt-4">
+            <h3 className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Parts</h3>
+            <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+              {storeParts.map((p, i) => (
+                <li key={p.sku ?? i} className="flex items-start justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="break-words text-slate-900 dark:text-slate-100">{p.title ?? p.sku}</p>
+                    <p className="break-words text-xs text-slate-500">{[p.sku, p.note].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  {p.price != null && <span className="shrink-0 tabular-nums text-slate-700 dark:text-slate-200">{String(summary.currency ?? '')} {p.price.toFixed(2)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {storeImport && (
+          <div className="mt-4">
+            <h3 className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Old and new values</h3>
+            <ImportRows key={`${approval.expiresAt}${action?.status ?? ''}`} org={storeImport.organizationId} storeId={storeImport.storeId} id={storeImport.importId}
+              goes={(r) => r.status === 'ok' && (!r.lowPrice || storeImport.allowLowPrices)} />
           </div>
         )}
 

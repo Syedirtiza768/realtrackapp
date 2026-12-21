@@ -295,6 +295,48 @@ const PROMPTS: PromptDefinition[] = [
     },
   },
   {
+    name: 'enrich_store_parts',
+    title: 'Improve and publish a store’s parts',
+    description:
+      'Work through the auto parts of one eBay store’s list: better titles, item specifics, text and vehicles for that store only, then publish what is ready. Every change waits for your approval in Omni Core.',
+    arguments: [
+      { name: 'store', description: 'The store, by name.', required: true },
+      {
+        name: 'what',
+        description:
+          'Which parts (for example: "not checked yet", "BMW door handles", "failed on eBay"). Default: parts not live yet.',
+      },
+      { name: 'limit', description: 'How many parts (1-100, default 20).' },
+    ],
+    available: (p) => has(p, 'pim.claim'),
+    build: (args, _p, canWrite) => {
+      const store = textArg(args, 'store', 120);
+      if (!store) throw new PromptArgumentError('store is required');
+      const what = textArg(args, 'what', 300) ?? 'parts that are not live yet';
+      const limit = intArg(args, 'limit', 20, 1, 100);
+      return [
+        `Improve parts of the ${store} store list: ${what}. Work on up to ${limit} parts.`,
+        '',
+        steps([
+          'Find the store with list_store_lists and the parts with search_store_list. Tell me how many match before you start.',
+          'Read them with get_store_parts (up to 20 at a time) and look at their photos with get_item_images (vertical automotive, id = catalogProductId).',
+          'Work out only what the record and photos support: a clear title of at most 80 characters, the specifics eBay requires or recommends for the category, and a short factual description without shipping or return terms (the listing design adds those). Never invent a part number, size or vehicle; list what is missing instead.',
+          'Flag parts whose photos do not match the title.',
+          canWrite &&
+            'Stage the values with propose_store_content, passing each part’s version, and fix anything it refuses. Then give me the approval link.',
+          canWrite &&
+            'After I approve and the run is done, offer to publish the ready ones with publish_store_parts. That needs its own approval.',
+          !canWrite &&
+            'This connection cannot make changes: give me a table per part (SKU, field, current value, proposed value, why).',
+        ]),
+        '',
+        canWrite
+          ? 'Nothing changes until I approve it in Omni Core.'
+          : READ_ONLY_NOTE,
+      ].join('\n');
+    },
+  },
+  {
     name: 'publish_items',
     title: 'Publish a set of items to eBay',
     description:
