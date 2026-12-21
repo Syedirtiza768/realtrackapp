@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { X, Download, Loader2 } from 'lucide-react';
 import { authHeaders } from '../../lib/authApi';
+import { getStoresByChannel } from '../../lib/multiStoreApi';
+import type { Store } from '../../types/multiStore';
 
 interface Props {
   open: boolean;
@@ -21,16 +23,33 @@ export default function ExportTemplatesModal({
 }: Props) {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ebayStores, setEbayStores] = useState<Store[]>([]);
+  const [storeId, setStoreId] = useState('');
 
   useEffect(() => {
     if (!open) {
       setError(null);
       setExporting(false);
+      return;
     }
+    let cancelled = false;
+    getStoresByChannel('ebay')
+      .then((stores) => {
+        if (cancelled) return;
+        const active = stores.filter((s) => s.status === 'active');
+        setEbayStores(active);
+        setStoreId((current) => current || active[0]?.id || '');
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not load eBay stores');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   const handleExport = async () => {
-    if (listingIds.length === 0) return;
+    if (listingIds.length === 0 || !storeId) return;
     setExporting(true);
     setError(null);
     try {
@@ -39,6 +58,7 @@ export default function ExportTemplatesModal({
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           listingIds,
+          storeId,
           teamIds: teamIds.length ? teamIds : undefined,
         }),
       });
@@ -100,6 +120,26 @@ export default function ExportTemplatesModal({
             </div>
           )}
 
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Upload to eBay store</span>
+            <select
+              value={storeId}
+              onChange={(e) => setStoreId(e.target.value)}
+              disabled={exporting || ebayStores.length === 0}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+            >
+              {ebayStores.length === 0 && <option value="">No active eBay store</option>}
+              {ebayStores.map((store) => (
+                <option key={store.id} value={store.id}>
+                  {store.storeName}
+                </option>
+              ))}
+            </select>
+            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              Photos are copied to eBay Picture Services for this store, so eBay can show them.
+            </span>
+          </label>
+
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
             Policies (shipping, return, payment) will use each listing's existing assignments.
             To change policies, use the <strong>Shipping</strong> button in the bulk action bar.
@@ -122,7 +162,7 @@ export default function ExportTemplatesModal({
           </button>
           <button
             onClick={handleExport}
-            disabled={exporting || listingIds.length === 0}
+            disabled={exporting || listingIds.length === 0 || !storeId}
             className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
           >
             {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}

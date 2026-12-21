@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Param,
   Patch,
   Post,
@@ -16,17 +17,24 @@ import { parseCatalogProductListQuery } from './utils/catalog-product-list-query
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import { CategoryLookupService } from './services/category-lookup.service.js';
 import { ListingsService } from '../listings/listings.service.js';
+import { EbayMediaApiService } from '../channels/ebay/ebay-media-api.service.js';
+import { StoresService } from '../channels/stores.service.js';
+import { hostExportProductPhotos } from './utils/export-photo-hosting.util.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
 
 @Controller('catalog-products')
 @RequirePermissions('catalog.view')
 export class CatalogProductController {
+  private readonly logger = new Logger(CatalogProductController.name);
+
   constructor(
     private readonly productService: CatalogProductService,
     private readonly templateService: TemplateGeneratorService,
     private readonly categoryLookup: CategoryLookupService,
     private readonly listingsService: ListingsService,
+    private readonly ebayMedia: EbayMediaApiService,
+    private readonly storesService: StoresService,
   ) {}
 
   @Get()
@@ -111,6 +119,16 @@ export class CatalogProductController {
     };
   }
 
+  /**
+   * Store whose seller token hosts the photos when the caller names none:
+   * the first active eBay store this user can access.
+   */
+  private async defaultEbayStoreId(user: User): Promise<string | null> {
+    const stores = await this.storesService.getStoresByChannel('ebay', user);
+    const active = stores.find((store) => store.status === 'active');
+    return active?.id ?? null;
+  }
+
   @Post('export-templates')
   @RequirePermissions('catalog.export')
   async exportTemplates(
@@ -124,6 +142,8 @@ export class CatalogProductController {
       paymentProfile?: string;
       persistProfiles?: boolean;
       teamIds?: string[];
+      /** eBay store whose seller token hosts the photos on Picture Services. */
+      storeId?: string;
     },
     @CurrentUser() user: User,
     @Res() res: express.Response,
@@ -170,9 +190,36 @@ export class CatalogProductController {
       profileOverrides,
     );
 
+    // Seller Hub fetches the photo URLs in the file itself. Our S3 photos are
+    // private, so copy each one to eBay Picture Services first.
+    const storeId = body.storeId ?? (await this.defaultEbayStoreId(user));
+    if (!storeId) {
+      res.status(422).json({
+        error:
+          'No active eBay store to upload to. Connect an eBay store, or choose one in the export',
+      });
+      return;
+    }
+    const hosted = await hostExportProductPhotos(products, (sourceUrls) =>
+      this.ebayMedia.hostImages(storeId, sourceUrls),
+    );
+    if (hosted.failedPhotoCount > 0 || hosted.excludedSkus.length > 0) {
+      this.logger.warn(
+        `Seller Hub export: ${hosted.failedPhotoCount} photo(s) could not be hosted; ` +
+          `${hosted.excludedSkus.length} product(s) left out: ${hosted.excludedSkus.join(', ')}`,
+      );
+    }
+    if (!hosted.products.length) {
+      res.status(422).json({
+        error: 'None of the selected products has a photo eBay can use',
+        excludedSkus: hosted.excludedSkus,
+      });
+      return;
+    }
+
     const formats = body.formats || ['us', 'au', 'de'];
     const zip = await this.templateService.generateTemplatesZip(
-      products,
+      hosted.products,
       formats,
     );
 
@@ -180,6 +227,8 @@ export class CatalogProductController {
     res.set({
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="listings-${dateStr}.zip"`,
+      'X-Excluded-Skus': hosted.excludedSkus.join(',').slice(0, 2000),
+      'X-Failed-Photo-Count': String(hosted.failedPhotoCount),
     });
     res.send(zip);
   }

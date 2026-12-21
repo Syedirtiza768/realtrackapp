@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — Seller Hub template export hosts photos on eBay
+
+- Bug: `POST /api/catalog-products/export-templates` wrote private S3 photo URLs into the eBay Motors / Seller Hub files. eBay fetches those URLs itself, gets 403 and shows a broken picture. Most photos in a 2026-12-21 Motors file had no eBay-hosted copy.
+- Fix: each product's photos are copied to eBay Picture Services with `EbayMediaApiService.hostImages` before the file is written, and the file gets the hosted URLs. Products with no photo eBay can use are left out (SKUs in the `X-Excluded-Skus` header). The response is 422 if every product is left out.
+- Store: the optional `storeId` in the body names the eBay store that hosts the photos. Without it, the first active eBay store the user can access is used. The export modal sends the store chosen in its picker.
+- Helper: `backend/src/catalog-import/utils/export-photo-hosting.util.ts`, tests in `export-photo-hosting.util.spec.ts`.
+- Not verified end-to-end on prod: the export modal's store picker ships with this change; the release is backend-only.
+
 ## 2026-12-21 — Store lists release 6: overview for managers, My Store removed (released 2026-12-21 15:31 UTC, PR #175; `stover-1b3ca586-20261221`)
 
 - **Overview** in Store lists: parts per stage now, and what was added, published, sold, not published and handled in the last 24 hours, 7, 30 or 90 days, per store and per person. Numbers open the parts behind them.

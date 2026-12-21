@@ -213,7 +213,7 @@ the hold before sending a marketplace request.
 | PATCH | `/api/catalog-products/:id` | Update product. Changed fields are copied to the SKU's listing rows, except that title, description and policy names go only to the US / no-marketplace version (or every version when there is none), and the price is converted per currency (since 2026-12-19). | catalog.update |
 | PATCH | `/api/catalog-products/by-sku/:sku` | Update product by SKU. No UI caller since 2026-12-19: eBay Preview used to call it silently on every edit | catalog.update |
 | POST | `/api/catalog-products/backfill-categories` | Backfill missing eBay category IDs via Taxonomy API | catalog.update |
-| POST | `/api/catalog-products/export-templates` | Export listing templates as ZIP | catalog.export |
+| POST | `/api/catalog-products/export-templates` | Export listing templates as ZIP. Optional `storeId` (eBay store whose token hosts the photos on eBay Picture Services; default: first active eBay store the user can access). Products with no usable photo are left out (`X-Excluded-Skus`); 422 if none is left. | catalog.export |
 
 ### Compliance
 
