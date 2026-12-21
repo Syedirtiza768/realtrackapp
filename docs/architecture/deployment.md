@@ -1,5 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Current production (2026-12-21 13:44 UTC): assistant tools for store lists
+
+**Backend `stmcp-d0bb1f2c-20261221`** (healthy 13:44:27 UTC) = `stborders-8ce2485a-20261221` image + 28 dist files (3 new): `mcp/` and `store-lists/` (PR #168, #169). No migration. Built from main without PR #167 ("one part number once per store") in `store-lists.service.ts`, because that change waits for the owner; #166 and #167 are on main but not live.
+
+**Frontend `stmcp-d0bb1f2c-20261221`** (13:44:35 UTC) = live source + `AiApprovalsPage.tsx`, `StoreListFiles.tsx`, `aiApprovalsApi.ts` of PR #168. The rebuild of the live source matched all 199 live assets first. 200 assets.
+
+**Checked before:** 16 live files equal to the before-build, smoke test, boot test on a closed network. **After:** 28 files as built, routes answer, no errors in the log. The new tools were not called on production yet.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stmcp-d0bb1f2c-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stborders-8ce2485a-20261221`). Next builds go FROM it.
+
 ## Store workspace, release B: orders and returns (2026-12-21 13:32 UTC, PR #165) — current backend and frontend
 
 **Backend `stborders-8ce2485a-20261221`** (healthy 13:32:44 UTC) = `drivedate-c8c13b60-20261221` image + 51 files (24 new): `store-lists/` (orders, returns, action log), `orders/`, `channels/ebay/` (Post-Order API, refunds, `ebay-published-copy.service`, publish service), migration `1795200000000`.
@@ -1688,7 +1698,7 @@ Four Docker Compose services (`docker-compose.yml`):
 - **Backend** (`backend/Dockerfile`): multi-stage — install all deps → `nest build`
   → production image with `--omit=dev` deps running `node dist/main.js`.
 
-### Current production backend health fix (2026-10-11)
+### Earlier production backend health fix (2026-10-11)
 
 Production's backend heap was 335 MB while the container used about 462 MB RSS
 within its 1.8 GB memory limit. The 300 MB heap check therefore returned HTTP
