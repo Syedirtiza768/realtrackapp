@@ -97,7 +97,8 @@ treat the older one as a historical snapshot rather than current truth:
   [[operations/FASHION_CATALOG_IMAGE_CLEANUP_2026-11-09|Fashion catalog image-missing cleanup (2026-11-09)]],
   [[operations/TROUBLESHOOTING|operations/TROUBLESHOOTING.md]], [[operations/api-users|operations/api-users.md]],
   [[operations/DYNATRADE_CSV_ENRICHMENT|DynaTrade CSV enrichment and on-demand import]],
-  [[operations/DYNATRADE_COMPLETION_STRATEGY|DynaTrade completion strategy]]
+  [[operations/DYNATRADE_COMPLETION_STRATEGY|DynaTrade completion strategy]],
+  [[operations/BACKUP_TABLE_ARCHIVE_2026-12-21|backup-table archive and drop (2026-12-21)]]
 - Model comparison work: [[model-comparison/REPORT|model-comparison/REPORT.md]]
 
 ## Keeping this vault alive
