@@ -40,6 +40,7 @@ import {
   readinessGaps,
   samePart,
   shippingProfileFor,
+  titleNames,
   votedCategory,
   type MarketListing,
   type PhotoItem,
@@ -51,7 +52,9 @@ const SETTLE_MINUTES = 5;
 const CLAIM_MINUTES = 45;
 const MAX_ATTEMPTS = 3;
 /** eBay searches a day this feature may use, out of 5,000 shared by the app. */
-const MARKET_SEARCHES_PER_DAY = 800;
+const MARKET_SEARCHES_PER_DAY = 1400;
+/** Left for the folders already being worked on when the queue pauses. */
+const MARKET_SEARCHES_IN_HAND = 20;
 const HEARTBEAT_KEY = 'photo-listings:worker';
 const PIM_SYNC_DELAY_MS = 20_000;
 const SOURCE = 'photo-listings';
@@ -165,6 +168,12 @@ export class PhotoListingsService {
           AND claimed_at < now() - make_interval(mins => $2)`,
       [MAX_ATTEMPTS, CLAIM_MINUTES],
     );
+    // Without eBay's prices and categories the listings would be guesses, so
+    // the queue waits for the next day's searches instead.
+    const searches = Number(await this.redis.get(this.marketDayKey())) || 0;
+    if (searches >= MARKET_SEARCHES_PER_DAY - MARKET_SEARCHES_IN_HAND) {
+      return { jobs: [] };
+    }
     // TypeORM returns [rows, count] for UPDATE … RETURNING.
     const [claimed] = await this.db.query<
       [Array<{ id: string; claim_token: string; folder_id: string }>, number]
@@ -289,9 +298,10 @@ export class PhotoListingsService {
     const product = [row.mpn, row.oem].filter(Boolean);
     const listing = [row.listing_mpn].filter(Boolean);
     return (
-      (!product.length || anySamePart(product, numbers)) &&
-      (!listing.length || anySamePart(listing, numbers)) &&
-      product.length + listing.length > 0
+      titleNames(row.title, numbers) ||
+      ((!product.length || anySamePart(product, numbers)) &&
+        (!listing.length || anySamePart(listing, numbers)) &&
+        product.length + listing.length > 0)
     );
   }
 
@@ -350,9 +360,15 @@ export class PhotoListingsService {
     return listings;
   }
 
+  /** eBay's daily allowance starts at 08:00 UTC. */
+  private marketDayKey(): string {
+    const start = new Date(Date.now() - 8 * 3_600_000);
+    return `photo-listings:market:${start.toISOString().slice(0, 10)}`;
+  }
+
   /** Up to 25 used and new parts by other sellers; empty when eBay is not to be asked. */
   private async searchEbay(query: string): Promise<MarketListing[]> {
-    const day = `photo-listings:market:${new Date().toISOString().slice(0, 10)}`;
+    const day = this.marketDayKey();
     const used = await this.redis.incr(day);
     if (used === 1) await this.redis.expire(day, 172_800);
     if (used > MARKET_SEARCHES_PER_DAY) return [];

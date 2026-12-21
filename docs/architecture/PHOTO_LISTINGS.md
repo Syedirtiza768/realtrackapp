@@ -80,7 +80,9 @@ An existing listing's text, price and category are never changed here.
   runs in a folder that holds one job.
 - Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
   the server, and text is escaped.
-- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 1,500), 800 eBay searches a day.
+- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 1,500), 1,400
+  eBay searches a day (eBay gives the whole app 5,000, renewed at 08:00 UTC). When they are used
+  up, the queue waits for the next day.
 - Three failed attempts mark a folder failed. A signed-out Claude or a reached limit gives
   the folder back without counting, and the page says what to do.
 
