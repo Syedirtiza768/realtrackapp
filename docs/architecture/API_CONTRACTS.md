@@ -7,7 +7,7 @@ All routes use bearer JWTs. Supply `organizationId` as a query parameter unless 
 | Route | Permission | Contract |
 | --- | --- | --- |
 | `GET /api/pim-operations/workspaces` | `catalog.view` | Takes no organization query. Returns `{ organizationIds }` for authorized workspaces with automotive catalog records, including legacy rows only in the configured legacy workspace. |
-| `GET /api/pim-operations/products` | `catalog.view` | Filter by `q`, `source`, `production`, `partClass`, `engineCondition`, `review`, `make`, `minPrice`, `maxPrice`, `stockedFrom`, `stockedTo` and `offset`. Returns `{ items, total, pageSize }`. |
+| `GET /api/pim-operations/products` | `catalog.view` | Filter by `q`, `source`, `production`, `partClass`, `engineCondition`, `review`, `make`, `minPrice`, `maxPrice`, `stockedFrom`, `stockedTo`, `dateAddedFrom`, `dateAddedTo` and `offset`. Returns `{ items, total, pageSize }`. |
 | `GET /api/pim-operations/production` | `catalog.view` | Daily product counts by source and production type over the last 31 Pakistan calendar days. |
 | `PATCH /api/pim-operations/products/:id` | `catalog.update` | Updates PIM metadata. Explicit nulls clear fields. Metadata changes reset inspection. |
 | `POST /api/pim-operations/products/:id/submit` | `catalog.update` | Body `{ note }` records an inspection and submits it to a second reviewer. |

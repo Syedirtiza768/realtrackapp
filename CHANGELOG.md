@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — PIM catalogue: filter by date added
+
+- The PIM catalogue has **Date added from** and **Date added through** filters. They match when a product entered the catalogue (`catalog_products.created_at`), with both ends inclusive by calendar day.
+- `GET /api/pim-operations/products` takes `dateAddedFrom` and `dateAddedTo` (`YYYY-MM-DD`). A reversed range or a non-date value returns 400, as the stock-date filter does.
+- Not deployed.
+
 ## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
 
 - **New:** every 10 minutes, new photos in part-number folders of the studio's Google Drive folder are copied into Image Drive and handled like a folder upload (part link, thumbnails, auto-attach). Add-only and read-only on Google's side. Rules and set-up: `docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md`.

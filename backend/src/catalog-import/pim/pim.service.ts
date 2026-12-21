@@ -154,12 +154,17 @@ export class PimService {
       maxPrice,
       stockedFrom,
       stockedTo,
+      dateAddedFrom,
+      dateAddedTo,
       offset = 0,
     } = query;
     if (
       (stockedFrom && !isPimDate(stockedFrom)) ||
       (stockedTo && !isPimDate(stockedTo)) ||
       (stockedFrom && stockedTo && stockedFrom > stockedTo) ||
+      (dateAddedFrom && !isPimDate(dateAddedFrom)) ||
+      (dateAddedTo && !isPimDate(dateAddedTo)) ||
+      (dateAddedFrom && dateAddedTo && dateAddedFrom > dateAddedTo) ||
       (minPrice != null && maxPrice != null && minPrice > maxPrice)
     ) {
       throw new BadRequestException('Enter a valid stock date and price range');
@@ -198,6 +203,17 @@ export class PimService {
     if (stockedFrom)
       qb.andWhere('p.pimStockedOn >= :stockedFrom', { stockedFrom });
     if (stockedTo) qb.andWhere('p.pimStockedOn <= :stockedTo', { stockedTo });
+    // Date added = when the product entered the catalog (createdAt). Both
+    // ends are inclusive calendar days, so "through" compares against the
+    // start of the following day.
+    if (dateAddedFrom)
+      qb.andWhere('p.createdAt >= CAST(:dateAddedFrom AS date)', {
+        dateAddedFrom,
+      });
+    if (dateAddedTo)
+      qb.andWhere("p.createdAt < CAST(:dateAddedTo AS date) + INTERVAL '1 day'", {
+        dateAddedTo,
+      });
     const [items, total] = await qb
       .select(SCOPE_COLUMNS)
       .orderBy('p.createdAt', 'DESC')
