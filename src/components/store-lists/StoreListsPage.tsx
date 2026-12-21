@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Percent, RefreshCw, Send, Tag, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileDown, FileUp, Percent, RefreshCw, Send, Tag, Trash2, Upload } from 'lucide-react';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
   Badge, Empty, Notice, PrimaryButton, Thumb, btn, card, field, fmtDay, fmtMoney, td, th, useAction, useLoad,
 } from '../stock/stockUi';
 import {
-  STAGES, STAGE_LABEL, STAGE_TONE, marketplace, storeListApi, useAutoPartsWorkspace,
+  FIELD_LABEL, STAGES, STAGE_LABEL, STAGE_TONE, marketplace, storeListApi, useAutoPartsWorkspace,
   type StoreListItem, type StoreListStage, type StoreListStore,
 } from './storeListApi';
+import { ExportPanel, ImportPanel } from './StoreListFiles';
 import { PricePanel, PriceRulePanel, PublishPanel, SendPricesPanel, describeRule, priceToSend } from './StoreListPanels';
 
 /**
@@ -16,7 +17,7 @@ import { PricePanel, PriceRulePanel, PublishPanel, SendPricesPanel, describeRule
  * store's team. Rules: docs/product/store-lists.md
  */
 
-type Panel = { kind: 'rule' } | { kind: 'price' | 'publish' | 'send'; items: StoreListItem[] };
+type Panel = { kind: 'rule' | 'import' } | { kind: 'price' | 'publish' | 'send' | 'export'; items: StoreListItem[] };
 const SOURCE_LABEL = { typed: 'Set for this store', rule: 'Store rule', pim: 'PIM price' } as const;
 
 const total = (counts: StoreListStore['counts']) => STAGES.reduce((n, s) => n + (counts[s] ?? 0), 0);
@@ -177,6 +178,16 @@ function StoreList({ org, store, onChanged }: { org: string; store: StoreListSto
             <Percent className="h-4 w-4" /> {rule ? 'Price rule on' : 'Price rule'}
           </button>
         )}
+        {!!data?.total && (
+          <button type="button" className={btn} title="Download parts to enrich outside Omni Core" onClick={() => setPanel({ kind: 'export', items: chosen })}>
+            <FileDown className="h-4 w-4" /> Export
+          </button>
+        )}
+        {canSell && (
+          <button type="button" className={btn} title="Bring back a filled-in export" onClick={() => setPanel({ kind: 'import' })}>
+            <FileUp className="h-4 w-4" /> Import
+          </button>
+        )}
       </div>
       {store.canEdit && selected.size > 0 && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950">
@@ -184,6 +195,7 @@ function StoreList({ org, store, onChanged }: { org: string; store: StoreListSto
           {canSell && <PrimaryButton disabled={!toPublish.length || !store.connected} title={!store.connected ? "This store's eBay login has expired" : toPublish.length ? undefined : 'Only parts that are not live and have stock can be published'}
             onClick={() => setPanel({ kind: 'publish', items: toPublish })}><Upload className="h-4 w-4" /> Publish{toPublish.length && toPublish.length !== selected.size ? ` ${toPublish.length}` : ''}</PrimaryButton>}
           {canSell && <button type="button" className={btn} onClick={() => setPanel({ kind: 'price', items: chosen })}><Tag className="h-4 w-4" /> Set price</button>}
+          <button type="button" className={btn} onClick={() => setPanel({ kind: 'export', items: chosen })}><FileDown className="h-4 w-4" /> Export</button>
           {canSell && toSend.length > 0 && <button type="button" className={btn} disabled={!store.connected} onClick={() => setPanel({ kind: 'send', items: toSend })}><Send className="h-4 w-4" /> Send {toSend.length} price{toSend.length === 1 ? '' : 's'} to eBay</button>}
           <button type="button" className={btn} disabled={action.busy} onClick={() => void remove()}><Trash2 className="h-4 w-4" /> Remove</button>
         </div>
@@ -213,8 +225,9 @@ function StoreList({ org, store, onChanged }: { org: string; store: StoreListSto
                     <div className="flex gap-3">
                       <Thumb src={i.imageUrl} alt="" />
                       <div className="min-w-0 max-w-md">
-                        <Link className="font-medium text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${i.catalogProductId}`}>{i.title}</Link>
+                        <Link className="font-medium text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${i.catalogProductId}`}>{i.ownTitle ?? i.title}</Link>
                         <div className="text-xs text-slate-500">{[i.sku, i.mpn].filter(Boolean).join(' · ')}</div>
+                        {i.ownFields.length > 0 && <div className="text-xs text-violet-700 dark:text-violet-300">This store's own: {i.ownFields.map((f) => (FIELD_LABEL[f] ?? f).toLowerCase()).join(', ')}</div>}
                       </div>
                     </div>
                   </td>
@@ -248,6 +261,8 @@ function StoreList({ org, store, onChanged }: { org: string; store: StoreListSto
       {panel?.kind === 'rule' && <PriceRulePanel org={org} store={store} onClose={() => setPanel(null)} onDone={() => { setRuleTick((n) => n + 1); reload(); }} />}
       {panel?.kind === 'price' && <PricePanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={reload} />}
       {panel?.kind === 'send' && <SendPricesPanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={reload} />}
+      {panel?.kind === 'export' && data && <ExportPanel org={org} store={store} items={panel.items} filter={{ stage, q }} total={data.total} onClose={() => setPanel(null)} />}
+      {panel?.kind === 'import' && <ImportPanel org={org} store={store} onClose={() => setPanel(null)} onDone={changed} />}
       {panel?.kind === 'publish' && <PublishPanel org={org} store={store} items={panel.items} onClose={() => setPanel(null)} onDone={changed} />}
     </div>
   );

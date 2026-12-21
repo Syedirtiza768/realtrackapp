@@ -224,19 +224,7 @@ export class StoreListsService {
       'view',
     );
     await this.refreshPublishing(storeId);
-    const params: unknown[] = [storeId];
-    const where = ['i.store_id = $1'];
-    if (query.source) {
-      params.push(query.source);
-      where.push(`i.source = $${params.length}`);
-    }
-    if (query.q?.trim()) {
-      params.push(`%${query.q.trim().replace(/[\\%_]/g, '\\$&')}%`);
-      const n = `$${params.length}`;
-      where.push(
-        `(p.sku ILIKE ${n} OR p.title ILIKE ${n} OR p.mpn ILIKE ${n} OR p.oem_part_number ILIKE ${n})`,
-      );
-    }
+    const { params, where } = this.itemsWhere(storeId, query);
     const pageItems = () => this.itemsPage(where, params, query);
     let items = await pageItems();
     // The rows on screen are checked against eBay's latest known state first.
@@ -261,6 +249,53 @@ export class StoreListsService {
         : counts.reduce((n, c) => n + c.n, 0),
       pageSize: STORE_LIST_PAGE_SIZE,
     };
+  }
+
+  private itemsWhere(
+    storeId: string,
+    query: Pick<StoreListItemsQueryDto, 'source' | 'q'>,
+  ) {
+    const params: unknown[] = [storeId];
+    const where = ['i.store_id = $1'];
+    if (query.source) {
+      params.push(query.source);
+      where.push(`i.source = $${params.length}`);
+    }
+    if (query.q?.trim()) {
+      params.push(`%${query.q.trim().replace(/[\\%_]/g, '\\$&')}%`);
+      const n = `$${params.length}`;
+      where.push(
+        `(p.sku ILIKE ${n} OR p.title ILIKE ${n} OR p.mpn ILIKE ${n} OR p.oem_part_number ILIKE ${n})`,
+      );
+    }
+    return { params, where };
+  }
+
+  /** Product ids the page's filters match, in the page's order. */
+  async matching(
+    storeId: string,
+    query: Pick<StoreListItemsQueryDto, 'stage' | 'q'>,
+    limit: number,
+    offset: number,
+  ): Promise<{ ids: string[]; total: number }> {
+    const { params, where } = this.itemsWhere(storeId, query);
+    if (query.stage) {
+      params.push(query.stage);
+      where.push(`${STAGE_SQL} = $${params.length}`);
+    }
+    const from = `FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id WHERE ${where.join(' AND ')}`;
+    const n = params.length;
+    const [[{ total }], rows] = await Promise.all([
+      this.db.query<Array<{ total: number }>>(
+        `SELECT count(*)::int AS total ${from}`,
+        params,
+      ),
+      this.db.query<Array<{ id: string }>>(
+        `SELECT i.catalog_product_id AS id ${from} ORDER BY i.created_at DESC, i.id LIMIT $${n + 1} OFFSET $${n + 2}`,
+        [...params, limit, offset],
+      ),
+    ]);
+    return { ids: rows.map((r) => r.id), total };
   }
 
   private itemsPage(
