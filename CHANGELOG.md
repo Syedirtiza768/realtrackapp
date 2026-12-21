@@ -8,6 +8,11 @@
 - **Database:** migration `1794410000000-StoreListPricesAndPublish` (`store_price_rules`, new `store_list_items` columns).
 - **Tests:** `store-list-selling.int.spec.ts` (14 on PostgreSQL), `store-price.spec.ts` (8), 3 cases in `listing-builder.service.spec.ts`.
 
+## 2026-12-21 — Listings from photos: Google Drive folders first, vehicles from the vehicle list
+
+- **Only folders from Google Drive** are enriched for now, latest first. The older ones are on hold (`held`, migration `1794600000000`); "Add older folders" releases them.
+- **Vehicles** come from eBay's vehicle list when two independent sellers name the same model for the number. Claude researches them only when that settles nothing.
+- **Less repeated work:** one Claude run per new part instead of two, no web search when the vehicles are settled, and only new photos are downloaded when a folder changes.
 
 ## 2026-12-21 — Listings from photos (released 2026-12-21: main `a36830b6`; backend and frontend `photolst-a36830b6-20261221` 05:55 UTC; new listings start once Claude Code is signed in on the PC)
 

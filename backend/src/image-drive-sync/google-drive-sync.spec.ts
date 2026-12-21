@@ -108,6 +108,31 @@ describe('planSync', () => {
     ]);
   });
 
+  it('keeps the photos of each day together', () => {
+    const plan = planSync(
+      root,
+      [
+        ...folders,
+        dir('d19', '19 DEC 2026', 'morning'),
+        dir('p1b', '8K0864376', 'd19'),
+      ],
+      [
+        img('b1', '01.jpg', 'p1b'),
+        img('a2', '02.jpg', 'p1'),
+        img('b2', '02.jpg', 'p1b'),
+        img('a1', '01.jpg', 'p1'),
+      ],
+      new Set(),
+      NOW,
+    );
+    expect(plan.parts[0].photos.map((p) => p.id)).toEqual([
+      'a1',
+      'a2',
+      'b1',
+      'b2',
+    ]);
+  });
+
   it('never treats the synced folder itself as a part', () => {
     const plan = planSync(
       { id: 'root', name: 'STUDIO 2026' },
@@ -126,6 +151,7 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
   const rows = new Map<string, { status: string; attempts: number }>();
   const stored: string[] = [];
   let state = '';
+  const kv = new Map<string, string>();
   const drive = {
     accountEmail: () => 'sync@example.iam.gserviceaccount.com',
     getFolder: jest.fn(() => Promise.resolve(root)),
@@ -169,9 +195,10 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
     }),
   };
   const redis = {
-    get: () => Promise.resolve(state),
-    set: (_key: string, value: string) => {
-      state = value;
+    get: (key: string) => Promise.resolve(kv.get(key) ?? null),
+    set: (key: string, value: string) => {
+      kv.set(key, value);
+      if (key.endsWith('last-run')) state = value;
       return Promise.resolve('OK');
     },
   };
@@ -212,6 +239,10 @@ describe('GoogleDriveSyncService', () => {
       '8K0864376',
     );
     expect(t.last()).toMatchObject({ status: 'done', imported: 0 });
+    // The queue orders by when the photo was put in Google Drive.
+    expect(t.imageDrive.storeFolderFile.mock.calls[0]).toContainEqual(
+      new Date(OLD),
+    );
   });
 
   it('leaves photos that were uploaded by hand or deleted there', async () => {
@@ -268,6 +299,21 @@ describe('GoogleDriveSyncService', () => {
     expect(t.rows.get('a')?.status).toBe('failed');
   });
 
+  it('lists everything once a day and only recent uploads in between', async () => {
+    const t = setup([img('a', '1.jpg', 'p1')]);
+    await t.service.run('schedule');
+    await t.service.run('schedule');
+    await t.service.run('manual');
+    const queries = t.drive.list.mock.calls
+      .map(([q]) => q)
+      .filter((q) => q.includes('image/'));
+    expect(queries.map((q) => q.includes('createdTime >'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it('stops when everything fails', async () => {
     const t = setup(
       Array.from({ length: 20 }, (_, i) => img(`a${i}`, `${i}.jpg`, 'p1')),
@@ -310,14 +356,19 @@ describe('ImageDriveService.storeFolderFile', () => {
       Buffer.from('abc'),
       'image/jpeg',
       10,
+      new Date(OLD),
     );
-    expect(add).toHaveBeenCalledWith('f', {
-      filename: '1.jpg',
-      s3Key: 'image-drive/A1/1.jpg',
-      cdnUrl: 'https://cdn/image-drive/A1/1.jpg',
-      mimeType: 'image/jpeg',
-      fileSizeBytes: 3,
-    });
+    expect(add).toHaveBeenCalledWith(
+      'f',
+      {
+        filename: '1.jpg',
+        s3Key: 'image-drive/A1/1.jpg',
+        cdnUrl: 'https://cdn/image-drive/A1/1.jpg',
+        mimeType: 'image/jpeg',
+        fileSizeBytes: 3,
+      },
+      new Date(OLD),
+    );
     expect(storage.queueDriveVariantGeneration).toHaveBeenCalledWith(
       'x',
       'image-drive/A1/1.jpg',

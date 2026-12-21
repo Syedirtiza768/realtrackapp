@@ -88,6 +88,21 @@ export function anySamePart(
   return a.some((x) => b.some((y) => samePart(x, y)));
 }
 
+/**
+ * One of the numbers stands in the title. Spreadsheets turned some stored
+ * numbers into 3332680000000 while the title kept 33326766053.
+ */
+export function titleNames(
+  title: string | null | undefined,
+  numbers: Array<string | null | undefined>,
+): boolean {
+  const text = partKey(title);
+  return numbers.some((number) => {
+    const key = partKey(number);
+    return key.length >= 7 && text.includes(key);
+  });
+}
+
 export function cleanSku(raw: string | null | undefined): string | null {
   const sku = (raw ?? '').toUpperCase().replace(/\s+/g, '');
   return /^[A-Z]{2,5}\d{0,2}-\d{2,6}$/.test(sku) ? sku : null;
@@ -107,27 +122,44 @@ const median = (values: number[]) => {
 export function choosePrice(
   market: MarketListing[],
   comparableIds: string[],
+  partNumber: string | null = null,
 ): { price: number; basis: string } {
+  const sellers = (wanted: (listing: MarketListing) => boolean) => {
+    const lowest = new Map<string, number>();
+    for (const listing of market) {
+      if (!(listing.price > 0) || /new/i.test(listing.condition)) continue;
+      if (!wanted(listing)) continue;
+      const { seller, price } = listing;
+      lowest.set(seller, Math.min(lowest.get(seller) ?? Infinity, price));
+    }
+    return [...lowest.values()];
+  };
   const chosen = new Set(comparableIds);
-  const perSeller = new Map<string, number>();
-  for (const listing of market) {
-    if (!chosen.has(listing.id) || !(listing.price > 0)) continue;
-    if (/new/i.test(listing.condition)) continue;
-    perSeller.set(
-      listing.seller,
-      Math.min(perSeller.get(listing.seller) ?? Infinity, listing.price),
+  let prices = sellers((l) => chosen.has(l.id));
+  if (prices.length < MIN_COMPARABLE_SELLERS) {
+    // Too few picked: other used listings that show this number count as well.
+    prices = sellers(
+      (l) =>
+        chosen.has(l.id) ||
+        (titleNames(l.title, [partNumber]) &&
+          !/\b(sets?|pairs?|lot|kit|broken|damaged|parts only|core)\b/i.test(
+            l.title,
+          )),
     );
   }
-  if (perSeller.size >= MIN_COMPARABLE_SELLERS) {
-    const price = Math.floor(median([...perSeller.values()])) + 0.99;
-    if (price > HOUSE_PRICE) {
-      return {
-        price,
-        basis: `median of ${perSeller.size} sellers of the same used part on eBay`,
-      };
-    }
-  }
-  return { price: HOUSE_PRICE, basis: 'house price' };
+  const enough = prices.length >= MIN_COMPARABLE_SELLERS;
+  // One or two sellers are thin evidence, so take the lower of them, but do
+  // not give a $270 amplifier away at the house price.
+  const price = prices.length
+    ? Math.floor(enough ? median(prices) : Math.min(...prices)) + 0.99
+    : 0;
+  if (price <= HOUSE_PRICE) return { price: HOUSE_PRICE, basis: 'house price' };
+  return {
+    price,
+    basis: enough
+      ? `median of ${prices.length} sellers of the same used part on eBay`
+      : `lowest of ${prices.length} seller(s) of the same used part on eBay`,
+  };
 }
 
 /** The category most of the comparable listings are in; the generic one says nothing. */
@@ -151,6 +183,28 @@ export function marketCategory(
   }
   const [top] = [...counts].sort((a, b) => b[1].n - a[1].n);
   return top ? { categoryId: top[0], categoryName: top[1].name } : null;
+}
+
+/**
+ * The category most sellers use for parts of this name. Null when they do not
+ * agree: under a third of the listings, or fewer than four.
+ */
+export function votedCategory(
+  listings: Array<Pick<MarketListing, 'categoryId' | 'categoryName'>>,
+): { categoryId: string; categoryName: string } | null {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const { categoryId, categoryName } of listings) {
+    if (!categoryId || !categoryName) continue;
+    if (categoryId === GENERIC_CATEGORY || /^other$/i.test(categoryName)) {
+      continue;
+    }
+    const entry = counts.get(categoryId) ?? { name: categoryName, n: 0 };
+    entry.n++;
+    counts.set(categoryId, entry);
+  }
+  const [top] = [...counts].sort((a, b) => b[1].n - a[1].n);
+  if (!top || top[1].n < 4 || top[1].n * 3 < listings.length) return null;
+  return { categoryId: top[0], categoryName: top[1].name };
 }
 
 /** Shipping profiles are named by weight band; publishing rounds up to one the store has. */
@@ -226,6 +280,199 @@ export function fitmentRows(
     }
   }
   return [...rows.values()];
+}
+
+/**
+ * The model without words eBay's vehicle list leaves out: "New Beetle" is
+ * "Beetle", "A4 B8 Avant" is "A4", "CLA-Class" stays unknown. Null when
+ * nothing can be dropped. Only qualifiers go; it never becomes another model.
+ */
+export function plainModel(model: string): string | null {
+  const plain = model
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(
+      /\b(new|all[- ]new|sedan|saloon|coupe|convertible|cabriolet|cabrio|wagon|estate|avant|touring|variant|sportback|hatchback|hatch|suv|facelift|lci|lwb|swb|mk ?\d+|mk ?[ivx]+|gen ?\d+|[a-z]\d{2,3}|b[5-9]|c[4-8]|d[2-5]|8[a-z])\b/gi,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  // A chassis code pattern must not eat a real model ("Q50", "A4", "C300").
+  const changed = plain.toLowerCase() !== model.trim().toLowerCase();
+  return changed && plain.length >= 2 ? plain : null;
+}
+
+/**
+ * Model names to try in eBay's vehicle list, best first. Audi's all-wheel-drive
+ * cars are separate models there ("A8" ends where only "A8 Quattro" was sold),
+ * and a part fits both.
+ */
+export function listedModels(
+  vehicle: Pick<PhotoVehicle, 'make' | 'model'>,
+): string[][] {
+  const plain = plainModel(vehicle.model);
+  return [vehicle.model, plain]
+    .filter((model): model is string => Boolean(model))
+    .map((model) =>
+      /^audi$/i.test(vehicle.make) && !/quattro/i.test(model)
+        ? [model, `${model} Quattro`]
+        : [model],
+    );
+}
+
+const MAKE_WORDS: Record<string, string> = {
+  vw: 'Volkswagen',
+  mercedes: 'Mercedes-Benz',
+  chevy: 'Chevrolet',
+  'range rover': 'Land Rover',
+};
+/** Models that are ordinary words in a parts title. */
+const WORD_MODELS = new Set(
+  'gt van up ka gol lcf hdx sport coupe sedan quattro pickup custom base'.split(
+    ' ',
+  ),
+);
+const words = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** Years a title names: a range, or one year (a dismantler's donor car). */
+export function titleYears(title: string): { from: number; to: number } | null {
+  const last = new Date().getFullYear() + 2;
+  const years = [...title.matchAll(/\b(?:19|20)\d{2}\b/g)].map((m) => +m[0]);
+  for (const m of title.matchAll(
+    /(?<![\d/.-])(\d{2}|\d{4}) ?[-–] ?(\d{2})(?![\d/.-])/g,
+  )) {
+    const full = (n: string) =>
+      n.length === 4 ? +n : +n + (+n > 50 ? 1900 : 2000);
+    if (full(m[1]) < full(m[2])) years.push(full(m[1]), full(m[2]));
+  }
+  const known = years.filter((y) => y >= 1950 && y <= last);
+  if (!known.length) return null;
+  const [from, to] = [Math.min(...known), Math.max(...known)];
+  // "2004-2024 fits everything" says nothing about this part.
+  return to - from <= 15 ? { from, to } : null;
+}
+
+/**
+ * The vehicles a part number fits, from listings that show the number. A model
+ * counts when two independent sellers name it; copied titles are one voice.
+ * The names come from eBay's vehicle list, which has no part numbers itself.
+ */
+export function vehiclesFromTitles(
+  listings: Array<{ title: string; seller: string }>,
+  numbers: Array<string | null | undefined>,
+  models: Map<string, string[]>,
+): PhotoVehicle[] {
+  type Vote = { seller: string; years: { from: number; to: number } | null };
+  const votes = new Map<
+    string,
+    { make: string; model: string; votes: Vote[] }
+  >();
+  const seenTitles = new Set<string>();
+  const vote = (make: string, model: string, one: Vote) => {
+    const base = /^audi$/i.test(make) ? model.replace(/ quattro$/i, '') : model;
+    const entry = votes.get(`${make}|${base}`) ?? {
+      make,
+      model: base,
+      votes: [],
+    };
+    votes.set(`${make}|${base}`, entry);
+    const before = entry.votes.find((v) => v.seller === one.seller);
+    if (!before) entry.votes.push({ ...one });
+    else if (!before.years) before.years = one.years;
+    else if (one.years) {
+      const from = Math.min(before.years.from, one.years.from);
+      const to = Math.max(before.years.to, one.years.to);
+      if (to - from <= 15) before.years = { from, to };
+    }
+  };
+
+  for (const { title, seller } of listings) {
+    if (!titleNames(title, numbers)) continue;
+    // The number itself must not be read as years or a model.
+    const keys = numbers.map(partKey).filter((key) => key.length >= 7);
+    const text = title
+      .split(/\s+/)
+      .filter((token) => !keys.some((key) => partKey(token).includes(key)))
+      .join(' ');
+    const same = words(text);
+    if (seenTitles.has(same)) continue;
+    seenTitles.add(same);
+    const years = titleYears(text);
+    const makes = new Set(
+      Object.entries(MAKE_WORDS)
+        .filter(([word]) => same.includes(` ${word} `))
+        .map(([, make]) => make),
+    );
+    for (const make of models.keys()) {
+      if (same.includes(words(make))) makes.add(make);
+    }
+    for (const make of makes) {
+      let rest = same;
+      const names = [...(models.get(make) ?? [])].sort(
+        (a, b) => b.length - a.length,
+      );
+      for (const model of names) {
+        const word = words(model);
+        if (WORD_MODELS.has(word.trim())) continue;
+        // "500" is a model only right behind its make.
+        const wanted = /^ \d+ $/.test(word)
+          ? words(make).trimEnd() + word
+          : word;
+        if (!rest.includes(wanted)) continue;
+        rest = rest.replaceAll(word, ' | ');
+        vote(make, model, { seller, years });
+      }
+    }
+  }
+
+  const found: Array<PhotoVehicle & { n: number }> = [];
+  for (const entry of votes.values()) {
+    if (entry.votes.length < 2) continue;
+    const dated = entry.votes.flatMap((v) => (v.years ? [v.years] : []));
+    const ranges = dated.filter((y) => y.to > y.from);
+    let years: { from: number; to: number } | null = null;
+    if (ranges.length === 1) years = ranges[0];
+    else if (ranges.length > 1) {
+      const covered: number[] = [];
+      const first = Math.min(...ranges.map((y) => y.from));
+      const last = Math.max(...ranges.map((y) => y.to));
+      for (let y = first; y <= last; y++) {
+        if (ranges.filter((r) => r.from <= y && y <= r.to).length > 1) {
+          covered.push(y);
+        }
+      }
+      if (covered.length) {
+        years = { from: covered[0], to: covered[covered.length - 1] };
+      }
+    } else if (dated.length > 1) {
+      years = {
+        from: Math.min(...dated.map((y) => y.from)),
+        to: Math.max(...dated.map((y) => y.to)),
+      };
+      // Donor cars of two generations: which years lie between is a guess.
+      if (years.to - years.from > 7) years = null;
+    }
+    if (!years) continue;
+    found.push({
+      make: entry.make,
+      model: entry.model,
+      yearFrom: years.from,
+      yearTo: years.to,
+      n: entry.votes.length,
+    });
+  }
+  return found
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 12)
+    .map(({ make, model, yearFrom, yearTo }) => ({
+      make,
+      model,
+      yearFrom,
+      yearTo,
+    }));
 }
 
 /** Why an item cannot become a listing by itself; empty when it can. */

@@ -20,7 +20,10 @@ import {
   ListingRecord,
 } from '../listings/listing-record.entity.js';
 import { PimService } from '../pim/pim.service.js';
-import { IMAGE_DRIVE_FILE_ADDED } from '../storage/image-drive.service.js';
+import {
+  IMAGE_DRIVE_FILE_ADDED,
+  type ImageDriveFileAdded,
+} from '../storage/image-drive.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { HeartbeatDto, ResolveDto } from './dto/photo-listings.dto.js';
 import {
@@ -32,12 +35,17 @@ import {
   composeTitle,
   fitmentRows,
   marketCategory,
+  listedModels,
   partKey,
   readinessGaps,
   samePart,
   shippingProfileFor,
+  titleNames,
+  vehiclesFromTitles,
+  votedCategory,
   type MarketListing,
   type PhotoItem,
+  type PhotoVehicle,
 } from './photo-listings.rules.js';
 
 /** A folder waits this long after its last photo. */
@@ -45,7 +53,9 @@ const SETTLE_MINUTES = 5;
 const CLAIM_MINUTES = 45;
 const MAX_ATTEMPTS = 3;
 /** eBay searches a day this feature may use, out of 5,000 shared by the app. */
-const MARKET_SEARCHES_PER_DAY = 800;
+const MARKET_SEARCHES_PER_DAY = 1400;
+/** Left for the folders already being worked on when the queue pauses. */
+const MARKET_SEARCHES_IN_HAND = 20;
 const HEARTBEAT_KEY = 'photo-listings:worker';
 const PIM_SYNC_DELAY_MS = 20_000;
 const SOURCE = 'photo-listings';
@@ -95,6 +105,7 @@ export class PhotoListingsService {
   private readonly pimPending = new Set<string>();
   private pimTimer: NodeJS.Timeout | null = null;
   private teamId: string | null | undefined;
+  private vehicleModels: Promise<Map<string, string[]>> | null = null;
 
   constructor(
     private readonly db: DataSource,
@@ -109,19 +120,25 @@ export class PhotoListingsService {
   // ─── Queue ───────────────────────────────────────────────────
 
   /**
-   * New photo in any folder, however it got there. A folder being worked on
+   * A new photo from Google Drive queues its folder. A folder being worked on
    * goes back in the queue too, and the worker's stale claim is refused.
+   * Folders filled any other way are put on hold (owner, 2026-12-21: only the
+   * Google Drive ones for now); the page's "Add older folders" releases them.
    */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
-  async onFileAdded(event: { folderId: string }): Promise<void> {
+  async onFileAdded(event: ImageDriveFileAdded): Promise<void> {
     try {
       await this.db.query(
-        `INSERT INTO photo_listing_jobs (folder_id, priority, ready_at)
-         VALUES ($1, 10, now() + make_interval(mins => $2))
+        `INSERT INTO photo_listing_jobs (folder_id, status, added_at, ready_at)
+         VALUES ($1, CASE WHEN $3::timestamptz IS NULL THEN 'held' ELSE 'queued' END,
+                 coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
          ON CONFLICT (folder_id) DO UPDATE SET
-           status = 'queued', priority = 10, attempts = 0, claim_token = NULL,
+           added_at = greatest(photo_listing_jobs.added_at, EXCLUDED.added_at),
+           status = CASE WHEN photo_listing_jobs.status IN ('queued', 'claimed')
+                         THEN 'queued' ELSE EXCLUDED.status END,
+           attempts = 0, claim_token = NULL,
            error = NULL, ready_at = EXCLUDED.ready_at, updated_at = now()`,
-        [event.folderId, SETTLE_MINUTES],
+        [event.folderId, SETTLE_MINUTES, event.addedAt ?? null],
       );
     } catch (err) {
       // Never fail an upload over this; "Add existing folders" catches it up.
@@ -131,15 +148,18 @@ export class PhotoListingsService {
     }
   }
 
-  /** Queue every part folder that has never been looked at, behind new ones. */
+  /** Queue the folders on hold and every part folder never looked at. */
   async queueExisting(): Promise<{ queued: number }> {
     const rows = await this.db.query<unknown[]>(
-      `INSERT INTO photo_listing_jobs (folder_id, priority, ready_at)
-       SELECT id, 0, created_at FROM image_drive_folders
+      `INSERT INTO photo_listing_jobs (folder_id, added_at)
+       SELECT id, created_at FROM image_drive_folders
         WHERE file_count > 0 AND name ~ '[0-9]'
        ON CONFLICT (folder_id) DO NOTHING RETURNING id`,
     );
-    return { queued: rows.length };
+    const [, released] = await this.db.query<[unknown[], number]>(
+      `UPDATE photo_listing_jobs SET status = 'queued', updated_at = now() WHERE status = 'held'`,
+    );
+    return { queued: rows.length + released };
   }
 
   async heartbeat(dto: HeartbeatDto): Promise<void> {
@@ -158,6 +178,12 @@ export class PhotoListingsService {
           AND claimed_at < now() - make_interval(mins => $2)`,
       [MAX_ATTEMPTS, CLAIM_MINUTES],
     );
+    // Without eBay's prices and categories the listings would be guesses, so
+    // the queue waits for the next day's searches instead.
+    const searches = Number(await this.redis.get(this.marketDayKey())) || 0;
+    if (searches >= MARKET_SEARCHES_PER_DAY - MARKET_SEARCHES_IN_HAND) {
+      return { jobs: [] };
+    }
     // TypeORM returns [rows, count] for UPDATE … RETURNING.
     const [claimed] = await this.db.query<
       [Array<{ id: string; claim_token: string; folder_id: string }>, number]
@@ -169,7 +195,7 @@ export class PhotoListingsService {
           SELECT id FROM photo_listing_jobs
            WHERE (status = 'queued' AND ready_at <= now())
               OR (status = 'claimed' AND claimed_at < now() - make_interval(mins => $2))
-           ORDER BY priority DESC, ready_at DESC
+           ORDER BY added_at DESC
            LIMIT $1 FOR UPDATE SKIP LOCKED)
         RETURNING j.id, j.claim_token, j.folder_id`,
       [limit, CLAIM_MINUTES],
@@ -282,9 +308,10 @@ export class PhotoListingsService {
     const product = [row.mpn, row.oem].filter(Boolean);
     const listing = [row.listing_mpn].filter(Boolean);
     return (
-      (!product.length || anySamePart(product, numbers)) &&
-      (!listing.length || anySamePart(listing, numbers)) &&
-      product.length + listing.length > 0
+      titleNames(row.title, numbers) ||
+      ((!product.length || anySamePart(product, numbers)) &&
+        (!listing.length || anySamePart(listing, numbers)) &&
+        product.length + listing.length > 0)
     );
   }
 
@@ -305,6 +332,11 @@ export class PhotoListingsService {
     const keys = [
       ...new Set(numbers.map((n) => n.toLowerCase().replace(/[^a-z0-9]/g, ''))),
     ];
+    const [{ listed }] = await this.db.query<Array<{ listed: boolean }>>(
+      `SELECT EXISTS (SELECT 1 FROM catalog_products WHERE mpn_normalized = ANY($1)) AS listed`,
+      [[...new Set([...keys, ...numbers.map(partKey)])]],
+    );
+    const market = input.market ? await this.market(id, numbers[0]) : [];
     const siblings = input.market
       ? await this.db.query<Array<Record<string, unknown>>>(
           `SELECT sku, title, brand, mpn, part_type AS "partType", category_id AS "categoryId",
@@ -322,9 +354,56 @@ export class PhotoListingsService {
         title: row.title,
         samePart: this.matches(row, numbers),
       })),
+      /** False: no item with this number exists, so its sticker cannot be a known one. */
+      numberListed: listed,
       siblings,
-      market: input.market ? await this.market(id, numbers[0]) : [],
+      market,
+      vehicles: input.market
+        ? (await this.vehiclesFor(numbers, market)).vehicles
+        : [],
     };
+  }
+
+  /**
+   * The vehicles of a number without asking Claude: what other sellers and our
+   * own titles agree on, as rows of eBay's vehicle list.
+   */
+  private async vehiclesFor(
+    numbers: Array<string | null>,
+    market: MarketListing[],
+  ) {
+    const own = await this.db.query<Array<{ title: string }>>(
+      `SELECT title FROM catalog_products
+        WHERE coalesce(vertical, 'automotive') = 'automotive' AND mpn_normalized = ANY($1)
+        ORDER BY "createdAt" DESC LIMIT 10`,
+      [[...new Set(numbers.map(partKey).filter((key) => key.length >= 7))]],
+    );
+    return this.checkVehicles(
+      vehiclesFromTitles(
+        // All of ours are one voice: vehicles were often copied between them.
+        [...market, ...own.map((o) => ({ title: o.title, seller: ' us' }))],
+        numbers,
+        await this.models(),
+      ),
+    ).then((checked) => ({
+      ...checked,
+      vehicles: checked.vehicles.slice(0, checked.known),
+    }));
+  }
+
+  /** Makes and models of eBay's US vehicle list; it changes a few times a year. */
+  private models(): Promise<Map<string, string[]>> {
+    this.vehicleModels ??= this.db
+      .query<Array<{ make: string; models: string[] }>>(
+        `SELECT make, array_agg(DISTINCT model) AS models FROM ebay_mvl_entries
+          WHERE marketplace = 'US' AND year >= 1985 GROUP BY make`,
+      )
+      .then((rows) => new Map(rows.map((r) => [r.make, r.models])))
+      .catch((err: Error) => {
+        this.vehicleModels = null;
+        throw err;
+      });
+    return this.vehicleModels;
   }
 
   /** Other sellers' eBay listings for the number, kept for the price step. */
@@ -333,13 +412,31 @@ export class PhotoListingsService {
     partNumber: string | undefined,
   ): Promise<MarketListing[]> {
     if (!partNumber) return [];
-    const day = `photo-listings:market:${new Date().toISOString().slice(0, 10)}`;
+    const listings = await this.searchEbay(partNumber);
+    await this.redis.set(
+      `photo-listings:market:job:${jobId}`,
+      JSON.stringify(listings),
+      'EX',
+      86_400,
+    );
+    return listings;
+  }
+
+  /** eBay's daily allowance starts at 08:00 UTC. */
+  private marketDayKey(): string {
+    const start = new Date(Date.now() - 8 * 3_600_000);
+    return `photo-listings:market:${start.toISOString().slice(0, 10)}`;
+  }
+
+  /** Up to 25 used and new parts by other sellers; empty when eBay is not to be asked. */
+  private async searchEbay(query: string): Promise<MarketListing[]> {
+    const day = this.marketDayKey();
     const used = await this.redis.incr(day);
     if (used === 1) await this.redis.expire(day, 172_800);
     if (used > MARKET_SEARCHES_PER_DAY) return [];
     try {
       const result = await this.browse.search({
-        q: partNumber,
+        q: query,
         categoryIds: '6028',
         limit: 40,
         marketplaceId: 'EBAY_US',
@@ -352,7 +449,7 @@ export class PhotoListingsService {
         [items.map((i) => legacy(i.itemId))],
       );
       const ownIds = new Set(own.map((o) => o.id));
-      const listings = items
+      return items
         .filter(
           (i) => !ownIds.has(legacy(i.itemId)) && i.price?.currency === 'USD',
         )
@@ -366,16 +463,9 @@ export class PhotoListingsService {
           categoryId: i.categories?.[0]?.categoryId ?? null,
           categoryName: i.categories?.[0]?.categoryName ?? null,
         }));
-      await this.redis.set(
-        `photo-listings:market:job:${jobId}`,
-        JSON.stringify(listings),
-        'EX',
-        86_400,
-      );
-      return listings;
     } catch (err) {
       this.logger.warn(
-        `eBay search for ${partNumber} failed: ${(err as Error).message}`,
+        `eBay search for ${query} failed: ${(err as Error).message}`,
       );
       return [];
     }
@@ -532,11 +622,21 @@ export class PhotoListingsService {
     input: PhotoItem,
     market: MarketListing[],
   ) {
+    // eBay's vehicle list first; Claude's research when it settles nothing.
+    let checked = await this.vehiclesFor([input.partNumber], market);
+    const vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
+    if (!checked.known) {
+      checked = await this.checkVehicles(
+        input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
+      );
+    }
     const item: PhotoItem = {
       ...input,
       brand: normalizeBrand(input.brand!.trim()),
-      vehicles: input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
+      // The title names the first one: one eBay knows, with the years it knows.
+      vehicles: checked.vehicles,
     };
+    const fitment = checked.accepted;
     const sku = item.sku!;
     const title = composeTitle(item);
     const urls = await this.photoUrls(folderId, item.photoIds);
@@ -544,19 +644,10 @@ export class PhotoListingsService {
     const { price, basis: priceBasis } = choosePrice(
       market,
       item.comparableIds,
+      item.partNumber,
     );
 
     const category = await this.categoryFor(sku, title, item, market);
-
-    const wanted = fitmentRows(item.vehicles);
-    const checked = await this.mvl
-      .validateFitmentData(
-        wanted,
-        category.categoryId ?? EbayMvlService.MOTORS_PARTS_CATEGORY,
-        { keepNeedsReview: false },
-      )
-      .catch(() => null);
-    const fitment = checked?.accepted ?? [];
 
     const gaps = readinessGaps({
       title,
@@ -565,9 +656,12 @@ export class PhotoListingsService {
       descriptionText: item.description ?? '',
       problems: item.problems,
     });
-    if (wanted.length && !fitment.length) {
+    if (category.categoryId && !category.sure) {
+      gaps.push(`Check the eBay category (${category.categoryName})`);
+    }
+    if (item.vehicles.length && !fitment.length) {
       gaps.push(
-        !checked || checked.apiUnavailable
+        checked.unavailable
           ? 'The vehicles could not be checked against eBay’s vehicle list'
           : 'None of the vehicles is in eBay’s vehicle list',
       );
@@ -630,7 +724,10 @@ export class PhotoListingsService {
           optimizedAt: new Date(),
           optimizationWarnings: gaps.map((message) => ({ message })),
           manualReview: !ready,
-          verticalAttributes: { _photoPriceBasis: priceBasis },
+          verticalAttributes: {
+            _photoPriceBasis: priceBasis,
+            _photoVehicleBasis: vehicleBasis,
+          },
         } as Partial<CatalogProduct>),
       );
       const listing = await m.getRepository(ListingRecord).save(
@@ -689,25 +786,82 @@ export class PhotoListingsService {
   }
 
   /**
-   * The category other sellers use for the same part. Live listings always sit
-   * in a leaf category, so it needs no further check; the app's keyword map
-   * decides only when nobody else sells the part.
+   * Rows eBay's vehicle list knows, and the vehicles with the ones it knows
+   * first, cut to the years it knows.
+   */
+  private async checkVehicles(vehicles: PhotoVehicle[]): Promise<{
+    accepted: Record<string, unknown>[];
+    vehicles: PhotoVehicle[];
+    /** How many of the vehicles, from the first, the list knows. */
+    known: number;
+    unavailable: boolean;
+  }> {
+    const accepted: Record<string, unknown>[] = [];
+    const known: PhotoVehicle[] = [];
+    const unknown: PhotoVehicle[] = [];
+    let unavailable = false;
+    for (const vehicle of vehicles) {
+      const rows: Record<string, unknown>[] = [];
+      for (const names of listedModels(vehicle)) {
+        const result = await this.mvl
+          .validateFitmentData(
+            fitmentRows(names.map((model) => ({ ...vehicle, model }))),
+            EbayMvlService.MOTORS_PARTS_CATEGORY,
+            { keepNeedsReview: false },
+          )
+          .catch(() => null);
+        unavailable ||= !result || result.apiUnavailable;
+        rows.push(...(result?.accepted ?? []));
+        if (rows.length) break;
+      }
+      const years = rows.map((row) => Number(row.Year)).filter(Boolean);
+      if (years.length) {
+        accepted.push(...rows);
+        known.push({
+          ...vehicle,
+          yearFrom: Math.min(...years),
+          yearTo: Math.max(...years),
+        });
+      } else {
+        unknown.push(vehicle);
+      }
+    }
+    return {
+      accepted,
+      vehicles: [...known, ...unknown],
+      known: known.length,
+      unavailable,
+    };
+  }
+
+  /**
+   * The category other sellers use for the same part, else for parts of the
+   * same name. Live listings always sit in a leaf category, so neither needs a
+   * further check. The app's keyword map is the last resort and a person has to
+   * look at it: it put an airbag sensor under "Voltage Regulators".
    */
   private async categoryFor(
     sku: string,
     title: string,
     item: PhotoItem,
     market: MarketListing[],
-  ): Promise<{ categoryId: string | null; categoryName: string | null }> {
-    const top = marketCategory(item, market);
-    if (top) return top;
-    return this.categories.resolvePublishableCategory({
+  ): Promise<{
+    categoryId: string | null;
+    categoryName: string | null;
+    sure: boolean;
+  }> {
+    const known =
+      marketCategory(item, market) ??
+      votedCategory(await this.searchEbay(`${item.brand} ${item.partName}`));
+    if (known) return { ...known, sure: true };
+    const guess = await this.categories.resolvePublishableCategory({
       sku,
       title,
       brand: item.brand,
       partType: item.partName,
       placement: item.position,
     } as CatalogProduct);
+    return { ...guess, sure: false };
   }
 
   private async record(
@@ -769,7 +923,8 @@ export class PhotoListingsService {
     const [{ n: unqueued }] = await this.db.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM image_drive_folders f
         WHERE f.file_count > 0 AND f.name ~ '[0-9]'
-          AND NOT EXISTS (SELECT 1 FROM photo_listing_jobs j WHERE j.folder_id = f.id)`,
+          AND NOT EXISTS (SELECT 1 FROM photo_listing_jobs j
+                           WHERE j.folder_id = f.id AND j.status <> 'held')`,
     );
     const raw = await this.redis.get(HEARTBEAT_KEY);
     return {
@@ -858,7 +1013,7 @@ export class PhotoListingsService {
     }
     if (dto.action === 'retry') {
       await this.db.query(
-        `UPDATE photo_listing_jobs SET status = 'queued', priority = 10, attempts = 0,
+        `UPDATE photo_listing_jobs SET status = 'queued', added_at = now(), attempts = 0,
                 claim_token = NULL, error = NULL, ready_at = now(), updated_at = now() WHERE id = $1`,
         [row.job_id],
       );

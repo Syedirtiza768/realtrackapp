@@ -11,6 +11,8 @@ export interface PlannedPhoto {
   /** Path inside the part folder, the same as a folder upload would give it. */
   assetPath: string;
   drivePath: string;
+  /** When it was put in Google Drive. */
+  addedAt?: Date;
 }
 
 export interface PartFolderPlan {
@@ -112,6 +114,7 @@ export function planSync(
       size: Number(photo.size ?? 0),
       assetPath: resolved.assetPath,
       drivePath,
+      addedAt: photo.createdTime ? new Date(photo.createdTime) : undefined,
     });
     groups.set(key, group);
   }
@@ -125,9 +128,10 @@ export function planSync(
       settling += group.photos.length;
       continue;
     }
-    // Image Drive shows photos in the order they were added.
+    // Image Drive shows photos in the order they were added. The same part
+    // photographed on two days is two items: keep each day's photos together.
     group.photos.sort((a, b) =>
-      a.assetPath.localeCompare(b.assetPath, 'en', { numeric: true }),
+      a.drivePath.localeCompare(b.drivePath, 'en', { numeric: true }),
     );
     parts.push({ partNumber: group.partNumber, photos: group.photos });
   }

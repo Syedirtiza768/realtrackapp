@@ -12,15 +12,20 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 1. **Trigger.** `ImageDriveService.addFile` emits `image-drive.file-added` for every new
    photo: page upload, folder upload or [Google Drive sync](IMAGE_DRIVE_GOOGLE_SYNC.md).
    `PhotoListingsService.onFileAdded` queues the folder, ready five minutes after its last photo.
+   **Only photos from Google Drive do this for now** (owner, 2026-12-21). Folders filled another
+   way, and the older ones, get status `held`; "Add older folders" on the page releases them.
 2. **Pick-up.** Windows Task Scheduler runs `tools/photo-listings-worker` every five
-   minutes. It claims folders, newest uploads first. An empty queue costs one request and no AI.
+   minutes. It claims folders by when their latest photo was added, newest first; for photos
+   copied from Google Drive that is when they were put there (`photo_listing_jobs.added_at`). An empty queue costs one request and no AI.
 3. **Sticker.** The worker decodes QR codes and barcodes at full size. Our white sticker
-   holds the SKU (`BU1-17425`) and usually the part number. When no code is readable, Claude
-   reads the sticker (`prompts/labels.md`).
+   holds the SKU (`BU1-17425`) and usually the part number. When no code is readable and we have
+   an item with this number, Claude reads the sticker first (`prompts/labels.md`). For a number we
+   do not have, the part is new: the sticker is read in the enrichment run, so it takes one run.
 4. **Lookup.** The server says whether each SKU already has a listing for this part. If all
    do, the folder is finished without further AI.
 5. **Enrichment.** For the rest the server searches eBay for the number, and Claude looks at
-   all photos and fills a fixed answer format (`prompts/enrich.md`, `schemas.mjs`).
+   all photos and fills a fixed answer format (`prompts/enrich.md`, `schemas.mjs`). It may search
+   the web only when the vehicles are not settled yet (see Vehicles).
 6. **Checks and writing.** `PhotoListingsService.decide` creates the listing, adds photos to
    an existing one, or puts the item under review.
 
@@ -38,17 +43,32 @@ An existing listing's text, price and category are never changed here.
 ## Rules
 
 - **One folder can hold several items** of the same part number, each with its own SKU
-  sticker. Each gets its own listing and its own photos.
+  sticker. Each gets its own listing and its own photos. A sticker Claude found but
+  did not describe goes to review, so no item disappears.
+- **Same part photographed twice** shows as copies of a file name (`photoSeries`). With fewer
+  QR codes than series, Claude also reads the stickers, so no item is missed.
+- **Other part numbers** must be on the part itself. The number of the part for the other
+  side (8R0827280 for 8R0827279) is removed in code.
 - **Same part** (`samePart`): letters and digits only, O = 0, I = 1, and up to three extra
   characters on the longer number (31357757 / 31357757AA).
 - **Title:** the app's structure (`buildStructuredEbayTitle`): years, make, model, position,
   part, number, "OEM Used".
-- **Price:** $93.99, the house price, or the median of at least three other sellers' used
-  listings when that is higher. Never lower, because prices include worldwide shipping.
-- **Category:** the one comparable eBay listings use; the app's category resolver only when
-  nobody else sells the part.
-- **Vehicles:** only those the evidence supports, checked against eBay's vehicle list. The
-  first one is named in the title. No vehicle is better than a guessed one.
+- **Price:** $93.99, the house price, or what other sellers ask for the same used part when that
+  is higher: the median of three or more sellers, else the lowest of one or two. Never lower,
+  because prices include worldwide shipping. When Claude picked fewer than three comparables,
+  used listings that show the number in their title count too (no sets, pairs or damaged ones).
+- **Category:** the one comparable eBay listings use; when nobody else sells the number, the
+  one most sellers use for the brand and part name (`votedCategory`). If they disagree, the
+  app's resolver guesses and the listing stays a draft with "Check the eBay category".
+- **Vehicles:** from our copy of eBay's vehicle list (MVL) first. The list has no part numbers, so
+  `vehiclesFromTitles` finds the models in eBay titles that show the number: a model counts when
+  two independent sellers name it (copied titles are one voice, all our own titles are one voice),
+  with the years they share. Its rows then come from the list and Claude is not asked. Only when
+  that settles nothing does Claude research them, and the list still checks its answer.
+  `vertical_attributes._photoVehicleBasis` says which it was. The first one is named in the title. No vehicle is better than a guessed one.
+  A model the list does not know is tried once more under its plain name (`plainModel`:
+  "New Beetle" is "Beetle" there). Audi's "Quattro" models are tried too. The title takes the first
+  vehicle eBay knows and only the years it knows.
 - **Shipping profile:** `BLAP shipping policy N KG` from the estimated packed weight, 3 kg at
   least. Return and payment profiles, location (Dubai, AE) and team (Team Studio) are the
   ones the import pipeline uses.
@@ -58,7 +78,8 @@ An existing listing's text, price and category are never changed here.
   to Claude as information about the part.
 - **PIM:** new products are synced within half a minute (`PimService.syncCatalogProducts`);
   readiness scores follow with the nightly analysis.
-- **New photos later** queue the folder again. Known SKUs only get the extra photos, without AI.
+- **New photos later** queue the folder again. Known SKUs only get the extra photos, without AI. The PC
+  remembers what it read per folder (`data\seen`), so only the new photos are downloaded.
 
 ## Safety
 
@@ -70,7 +91,9 @@ An existing listing's text, price and category are never changed here.
   runs in a folder that holds one job.
 - Its answer is data: photo ids, eBay ids and SKUs are checked in the worker and again on
   the server, and text is escaped.
-- Limits: 300 Claude runs a day (`aiCallsPerDay`), 800 eBay searches a day.
+- Limits: 300 Claude runs a day (`aiCallsPerDay`; the owner's PC is set to 1,500), 1,400
+  eBay searches a day (eBay gives the whole app 5,000, renewed at 08:00 UTC). When they are used
+  up, the queue waits for the next day.
 - Three failed attempts mark a folder failed. A signed-out Claude or a reached limit gives
   the folder back without counting, and the page says what to do.
 

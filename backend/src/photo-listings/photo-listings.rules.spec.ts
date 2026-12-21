@@ -6,10 +6,16 @@ import {
   composeTitle,
   fitmentRows,
   HOUSE_PRICE,
+  listedModels,
   marketCategory,
+  plainModel,
   readinessGaps,
   samePart,
   shippingProfileFor,
+  titleNames,
+  titleYears,
+  vehiclesFromTitles,
+  votedCategory,
   type MarketListing,
   type PhotoItem,
 } from './photo-listings.rules.js';
@@ -69,6 +75,79 @@ describe('samePart', () => {
   ])('%s is not %s', (a, b) => expect(samePart(a, b)).toBe(false));
 });
 
+describe('titleNames', () => {
+  const title =
+    'BMW Rear Left Push Rod Axle Suspension 33326766053 E88 OEM Used';
+  it('finds a number the title kept', () => {
+    expect(titleNames(title, [null, '33 32 6 766 053'])).toBe(true);
+    expect(titleNames(title, ['33326766054', 'E88', ''])).toBe(false);
+    expect(titleNames(null, ['33326766053'])).toBe(false);
+  });
+});
+
+describe('vehiclesFromTitles', () => {
+  const models = new Map([
+    ['Audi', ['A4', 'A4 Quattro', 'A6', 'A8', 'S8', 'Quattro']],
+    ['Fiat', ['500']],
+    ['Ford', ['Focus', 'GT']],
+    ['Land Rover', ['LR3', 'Range Rover', 'Range Rover Sport']],
+  ]);
+  const of = (number: string, ...titles: string[]) =>
+    vehiclesFromTitles(
+      titles.map((title, i) => ({ title, seller: `s${i}` })),
+      [number],
+      models,
+    ).map((v) => `${v.make} ${v.model} ${v.yearFrom}-${v.yearTo}`);
+
+  it('takes models two sellers name, with the years they share', () => {
+    expect(
+      of(
+        '4H0012635',
+        '2011-2017 Audi A8 Rear Trunk Emergency Jack Lift Tool Kit 4H0012635 OEM',
+        'Jack Mount Bracket Audi A8 S8 D4 2011-2018 OEM 4H0012635',
+        '11-18 Audi A8 A8L S8 D4 Emergency Tire Jack OEM 4H0012635',
+        'Audi A6 Jack 2012-2018 4H0012635',
+      ),
+    ).toEqual(['Audi A8 2011-2018', 'Audi S8 2011-2018']);
+  });
+
+  it('counts copied titles once and ignores listings without the number', () => {
+    const copied =
+      '2010-2013 Land Rover Range Rover LR3 Air Duct JKB500102 OEM';
+    expect(of('JKB500102', copied, copied, copied)).toEqual([]);
+    expect(
+      of(
+        'JKB500102',
+        copied,
+        '2010-2012 Range Rover Sport Vent JKB500102',
+        '2010-2012 Range Rover Vent JKB500102 L320',
+        '2006 Land Rover LR3 other part',
+      ),
+    ).toEqual(['Land Rover Range Rover 2010-2012']);
+  });
+
+  it('is not misled by words, numbers and catch-all years', () => {
+    expect(
+      of(
+        'BM51F312A14A',
+        '12-14 Ford Focus GT line cover BM51F312A14A 500',
+        '2012-2014 FORD FOCUS GT cover BM51F312A14A03 Fiat x 500',
+      ),
+    ).toEqual(['Ford Focus 2012-2014']);
+    expect(
+      of(
+        '1K0864203',
+        '2004-2024 Audi A4 hook 1K0864203',
+        'Audi A4 hook 1K0864203',
+      ),
+    ).toEqual([]);
+    expect(titleYears('Trim 09/30/18 Mercedes 2003 2006 W211')).toEqual({
+      from: 2003,
+      to: 2006,
+    });
+  });
+});
+
 describe('photo listing rules', () => {
   it('accepts our SKUs only', () => {
     expect(cleanSku('bu1- 14062')).toBe('BU1-14062');
@@ -81,9 +160,23 @@ describe('photo listing rules', () => {
     expect(choosePrice(cheap, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
     const dear = [offer('1', 331.83), offer('2', 456.26), offer('3', 288.69)];
     expect(choosePrice(dear, ['1', '2', '3']).price).toBe(331.99);
-    expect(choosePrice(dear, ['1', '2']).price).toBe(HOUSE_PRICE);
+    // One or two sellers: the lower price, still not the house price.
+    expect(choosePrice(dear, ['1', '2']).price).toBe(331.99);
+    expect(choosePrice(cheap, ['1']).price).toBe(HOUSE_PRICE);
     const oneSeller = dear.map((o) => ({ ...o, seller: 'same' }));
-    expect(choosePrice(oneSeller, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
+    expect(choosePrice(oneSeller, ['1', '2', '3']).price).toBe(288.99);
+    // Others that show the number count when Claude picked too few.
+    const named = dear.map((o, i) => ({
+      ...o,
+      title: [
+        'Audi amplifier 4N1035223B',
+        'Amp 4N1035223',
+        'Set of 2 4N1035223',
+      ][i],
+    }));
+    expect(choosePrice(named, ['1'], '4N1035223').price).toBe(331.99);
+    expect(choosePrice(named, [], '4N1035223').basis).toMatch(/lowest of 2/);
+    expect(choosePrice(named, [], '4F0035223N').price).toBe(HOUSE_PRICE);
     const brandNew = dear.map((o) => ({ ...o, condition: 'New' }));
     expect(choosePrice(brandNew, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
   });
@@ -105,6 +198,29 @@ describe('photo listing rules', () => {
     expect(marketCategory(item({ categoryId: '77' }), market)).toBeNull();
   });
 
+  it('follows the category most sellers use for the part name, or none', () => {
+    const of = (id: string, name: string, n: number) =>
+      Array.from({ length: n }, () => ({ categoryId: id, categoryName: name }));
+    expect(
+      votedCategory([
+        ...of('177711', 'Airbag Parts', 18),
+        ...of('50459', 'Switches & Controls', 4),
+        ...of('9886', 'Other Car & Truck Parts & Accessories', 3),
+      ]),
+    ).toEqual({ categoryId: '177711', categoryName: 'Airbag Parts' });
+    expect(
+      votedCategory([
+        ...of('107062', 'Other', 7),
+        ...of('262221', 'Fuses & Fuse Boxes', 6),
+        ...of('33578', 'Wiring', 12).map((x, i) => ({
+          ...x,
+          categoryId: `${i}`,
+        })),
+      ]),
+    ).toBeNull();
+    expect(votedCategory(of('1', 'Airbag Parts', 3))).toBeNull();
+  });
+
   it('writes the title in the app’s structure, within 80 characters', () => {
     expect(composeTitle(item())).toBe(
       '2016-2019 Jaguar XF Sunroof Motor GX7353508AC OEM Used',
@@ -124,6 +240,27 @@ describe('photo listing rules', () => {
       '2018',
       '2019',
     ]);
+  });
+
+  it.each([
+    ['New Beetle', 'Beetle'],
+    ['A4 B8 Avant', 'A4'],
+    ['XF (X250)', 'XF'],
+    ['Golf Mk6', 'Golf'],
+    ['X5 E70', 'X5'],
+    ['Range Rover Sport', null],
+    ['Q50', null],
+    ['C300', null],
+  ])('eBay’s plain name for %s is %s', (model, plain) =>
+    expect(plainModel(model)).toBe(plain),
+  );
+
+  it('also tries Audi’s Quattro models', () => {
+    expect(listedModels({ make: 'Audi', model: 'A8 D4' })).toEqual([
+      ['A8 D4', 'A8 D4 Quattro'],
+      ['A8', 'A8 Quattro'],
+    ]);
+    expect(listedModels({ make: 'Jaguar', model: 'XF' })).toEqual([['XF']]);
   });
 
   it('escapes what came from photos and notes', () => {

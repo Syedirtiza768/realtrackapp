@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buyerText, cleanSku, numbersFromCodes, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
+import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, readClaudeOutput, skusFromCodes, tidyItems } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -62,4 +62,36 @@ test('understands how Claude ends', () => {
   assert.equal(readClaudeOutput(line({ is_error: true, result: 'Failed to authenticate: OAuth session expired' })).kind, 'signed_out');
   assert.equal(readClaudeOutput(line({ is_error: true, result: "You've hit your limit" })).kind, 'limit');
   assert.equal(readClaudeOutput('garbage').kind, 'answer');
+});
+
+test('leaves out the number of the part for the other side', () => {
+  assert.ok(isTwinNumber('8R0827279', '8R0827280'));
+  assert.ok(isTwinNumber('8K0 867 239 C', '8K0867240C'));
+  assert.ok(isTwinNumber('A2047600834', 'A2047600934') === false);
+  assert.ok(!isTwinNumber('31357757AA', '31344900AA'));
+  const [tidy] = tidyItems(
+    { items: [item({ partNumber: '8R0827279', otherPartNumbers: ['8R0827280', '8R0 827 279', '10027987E'] })] },
+    { photos: [photos[0]], market: [] },
+  );
+  assert.deepEqual(tidy.otherPartNumbers, ['10027987E']);
+});
+
+test('counts how often the part was photographed', () => {
+  assert.equal(photoSeries(['X_01.jpg', 'X_02.jpg']), 1);
+  assert.equal(photoSeries(['X_01.jpg', 'X_01-1a2b3c4d.jpg', 'X_01-_b-3c4dZ.jpg', 'X_02.jpg']), 3);
+  // A dash in the part number is not a copy.
+  assert.equal(photoSeries(['1J1-723-143-K_01.jpg', '1J1-723-143-K_02.jpg']), 1);
+});
+
+test('two items in a folder: a second SKU is not a misread code', () => {
+  const job = { photos: [photos[0]], market: [], skus: ['BU1-18514', 'BU1-19420'] };
+  const [tidy] = tidyItems({ items: [item({ sku: 'BU1-19420' })] }, job);
+  assert.equal(tidy.sku, 'BU1-19420');
+  assert.deepEqual(tidy.problems, []);
+});
+
+test('an item Claude left out goes to a person, a listed one does not', () => {
+  const all = addMissing([{ sku: 'BU1-1' }], ['BU1-1', 'BU1-2', 'BU1-3'], ['BU1-3'], 'X1');
+  assert.deepEqual(all.map((i) => i.sku), ['BU1-1', 'BU1-2']);
+  assert.equal(all[1].confidence, 'low');
 });
