@@ -1,6 +1,25 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Listings from photos: fixes from the first results (2026-12-21, PRs #133–#139, main `7b4fba10`) — current backend
+## Store lists, release 2: prices and publishing (2026-12-21 08:41 UTC, PR #131, main `423270fd`) — current backend and frontend
+
+**Backend `stprice-a027fedc-20261221`** (switched 07:28:12 UTC, healthy 07:28:59) = `dfirst2-7b4fba10-20261221` image + 39 files (21 new): `store-lists/`, `listings/utils/store-price`, `integrations/ebay/` (store price rule service, listing builder, Trading service, module), migration `1794410000000`.
+- **Overlay check:** the live files equal a build of the parent, except two where main also holds the undeployed Trading liveness pass (PR #58). `ebay-trading-api.service.js` and `.d.ts` are the live files plus this change only (its `.js.map` was left as it was). `ebay-integrations.module.js` is main's build, so it also exports `EbayTradingQuotaService`, which the price sender needs; this does not switch the liveness pass on.
+- **Boot test first:** the live dist plus the overlay was started locally before staging. Do this whenever live differs from main: a missing module export only shows at boot.
+- **Migration:** `1794410000000-StoreListPricesAndPublish` was the only one pending and ran with the staged image at 07:21 UTC. 160,375 list items kept, 0 price rules.
+- **Config:** only the image line changes; `photo-listings.yml` and `google-drive-sync.yml` kept. The running files match the overlay checksums. The only errors in the log are the known expired or disabled eBay logins.
+- **The switch waited** for a Google Drive copy run to finish (`switch-when-free.sh`).
+
+**Frontend `stprice-a027fedc-20261221`** (08:41:15 UTC) = whole dist from the live source (the rebuild matched all 192 live asset names) + the src diff `95173c5a a027fedc`. 192 assets.
+
+**Still on main but not live:** PR #127 (PIM "date added" filter), PR #58, item locations.
+
+**Timing on production (read-only):** stage counts of all lists 1.7 s, stage counts of the largest list (26,134 parts) 1.5 s, first 50 parts with their price source 0.25 s.
+
+**Not checked:** the pages while signed in on production, and publishing or sending a price to a real eBay listing.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stprice-a027fedc-20261221/` (`rollback.sh` → `dfirst2-7b4fba10-20261221`, `rollback-frontend.sh` → `photolst-a36830b6-20261221`; the new table and columns can stay). `rollback.sh` is only valid until a later backend is switched on.
+
+## Listings from photos: fixes from the first results (2026-12-21, PRs #133–#139, main `7b4fba10`) — superseded by stprice-a027fedc
 
 Four small overlays, each on the one before; the live files matched the parent build every time. The chain is unchanged (it still needs `photo-listings.yml` and `google-drive-sync.yml`). Each release dir `/home/ubuntu/realtrackapp-<name>/` has a `rollback.sh` to the image before it.
 
@@ -28,7 +47,7 @@ Four small overlays, each on the one before; the live files matched the parent b
 
 **Release dir:** `/home/ubuntu/realtrackapp-gdrivon-9c009b6e-20261221/` (`rollback.sh` → `photolst-a36830b6-20261221`). Frontend unchanged.
 
-## Listings from photos (2026-12-21 05:55 UTC, PR #129, main `a36830b6`) — current frontend, backend superseded
+## Listings from photos (2026-12-21 05:55 UTC, PR #129, main `a36830b6`) — superseded
 
 PR #127 (PIM "date added" filter) is still on main but not live.
 
