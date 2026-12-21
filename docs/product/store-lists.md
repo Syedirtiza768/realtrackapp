@@ -1,6 +1,6 @@
 # Store lists
 
-**Added:** 2026-12-21 (release 1 of 6; the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
+**Added:** 2026-12-21, live since 05:29 UTC (release 1 of 6; the plan is in [store-lists-design.md](store-lists-design.md)) · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · **Code:** `backend/src/store-lists/`, `src/components/store-lists/`
 
 ## Why
 
