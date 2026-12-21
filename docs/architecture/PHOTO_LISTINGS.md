@@ -53,8 +53,10 @@ An existing listing's text, price and category are never changed here.
   characters on the longer number (31357757 / 31357757AA).
 - **Title:** the app's structure (`buildStructuredEbayTitle`): years, make, model, position,
   part, number, "OEM Used".
-- **Price:** $93.99, the house price, or the median of at least three other sellers' used
-  listings when that is higher. Never lower, because prices include worldwide shipping.
+- **Price:** $93.99, the house price, or what other sellers ask for the same used part when that
+  is higher: the median of three or more sellers, else the lowest of one or two. Never lower,
+  because prices include worldwide shipping. When Claude picked fewer than three comparables,
+  used listings that show the number in their title count too (no sets, pairs or damaged ones).
 - **Category:** the one comparable eBay listings use; when nobody else sells the number, the
   one most sellers use for the brand and part name (`votedCategory`). If they disagree, the
   app's resolver guesses and the listing stays a draft with "Check the eBay category".

@@ -160,9 +160,23 @@ describe('photo listing rules', () => {
     expect(choosePrice(cheap, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
     const dear = [offer('1', 331.83), offer('2', 456.26), offer('3', 288.69)];
     expect(choosePrice(dear, ['1', '2', '3']).price).toBe(331.99);
-    expect(choosePrice(dear, ['1', '2']).price).toBe(HOUSE_PRICE);
+    // One or two sellers: the lower price, still not the house price.
+    expect(choosePrice(dear, ['1', '2']).price).toBe(331.99);
+    expect(choosePrice(cheap, ['1']).price).toBe(HOUSE_PRICE);
     const oneSeller = dear.map((o) => ({ ...o, seller: 'same' }));
-    expect(choosePrice(oneSeller, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
+    expect(choosePrice(oneSeller, ['1', '2', '3']).price).toBe(288.99);
+    // Others that show the number count when Claude picked too few.
+    const named = dear.map((o, i) => ({
+      ...o,
+      title: [
+        'Audi amplifier 4N1035223B',
+        'Amp 4N1035223',
+        'Set of 2 4N1035223',
+      ][i],
+    }));
+    expect(choosePrice(named, ['1'], '4N1035223').price).toBe(331.99);
+    expect(choosePrice(named, [], '4N1035223').basis).toMatch(/lowest of 2/);
+    expect(choosePrice(named, [], '4F0035223N').price).toBe(HOUSE_PRICE);
     const brandNew = dear.map((o) => ({ ...o, condition: 'New' }));
     expect(choosePrice(brandNew, ['1', '2', '3']).price).toBe(HOUSE_PRICE);
   });

@@ -644,6 +644,7 @@ export class PhotoListingsService {
     const { price, basis: priceBasis } = choosePrice(
       market,
       item.comparableIds,
+      item.partNumber,
     );
 
     const category = await this.categoryFor(sku, title, item, market);
