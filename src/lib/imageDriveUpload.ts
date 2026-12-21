@@ -30,11 +30,16 @@ function isSupportedImage(file: File): boolean {
   return /\.(avif|bmp|gif|heic|jpeg|jpg|png|tif|tiff|webp)$/i.test(file.name);
 }
 
+/** Photos, plus .txt files with details about the part. */
+function isFolderUploadFile(file: File): boolean {
+  return isSupportedImage(file) || /\.txt$/i.test(file.name);
+}
+
 export function toImageDriveFolderFiles(
   files: FileList | File[],
 ): ImageDriveFolderFile[] {
   return Array.from(files)
-    .filter(isSupportedImage)
+    .filter(isFolderUploadFile)
     .map((file) => ({
       file,
       relativePath: file.webkitRelativePath || file.name,
@@ -48,7 +53,7 @@ function readFileEntry(
   return new Promise((resolve, reject) => {
     entry.file(
       (file) => {
-        if (!isSupportedImage(file)) {
+        if (!isFolderUploadFile(file)) {
           resolve(null);
           return;
         }

@@ -1,0 +1,174 @@
+/** Pure helpers of the photo-listings worker; tested by lib.test.mjs. */
+
+const SKU = /^[A-Z]{2,5}\d{0,2}-\d{2,6}$/;
+
+export const cleanSku = (raw) => {
+  const sku = String(raw ?? '').toUpperCase().replace(/\s+/g, '');
+  return SKU.test(sku) ? sku : null;
+};
+
+/** SKUs our QR stickers gave, in the order the photos show them. */
+export function skusFromCodes(photos) {
+  const found = new Set();
+  for (const photo of photos) {
+    for (const code of photo.codes) {
+      const sku = cleanSku(code);
+      if (sku) found.add(sku);
+    }
+  }
+  return [...found];
+}
+
+/** Barcodes that can be a part number: not a SKU, not a long serial. */
+export function numbersFromCodes(photos) {
+  const found = new Set();
+  for (const photo of photos) {
+    for (const code of photo.codes) {
+      if (!cleanSku(code) && /^[A-Z0-9 .-]{5,18}$/i.test(code) && /\d/.test(code)) {
+        found.add(code.trim());
+      }
+    }
+  }
+  return [...found].slice(0, 5);
+}
+
+/** An item for a SKU that already has its listing: no AI needed. */
+export const knownItem = (sku, partNumber, photoIds) => ({
+  sku,
+  skuSource: 'code',
+  partNumber,
+  otherPartNumbers: [],
+  brand: null,
+  partName: null,
+  position: null,
+  vehicles: [],
+  condition: 'used',
+  description: null,
+  color: null,
+  material: null,
+  countryOfOrigin: null,
+  features: [],
+  packedWeightKg: null,
+  categoryId: null,
+  comparableIds: [],
+  photoIds,
+  confidence: 'medium',
+  problems: [],
+});
+
+const clip = (value, max) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? text.slice(0, max) : null;
+};
+/**
+ * The buyer reads the description. Sentences about our own stickers, folders
+ * or sources are dropped, whatever the prompt achieved.
+ */
+export function buyerText(raw) {
+  const text = clip(raw, 3000);
+  if (!text) return null;
+  const internal =
+    /\b(stickers?|SKU|folder|studio|market(place)? listings?|matching listings?|other listings?|sellers?|web ?(page|site|search)|photos? \d+|https?:|www\.|[\w.]+@[\w.]+)\b/i;
+  const kept = text
+    .split(/(?<=[.!?])\s+(?=[A-Z])/)
+    .filter((sentence) => !internal.test(sentence));
+  return kept.join(' ') || null;
+}
+
+const clipList = (values, count, max) =>
+  (Array.isArray(values) ? values : [])
+    .map((v) => clip(v, max))
+    .filter(Boolean)
+    .slice(0, count);
+
+/**
+ * Check and tidy the model's answer. What it may not do is enforced here and
+ * again on the server: photo and listing ids must exist, a decoded SKU beats a
+ * read one, and `code` is only claimed for a SKU the decoder really gave.
+ */
+export function tidyItems(answer, job) {
+  const photoIds = new Set(job.photos.map((p) => p.id));
+  const marketIds = new Set(job.market.map((m) => m.id));
+  const decoded = skusFromCodes(job.photos);
+  const maxYear = new Date().getFullYear() + 2;
+  const items = (Array.isArray(answer?.items) ? answer.items : []).slice(0, 10);
+  return items.map((item) => {
+    const problems = clipList(item.problems, 10, 300);
+    let sku = cleanSku(item.sku);
+    if (decoded.length === 1 && items.length === 1 && sku !== decoded[0]) {
+      if (sku) problems.push(`The QR code says ${decoded[0]}, the text was read as ${sku}`);
+      sku = decoded[0];
+    }
+    const mine = [...new Set(item.photoIds ?? [])].filter((id) => photoIds.has(id));
+    const weight = Number(item.packedWeightKg);
+    return {
+      sku,
+      skuSource: !sku ? 'none' : decoded.includes(sku) ? 'code' : 'sticker',
+      partNumber: clip(item.partNumber, 80),
+      otherPartNumbers: clipList(item.otherPartNumbers, 12, 80).filter(
+        (n) => n !== item.partNumber,
+      ),
+      brand: clip(item.brand, 80),
+      partName: clip(item.partName, 120),
+      position: clip(item.position, 60),
+      vehicles: (item.vehicles ?? [])
+        .map((v) => ({
+          make: clip(v.make, 60),
+          model: clip(v.model, 80),
+          yearFrom: Math.trunc(v.yearFrom),
+          yearTo: Math.trunc(v.yearTo),
+        }))
+        .filter(
+          (v) =>
+            v.make &&
+            v.model &&
+            v.yearFrom >= 1950 &&
+            v.yearTo >= v.yearFrom &&
+            v.yearTo <= maxYear &&
+            v.yearTo - v.yearFrom <= 30,
+        )
+        .slice(0, 20),
+      condition: ['used', 'new', 'for_parts'].includes(item.condition) ? item.condition : 'used',
+      description: buyerText(item.description),
+      color: clip(item.color, 60),
+      material: clip(item.material, 60),
+      countryOfOrigin: clip(item.countryOfOrigin, 60),
+      features: clipList(item.features, 6, 80),
+      packedWeightKg: weight > 0 && weight <= 500 ? weight : null,
+      categoryId: /^\d{2,12}$/.test(item.categoryId ?? '') ? item.categoryId : null,
+      comparableIds: clipList(item.comparableIds, 50, 40).filter((id) => marketIds.has(id)),
+      // With one item every photo belongs to it: none may get lost.
+      photoIds:
+        items.length === 1 && !mine.length ? job.photos.map((p) => p.id) : mine,
+      confidence: ['high', 'medium', 'low'].includes(item.confidence) ? item.confidence : 'low',
+      problems,
+    };
+  });
+}
+
+/** Read the JSON result line of `claude -p --output-format json`. */
+export function readClaudeOutput(stdout) {
+  let result;
+  try {
+    result = JSON.parse(stdout.trim().split('\n').pop());
+  } catch {
+    return { error: 'Claude gave no readable answer', kind: 'answer' };
+  }
+  const message = typeof result.result === 'string' ? result.result : '';
+  if (result.is_error) {
+    if (/authenticate|log ?in|OAuth|API key/i.test(message)) {
+      return { error: 'Claude Code is signed out on this PC. Run "claude" once and sign in.', kind: 'signed_out' };
+    }
+    if (/limit|quota|overloaded|529|429/i.test(message)) {
+      return { error: `Claude usage limit: ${message.slice(0, 200)}`, kind: 'limit' };
+    }
+    return { error: message.slice(0, 300) || 'Claude failed', kind: 'answer' };
+  }
+  if (result.structured_output) return { answer: result.structured_output };
+  const json = message.match(/\{[\s\S]*\}/)?.[0];
+  try {
+    return { answer: JSON.parse(json) };
+  } catch {
+    return { error: 'Claude did not answer in the agreed format', kind: 'answer' };
+  }
+}

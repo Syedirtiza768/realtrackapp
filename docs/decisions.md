@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — Photo listings: AI on the owner's PC, writing on the server, conflicts never overwritten
+
+- **What:** a scheduled worker on the PC enriches new photo folders with Claude Code; the server decides what is written.
+- **Why:**
+  - The owner wants enrichment done locally, not on server AI keys. A PC cannot be called from outside, so it asks for work every five minutes; the upload event only fills the queue.
+  - The sticker's SKU, not the folder's part number, names the listing: 1,142 part numbers in the catalogue belong to several SKUs, and one folder can hold two items.
+  - Spot checks found live SKUs whose catalogue part differs from the part on the shelf (BU1-17425, BU1-17673). Which one is right needs a person, so nothing is overwritten.
+  - The market may raise the house price but not lower it: used parts sell for less in the US, and ours ship worldwide from Dubai for free.
+
 ## 2026-12-21 — Google Drive sync signs in as a service account and never deletes
 
 - **What:** the Image Drive sync reads the studio's Drive folder as a Google service account with read-only access, and only adds photos.

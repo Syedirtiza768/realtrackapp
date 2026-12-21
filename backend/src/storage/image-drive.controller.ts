@@ -32,6 +32,7 @@ import {
   UpdateFolderDto,
 } from './dto/image-drive.dto.js';
 import {
+  isNotesFile,
   isSupportedImageUpload,
   resolveFolderUploadPath,
 } from './utils/image-drive-folder-upload.util.js';
@@ -127,6 +128,13 @@ export class ImageDriveController {
     }> = [];
 
     for (const file of files) {
+      if (isNotesFile(file.originalname)) {
+        await this.imageDriveService.saveFolderNotes(
+          folderId,
+          file.buffer.toString('utf8'),
+        );
+        continue;
+      }
       const mimeType = file.mimetype || 'image/jpeg';
       const s3Key = `${folder.s3Prefix}${file.originalname}`;
 
@@ -203,6 +211,13 @@ export class ImageDriveController {
       [];
 
     for (const file of files) {
+      if (isNotesFile(file.originalname)) {
+        await this.imageDriveService.saveFolderNotes(
+          resolvedFolderId,
+          file.buffer.toString('utf8'),
+        );
+        continue;
+      }
       const mimeType = file.mimetype || 'image/jpeg';
       const s3Key = `${folder.s3Prefix}${file.originalname}`;
 
@@ -281,9 +296,12 @@ export class ImageDriveController {
         filePaths[index] as string,
         topLevelFolderName || undefined,
       );
+      const notes = isNotesFile(file.originalname);
       if (
         !resolved ||
-        !isSupportedImageUpload(file.originalname, file.mimetype)
+        (notes
+          ? !resolved.partNumber
+          : !isSupportedImageUpload(file.originalname, file.mimetype))
       ) {
         skipped++;
         continue;
@@ -301,6 +319,14 @@ export class ImageDriveController {
           resolved.partNumber || undefined,
         );
         folderCache.set(folderKey, folder);
+      }
+
+      if (notes) {
+        await this.imageDriveService.saveFolderNotes(
+          folder.id,
+          file.buffer.toString('utf8'),
+        );
+        continue;
       }
 
       if (!resolved.partNumber) unassigned++;

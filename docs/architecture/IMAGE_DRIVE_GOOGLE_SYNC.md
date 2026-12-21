@@ -31,6 +31,8 @@ backend copies new photos from there into Image Drive, as if someone had used
   does not change photos already copied. A photo deleted in Image Drive does not come
   back, because its row in `google_drive_sync_files` stays.
 - Photos over the 20 MB upload limit are skipped.
+- **Text files:** a `.txt` in a part folder is stored as the folder's notes (used by
+  [photo listings](PHOTO_LISTINGS.md)).
 
 ## How it runs
 

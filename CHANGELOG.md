@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Listings from photos (not deployed)
+
+- **New:** part folders in Image Drive become finished listings in the catalogue and PIM. The SKU comes from the sticker in the photos; part, vehicles, condition, category and price come from the photos, the part number and eBay. Unclear or conflicting items wait on the new page **Listings from photos**. Nothing is published to eBay. Rules: `docs/architecture/PHOTO_LISTINGS.md`.
+- **PC worker:** `tools/photo-listings-worker`, scheduled every five minutes, uses Claude Code on the owner's PC.
+- **Image Drive:** `.txt` files in a part folder are kept as notes, from uploads and from the Google Drive sync. The page header wraps on narrow screens.
+- **PIM:** `PimService.syncCatalogProducts` brings chosen products in at once.
+- **Migration** `1794300000000`; **env** `PHOTO_LISTINGS_WORKER_TOKEN`.
+- **Tests:** `photo-listings.rules.spec.ts`, worker `lib.test.mjs`. Full local run with recorded Claude and eBay answers.
+
 ## 2026-12-21 — Google Drive photos are copied into Image Drive automatically (released 2026-12-21, switched off until its key is added: main `acd935fa`; backend and frontend `gdrive-acd935fa-20261221` 04:39 UTC)
 
 - **New:** every 10 minutes, new photos in part-number folders of the studio's Google Drive folder are copied into Image Drive and handled like a folder upload (part link, thumbnails, auto-attach). Add-only and read-only on Google's side. Rules and set-up: `docs/architecture/IMAGE_DRIVE_GOOGLE_SYNC.md`.

@@ -207,7 +207,7 @@ export class GoogleDriveSyncService {
       `mimeType = '${DRIVE_FOLDER_MIME}' and trashed = false`,
     );
     const photos = await this.drive.list(
-      `mimeType contains 'image/' and trashed = false`,
+      `(mimeType contains 'image/' or mimeType = 'text/plain') and trashed = false`,
     );
     const plan = planSync(
       root,
@@ -281,6 +281,11 @@ export class GoogleDriveSyncService {
     folder: DriveFolderEntry,
     photo: PlannedPhoto,
   ): Promise<{ status: 'imported' | 'existing'; assetId: string | null }> {
+    if (photo.mimeType === 'text/plain') {
+      const text = await this.drive.download(photo.id);
+      await this.imageDrive.saveFolderNotes(folder.id, text.toString('utf8'));
+      return { status: 'imported', assetId: null };
+    }
     // The studio team may have uploaded this folder by hand already. The same
     // name and size is the same photo; a deleted one stays deleted.
     const sameName = await this.imageDrive.findAssetsByKey(

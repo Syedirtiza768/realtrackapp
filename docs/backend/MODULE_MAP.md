@@ -248,6 +248,7 @@ stock remains pending. Marketplace stock push remains disabled.
 - **notifications**: `notifications.controller.ts`, `notifications.gateway.ts` (Socket.IO)
 - **storage**: `storage.controller.ts`, `image-drive.controller.ts`, `image-drive.service.ts`, `utils/image-drive-folder-upload.util.ts`, thumbnail + cleanup processors | S3 assets, thumbnails, flat Image Drive folders, recursive folder-tree uploads, and part-number lookup; same-origin proxy for official NAPA catalog images
 - **image-drive-sync**: `google-drive.client.ts`, `google-drive-sync.plan.ts`, `google-drive-sync.service.ts`, `google-drive-sync.controller.ts` | Google Drive → Image Drive photo copy (cron every 10 minutes). Separate from `storage`, which `SchedulerModule` depends on
+- **photo-listings**: `photo-listings.service.ts`, `photo-listings.rules.ts`, `photo-listings.controller.ts` | Queue, checks and writes for listings made from photo folders; the AI part is `tools/photo-listings-worker` on the owner's PC
 - **health**: `health.controller.ts` (@Public, @nestjs/terminus)
 - **pricing-intelligence**: `pricing-intelligence.controller.ts`
 - **common/openai**: `openai.service.ts`, `pipelines/` (`OpenAiQueueService` and `CrossReferencePipeline` removed 2026-12-19)

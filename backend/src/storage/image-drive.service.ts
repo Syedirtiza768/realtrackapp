@@ -1,9 +1,15 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ImageDriveAsset } from './entities/image-drive-asset.entity.js';
 import { ImageDriveFolder } from './entities/image-drive-folder.entity.js';
 import { StorageService } from './storage.service.js';
+
+/** Emitted with `{ folderId }` for every photo added, whichever way it came in. */
+export const IMAGE_DRIVE_FILE_ADDED = 'image-drive.file-added';
+/** Longest notes file kept with a folder. */
+export const MAX_FOLDER_NOTES = 8000;
 
 export interface DriveFileEntry {
   id: string;
@@ -52,6 +58,7 @@ export class ImageDriveService {
     @InjectRepository(ImageDriveAsset)
     private readonly assetRepo: Repository<ImageDriveAsset>,
     private readonly storageService: StorageService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   static normalizePartNumber(raw: string): string {
@@ -382,6 +389,7 @@ export class ImageDriveService {
       .where('id = :id', { id: folderId })
       .execute();
 
+    this.events?.emit(IMAGE_DRIVE_FILE_ADDED, { folderId });
     return this.toFileEntry(saved);
   }
 
@@ -457,6 +465,18 @@ export class ImageDriveService {
       );
     }
     return result;
+  }
+
+  /**
+   * Keep the text of a .txt file that came with the photos. Photo listings use
+   * it as extra information about the part.
+   */
+  async saveFolderNotes(folderId: string, text: string): Promise<void> {
+    // Postgres text cannot hold NUL, which UTF-16 files are full of.
+    const notes = text.replace(/\0/g, '').trim().slice(0, MAX_FOLDER_NOTES);
+    if (!notes) return;
+    await this.folderRepo.update(folderId, { notes });
+    this.events?.emit(IMAGE_DRIVE_FILE_ADDED, { folderId });
   }
 
   /** Rows for one S3 key in a folder, deleted ones included. */

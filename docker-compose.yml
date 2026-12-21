@@ -151,6 +151,9 @@ services:
       # which must be shared with the service account's email as Viewer.
       GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY:-}
       GOOGLE_DRIVE_SYNC_FOLDER_ID: ${GOOGLE_DRIVE_SYNC_FOLDER_ID:-}
+      # Key of the PC that enriches photo folders (tools/photo-listings-worker);
+      # at least 32 characters. Its routes are closed while this is empty.
+      PHOTO_LISTINGS_WORKER_TOKEN: ${PHOTO_LISTINGS_WORKER_TOKEN:-}
       OPENAI_MODEL_FLAGSHIP_MIN_PRICE: ${OPENAI_MODEL_FLAGSHIP_MIN_PRICE:-200}
       AI_FITMENT_MIN_ROWS: ${AI_FITMENT_MIN_ROWS:-5}
       AI_AUTO_APPROVE_MIN_SCORE: ${AI_AUTO_APPROVE_MIN_SCORE:-85}

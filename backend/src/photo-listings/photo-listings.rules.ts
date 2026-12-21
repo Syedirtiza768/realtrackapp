@@ -1,0 +1,262 @@
+import { buildStructuredEbayTitle } from '../channels/ebay/ebay-listing-text.util.js';
+
+/**
+ * Pure rules for photo listings (docs/architecture/PHOTO_LISTINGS.md). The
+ * worker on the owner's PC reports what it saw; these decide what is written.
+ */
+
+/** Price used for auto-parts listings without a better one (owner's sheets). */
+export const HOUSE_PRICE = 93.99;
+/** Comparable listings needed before the market can move the price. */
+export const MIN_COMPARABLE_SELLERS = 3;
+/** eBay's generic "Other Car & Truck Parts" leaf. */
+export const GENERIC_CATEGORY = '9886';
+const MAX_FITMENT_ROWS = 400;
+
+export type Confidence = 'high' | 'medium' | 'low';
+
+export interface PhotoVehicle {
+  make: string;
+  model: string;
+  yearFrom: number;
+  yearTo: number;
+}
+
+/** One physical item, as the worker reports it. */
+export interface PhotoItem {
+  sku: string | null;
+  /** code = QR on the sticker, sticker = read from the photo. */
+  skuSource: 'code' | 'sticker' | 'none';
+  partNumber: string | null;
+  otherPartNumbers: string[];
+  brand: string | null;
+  partName: string | null;
+  position: string | null;
+  vehicles: PhotoVehicle[];
+  condition: 'used' | 'new' | 'for_parts';
+  description: string | null;
+  color: string | null;
+  material: string | null;
+  countryOfOrigin: string | null;
+  features: string[];
+  packedWeightKg: number | null;
+  categoryId: string | null;
+  comparableIds: string[];
+  /** Image Drive photo ids in listing order. */
+  photoIds: string[];
+  confidence: Confidence;
+  problems: string[];
+}
+
+export interface MarketListing {
+  id: string;
+  title: string;
+  price: number;
+  condition: string;
+  seller: string;
+  categoryId: string | null;
+  categoryName: string | null;
+}
+
+/** Letters and digits only; O reads as 0 and I as 1, the usual typing slips. */
+export function partKey(raw: string | null | undefined): string {
+  return (raw ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/o/g, '0')
+    .replace(/i/g, '1');
+}
+
+/**
+ * The same part, allowing for spacing, O/0 slips and a missing revision
+ * suffix or short prefix (31357757 / 31357757AA, GM22786827 / 22786827).
+ */
+export function samePart(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const [x, y] = [partKey(a), partKey(b)].sort((m, n) => m.length - n.length);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  return x.length >= 6 && y.length - x.length <= 3 && y.includes(x);
+}
+
+export function anySamePart(
+  a: Array<string | null | undefined>,
+  b: Array<string | null | undefined>,
+): boolean {
+  return a.some((x) => b.some((y) => samePart(x, y)));
+}
+
+export function cleanSku(raw: string | null | undefined): string | null {
+  const sku = (raw ?? '').toUpperCase().replace(/\s+/g, '');
+  return /^[A-Z]{2,5}\d{0,2}-\d{2,6}$/.test(sku) ? sku : null;
+}
+
+const median = (values: number[]) => {
+  const v = [...values].sort((a, b) => a - b);
+  const mid = v.length >> 1;
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+};
+
+/**
+ * The house price, or the market median when at least three other sellers ask
+ * more for the same part. Never lower: prices include worldwide shipping, so
+ * following a cheap domestic listing would sell at a loss.
+ */
+export function choosePrice(
+  market: MarketListing[],
+  comparableIds: string[],
+): { price: number; basis: string } {
+  const chosen = new Set(comparableIds);
+  const perSeller = new Map<string, number>();
+  for (const listing of market) {
+    if (!chosen.has(listing.id) || !(listing.price > 0)) continue;
+    if (/new/i.test(listing.condition)) continue;
+    perSeller.set(
+      listing.seller,
+      Math.min(perSeller.get(listing.seller) ?? Infinity, listing.price),
+    );
+  }
+  if (perSeller.size >= MIN_COMPARABLE_SELLERS) {
+    const price = Math.floor(median([...perSeller.values()])) + 0.99;
+    if (price > HOUSE_PRICE) {
+      return {
+        price,
+        basis: `median of ${perSeller.size} sellers of the same used part on eBay`,
+      };
+    }
+  }
+  return { price: HOUSE_PRICE, basis: 'house price' };
+}
+
+/** The category most of the comparable listings are in; the generic one says nothing. */
+export function marketCategory(
+  item: Pick<PhotoItem, 'comparableIds' | 'categoryId'>,
+  market: MarketListing[],
+): { categoryId: string; categoryName: string } | null {
+  const chosen = new Set(item.comparableIds);
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const m of market) {
+    if (!m.categoryId || !m.categoryName || m.categoryId === GENERIC_CATEGORY) {
+      continue;
+    }
+    // The worker's own pick counts as one vote.
+    const votes =
+      (chosen.has(m.id) ? 2 : 0) + (m.categoryId === item.categoryId ? 1 : 0);
+    if (!votes) continue;
+    const entry = counts.get(m.categoryId) ?? { name: m.categoryName, n: 0 };
+    entry.n += votes;
+    counts.set(m.categoryId, entry);
+  }
+  const [top] = [...counts].sort((a, b) => b[1].n - a[1].n);
+  return top ? { categoryId: top[0], categoryName: top[1].name } : null;
+}
+
+/** Shipping profiles are named by weight band; publishing rounds up to one the store has. */
+export function shippingProfileFor(weightKg: number | null): string {
+  const band = Math.max(3, Math.ceil(weightKg ?? 0));
+  return `BLAP shipping policy ${band} KG`;
+}
+
+export function yearRange(vehicle: PhotoVehicle | undefined): string {
+  if (!vehicle) return '';
+  return vehicle.yearFrom === vehicle.yearTo
+    ? String(vehicle.yearFrom)
+    : `${vehicle.yearFrom}-${vehicle.yearTo}`;
+}
+
+/** The app's own title structure; the first vehicle is the one named. */
+export function composeTitle(item: PhotoItem): string {
+  const vehicle = item.vehicles[0];
+  return buildStructuredEbayTitle({
+    yearRange: yearRange(vehicle),
+    make: vehicle?.make ?? item.brand ?? '',
+    model: vehicle?.model ?? '',
+    position: item.position ?? '',
+    partName: item.partName ?? '',
+    oemPartNumber: item.partNumber ?? '',
+  });
+}
+
+const escapeHtml = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/** The listing page the import pipeline writes (scripts/ebay-enrichment-pipeline.mjs). */
+export function buildDescriptionHtml(item: PhotoItem): string {
+  const facts: Array<[string, string]> = [
+    ['Part number', item.partNumber ?? ''],
+    ['Also marked', item.otherPartNumbers.join(', ')],
+    ['Brand', item.brand ?? ''],
+    ['Placement', item.position ?? ''],
+    ['Colour', item.color ?? ''],
+    ['Material', item.material ?? ''],
+    ['Made in', item.countryOfOrigin ?? ''],
+  ];
+  const list = facts
+    .filter(([, value]) => value)
+    .map(([name, value]) => `<li><b>${name}:</b> ${escapeHtml(value)}</li>`)
+    .join('');
+  return (
+    `<div style="font-family:Arial,sans-serif;max-width:800px;margin:auto"><h2 style="background:#222;color:#fff;padding:10px;text-align:center">Product Information</h2>` +
+    `<div style="padding:10px;border:1px solid #ddd;background:#f9f9f9"><p>${escapeHtml(item.description ?? '')}</p><ul>${list}</ul>` +
+    `<p>Please match the part number and photos with your own part before buying.</p></div>` +
+    `<div style="margin-top:10px"><b>Payment:</b> Online payment via eBay checkout.<br><b>Shipping:</b> Worldwide via DHL, FedEx or Aramex.<br><b>Returns:</b> 14-day returns accepted. Buyer pays return shipping.<br><b>Handling:</b> Ships within 3 business days.<br><b>International:</b> Import duties/taxes are buyer's responsibility.</div></div>`
+  );
+}
+
+/** One row per model year, the shape the pipeline stores. */
+export function fitmentRows(
+  vehicles: PhotoVehicle[],
+): Array<Record<string, string>> {
+  const rows = new Map<string, Record<string, string>>();
+  for (const v of vehicles) {
+    for (let year = v.yearFrom; year <= v.yearTo; year++) {
+      if (rows.size >= MAX_FITMENT_ROWS) break;
+      rows.set(`${year}|${v.make}|${v.model}`.toLowerCase(), {
+        Year: String(year),
+        Make: v.make,
+        Model: v.model,
+        Source: 'photo_listing',
+      });
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Why an item cannot become a listing by itself; empty when it can. */
+export function blockingReasons(item: PhotoItem): string[] {
+  const reasons: string[] = [];
+  if (!cleanSku(item.sku))
+    reasons.push('No readable SKU sticker in the photos');
+  if (partKey(item.partNumber).length < 4) reasons.push('No part number');
+  if (!item.brand?.trim()) reasons.push('Brand not known');
+  if (!item.partName?.trim()) reasons.push('Part not identified');
+  if (!item.photoIds.length) reasons.push('No photos for this item');
+  if (item.confidence === 'low') {
+    reasons.push('Not sure enough what the part is');
+  }
+  return reasons;
+}
+
+/** What still keeps a created listing from being ready to publish. */
+export function readinessGaps(input: {
+  title: string;
+  photoCount: number;
+  categoryId: string | null;
+  descriptionText: string;
+  problems: string[];
+}): string[] {
+  const gaps = [...input.problems];
+  if (input.photoCount < 2) gaps.push('Only one photo');
+  if (!input.categoryId) gaps.push('No eBay category');
+  if (input.title.length < 25) gaps.push('Title is very short');
+  if (input.descriptionText.trim().length < 80) {
+    gaps.push('Description says little about the part');
+  }
+  return gaps;
+}

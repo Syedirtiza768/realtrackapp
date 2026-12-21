@@ -81,6 +81,7 @@ const AiRoutingDashboardPage = lazy(() => import('./components/settings/AiRoutin
 const PublishedListingsPage = lazy(() => import('./components/published-listings/PublishedListingsPage'));
 const PublishedListingDetailPage = lazy(() => import('./components/published-listings/PublishedListingDetailPage'));
 const ImageDrivePage = lazy(() => import('./components/image-drive/ImageDrivePage'));
+const PhotoListingsPage = lazy(() => import('./components/image-drive/PhotoListingsPage'));
 const FashionLoginPage = lazy(() => import('./components/fashion/FashionLoginPage'));
 const FashionShell = lazy(() => import('./components/fashion/FashionShell'));
 // `/fashion` opens the first Fashion menu page the user may see (Overview hidden 2026-12-06).
@@ -204,6 +205,8 @@ function AutoPartsRoutes() {
         <Route path="sku/:id" element={protect('catalog.view', <SkuDetailPage />)} />
         <Route path="pipeline" element={protect('pipeline.view', <AddProductsLayout><PipelinePage /></AddProductsLayout>)} />
         <Route path="image-drive" element={protect('image_drive.view', <ImageDrivePage />)} />
+        {/* Photo folders turned into listings by the PC worker (/api/photo-listings) */}
+        <Route path="image-drive/listings" element={protect('image_drive.view', <PhotoListingsPage />)} />
         <Route path="preview" element={protect('listings.view', <EbayPreviewPage />)} />
         <Route path="*" element={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Auto Parts page not found</div>} />
     </Routes></Suspense>;
