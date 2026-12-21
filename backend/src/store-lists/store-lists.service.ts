@@ -199,6 +199,7 @@ export class StoreListsService {
           connected: boolean;
           teams: Array<{ id: string; name: string; color: string }>;
           counts: Partial<Record<StoreListStage, number>>;
+          toSend: number;
         }
       >
     >(
@@ -209,7 +210,9 @@ export class StoreListsService {
               COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) ORDER BY t.name)
                           FROM team_stores ts JOIN teams t ON t.id = ts.team_id AND t.active
                          WHERE ts.store_id = s.id), '[]'::json) AS teams,
-              COALESCE(c.counts, '{}'::json) AS counts
+              COALESCE(c.counts, '{}'::json) AS counts,
+              (SELECT count(*)::int FROM orders o WHERE o.store_id = s.id AND o.channel = 'ebay'
+                  AND o.channel_status IN ('awaiting_shipment','partly_shipped','partly_refunded')) AS "toSend"
          FROM stores s
          LEFT JOIN (
            SELECT store_id, json_object_agg(stage, n) AS counts

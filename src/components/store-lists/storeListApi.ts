@@ -17,6 +17,8 @@ export type StoreListStore = {
   counts: Partial<Record<StoreListStage, number>>;
   /** All active listings on eBay, also those not in our catalogue; null while being counted. */
   onEbay: number | null;
+  /** Orders waiting to be sent, as of the last order poll. */
+  toSend?: number;
 };
 
 export type StoreListItem = {

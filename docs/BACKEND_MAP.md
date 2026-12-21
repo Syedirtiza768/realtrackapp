@@ -591,7 +591,9 @@ Applied in order in `app.module.ts`:
 
 Weekly read of a store: `published-listings/services/published-listings-store-read.service.ts` (pages, waiting, old copies), driven by `PublishedListingsSyncService.syncAccount` and the `published-listings-sync` worker, which keeps the place in the job.
 
-Store workspace (2026-12-21, not released): `StoreLiveService` (live listings, change queue `store-live-changes`), `StoreLiveEbayService` (one change on eBay, Trading or Inventory, with read-back), `StorePhotoTemplatesService` (managing templates). `StorePhotosService` and `store-photo-render.util.ts` in `backend/src/channels/ebay/` put the template on photos and are called by `EbayPublishService.publishToStore`.
+Store workspace (live since 2026-12-21 11:39 UTC): `StoreLiveService` (live listings, change queue `store-live-changes`), `StoreLiveEbayService` (one change on eBay, Trading or Inventory, with read-back), `StorePhotoTemplatesService` (managing templates). `StorePhotosService` and `store-photo-render.util.ts` in `backend/src/channels/ebay/` put the template on photos and are called by `EbayPublishService.publishToStore`.
+
+Store workspace, orders and returns (2026-12-21, not released): `StoreOrdersController` (`/api/store-lists/:storeId/orders`, `/returns`), `StoreOrdersService` (list, send, cancel, refund), `StoreReturnsService` (returns, cancellations, "item not received", cases), `StoreOrderActionsService` (one action at a time per order or return, log in `store_order_actions`). `backend/src/channels/ebay/ebay-post-order-api.service.ts` holds every Post-Order API call.
 
 ## Virtual stores module (2026-12-15)
 

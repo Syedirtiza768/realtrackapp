@@ -77,6 +77,18 @@ export function ebayChannelStatus(
   return null;
 }
 
+/** The earliest date eBay wants any line of the order sent, if it says. */
+export function ebayShipBy(order: {
+  lineItems?: Array<{
+    lineItemFulfillmentInstructions?: { shipByDate?: string } | null;
+  }>;
+}): Date | null {
+  const times = (order.lineItems ?? [])
+    .map((l) => Date.parse(l.lineItemFulfillmentInstructions?.shipByDate ?? ''))
+    .filter((t) => !Number.isNaN(t));
+  return times.length ? new Date(Math.min(...times)) : null;
+}
+
 /** The raw eBay states stored next to the normalised status. */
 export function ebayChannelStatusDetail(
   order: EbayOrderStateFields,

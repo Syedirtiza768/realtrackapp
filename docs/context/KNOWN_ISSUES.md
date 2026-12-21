@@ -101,6 +101,15 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **2026-10-13 recovery evidence:** `BU1-16336`, `BU1-16349`, and `BU1-16394` inherited Volkswagen Golf context during inline recovery despite lacking exact part-to-vehicle evidence. Their unsupported active fitment/title claims and cached optimization payload were withdrawn after full backups, and unpublished records were returned to manual review. Do not force optimization of these SKUs until supported fitment is supplied. See [Add Part recovery](../operations/ADD_PART_RECOVERY_2026-10-13.md).
 
+### R39: eBay switches off cancellation, inquiry and case calls on 2027-06-30
+- **What:** the store page's Returns view uses eBay's Post-Order API v2. eBay marks its cancellation, inquiry and case calls as deprecated and removes them on 2027-06-30. The return calls were not marked on 2026-12-21.
+- **Replace with:** eBay's Cancellation API and Order Inquiry API (GraphQL). All calls are in `backend/src/channels/ebay/ebay-post-order-api.service.ts`.
+- **Also:** sellers registered in the EU or UK must sign refund and cancellation requests (eBay "Digital Signatures"). Omni does not sign. eBay then refuses the request and the page shows its reason; nothing is paid.
+
+### R40: `POST /api/orders/:id/ship` marks an order shipped although eBay refused
+- **What:** `OrderFulfillmentService.markShipped` logs eBay's refusal and still saves the tracking number, so the caller sees success. The bulk and CSV versions use it too. No page calls these endpoints; the store page has its own service, which reports the refusal.
+- **Fix:** return eBay's error, or remove the endpoints.
+
 ### R1: Double `/api` Prefix Routing
 
 **Type**: Bug  

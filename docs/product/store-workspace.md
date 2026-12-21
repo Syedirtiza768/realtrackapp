@@ -1,6 +1,6 @@
 # Store workspace: run an eBay store without Seller Hub
 
-**Status (2026-12-21):** release A (listings and photo templates) is built on branch `feat/store-lists-manage`, not deployed and not tried on a real eBay listing. Releases B to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
+**Status (2026-12-21):** release A (listings and photo templates) is live since 11:39 UTC (PR #149), not yet tried on a real eBay listing. Release B (orders and returns) is built, not released: reading was tried on four real stores, no real order was changed. Releases C to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
 
 ## The request (owner, 2026-12-21)
 
@@ -16,7 +16,7 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 |---|---|
 | No photos | The page opened private S3 links directly (403). Catalog and PIM go through `/api/storage/serve` (200). |
 | Stores that can't be managed | 4 of 15 stores have an expired or disabled eBay login. |
-| Lists far smaller than the store | A list holds only parts whose SKU is in the catalogue. BLACKLINE has 240,854 active listings and 22,589 in its list. |
+| Lists far smaller than the store | A list holds only parts whose SKU is in the catalogue. BLACKLINE showed 240,854 active listings and had 22,589 in its list. (Corrected the same day: about 120,000 are really live, the rest were copies from before its marketplace was corrected.) |
 | No edit or end | Existing revise and end calls work only for listings with an Inventory API offer; most listings have none. |
 
 ## Release A: listings and photo templates
@@ -62,8 +62,11 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 | Create a listing | **Release A** for catalogue parts | Existing publish job | – |
 | Photo branding | **Release A** | – | – |
 | Scheduled listings, drafts, auctions, variations | Release E | Trading API | – |
-| Orders: awaiting shipment, tracking, cancel, refund | Release B (the Orders page already does part of this for all stores) | Fulfillment API | Login has it |
-| Returns, item not received, cancellations, disputes | Release B | Post-Order and Fulfillment APIs | Check access |
+| Orders: awaiting shipment, tracking, cancel, refund, packing slips | **Release B** | Fulfillment and Post-Order APIs | Works with today's login |
+| Returns, item not received, cancellations | **Release B** | Post-Order API | Works with today's login |
+| eBay cases | **Release B**, reading only | Post-Order API | eBay has no reply or refund call for cases |
+| Payment disputes | Seller Hub for now | Fulfillment API | Refused (403): **reconnect every store** with a new permission |
+| Uploading a return label, sending a replacement, correcting a tracking number | Seller Hub | – | – |
 | Buyer messages and questions | Release C | Trading or Message API | Check access |
 | Best offers; offers to watchers | Release C | Trading and Negotiation APIs | Login has it |
 | Feedback | Release C | Trading or Feedback API | Check access |
@@ -79,7 +82,45 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 So Seller Hub can be left for daily work, not for account administration.
 
 ### Order of the next releases
-B (orders and returns) first, because late shipping and unanswered returns harm the seller level. Then C (messages, offers, feedback), D (promotions, policies, storefront), E (reports, money, special listing types).
+B (orders and returns) is built. Next C (messages, offers, feedback), D (promotions, policies, storefront), E (reports, money, special listing types).
+
+## Release B: orders and returns
+
+### Orders
+- States: to send (most urgent first, late ones marked), cancellation asked, not paid, sent, cancelled or refunded, all. Search by order, buyer, SKU, title or tracking number.
+- Opening "To send" asks eBay for the store's open orders, at most once a minute, so orders already sent on eBay disappear. New orders still come from the one-minute order poll, which also handles their stock.
+- **Send:** carrier and tracking number, for one order, some lines of it, or up to a page of orders at once. Sending without tracking has to be ticked. Refused for unpaid, cancelled, refunded and already sent orders, and while the buyer is asking to cancel.
+- **Cancel** (nothing sent yet): checked with eBay first; eBay refunds the buyer in full. Omni then frees the stock. It does not put the quantity back on the listing.
+- **Refund** part or all of an order, up to what eBay says is left.
+- **Packing slips:** one page per order, printed from the browser.
+
+### Returns
+- Returns, cancellations, "item not received" requests and cases of the last 180 days, read from eBay when the view opens and kept for a minute. If one kind can't be read, the others are shown and the page says so.
+- "Waiting for us" comes first, with the date to answer by.
+- A return shows the buyer's words and photos, the return parcel and the history. Only answers eBay offers at that moment are shown: accept, decline (with a reason), offer part of the money, refund, mark as received, message.
+- "Item not received": give the tracking number, refund in full, or message.
+- Cases are shown, but can only be answered on eBay.
+
+### Rules
+- eBay first, then Omni. Every action is in `store_order_actions` with who asked and what eBay said, and shown under the order or return.
+- Anything that gives money back needs `orders.refund` (managers and admins) and a confirmation with the amount.
+- If eBay does not answer, the action is "not certain", and another refund for it is refused for 5 minutes.
+- One action at a time per order or return.
+
+### Known limits
+- eBay sometimes names a cancellation by item and transaction number instead of the order. It is matched through the item; when several orders could be meant, the cancellation still works, but the order's stock has to be freed by hand.
+- UK and EU registered sellers: see KNOWN_ISSUES R39.
+
+| Method | Path | Needs besides `pim.claim` |
+|---|---|---|
+| GET | `orders?view=&q=&from=&to=&offset=`, `orders/:id` | `orders.view` |
+| POST | `orders/:id/ship` `{ carrier, trackingNumber, shippedDate?, lineItemIds?, withoutTracking? }` | `orders.ship` |
+| POST | `orders/:id/cancel` `{ reason }` | `orders.refund` |
+| POST | `orders/:id/refund` `{ amount, reason, comment?, refundedSoFar }` | `orders.refund` |
+| GET | `returns?refresh=yes`, `returns/:kind/:id`, `returns/return/:id/photos` | `orders.view` |
+| POST | `returns/:kind/:id` `{ action, message?, amount?, parts?, carrier?, trackingNumber?, shippedDate? }` | `orders.update`; `orders.refund` when it gives money back |
+
+`kind`: `return`, `cancellation`, `not_received`, `case`. All changes need `operate` access to the store.
 
 ## API (all under `/api/store-lists/:storeId`, with `organizationId`)
 
@@ -107,10 +148,12 @@ Reading needs `pim.claim` and view access to the store. Changing needs `pim.clai
 ## Data
 
 - `store_photo_templates`, `store_photo_settings`, `store_photo_originals`, `store_live_changes` (new), `store_list_items.photo_template` (migration `1794900000000`).
-- `idx_epl_store_workspace` on `ebay_published_listings`, and cleanup of that table after about 35,000 changed rows instead of 350,000 (migration `1794900000001`, built concurrently). Before it, on production: counting BLACKLINE's active listings took 19 s, and a title search or "newest first" passed 25 s.
+- `idx_epl_store_workspace` on `ebay_published_listings`, and cleanup of that table after about 35,000 changed rows instead of 350,000 (migration `1794900000001`, built concurrently).
+- `store_order_actions` and `orders.ship_by` (migration `1795200000000`, release B). Before it, on production: counting BLACKLINE's active listings took 19 s, and a title search or "newest first" passed 25 s.
 - Pictures with a template are stored once per photo and template version under `store-photo-renders/`.
 
-## Before going live
+## Still to do
 
-1. Run the two migrations. The index build reads a 4 GB table; run it when no PIM analysis is running, then `VACUUM ebay_published_listings`, and time "Live on eBay" for BLACKLINE. In a local test with 240,000 listings every query took under 0.3 s (TESTING.md), but that data was in memory.
-2. Try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
+1. **Release A:** try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
+2. **Release B:** run migration `1795200000000` first (the previous backend works with it). Then, with a real order each: send with tracking, a small refund, a cancellation, and an answer to a return.
+3. "Live on eBay" is as fresh as the last full read; the page shows the date. The weekly read was repaired on 2026-12-21 (PR #156).

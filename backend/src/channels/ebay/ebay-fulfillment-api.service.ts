@@ -135,6 +135,26 @@ export class EbayFulfillmentApiService {
     return data.fulfillments ?? [];
   }
 
+  // ──────────────────────────── Refunds ────────────────────────────
+
+  /** Refunds part or all of an order. eBay carries it out a little later. */
+  async issueRefund(
+    storeId: string,
+    orderId: string,
+    refund: {
+      reasonForRefund: string;
+      comment?: string;
+      orderLevelRefundAmount: { value: string; currency: string };
+    },
+  ): Promise<{ refundId?: string; refundStatus?: string }> {
+    const cfg = await this.authHeaders(storeId);
+    const { data } = await this.http.post<{
+      refundId?: string;
+      refundStatus?: string;
+    }>(`/order/${orderId}/issue_refund`, refund, cfg);
+    return data;
+  }
+
   // ──────────────────────────── Convenience ────────────────────────
 
   /**

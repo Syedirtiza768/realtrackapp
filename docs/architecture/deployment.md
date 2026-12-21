@@ -26,6 +26,31 @@
 - No migrations; only the image line changes; no errors after either switch. Both waited for PIM analyses and the Google Drive copy (`switch-when-free.sh`). `rollback.sh` in each release dir goes back to the image named above.
 - State before, on the owner's PC: `outputs/photo-listings-20261221/before-vehicles-older-2.jsonl` (241 older listings) and `before-chevy.jsonl` (7).
 
+## The weekly eBay read (2026-12-21 12:01 UTC, PR #156, main `d4beca2c`) — part of every later backend
+
+**Backend `storeread-d4beca2c-20261221`** = `stquick-42824502-20261221` image + 14 files (3 new). No migration, only the image line changes.
+- **Overlay check:** the changed live files were the expected versions; isolated boot healthy; no errors after the switch.
+- **First run on real eBay:** VW & RR from 12:01:46. The backend was replaced at 12:09 (`photoword`) and 12:15 (`stdesign`). BullMQ handed the job over at 12:18:45, when the old lock ran out, and the read went on from listing 11,000. Done 12:22:45: 15,308 live, 240 ended, 58 left alone because eBay gave no clear answer, about 215 MB of memory.
+- **Queued by hand after it** (12:26 UTC): GMCadiFordRover4*4 Parts, Primemotive, BLACKLINEAUTOPARTS, Heritage uk, outbackprecisionspecialists AUS, Artistic Haul. One store at a time, about 1,000 listings a minute.
+- **Release dir:** `/home/ubuntu/realtrackapp-storeread-d4beca2c-20261221/`.
+
+## Store workspace, release A (2026-12-21 11:39 UTC, PR #149, main `6e299108`) — superseded
+
+**Backend `stmanage-6e299108-20261221`** (switched 11:38:05 UTC, healthy 11:38:40) = `stenrich-bcddbd8b-20261221` image + 52 files (24 new).
+- **Overlay check:** all 24 changed live files equalled a build of the parent `691d36f2`. 2,524 → 2,548 dist files.
+- **PR #127's "date added" filter is now live too**, because the new page uses it: `pim.dto` from main and the live `pim.service.js` with only that filter added. Main's `pim.service` can't be used as it is: it reads `item_locations`, which production doesn't have.
+- **Migrations first:** `1794900000000` (4 tables, 1 column) and `1794900000001`, with the staged image at 11:34 UTC. The index `idx_epl_store_workspace` (340 MB) was built by hand before that in 90 s, so the migration only set the table's cleanup threshold. The previous backend works with all of it, so `rollback.sh` needs no database step.
+- **VACUUM on this server needs `PARALLEL 0`**: the container's shared memory is too small for parallel workers ("could not resize shared memory segment").
+- **Config:** only the image line changes. `switch-when-free.sh` waited for the Google Drive copy.
+
+**Frontend `stmanage-6e299108-20261221`** (11:39:04 UTC) = whole dist from the live source (the rebuild matched every live file byte for byte) + the src diff `691d36f2 6e299108`. 197 assets.
+
+**Checked on production:** the page's own services, run as an administrator: 11 connected stores and 4 hidden, list, not live yet, facets, live listings, policies; 0.1 to 3 s each, one filter combination 7.6 s on first use. No errors after the switch.
+
+**Not checked:** the pages while signed in, and any change on real eBay.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stmanage-6e299108-20261221/` (`rollback.sh`, `rollback-frontend.sh` → `stenrich-bcddbd8b-20261221`).
+
 ## Store lists: quick first export (2026-12-21 11:55 UTC, PR #152, main `42824502`)
 
 **Backend `stquick-42824502-20261221`** (healthy 11:54:58 UTC) = `photoold-1c7d1a51-20261221` image + 9 files (3 new) under `store-lists/`. No migration, no setting. **Frontend `stquick-42824502-20261221`** (11:55:09 UTC) = `stmanage-6e299108-20261221` source + the src diff `1c7d1a51 42824502`; the rebuild matched all 197 staged files of stmanage first. Later backend releases (`storeread-d4beca2c` and on) are built on it.

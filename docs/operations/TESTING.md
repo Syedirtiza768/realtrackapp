@@ -1,5 +1,14 @@
 # Testing
 
+## Store workspace, release B: orders and returns (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest src/store-lists/store-orders`: 25 pass, on PostgreSQL with every migration: two refunds at the same moment pay once, a refund after a timeout is refused, amounts over eBay's limit, permissions, other stores, partial parcels, a refusal by eBay leaves Omni unchanged, a shipment counts as done when eBay can't be read afterwards, cancellations named by item and transaction number.
+- Neighbours: `src/store-lists` 133, `src/orders` with `src/rbac` 98, `src/virtual-stores` pass. With `STOCK_IT_DATABASE_URL` set, 13 MotoArk tests and 1 order-stock test fail; the same ones fail on unchanged `main`.
+- The migration was run, reverted and run again.
+- Browser, with stand-ins for eBay: sending one, some lines, and several with one refused; a refund, a cancellation, a partial offer, an itemised return refund, tracking for "item not received", phone width.
+- **Real eBay, reading only** (four stores): 21 to 149 records a store in 0.9 to 1.4 s, details in 0.3 to 1 s, buyers' photos.
+- **Not tested:** any change on real eBay. The request formats follow eBay's documentation; eBay's sandbox does not support these calls.
+
 ## Store lists release 4: listing designs (2026-12-21)
 
 - `npx jest src/channels/ebay/store-design` (24) and, on PostgreSQL, `src/store-lists/store-list-designs.int.spec.ts` (8). `ebay-publish.service.spec.ts` has 3 new cases; its 15 older failures are unchanged. All of `src/store-lists` and `src/channels/ebay/store*`: 140 pass. `src/integrations`, `src/rbac`, `src/virtual-stores`: 281 pass.
