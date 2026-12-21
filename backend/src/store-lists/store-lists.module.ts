@@ -14,6 +14,7 @@ import {
   StoreListPricesService,
 } from './store-list-prices.service.js';
 import { StoreListPublishService } from './store-list-publish.service.js';
+import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { StoreListsController } from './store-lists.controller.js';
 import { StoreListsService } from './store-lists.service.js';
 import { StoreLiveEbayService } from './store-live-ebay.service.js';
@@ -46,6 +47,7 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
     StoreLiveProcessor,
     StorePhotoTemplatesService,
     StoreListEnrichService,
+    StoreListSpecificsService,
   ],
   exports: [StoreListsService],
 })

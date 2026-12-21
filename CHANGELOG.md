@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — Store lists: first exports no longer wait for eBay (not deployed yet)
+
+- The specifics eBay asks for per category are kept in Redis for 30 to 40 days instead of in memory for a day, and a nightly run (04:50 UTC) fetches the ones the store lists need. A first export of 200 parts took about 30 s; it now waits at most 8 s, and usually not at all.
+- When some categories are not ready, the page says so and fetches them behind the export. They are asked one at a time, so publishing keeps its share of eBay's limit.
+
 ## 2026-12-21 — Listings from photos: vehicles for older listings too
 
 - Unpublished listings from older imports that turn up in a photo folder and have no vehicles get them by the same rule: vehicle list first, then Claude. Only the vehicles are written; title, price, description and photos stay as they are, and nothing on eBay is touched.

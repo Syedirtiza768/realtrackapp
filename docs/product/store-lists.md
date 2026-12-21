@@ -75,7 +75,7 @@ A team can take parts out of Omni Core, have Claude or any other tool improve th
 - Each part is shown as this store would publish it now: its own values first, else the row for the store's marketplace, else the PIM.
 - Every field has a "now" column to read and a **"New" column that starts empty**. Fields: title, description, item specifics, category ID, condition note, price, vehicles.
 - Photo links go through the app's public photo address, because stored photos are private in S3. They do not expire.
-- "Specifics eBay asks for" lists the required and up to 12 recommended specifics of the part's category. When eBay does not answer, the column is empty and the export goes on. The first export after a backend restart takes about 30 s per 200 parts, because these lookups are limited to 2 a second (at most 60 new categories per 200 parts, the rest get no hints); answers are kept 24 hours.
+- "Specifics eBay asks for" lists the required and up to 12 recommended specifics of the part's category. When eBay does not answer, the column is empty and the export goes on. eBay answers about two of these questions a second, so the answers are kept in Redis for 30 to 40 days and a nightly run (04:50 UTC) asks about every category in a store list that is missing or about to expire. An export waits at most 8 s per 200 parts for new categories; the page says when some were not ready, and they are fetched behind it. *(Not deployed yet: until then the first export after a backend restart takes about 30 s per 200 parts.)*
 - **Version** is a short code for the part, the store and each field's value at export.
 
 **Import.** The file is read in the browser; the server gets rows. Nothing is saved until the person confirms the preview.

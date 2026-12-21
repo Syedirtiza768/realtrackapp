@@ -45,22 +45,21 @@ export function ExportPanel({ org, store, items, filter, total, onClose }: Expor
     setRead(0);
     await run(async () => {
       const rows: ExportRow[] = [];
-      if (scope === 'chosen') {
-        for (let i = 0; i < items.length; i += PAGE) {
-          rows.push(...(await storeListApi.exportParts(org, store.storeId, { catalogProductIds: items.slice(i, i + PAGE).map((x) => x.catalogProductId) })).rows);
-          setRead(rows.length);
-        }
-      } else {
-        for (let offset = start; offset < start + count; offset += PAGE) {
-          rows.push(...(await storeListApi.exportParts(org, store.storeId, { filter, offset })).rows);
-          setRead(rows.length);
-        }
+      let waiting = false;
+      for (let from = 0; from < count; from += PAGE) {
+        const page = await storeListApi.exportParts(org, store.storeId, scope === 'chosen'
+          ? { catalogProductIds: items.slice(from, from + PAGE).map((x) => x.catalogProductId) }
+          : { filter, offset: start + from });
+        rows.push(...page.rows);
+        waiting ||= !!page.specificsWaiting;
+        setRead(rows.length);
       }
       if (!rows.length) throw new Error('None of these parts has a SKU, so there is nothing to export.');
       const file = format === 'xlsx' ? await buildExcel(store, rows) : buildCsv(store, rows);
       save(file.blob, file.name);
-      return rows.length;
-    }, (n) => `${parts(n)} exported. Fill in the "New" columns, then use Import.`);
+      return { n: rows.length, waiting };
+    }, ({ n, waiting }) => `${parts(n)} exported. Fill in the "New" columns, then use Import.${waiting
+      ? ' eBay has not told us yet which specifics it wants for some categories, so "Specifics eBay asks for" is empty there. Export again in a few minutes to have them.' : ''}`);
   }
 
   async function copy() {
