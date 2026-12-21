@@ -13,6 +13,15 @@ and the narrative log in [docs/context/DECISION_LOG.md](context/DECISION_LOG.md)
 this file for quick day-to-day entries; promote something to a full ADR only if it
 needs that level of ceremony.
 
+## 2026-12-21 — A store's price rule is applied in the listing builder; only store-set prices are sent to live listings
+
+- **What:** the store price rule is applied by `ListingBuilderService`, after the marketplace conversion and only when no price was typed for the store. Sending a price to live listings is limited to parts whose store price was typed or set by the rule.
+- **Why:**
+  - In the builder, every publish route (store list, Catalog, product page, MCP) gives the same price for the same store; a rule kept only in the list would have been skipped by a Catalog publish.
+  - 160,375 parts are already live, many at prices set on eBay. Sending the PIM price to a page of them at once would quietly undo those prices.
+- **Typed prices** reuse `listing_store_overrides.price_override`, which publishing has read since 2026-11; no second price store.
+
+
 ## 2026-12-21 — Photo listings: AI on the owner's PC, writing on the server, conflicts never overwritten
 
 - **What:** a scheduled worker on the PC enriches new photo folders with Claude Code; the server decides what is written.

@@ -85,6 +85,80 @@ describe('ListingBuilderService', () => {
     );
   });
 
+  describe("a store's price rule", () => {
+    const build = async (
+      override: string | null,
+      vertical: 'automotive' | 'fashion' = 'automotive',
+    ) => {
+      publishResolver.resolve.mockResolvedValue({
+        snapshot: {
+          catalogProductId: 'cp-1',
+          listingRecordId: null,
+          sku: 'SKU-001',
+          title: 'Brake Pad',
+          description: '<p>Desc</p>',
+          brand: 'TRW',
+          mpn: 'BP-123',
+          partType: 'Brake Pad',
+          price: 100,
+          quantity: 1,
+          categoryId: '33564',
+          conditionId: '3000',
+          imageUrls: ['https://img.example.com/1.jpg'],
+          vertical,
+        },
+        listingRecord: null,
+        catalogProduct: { fitmentData: [], fitmentRows: [] },
+        warnings: [],
+      });
+      overrideRepo.findOne = jest
+        .fn()
+        .mockResolvedValue(override ? { priceOverride: override } : null);
+      mpRepo.findOne = jest.fn().mockResolvedValue(null);
+      policyRepo.find = jest.fn().mockResolvedValue([]);
+      const rules = {
+        get: jest.fn().mockResolvedValue({
+          percent: 10,
+          amount: 0,
+          rounding: '0.99',
+          minimum: null,
+        }),
+      };
+      const builder = new ListingBuilderService(
+        overrideRepo,
+        mpRepo,
+        policyRepo,
+        accountRepo,
+        marketplaceConfig as unknown as EbayMarketplaceConfigService,
+        publishResolver as unknown as CatalogPublishResolverService,
+        inventoryApi as unknown as EbayInventoryApiService,
+        undefined,
+        rules as never,
+      );
+      const { publishRequest } = await builder.build({
+        catalogProductId: 'cp-1',
+        ebayAccountId: 'acct-1',
+        marketplaceId: 'EBAY_MOTORS_US',
+        listingRecordId: 'lr-1',
+        storeId: 'store-1',
+        vertical,
+      });
+      return publishRequest.price;
+    };
+
+    it('is applied to the PIM price', async () => {
+      expect(await build(null)).toBe(110.99);
+    });
+
+    it('gives way to a price typed for the store', async () => {
+      expect(await build('125.50')).toBe(125.5);
+    });
+
+    it('leaves fashion prices alone', async () => {
+      expect(await build(null, 'fashion')).toBe(100);
+    });
+  });
+
   it('falls back to the canonical catalog product when a durable source listing was removed', async () => {
     publishResolver.resolve.mockResolvedValueOnce(null).mockResolvedValueOnce({
       snapshot: {

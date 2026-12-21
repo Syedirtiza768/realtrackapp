@@ -14,7 +14,9 @@ import { pimPublishBlock } from '../catalog-import/pim/pim-publish.js';
 import { PimService } from '../catalog-import/pim/pim.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
+import { EbayMarketplaceConfigService } from '../integrations/ebay/services/ebay-marketplace-config.service.js';
 import { updateReturning } from '../virtual-stores/virtual-store-sql.js';
+import { AUTO_STORE_SQL, STAGE_SQL } from './store-list.sql.js';
 import type {
   AddStoreListItemsDto,
   StoreListItemsQueryDto,
@@ -26,22 +28,16 @@ export const STORE_LIST_PAGE_SIZE = 50;
 export const MAX_FILTER_ADD = 5000;
 const SYNC_BATCH = 1000;
 
-type StoreRow = {
+export type StoreRow = {
   storeId: string;
   storeName: string;
   marketplaceId: string;
+  currency: string;
+  /** The store's eBay account, connected or not; null when it has none. */
+  accountId: string | null;
+  /** False when the eBay login has expired. */
+  connected: boolean;
 };
-
-/** Where a list item stands. Stock is shared, so sold out follows the catalogue. */
-const STAGE_SQL = `CASE
-  WHEN i.live_status = 'live' THEN 'live'
-  WHEN COALESCE(p.quantity, 0) <= 0 THEN 'sold_out'
-  WHEN i.live_status = 'ended' THEN 'ended'
-  ELSE 'picked' END`;
-
-/** Auto parts stores only: fashion and B&I stores carry an owner vertical. */
-const AUTO_STORE_SQL = `s.channel = 'ebay' AND s.status = 'active'
-  AND COALESCE(s.vertical_config->>'ownerVertical', s.vertical_config->>'defaultVertical', 'automotive') = 'automotive'`;
 
 /** Product fields pimPublishBlock() reads. */
 const BLOCK_COLUMNS = [
@@ -68,25 +64,63 @@ export class StoreListsService {
     private readonly pim: PimService,
     private readonly leader: SchedulerLeaderService,
     private readonly config: ConfigService,
+    private readonly marketplaces: EbayMarketplaceConfigService,
   ) {}
 
+  private currency(marketplaceId: string): string {
+    try {
+      return this.marketplaces.require(marketplaceId).currency;
+    } catch {
+      return 'USD';
+    }
+  }
+
+  /** Audit trail; one row per part, or one for the store when `productIds` is empty. */
+  async event(
+    org: string,
+    storeId: string,
+    actorId: string,
+    action: string,
+    productIds: string[],
+    detail: object = {},
+    db: Pick<DataSource, 'query'> = this.db,
+  ): Promise<void> {
+    await db.query(
+      `INSERT INTO store_list_events (organization_id, store_id, catalog_product_id, actor_user_id, action, detail)
+       SELECT $1, $2, x, $3, $4, $6::jsonb FROM unnest($5::uuid[]) x`,
+      [
+        org,
+        storeId,
+        actorId,
+        action,
+        productIds.length ? productIds : [null],
+        JSON.stringify(detail),
+      ],
+    );
+  }
+
   /** The store, if it is in `org` and the user has `level` access to it. */
-  private async store(
+  async resolveStore(
     user: User,
     org: string,
     storeId: string,
     level: 'view' | 'operate',
   ): Promise<StoreRow> {
     await this.automotive.buildFilter(user, 'p', org); // workspace membership
-    const [row] = await this.db.query<StoreRow[]>(
+    const [row] = await this.db.query<Array<Omit<StoreRow, 'currency'>>>(
       `SELECT s.id AS "storeId", s.store_name AS "storeName",
-              COALESCE(NULLIF(s.ebay_marketplace_id, ''), 'EBAY_US') AS "marketplaceId"
-         FROM stores s WHERE s.id = $1 AND s.organization_id = $2 AND ${AUTO_STORE_SQL}`,
+              COALESCE(NULLIF(s.ebay_marketplace_id, ''), s.config->>'marketplace', 'EBAY_US') AS "marketplaceId",
+              a.id AS "accountId", COALESCE(a.connection_status = 'active', false) AS connected
+         FROM stores s
+         LEFT JOIN LATERAL (SELECT c.id, c.connection_status FROM connected_ebay_accounts c
+                             WHERE c.primary_store_id = s.id
+                             ORDER BY (c.connection_status = 'active') DESC, c.created_at LIMIT 1) a ON true
+        WHERE s.id = $1 AND s.organization_id = $2 AND ${AUTO_STORE_SQL}`,
       [storeId, org],
     );
     if (!row) throw new NotFoundException('Store was not found');
     await this.storeAccess.assertStoreAccess(user, storeId, level);
-    return row;
+    return { ...row, currency: this.currency(row.marketplaceId) };
   }
 
   /** Every store list the user may open, with its team and counts. */
@@ -98,9 +132,10 @@ export class StoreListsService {
           this.storeAccess.getStoreIdsAtLevel(user, 'view'),
           this.storeAccess.getStoreIdsAtLevel(user, 'operate'),
         ]);
+    await this.refreshPublishing(null);
     const rows = await this.db.query<
       Array<
-        StoreRow & {
+        Pick<StoreRow, 'storeId' | 'storeName' | 'marketplaceId'> & {
           connected: boolean;
           teams: Array<{ id: string; name: string; color: string }>;
           counts: Partial<Record<StoreListStage, number>>;
@@ -182,7 +217,13 @@ export class StoreListsService {
   }
 
   async items(user: User, storeId: string, query: StoreListItemsQueryDto) {
-    const store = await this.store(user, query.organizationId, storeId, 'view');
+    const store = await this.resolveStore(
+      user,
+      query.organizationId,
+      storeId,
+      'view',
+    );
+    await this.refreshPublishing(storeId);
     const params: unknown[] = [storeId];
     const where = ['i.store_id = $1'];
     if (query.source) {
@@ -239,6 +280,8 @@ export class StoreListsService {
               p.sku, p.title, p.mpn, p.price AS "basePrice", COALESCE(p.quantity, 0) AS quantity,
               (p.image_urls)[1] AS "imageUrl",
               i.ebay_item_id AS "ebayItemId", i.live_price AS "livePrice", i.live_currency AS "liveCurrency",
+              i.check_errors AS "checkErrors", i.publish_error AS "publishError",
+              i.price_send_status AS "priceSendStatus", i.price_send_error AS "priceSendError",
               i.created_at AS "addedAt",
               COALESCE(NULLIF(trim(u.name), ''), u.email) AS "addedBy",
               COALESCE((SELECT json_agg(json_build_object('storeName', s.store_name, 'live', o.live_status = 'live')
@@ -263,7 +306,7 @@ export class StoreListsService {
         .length !== 1
     )
       throw new BadRequestException('Choose parts or a filter to add');
-    const store = await this.store(user, org, storeId, 'operate');
+    const store = await this.resolveStore(user, org, storeId, 'operate');
 
     let products: CatalogProduct[];
     let notFound = 0;
@@ -313,11 +356,8 @@ export class StoreListsService {
             [org, storeId, user.id, pick],
           );
           const ids = rows.map((r) => r.catalog_product_id);
-          await m.query(
-            `INSERT INTO store_list_events (organization_id, store_id, catalog_product_id, actor_user_id, action)
-             SELECT $1, $2, x, $3, 'added' FROM unnest($4::uuid[]) x`,
-            [org, storeId, user.id, ids],
-          );
+          if (ids.length)
+            await this.event(org, storeId, user.id, 'added', ids, {}, m);
           return ids;
         })
       : [];
@@ -334,22 +374,22 @@ export class StoreListsService {
 
   /** Takes parts off a list. A part that is live in this store stays. */
   async remove(user: User, org: string, storeId: string, productIds: string[]) {
-    await this.store(user, org, storeId, 'operate');
+    await this.resolveStore(user, org, storeId, 'operate');
     const ids = [...new Set(productIds)];
+    await this.refreshPublishing(storeId);
     await this.refreshLive(storeId, ids);
     const removed = await this.db.transaction(async (m) => {
       const rows = await updateReturning<{ catalog_product_id: string }>(
         m,
         `DELETE FROM store_list_items
           WHERE store_id = $1 AND catalog_product_id = ANY($2::uuid[]) AND live_status <> 'live'
+            AND publish_status <> 'queued'
           RETURNING catalog_product_id`,
         [storeId, ids],
       );
-      await m.query(
-        `INSERT INTO store_list_events (organization_id, store_id, catalog_product_id, actor_user_id, action)
-         SELECT $1, $2, x, $3, 'removed' FROM unnest($4::uuid[]) x`,
-        [org, storeId, user.id, rows.map((r) => r.catalog_product_id)],
-      );
+      const gone = rows.map((r) => r.catalog_product_id);
+      if (gone.length)
+        await this.event(org, storeId, user.id, 'removed', gone, {}, m);
       return rows.length;
     });
     const [{ n: stillLive }] = await this.db.query<Array<{ n: number }>>(
@@ -361,6 +401,52 @@ export class StoreListsService {
   }
 
   // ─── What eBay shows ───
+
+  /**
+   * Moves finished publishes on: success makes the part live, a failure keeps
+   * its reason. `null` covers every store.
+   */
+  async refreshPublishing(storeId: string | null): Promise<void> {
+    const rows = await updateReturning<{
+      store_id: string;
+      catalog_product_id: string;
+      publish_status: string;
+    }>(
+      this.db,
+      `WITH done AS (
+         SELECT i.id, t.status, t.error_payload AS err
+           FROM store_list_items i
+           LEFT JOIN LATERAL (SELECT status, error_payload FROM ebay_listing_job_targets
+                               WHERE listing_job_id = i.publish_job_id AND catalog_product_id = i.catalog_product_id
+                               LIMIT 1) t ON true
+          WHERE i.publish_status = 'queued' AND ($1::uuid IS NULL OR i.store_id = $1)
+            AND CASE WHEN i.publish_job_id IS NULL THEN i.publish_at < now() - interval '10 minutes'
+                     ELSE t.status IS NULL OR t.status NOT IN ('pending', 'processing') END
+       )
+       UPDATE store_list_items i
+          SET publish_status = CASE WHEN d.status IN ('success', 'skipped') THEN 'none' ELSE 'failed' END,
+              publish_error = CASE
+                WHEN d.status IN ('success', 'skipped') THEN NULL
+                WHEN d.status IS NULL THEN 'The publish did not start. Try again.'
+                WHEN d.err->>'source' = 'internal' AND jsonb_typeof(d.err->'errors') = 'array' AND jsonb_array_length(d.err->'errors') > 0
+                  THEN left((SELECT string_agg(e, '; ') FROM jsonb_array_elements_text(d.err->'errors') e), 1000)
+                ELSE left(COALESCE(d.err->>'message', 'eBay refused the listing'), 1000) END,
+              check_status = NULL, check_errors = NULL
+         FROM done d
+        WHERE i.id = d.id
+        RETURNING i.store_id, i.catalog_product_id, i.publish_status`,
+      [storeId],
+    );
+    const published = new Map<string, string[]>();
+    for (const r of rows)
+      if (r.publish_status === 'none')
+        published.set(r.store_id, [
+          ...(published.get(r.store_id) ?? []),
+          r.catalog_product_id,
+        ]);
+    for (const [id, products] of published)
+      await this.refreshLive(id, products);
+  }
 
   /**
    * Copies eBay's state onto list items: live when the synced listings have an
@@ -455,7 +541,7 @@ export class StoreListsService {
 
   /** Starts syncStore in the background; a second start while it runs is a no-op. */
   async startSync(user: User, org: string, storeId: string) {
-    const store = await this.store(user, org, storeId, 'operate');
+    const store = await this.resolveStore(user, org, storeId, 'operate');
     void this.leader
       .runIfLeader(`store-list-sync:${storeId}`, 15 * 60, () =>
         this.syncAndLog(storeId, store.storeName),

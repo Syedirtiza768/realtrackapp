@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 2: each store's own prices, and publishing from the list (not deployed yet)
+
+- **Prices:** a store's price for a part can be typed, worked out by a store price rule (percent, amount, rounding, minimum), or left at the PIM price in the store's currency. Typed prices are saved in `listing_store_overrides`; the rule is applied by `ListingBuilderService`, so every publish to that store uses it. A price more than 30% under the PIM price needs confirming.
+- **Publishing from the list:** Check only, and Publish, which checks each part and sends the ready ones through the usual durable publish job. New stages: Needs work, Ready, Publishing, Failed, each with its reason.
+- **Sending prices to live listings:** only parts with a store price of their own; shown old and new, confirmed, then sent through a queue with an eBay read-back. Trading listings use `ReviseFixedPriceItem` (new `EbayTradingApiService.reviseListingPrice`), Inventory listings the verified offer update.
+- **Database:** migration `1794410000000-StoreListPricesAndPublish` (`store_price_rules`, new `store_list_items` columns).
+- **Tests:** `store-list-selling.int.spec.ts` (14 on PostgreSQL), `store-price.spec.ts` (8), 3 cases in `listing-builder.service.spec.ts`.
+
 ## 2026-12-21 — Listings from photos: Google Drive folders first, vehicles from the vehicle list (released 2026-12-21, main `7b4fba10`, backend `dfirst2-7b4fba10-20261221` 07:09 UTC)
 
 - **Only folders from Google Drive** are enriched for now, latest first. The older ones are on hold (`held`, migration `1794600000000`); "Add older folders" releases them.

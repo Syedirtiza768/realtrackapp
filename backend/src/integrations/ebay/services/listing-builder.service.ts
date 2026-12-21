@@ -7,6 +7,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { Repository } from 'typeorm';
 
+import { applyStorePriceRule } from '../../../listings/utils/store-price.js';
+import { StorePriceRuleService } from './store-price-rule.service.js';
 import { ListingStoreOverride } from '../entities/listing-store-override.entity.js';
 
 import { EbayAccountMarketplace } from '../entities/ebay-account-marketplace.entity.js';
@@ -104,6 +106,7 @@ export class ListingBuilderService {
 
     private readonly inventoryApi: EbayInventoryApiService,
     @Optional() private readonly verticals?: VerticalsService,
+    @Optional() private readonly priceRules?: StorePriceRuleService,
   ) {}
 
   async build(params: {
@@ -661,6 +664,26 @@ export class ListingBuilderService {
         offerPrice = convertUsdToCurrency(basePrice, currency);
       } catch (error) {
         blockingErrors.push((error as Error).message);
+      }
+    }
+
+    // A store's price rule (store lists, 2026-12-21) works on the PIM price in
+    // the store's currency. A price typed for the store wins over the rule.
+    if (
+      vertical === 'automotive' &&
+      ov?.priceOverride == null &&
+      offerPrice > 0 &&
+      this.priceRules
+    ) {
+      const ruled = applyStorePriceRule(
+        offerPrice,
+        await this.priceRules.get(params.storeId),
+      );
+      if (ruled !== offerPrice) {
+        warnings.push(
+          `Price changed from ${offerPrice} to ${ruled} by this store's price rule`,
+        );
+        offerPrice = ruled;
       }
     }
 

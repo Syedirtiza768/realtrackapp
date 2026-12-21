@@ -203,7 +203,7 @@ Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Part
 
 ## Store lists (2026-12-21)
 
-Each eBay store has a list of the parts its team chose from PIM, with stage (picked, live, ended, sold out), stock, price and the other stores that have the part. Teams are given stores in Settings → Teams. Stock is shared, so a part can be in several lists. Rules: [store-lists.md](store-lists.md).
+Each eBay store has a list of the parts its team chose from PIM, with stage (picked, live, ended, sold out), stock, price and the other stores that have the part. Teams are given stores in Settings → Teams. Stock is shared, so a part can be in several lists. Since release 2 each store has its own prices (typed, or a price rule) and publishes from its list, with a ready check and the reason for anything held back; a changed price can be sent to live listings after confirming. Rules: [store-lists.md](store-lists.md).
 
 ## Personal virtual stores — "My Store" (2026-12-15)
 

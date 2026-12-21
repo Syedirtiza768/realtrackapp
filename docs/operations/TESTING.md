@@ -1,5 +1,12 @@
 # Testing
 
+## Store lists release 2 (2026-12-21)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists src/virtual-stores`: 45 pass (14 new in `store-list-selling.int.spec.ts`: prices per store and marketplace row, rule and typed price, percent from the PIM price, low-price confirmation, view-only access, held parts, one publish per part, job results, rollback when the job fails, live / sold out / expired login, sending a price through Trading and through an offer, a refused price, and a listing that looks like another part).
+- `npx jest src/listings/utils/store-price src/integrations/ebay src/channels/ebay/ebay-trading src/rbac src/mcp`: all pass (287 in the second run).
+- Browser on seeded data, as a team member: price rule, typed price with the low-price question, publish panel (the real check ran and held both parts for the fake test login), send-price panel (stopped with "eBay Trading API allowance is unavailable" because the test has no eBay keys), phone width.
+- **Not tested against eBay:** a real publish or price change; it needs production.
+
 ## Store lists (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5549/listingpro npx jest --runInBand src/store-lists`: 11 pass on a disposable PostgreSQL 16 with every migration applied. They cover team access, other verticals and workspaces, blocked parts, Catalog rows, filters, stages, removal, live parts brought in, and the audit trail.
