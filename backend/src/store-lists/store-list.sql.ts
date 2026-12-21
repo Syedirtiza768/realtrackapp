@@ -13,6 +13,12 @@ export const STAGE_SQL = `CASE
   WHEN i.live_status = 'ended' THEN 'ended'
   ELSE 'picked' END`;
 
+/** The same, for parts that may not be in the list yet (LEFT JOIN on `i`). */
+export const STAGE_OR_NEW_SQL = `CASE
+  WHEN i.id IS NULL AND COALESCE(p.quantity, 0) > 0 THEN 'not_added'
+  WHEN i.id IS NULL THEN 'sold_out'
+  ELSE ${STAGE_SQL} END`;
+
 /** Auto parts stores only: fashion and B&I stores carry an owner vertical. Alias `s` = stores. */
 export const AUTO_STORE_SQL = `s.channel = 'ebay' AND s.status = 'active'
   AND COALESCE(s.vertical_config->>'ownerVertical', s.vertical_config->>'defaultVertical', 'automotive') = 'automotive'`;

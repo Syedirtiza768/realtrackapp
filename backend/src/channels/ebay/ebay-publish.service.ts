@@ -22,6 +22,7 @@ import { pimPublishBlock } from '../../catalog-import/pim/pim-publish.js';
 import { EbayCategory } from '../../listings/entities/ebay-category.entity.js';
 import { EbayInventoryApiService } from './ebay-inventory-api.service.js';
 import { EbayMediaApiService } from './ebay-media-api.service.js';
+import { listingKey, StorePhotosService } from './store-photos.service.js';
 import { EbayCompatibilityReconciliationService } from './ebay-compatibility-reconciliation.service.js';
 import { EbayTaxonomyApiService } from './ebay-taxonomy-api.service.js';
 import { EbayTaxonomyCacheService } from './ebay-taxonomy-cache.service.js';
@@ -349,6 +350,8 @@ export class EbayPublishService {
     private readonly ebayMedia: EbayMediaApiService,
     @Optional()
     private readonly compatibilityReconciler?: EbayCompatibilityReconciliationService,
+    @Optional()
+    private readonly storePhotos?: StorePhotosService,
   ) {}
 
   /** eBay AU vehicle lists (make / model / variant), cached for a day per process. */
@@ -1616,10 +1619,18 @@ export class EbayPublishService {
       : resolveMarketplaceId(store);
 
     let hostedImageUrls: string[];
+    // The store's own photo design and closing photos, if it has any.
+    let beforeDesign: string[] | null = null;
     try {
+      const sourceImages = req.imageUrls;
+      const styled = await this.storePhotos?.forPublish(
+        storeId,
+        req.sku,
+        sourceImages,
+      );
       const hostedListingImages = await this.ebayMedia.hostImages(
         storeId,
-        req.imageUrls,
+        styled?.photos ?? sourceImages,
       );
       const appendNewConditionImages = shouldAppendNewConditionImages(
         req,
@@ -1672,6 +1683,17 @@ export class EbayPublishService {
           );
         }
       }
+      if (styled) {
+        const cards = hostedImageUrls.filter(
+          (url) => !hostedListingImages.includes(url),
+        );
+        beforeDesign = [...sourceImages, ...cards];
+        if (styled.closing.length)
+          hostedImageUrls = appendImageUrlsAtEnd(
+            hostedImageUrls,
+            await this.ebayMedia.hostImages(storeId, styled.closing),
+          );
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(
@@ -1685,6 +1707,12 @@ export class EbayPublishService {
       };
     }
     req = { ...req, imageUrls: hostedImageUrls };
+    if (beforeDesign)
+      await this.storePhotos?.saveOriginals(
+        storeId,
+        listingKey(req.sku),
+        beforeDesign,
+      );
 
     const marketplace = this.mpConfig.require(marketplaceId);
     if (
