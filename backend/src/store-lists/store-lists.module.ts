@@ -6,6 +6,7 @@ import { ChannelsModule } from '../channels/channels.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 import { VirtualStoreGuardModule } from '../virtual-stores/virtual-store-guard.module.js';
+import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
 import {
   STORE_LIST_PRICE_QUEUE,
@@ -31,6 +32,7 @@ import { StoreListsService } from './store-lists.service.js';
     StoreListPricesService,
     StoreListPricesProcessor,
     StoreListPublishService,
+    StoreListEnrichService,
   ],
   exports: [StoreListsService],
 })

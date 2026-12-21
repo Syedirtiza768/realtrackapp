@@ -202,7 +202,7 @@ Frontend usage: `src/lib/authApi.ts` (token storage), `src/components/auth/*`.
 
 ## Store lists (2026-12-21)
 
-`/api/store-lists`: `GET stores`, `GET products?ids=`, `GET|POST :storeId/items`, `POST :storeId/items/remove`, `POST :storeId/sync`; release 2: `GET|PUT|DELETE :storeId/price-rule`, `POST :storeId/prices`, `POST :storeId/prices/send`, `POST :storeId/check`, `POST :storeId/publish`. New `PUT /api/teams/:id/stores`; `GET /api/teams` also returns `stores`. Table with permissions: [docs/product/store-lists.md](../product/store-lists.md).
+`/api/store-lists`: `GET stores`, `GET products?ids=`, `GET|POST :storeId/items`, `POST :storeId/items/remove`, `POST :storeId/sync`; release 2: `GET|PUT|DELETE :storeId/price-rule`, `POST :storeId/prices`, `POST :storeId/prices/send`, `POST :storeId/check`, `POST :storeId/publish`; release 3: `POST :storeId/export`, `GET|POST :storeId/imports`, `GET :storeId/imports/:importId`, `POST :storeId/imports/:importId/apply|undo`. New `PUT /api/teams/:id/stores`; `GET /api/teams` also returns `stores`. Table with permissions: [docs/product/store-lists.md](../product/store-lists.md).
 
 ## Virtual stores (2026-12-15; superseded by store lists)
 

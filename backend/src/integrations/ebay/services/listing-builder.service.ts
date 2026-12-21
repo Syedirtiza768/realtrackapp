@@ -359,8 +359,10 @@ export class ListingBuilderService {
     if (vertical === 'automotive') {
       const safeCategory = resolveSafePublishCategory({
         categoryId,
-        categoryName:
-          catalogProduct?.categoryName ?? listingRecord?.categoryName,
+        // The stored name belongs to the PIM's category, not to the store's own.
+        categoryName: ov?.categoryIdOverride?.trim()
+          ? null
+          : (catalogProduct?.categoryName ?? listingRecord?.categoryName),
         listingText: [
           snapshot.title,
           snapshot.partType,
@@ -737,6 +739,8 @@ export class ListingBuilderService {
       mpn: snapshot.mpn,
       partType: snapshot.partType,
       upc: listingRecord?.pUpc ?? catalogProduct?.upc,
+      // This store's own specifics win (store lists, release 3).
+      existing: ov?.aspectOverrides ?? undefined,
     });
 
     const aspects =
@@ -823,7 +827,8 @@ export class ListingBuilderService {
 
       conditionDescription:
         vertical === 'automotive'
-          ? snapshot.conditionLabel?.trim() ||
+          ? ov?.conditionNoteOverride?.trim() ||
+            snapshot.conditionLabel?.trim() ||
             (isUsedEbayCondition(condition)
               ? snapshot.partType?.trim() || title
               : undefined)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (not deployed yet)
+
+- **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.
+- **Import** shows every change before saving: refused rows with reasons, parts changed since the export, prices far below the PIM price, vehicles eBay does not list, and part numbers that are not on the record. An empty cell means no change; `CLEAR` goes back to the PIM value.
+- **Undo** puts a whole import back, except parts published or edited since.
+- Saved content belongs to one store and is used by every publish to it. The PIM and live listings do not change.
+- **Publishing** auto parts now also reads a store's own item specifics and condition note. **Fixed:** a store's own category was replaced by the generic one (9886) when the PIM's category name was "Engines & Components".
+- **Database:** migration `1794800000000-StoreListEnrichFiles`.
+
 ## 2026-12-21 — Listings from photos: vehicles for listings that had none
 
 - **More from the vehicle list:** part numbers that name their car (`4L0` Audi Q7, `7L0` Touareg, `C1BB` Fiesta and 18 more codes, checked against our own settled parts) get its vehicles without Claude. Names are matched whatever the spacing ("Sierra 2500HD" is "Sierra 2500 HD").

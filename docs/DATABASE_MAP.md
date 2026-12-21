@@ -598,6 +598,7 @@ Migrations `1794300000000-CreateStoreLists` and `1794300000001-PublishedListings
 - `store_list_events` (organization_id, store_id, catalog_product_id, actor_user_id, action, detail): audit trail.
 - Index `idx_epl_store_sku_active` on `ebay_published_listings` (store_id, sku) for active rows.
 - Release 2 (migration `1794410000000`): `store_price_rules` (store_id PK → stores, percent, amount, rounding none|0.99|0.95|whole, minimum, updated_by, updated_at) and new `store_list_items` columns for the typed price's PIM price, the last check, the last publish and the last price sent.
+- Release 3 (migration `1794800000000`): `store_list_imports` (one import: store, file, status preview|applied|undone, who and when) and `store_list_import_rows` (one part: status ok|conflict|unchanged|refused, messages, before and after, new values, `previous` for the undo, outcome). `listing_store_overrides` gained `aspect_overrides` (jsonb, item specifics by name) and `condition_note_override`; publishing auto parts reads both.
 Rules: [docs/product/store-lists.md](product/store-lists.md).
 
 ## Virtual store tables (2026-12-15)
