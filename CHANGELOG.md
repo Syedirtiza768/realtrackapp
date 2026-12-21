@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Ops: one-off backup tables archived; 124 older than 7 days dropped (audit decision 4)
+
+- **Archive:** all 196 backup tables dumped one file per table (`pg_dump -Fc`), each verified by row count (1,877,870 rows, 85 MB). Copies on the production server (`/home/ubuntu/db-archive/backup-tables-20261221/`) and on the operator machine.
+- **Drop (owner's go-ahead, 02:11:54 UTC):** the 124 tables dated 2026-12-13 or earlier (1,359,721 rows), in one transaction, after re-checking each dump and row count. Database about 15 GB → 14 GB. 72 newer backup tables kept.
+- **Restore:** `pg_restore` of the table's dump; see `docs/operations/BACKUP_TABLE_ARCHIVE_2026-12-21.md`. The 2026-11-27 SKU enrichment rollback now needs `sku_enrich_backup_20261127` restored first.
+
 ## 2026-12-21 — R36: price updates on eBay offers are read back too; GetItem price no longer 0 (released 2026-12-20: main `48c53406`; backend `pricerb-48c53406-20261220` 19:24 UTC)
 
 - **Code:**

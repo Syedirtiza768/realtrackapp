@@ -27,7 +27,7 @@
 
 ## Rollback
 
-- Database: `scripts/ops/sku-enrichment-2026-11-27/rollback_2026_11_27.sql` restores description, brand and vertical attributes from the backup table (1,645 rows).
+- Database: `scripts/ops/sku-enrichment-2026-11-27/rollback_2026_11_27.sql` restores description, brand and vertical attributes from the backup table (1,645 rows). The table `sku_enrich_backup_20261127` was dropped on 2026-12-21; restore it from its dump first ([BACKUP_TABLE_ARCHIVE_2026-12-21](BACKUP_TABLE_ARCHIVE_2026-12-21.md)).
 - eBay: the pre-write state for each write (offer `listingDescription`, inventory description, aspects, brand) is in the operator output folder (`ebay_prestate_*`). 93 Primewardrobeusa and 34 The Fashion Story writes happened before pre-state capture started; for those the old text can only be approximated.
 
 ## Scripts (one-off, recorded for audit; not part of the backend build)
