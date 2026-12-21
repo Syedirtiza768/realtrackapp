@@ -465,9 +465,15 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'mcp.write',
     'Let AI assistants make changes',
     'mcp',
-    // fashion_admin added 2026-12-19 at the user's request (non-customized
-    // role, so the grant must live here or the startup sync removes it).
-    [...SUPER_AND_ADMIN, ROLE_SLUGS.FASHION_ADMIN],
+    // Added at the user's request: fashion_admin 2026-12-19, manager and
+    // listing_manager 2026-12-21. These roles are not customized, so the grant
+    // must live here or the startup sync removes it.
+    [
+      ...SUPER_AND_ADMIN,
+      ROLE_SLUGS.FASHION_ADMIN,
+      ROLE_SLUGS.MANAGER,
+      ROLE_SLUGS.LISTING_MANAGER,
+    ],
     'Connections approved with "Also allow changes" get action tools: edit catalogue products, apply PIM suggestions and publish to eBay, within this user’s own permissions. Every change must be approved by the user in the Omni Core web app (/ai-approvals). Off unless MCP_ACTIONS_ENABLED=true.',
   ),
 
