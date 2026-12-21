@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (not deployed yet)
+## 2026-12-21 — Store lists release 3: export parts, enrich them anywhere, import them back (released 2026-12-21, PR #147, main `bcddbd8b`; backend and frontend `stenrich-bcddbd8b-20261221`)
 
 - **Export** chosen parts or the filtered list (2,000 per file) as Excel or CSV: each part as this store would publish it, with photo links, the specifics eBay asks for, empty "New" columns and instructions for AI tools.
 - **Import** shows every change before saving: refused rows with reasons, parts changed since the export, prices far below the PIM price, vehicles eBay does not list, and part numbers that are not on the record. An empty cell means no change; `CLEAR` goes back to the PIM value.

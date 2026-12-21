@@ -1,13 +1,31 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Listings from photos: vehicles for listings without any (2026-12-21, PR #145, main `d6096b83`) — staged
+## Store lists, release 3: export and import (2026-12-21 10:49 UTC, PR #147, main `bcddbd8b`) — current backend and frontend
+
+**Backend `stenrich-bcddbd8b-20261221`** (switched 10:48:05 UTC, healthy 10:48:40) = `photoveh-6ccd6c27-20261221` image + 25 files (9 new): `store-lists/`, `listing-builder.service`, `listing-store-override.entity`, migration `1794800000000`.
+- **Overlay check:** all 16 changed live files equal a build of the parent `f3ca52d8`; only source-map paths differ. 2,515 → 2,524 dist files.
+- **Migration first:** `1794800000000-StoreListEnrichFiles` was the only one pending and ran with the staged image at 10:43 UTC, before the switch. **It must stay ahead of this backend:** the override entity has two new columns, and publishing reads that entity. All 5,071 override rows were unchanged. The previous backend works with the new columns, so `rollback.sh` needs no database step.
+- **Boot test:** `boottest.sh` in the release dir starts the staged image on the server against an empty throwaway PostgreSQL and Redis on an `--internal` Docker network (no internet, no route to production), runs every migration and calls the new routes. Use it when Docker on the PC is not available.
+- **Config:** only the image line changes. `switch-when-free.sh` waited for the Google Drive copy.
+
+**Frontend `stenrich-bcddbd8b-20261221`** (10:49:17 UTC) = whole dist from the live source (the rebuild matched all 192 live asset names) + the src diff `f3ca52d8 bcddbd8b` + **one file from the undeployed item locations work, `src/lib/locationImport.ts`**, for its CSV reader. The feature itself is not in the build. 194 assets: the Excel library `exceljs` (loaded only when a file is made or read) and one icon are new.
+
+**Checked on production (read-only):** 160,375 list items kept; the release's own code against eBay gave the specifics of 40 of 40 categories, accepted 33640 and 33596, and refused 6028 (not lowest level) and an unknown number; a stored photo opens through its exported link without signing in (one redirect to its WebP copy). **Slow first export:** eBay's taxonomy calls are limited to 2 a second here and lists have 60 to 85 categories per 200 parts, so the first 200 parts take about 30 s. Answers are kept 24 hours, until the backend restarts.
+
+**Not checked:** the pages while signed in, the category and specifics lookups with a real file, and publishing imported content to eBay.
+
+**Still on main but not live:** PR #127 (PIM "date added" filter), PR #58, item locations.
+
+**Release dir:** `/home/ubuntu/realtrackapp-stenrich-bcddbd8b-20261221/` (`rollback.sh` → `photoveh-6ccd6c27-20261221`, `rollback-frontend.sh` → `stprice-a027fedc-20261221`).
+
+## Listings from photos: vehicles for listings without any (2026-12-21 10:28 UTC, PR #145, main `d6096b83`) — backend superseded by stenrich-bcddbd8b
 
 - **Backend `photoveh-6ccd6c27-20261221`** = `photopace-cb5410e2-20261221` + 12 files (`photo-listings/` only). No migration, only the image line changes, all settings present. Switch with `switch-when-free.sh` (copy it from the photopace release dir): it waits for PIM analyses and the Google Drive copy.
 - **PC worker** installed 2026-12-21; it uses the new step as soon as the server has it (a 404 means "not yet").
 - **Changes existing listings:** those of this feature without vehicles and those from before "vehicle list first" (208 at 09:52 UTC) get vehicles and a title that names them. State before: `outputs/photo-listings-20261221/before-vehicles.jsonl` on the owner's PC.
 - **Rehearsed** on a local copy of the 844 listings with real Claude runs: every listing went through once, published ones and other sources untouched.
 
-## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — current backend
+## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — superseded
 
 - **PC worker** updated 08:34 UTC (eight folders at a time, pauses for the Claude plan's limits). No server change.
 - **Index** `idx_ebay_mvl_entries_names` created on production with `CREATE INDEX CONCURRENTLY`, valid since 08:58 UTC. A vehicle check went from 547 ms on three processes to 4 ms; the server's load fell from 13 to 3 with the worker running. `CONCURRENTLY` had to wait 14 minutes for a PIM analysis, which is one long transaction.
@@ -15,7 +33,7 @@
 - **`switch-when-free.sh`** in the release dir waits until neither a PIM analysis nor a Google Drive copy is running, because a restart cuts both off. Copy it for the next release.
 - **Pace after it:** 141 folders in the ten minutes from 09:00 UTC.
 
-## Store lists, release 2: prices and publishing (2026-12-21 08:41 UTC, PR #131, main `423270fd`) — current backend and frontend
+## Store lists, release 2: prices and publishing (2026-12-21 08:41 UTC, PR #131, main `423270fd`) — superseded
 
 **Backend `stprice-a027fedc-20261221`** (switched 07:28:12 UTC, healthy 07:28:59) = `dfirst2-7b4fba10-20261221` image + 39 files (21 new): `store-lists/`, `listings/utils/store-price`, `integrations/ebay/` (store price rule service, listing builder, Trading service, module), migration `1794410000000`.
 - **Overlay check:** the live files equal a build of the parent, except two where main also holds the undeployed Trading liveness pass (PR #58). `ebay-trading-api.service.js` and `.d.ts` are the live files plus this change only (its `.js.map` was left as it was). `ebay-integrations.module.js` is main's build, so it also exports `EbayTradingQuotaService`, which the price sender needs; this does not switch the liveness pass on.
