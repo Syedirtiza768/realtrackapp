@@ -7,8 +7,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * One row per order line is what makes it once: a repeated or retried
  * `order.new` finds its row and does nothing. New table only.
  */
-export class CatalogSaleDeductions1795000000000 implements MigrationInterface {
-  name = 'CatalogSaleDeductions1795000000000';
+export class CatalogSaleDeductions1795300000000 implements MigrationInterface {
+  name = 'CatalogSaleDeductions1795300000000';
 
   public async up(q: QueryRunner): Promise<void> {
     await q.query(`
