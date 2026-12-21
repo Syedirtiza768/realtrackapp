@@ -24,7 +24,7 @@ The part must also make sense in that car: a rear door trim cannot be for a two-
 ## How to write them
 
 - One entry per model, first the car the part is best known for. At most 12.
-- Years: those of the generation the part belongs to, never more than the page, listing or generation supports, and never outside the years in `models`.
+- Years: those of the generation the part belongs to, never more than the page, listing or generation supports, and never outside the years in `models`. The last year in `models` is when the name was last sold, not when this generation ended: a 2013 Range Rover part stops in 2022, although Range Rovers are still sold. Give a last year of 2025 or later only for a generation that is still built.
 - BMW and Mercedes-Benz are listed per engine: `528i`, `E350`, never "5 Series" or "E-Class". A body or trim part fits every engine version of its generation: list those that stand in `models`. An engine part fits only the engines named.
 - `evidence`: `page` (a page or listing names this number and the car), `sibling` (the same number with another suffix, or the other side), `number` (only the number system).
 - `source`: the web address, the listing id, or the number rule, in a few words.

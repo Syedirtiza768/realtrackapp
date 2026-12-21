@@ -24,6 +24,8 @@
 - **PC worker** installed 2026-12-21; it uses the new step as soon as the server has it (a 404 means "not yet").
 - **Changes existing listings:** those of this feature without vehicles and those from before "vehicle list first" (208 at 09:52 UTC) get vehicles and a title that names them. State before: `outputs/photo-listings-20261221/before-vehicles.jsonl` on the owner's PC.
 - **Rehearsed** on a local copy of the 844 listings with real Claude runs: every listing went through once, published ones and other sources untouched.
+- **Result (11:10 UTC):** 266 listings went through the search: 96 got their vehicles from the vehicle list, 55 from Claude, 18 kept what they had, 97 stay without. No published listing was touched.
+- **Corrected by hand:** BU1-19821 (Range Rover years ran to 2026, the generation ended in 2022; the prompt now says so) and the title of BU1-20994.
 
 ## Listings from photos: faster (2026-12-21, PR #142, main `ed16c8d4`) — superseded
 
