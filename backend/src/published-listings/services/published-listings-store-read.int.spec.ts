@@ -224,6 +224,24 @@ suite('Reading a whole store from eBay, with PostgreSQL', () => {
     await db?.destroy();
   });
 
+  it("saves each listing's own eBay site, and keeps it when eBay leaves it out", async () => {
+    getSellerList.mockResolvedValueOnce(
+      page([
+        item(1, { site: 'eBayMotors' }),
+        item(2, { site: 'Germany' }),
+        item(3),
+      ]),
+    );
+    await run((await newJob()).job);
+    getSellerList.mockResolvedValueOnce(page([item(1), item(2), item(3)]));
+    await run((await newJob()).job);
+    const saved = await db.query<Array<{ s: string | null }>>(
+      `SELECT listing_site AS s FROM ebay_published_listings WHERE ebay_account_id = $1 ORDER BY ebay_item_id`,
+      [account],
+    );
+    expect(saved.map((r) => r.s)).toEqual(['US', 'DE', null]);
+  });
+
   it('saves page by page, ends what eBay no longer has, and marks the store as read', async () => {
     await known(1, MP, { offer: 'O1' });
     await known(9);

@@ -1,5 +1,13 @@
 # Testing
 
+## US listings apart from other marketplaces (2026-12-22)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/published-listings`: 60 pass on PostgreSQL 16 with every migration, 1 new (the store read saves each listing's own site and keeps it when eBay leaves it out).
+- Migration `1795600000000`: run, reverted and run again; also with the column and index already there, as on production.
+- Speed, 1,900,000 rows (684,000 active, locally): US 0.3 s, other marketplaces 0.5 s, one country 0.1 s, all sites 0.5 s as before, page 100 of the others 1.1 s, summary 0.8 s. The index is 182 MB.
+- Browser, with a stand-in API: tabs, country picker, currencies, export filter, reload of a filtered link, phone width.
+- **Not tested:** production's slower disk, and the backfill of `listing_site`.
+
 ## Store lists release 6: overview, My Store removed (2026-12-21)
 
 - `PIM_IT_DATABASE_URL=… npx jest src/store-lists` (PostgreSQL with all migrations): 140 pass, 3 of them new in `store-list-overview.int.spec.ts` (each part counted once, credit for sales, other people hidden without the right, publish access per store).
