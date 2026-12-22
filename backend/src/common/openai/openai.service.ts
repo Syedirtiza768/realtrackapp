@@ -1,6 +1,10 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
+import {
+  ANTHROPIC_MODEL,
+  AnthropicService,
+} from '../anthropic/anthropic.service.js';
 import type {
   OpenAiChatRequest,
   OpenAiChatResponse,
@@ -42,7 +46,10 @@ export class OpenAiService implements OnModuleInit {
   private sessionCostUsd = 0;
   private sessionCostByLane = new Map<string, number>();
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly anthropic?: AnthropicService,
+  ) {
     this.chatModel =
       this.config.get<string>('OPENAI_MODEL_DEFAULT') ||
       this.config.get<string>('OPENAI_CHAT_MODEL', 'openai/gpt-4.1-mini');
@@ -96,6 +103,14 @@ export class OpenAiService implements OnModuleInit {
    * Supports text-only and vision (with imageUrls).
    */
   async chat(req: OpenAiChatRequest): Promise<OpenAiChatResponse> {
+    if (
+      req.listingText &&
+      !req.imageUrls?.length &&
+      !req.webSearch &&
+      this.anthropic?.isConfigured()
+    )
+      return this.chatListingText(req, this.anthropic);
+
     const model = req.model ?? this.chatModel;
     const temperature = req.temperature ?? 0.2;
     const startMs = Date.now();
@@ -224,6 +239,68 @@ export class OpenAiService implements OnModuleInit {
       estimatedCostUsd: cost,
       ...(citations.length > 0 ? { citations } : {}),
       ...(req.webSearch ? { webSearchRequests } : {}),
+    };
+  }
+
+  /**
+   * Listing text on the pinned Claude model. A failure is thrown, never
+   * answered by another model: the operator chose this one.
+   */
+  private async chatListingText(
+    req: OpenAiChatRequest,
+    anthropic: AnthropicService,
+  ): Promise<OpenAiChatResponse> {
+    const startMs = Date.now();
+    const response = await anthropic.create({
+      system: req.jsonMode
+        ? `${req.systemPrompt}\n\nReply with one JSON object only: no code fence, no other text.`
+        : req.systemPrompt,
+      messages: [{ role: 'user', content: req.userPrompt }],
+      // Thinking counts against this limit, so leave room above the text.
+      max_tokens: (req.maxTokens ?? 4096) + 8000,
+    });
+    if (
+      response.stop_reason === 'refusal' ||
+      response.stop_reason === 'max_tokens'
+    )
+      throw new Error(`AI response not usable (${response.stop_reason})`);
+
+    const rawContent = response.content
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('')
+      .trim()
+      .replace(/^```(?:json)?\s*|\s*```$/g, '');
+    let content: unknown = rawContent;
+    if (req.jsonMode) {
+      try {
+        content = JSON.parse(rawContent);
+      } catch {
+        this.logger.warn('Failed to parse JSON response from AI model');
+      }
+    }
+
+    const promptTokens = response.usage.input_tokens;
+    const completionTokens = response.usage.output_tokens;
+    const cost = estimateCost(ANTHROPIC_MODEL, promptTokens, completionTokens);
+    this.sessionCostUsd += cost;
+    const laneKey = req.costLane ?? ANTHROPIC_MODEL;
+    this.sessionCostByLane.set(
+      laneKey,
+      (this.sessionCostByLane.get(laneKey) ?? 0) + cost,
+    );
+
+    return {
+      content,
+      rawContent,
+      model: ANTHROPIC_MODEL,
+      finishReason: response.stop_reason ?? 'unknown',
+      usage: {
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+      },
+      latencyMs: Date.now() - startMs,
+      estimatedCostUsd: cost,
     };
   }
 

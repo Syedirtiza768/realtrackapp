@@ -70,6 +70,7 @@ export class ListingGenerationPipeline {
     const response = await this.openai.chat({
       systemPrompt,
       userPrompt,
+      listingText: true,
       jsonMode: true,
       temperature: options?.temperature ?? promptTemplate.temperature,
       ...(typeof promptTemplate.maxTokens === 'number'
@@ -193,6 +194,7 @@ export class ListingGenerationPipeline {
       const response = await this.openai.chat({
         systemPrompt,
         userPrompt,
+        listingText: true,
         jsonMode: true,
         temperature:
           chunk[0].options?.temperature ?? promptTemplate.temperature,

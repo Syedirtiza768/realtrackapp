@@ -483,7 +483,7 @@ function buildFitmentSection(input: GermanListingInput): string {
 function buildShippingSection(
   sellerCountry: string | null | undefined,
 ): string {
-  const country = (sellerCountry ?? 'US').trim().toUpperCase();
+  const country = (sellerCountry ?? 'AE').trim().toUpperCase();
   if (country === 'DE') {
     return `<h3>Versand &amp; Rückgabe</h3>
 <ul>
@@ -493,7 +493,7 @@ function buildShippingSection(
   }
   return `<h3>Versand &amp; Rückgabe</h3>
 <ul>
-  <li><strong>Artikelstandort:</strong> Vereinigte Staaten (USA) — internationaler Versand nach Deutschland.</li>
+  <li><strong>Artikelstandort:</strong> ${country === 'US' ? 'Vereinigte Staaten (USA)' : 'Dubai, VAE'} — internationaler Versand nach Deutschland.</li>
   <li>Die Lieferzeit kann variieren; Zoll, Einfuhrumsatzsteuer und Gebühren können anfallen (Käuferpflicht).</li>
   <li>Rückgabe gemäß eBay-Richtlinien und hinterlegter Rückgaberichtlinie.</li>
 </ul>`;

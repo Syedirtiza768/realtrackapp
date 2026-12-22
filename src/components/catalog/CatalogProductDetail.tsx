@@ -125,7 +125,8 @@ function useMarketplaceListings(sku: string | null) {
       const listings: Record<string, ListingDetail | null> = {};
       let catalogProduct: any = null;
       for (const item of data.items) {
-        const mkt = (item as any).marketplace || 'US';
+        // One tab per site: GB, UK and EBAY_GB rows are the same version.
+        const mkt = marketplaceIdToTab((item as any).marketplace);
         listingIds[mkt] = (item as any).id || null;
         if ((item as any).id) {
           const detailData = await fetchWithAuth<{ listing: ListingDetail; catalogProduct?: any }>(`/api/listings/${(item as any).id}`);
@@ -345,6 +346,34 @@ export default function CatalogProductDetail() {
     mktSet.add('US');
     return Array.from(mktSet).sort();
   }, [mktData?.listings]);
+
+  // Write the AU, UK or German version from the product record.
+  const [localising, setLocalising] = useState<string | null>(null);
+  const [localiseNote, setLocaliseNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const writeForSite = async (site: 'AU' | 'UK' | 'DE') => {
+    if (!sku) return;
+    if (availableMkts.includes(site) && !window.confirm(`Replace the ${site} title and description with new text written from the product?`)) return;
+    setLocalising(site);
+    setLocaliseNote(null);
+    try {
+      const results = await fetchWithAuth<Array<{ status: string; problems?: string[] }>>(
+        `/api/listing-localisation/${encodeURIComponent(sku)}`,
+        { method: 'POST', body: JSON.stringify({ marketplaces: [site] }) },
+      );
+      const result = results[0];
+      if (!result || result.status === 'failed') {
+        setLocaliseNote({ ok: false, text: `Nothing was saved for ${site}. ${result?.problems?.join(' ') ?? ''}` });
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ['marketplace-listings', sku] });
+      setSelectedMktTab(site);
+      setLocaliseNote({ ok: true, text: `The ${site} version is written. Read it before publishing; a listing already live does not change until you publish again.` });
+    } catch (err) {
+      setLocaliseNote({ ok: false, text: err instanceof Error ? err.message : `Could not write the ${site} version` });
+    } finally {
+      setLocalising(null);
+    }
+  };
 
   // Current listing for the selected marketplace tab (preview/edit)
   const currentListing: ListingDetail | null = useMemo(() => {
@@ -653,6 +682,30 @@ export default function CatalogProductDetail() {
               </button>
             )}
           </div>
+
+          {canEditCatalog && sku && !mktLoading && !editMode && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <span>Write from the product for:</span>
+              {(['AU', 'UK', 'DE'] as const).map((site) => (
+                <button
+                  key={site}
+                  type="button"
+                  disabled={localising !== null}
+                  onClick={() => void writeForSite(site)}
+                  title={`Write the ${site} title and description in that site's language`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
+                >
+                  {localising === site && <Loader2 size={12} className="animate-spin" />}
+                  {site}
+                </button>
+              ))}
+              {localiseNote && (
+                <span role="status" className={`basis-full ${localiseNote.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {localiseNote.text}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* eBay Preview — WYSIWYG inline editing when editMode is on */}
           {mktLoading ? (

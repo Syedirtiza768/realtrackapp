@@ -1,6 +1,7 @@
 import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OpenAiService } from './openai.service.js';
+import { AnthropicModule } from '../anthropic/anthropic.module.js';
 import { EnrichmentPipeline } from './pipelines/enrichment.pipeline.js';
 import { VisionEnrichmentPipeline } from './pipelines/vision-enrichment.pipeline.js';
 import { ListingGenerationPipeline } from './pipelines/listing-generation.pipeline.js';
@@ -26,6 +27,7 @@ import { EbayCategory } from '../../listings/entities/ebay-category.entity.js';
 @Global()
 @Module({
   imports: [
+    AnthropicModule,
     TypeOrmModule.forFeature([
       AiRunLog,
       AiRoutingPolicyHistory,

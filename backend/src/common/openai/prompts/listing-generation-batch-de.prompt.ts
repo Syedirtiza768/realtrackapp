@@ -23,7 +23,7 @@ Regeln Titel (max. 80 Zeichen):
 Beschreibung (HTML, deutsch):
 - Was ist das Teil, Spenderfahrzeug (falls bekannt), Teilenummer, Position, Zustand/Gebrauchsspuren
 - Kompatibilität nur als Orientierung; Käufer soll Teilenummer und Bilder prüfen
-- Versand/Rückgabe ehrlich (US-Standort = internationaler Versand, Zoll möglich)
+- Versand/Rückgabe ehrlich (Standort laut sellerCountry, außerhalb der EU: internationaler Versand, Zoll möglich)
 
 Item specifics (deutsche eBay-Feldnamen wo passend): Hersteller, Herstellernummer, OE/OEM Referenznummer(n), Produktart, Einbauposition, Zustand: Gebraucht, Universelle Kompatibilität: Nein
 

@@ -4,6 +4,12 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-22 — Site versions are written from the product record, on request (not live yet)
+
+**Found:** publishing sends the stored title and description of the target site's listing row, and falls back to the US text when there is none. No normal flow produced a correct DE, AU or UK row: upload jobs and inline enrich write US only, and optimising for DE put German in the product's title.
+**Change:** one step per site (`listing-localisation`), with the site rules in `common/marketplaces/listing-locale.ts`. It never translates an existing listing: it writes from the product's facts. Failed checks store nothing, so no site gets text that did not pass.
+**Still open:** a store on a site with no version still gets the US text (publish is not blocked). Category IDs are copied from the US row. Item specific values other than Type are not translated. The product editor step covers one SKU at a time.
+
 ## 2026-12-22 — PIM replaces SalvageOS as the stock master (not live yet)
 
 **Decision (owner):** Omni Core's PIM becomes the central inventory and SalvageOS retires at cutover. This supersedes the 2026-12-18 decision in the PartsBazar360 repo ("SalvageOS decides sellable stock; Omnicore mirrors it") from the cutover on, not before.
@@ -1252,3 +1258,7 @@ to it going forward — don't let it go stale.)*
 
 - The Seller Hub Motors template's `Action` header sets the item country, not the Location column. `Country=US` listed Dubai items as "Dubai, United States". The US template now uses `Country=AE` and writes the city only (`Dubai`) in Location. Alternatives rejected: putting `AE` into the Location column (eBay reads it as the city).
 - Owner decision 2026-12-21: all items are located in AE, Dubai, so the AU and DE templates use Country=AE too (the site stays Australia or Germany) and write the city only. The 2026-12-18 location fix had already revised the Omni-created listings to Country=AE on every site.
+
+## 2026-12-22: listing text on Claude Haiku 5.5
+
+Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model. The model and effort are pinned in `anthropic.service.ts`; callers opt in with `listingText: true` on `OpenAiService.chat`.

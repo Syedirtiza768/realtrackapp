@@ -320,6 +320,7 @@ const PROMPTS: PromptDefinition[] = [
         steps([
           'Find the store with list_store_lists and the parts with search_store_list. Tell me how many match before you start.',
           'Read them with get_store_parts (up to 20 at a time) and look at their photos with get_item_images (vertical automotive, id = catalogProductId).',
+          'Write in the language and spelling of the store’s eBay site, following howToWrite from get_store_parts: rewrite text that is in another language, never copy it.',
           'Work out only what the record and photos support: a clear title of at most 80 characters, the specifics eBay requires or recommends for the category, and a short factual description without shipping or return terms (the listing design adds those). Never invent a part number, size or vehicle; list what is missing instead.',
           'Flag parts whose photos do not match the title.',
           canWrite &&

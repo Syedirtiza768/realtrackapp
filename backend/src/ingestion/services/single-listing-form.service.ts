@@ -1263,6 +1263,7 @@ export class SingleListingFormService {
       model: chatModel,
       systemPrompt: PART_LOOKUP_SYSTEM_PROMPT,
       userPrompt: contextLines.join('\n'),
+      listingText: true,
       jsonMode: true,
       maxTokens: 800,
       temperature: 0.2,

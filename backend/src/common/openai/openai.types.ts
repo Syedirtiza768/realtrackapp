@@ -21,6 +21,11 @@ export interface OpenAiChatRequest {
   maxTokens?: number;
   /** Whether to request JSON mode */
   jsonMode?: boolean;
+  /**
+   * Listing text (enrichment). Goes to Claude Haiku 5.5 at medium effort when
+   * ANTHROPIC_API_KEY is set; `model` and `temperature` are then ignored.
+   */
+  listingText?: boolean;
   /** Enable OpenRouter's cited web-search server tool for grounded lookups. */
   webSearch?: boolean;
   /** Per-request web-search limits; omit to use the shared defaults. */
@@ -183,6 +188,9 @@ export function estimateCost(
   promptTokens: number,
   completionTokens: number,
 ): number {
+  // Anthropic API price for prompts under 100K tokens.
+  if (model === 'claude-haiku-5-5')
+    return (promptTokens * 0.1 + completionTokens * 0.5) / 1_000_000;
   const pricing =
     OPENAI_PRICING[model] ?? OPENAI_PRICING['openai/gpt-4.1-mini'];
   return (

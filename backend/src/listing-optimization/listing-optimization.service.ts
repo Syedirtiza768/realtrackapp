@@ -640,7 +640,9 @@ export class ListingOptimizationService {
       seoScore,
       readinessScore,
       manualReview,
-      ...(appliedTitle ? { title: appliedTitle } : {}),
+      // The product title is the US version; another site's title belongs only
+      // to that site's listing row.
+      ...(appliedTitle && marketplace === 'US' ? { title: appliedTitle } : {}),
     } as any);
 
     // Persist the resolved eBay category + optimized title back to the

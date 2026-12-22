@@ -21,6 +21,8 @@ export function normaliseMarketplace(
   marketplace: string | null | undefined,
 ): string {
   const key = (marketplace ?? '').trim().toUpperCase().replace(/^EBAY_/, '');
+  // The pipeline and catalogue write UK; eBay and most lookups say GB.
+  if (key === 'UK') return 'GB';
   return key || 'US';
 }
 
