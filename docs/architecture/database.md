@@ -184,3 +184,8 @@ Migration `1793700000000-CreateVirtualStores` (new tables only):
 - `virtual_store_sales` (order_item_id PK → order_items, claim_id, listing_id, qty): each order line is applied once.
 - `virtual_store_events` (organization_id, claim_id, actor_user_id, action, detail jsonb): audit trail.
 Also written by the feature: `listing_store_overrides.quantity_override/price_override`, and `catalog_products.quantity` when a claimed unit sells. Rules: [docs/product/virtual-stores.md](../product/virtual-stores.md).
+
+## Salvage OS product sync (`1795500000000`)
+
+`salvageos_sync`: one row per SKU sent to (or found in) Salvage OS. See
+[SALVAGEOS_PRODUCT_SYNC.md](SALVAGEOS_PRODUCT_SYNC.md).
