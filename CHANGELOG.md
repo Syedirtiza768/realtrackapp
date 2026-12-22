@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — PartsBazar360 orders end the eBay listings; PIM products link to warehouse items (not deployed)
+
+- **New:** `POST /api/partsbazar/orders`, `POST …/:orderId/cancel`, `GET …/:orderId`. Closed until `PARTSBAZAR360_ORDERS_API_KEY` is set. An order received there is saved, lowers the PIM quantity, and ends the part on every eBay store (or lowers it if units remain). See `docs/integrations/partsbazar360-orders.md`.
+- **New:** a warning when a listing has the sold SKU but another title, so was not ended (PartsBazar360 sales only).
+- **New:** `GET` / `POST /api/stock/pim-link` reports and links warehouse items to PIM products by SKU. Dry run by default. Changes no quantity. Migration `1795400000000`.
+
 ## 2026-12-21 — Seller Hub templates list items in Dubai, AE
 
 - Bug: the US Motors Seller Hub template had `Country=US` in its Action header, so eBay listed the items with country US, while the Location column said "Dubai, AE". The buyer sees "Dubai, United States".

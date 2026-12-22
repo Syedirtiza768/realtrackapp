@@ -145,6 +145,14 @@ This is re-runnable and idempotent. Run it with `dryRun: true` first, which roll
 4. Opening balances from current product quantity (`opening:<itemId>` operation keys). Items that already have stock rows are skipped.
 5. Every store is linked to the default warehouse, with a policy in shadow mode, and marked dirty for computation.
 
+## 6a. Link to PIM products (`/api/stock/pim-link`, 2026-12-22)
+
+First step of making PIM the stock master ([decisions.md](../decisions.md), 2026-12-22). Links existing Auto Parts items to `pim_products` by SKU, ignoring case and outer spaces. `GET` reports; `POST` links only when sent `{ "dryRun": false }`.
+
+- Linked: one PIM product and one item share the SKU. Reported for a person: `duplicate_pim_sku`, `duplicate_item_sku`, `product_taken`, `no_pim_product`.
+- The report also compares PIM quantity with on-hand stock, and counts PIM products without an item per stock source.
+- Never creates items and never changes a quantity. An item without counted stock turns each sale into a backorder, so new items come with a physical count.
+
 ## 7. API (`/api/stock`, all accept `?organizationId=`)
 
 The prefix is deliberately not `/api/inventory`, which is the Auto Parts enrichment workbench. See [API_CONTRACTS.md](API_CONTRACTS.md#warehouse-stock-apistock) for the route list.

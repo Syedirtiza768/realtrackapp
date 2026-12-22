@@ -22,6 +22,7 @@ import {
 } from './channel-stock-sync.service.js';
 import { ChannelStockSyncProcessor } from './channel-stock-sync.processor.js';
 import { StockSetupService } from './stock-setup.service.js';
+import { PimStockLinkService } from './pim-stock-link.service.js';
 import { StockReportsService } from './stock-reports.service.js';
 import { StockIntakeListener } from './stock-intake.listener.js';
 import { StockController } from './stock.controller.js';
@@ -59,6 +60,7 @@ import { ItemLocationsController } from './item-locations.controller.js';
     ChannelStockSyncService,
     ChannelStockSyncProcessor,
     StockSetupService,
+    PimStockLinkService,
     StockReportsService,
     StockIntakeListener,
     ItemLocationsService,

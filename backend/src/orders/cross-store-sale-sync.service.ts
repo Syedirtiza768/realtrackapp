@@ -14,7 +14,9 @@ import {
   MAX_TARGETS_PER_SKU,
   LIVE_TARGET_PREFIX,
   LOOKUP_TARGET_PREFIX,
+  SALE_CHANNELS,
   isListingNotFoundError,
+  isDifferentPartReason,
   isLiveOnlyTarget,
   isLiveTradingStatus,
   isSamePart,
@@ -80,7 +82,8 @@ type TargetRow = {
 };
 
 /**
- * Cross-store sale sync. A sale imported from any eBay store (order.new)
+ * Cross-store sale sync. A sale imported from any eBay store (order.new), or
+ * received from PartsBazar360 (PartsbazarOrdersService queues it),
  * removes the sold quantity from every other live eBay listing with the same
  * SKU, in every connected store: listings left with nothing are ended, others
  * are lowered. Quantities are read live from eBay before acting, and each
@@ -185,7 +188,7 @@ export class CrossStoreSaleSyncService {
       `SELECT id, channel, status, channel_status, store_id, external_order_id FROM orders WHERE id = $1`,
       [orderId],
     );
-    if (!order || order.channel !== 'ebay') return [];
+    if (!order || !SALE_CHANNELS.includes(order.channel)) return [];
     // `status` is Omni's own lifecycle (imported eBay orders stay 'pending');
     // `channel_status` is what eBay reports. Either one cancelled means no sale.
     if (
@@ -243,6 +246,32 @@ export class CrossStoreSaleSyncService {
             entityType: 'order',
             entityId: orderId,
             actionUrl: '/settings/integrations/ebay',
+          })
+          .catch((err: Error) =>
+            this.logger.warn(`Notification failed: ${err.message}`),
+          );
+      }
+      // A PartsBazar360 sale has no eBay listing of its own, so a copy skipped
+      // because its title differs may be the very unit that sold: ask a person.
+      const unverified =
+        order.channel === 'ebay'
+          ? []
+          : results.filter((r) => isDifferentPartReason(r.reason));
+      if (unverified.length) {
+        await this.notifications
+          .create({
+            type: 'cross_store_sale_sync_unverified',
+            title: 'Check eBay: sold SKU is live under a different title',
+            body: `Order ${order.external_order_id ?? orderId} sold on PartsBazar360. These eBay listings share its SKU but the titles do not match, so they were not ended: ${unverified
+              .map(
+                (r) =>
+                  `${r.targetStoreName ?? '?'} item ${r.targetItemId ?? '?'} (SKU ${r.sku})`,
+              )
+              .join('; ')}`.slice(0, 2000),
+            severity: 'warning',
+            entityType: 'order',
+            entityId: orderId,
+            actionUrl: '/orders',
           })
           .catch((err: Error) =>
             this.logger.warn(`Notification failed: ${err.message}`),
@@ -386,7 +415,8 @@ export class CrossStoreSaleSyncService {
           AND p.ebay_item_id IS DISTINCT FROM $2
         ORDER BY COALESCE(p.ebay_item_id, 'offer:' || p.offer_id), p.updated_at DESC
         LIMIT ${MAX_TARGETS_PER_SKU + 1}`,
-      [sku, soldItemId],
+      // '' (not null) when no eBay listing sold: NULL would drop offer-only rows.
+      [sku, soldItemId ?? ''],
     );
 
     // The mirror is refreshed on a schedule (weekly in production), so a

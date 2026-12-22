@@ -108,4 +108,15 @@ describe('PimSaleStockService', () => {
       expect(writes).toHaveLength(0);
     }
   });
+
+  it('acts on eBay and PartsBazar360 orders only', async () => {
+    const { svc } = setup({ lines: [line], products: [part] });
+    const apply = jest.spyOn(svc, 'applyOrder').mockResolvedValue(1);
+    for (const channel of ['ebay', 'partsbazar360', 'motoark', 'shopify'])
+      await svc.onOrderNew({ orderId: channel, channel });
+    expect(apply.mock.calls.map(([id]) => id)).toEqual([
+      'ebay',
+      'partsbazar360',
+    ]);
+  });
 });

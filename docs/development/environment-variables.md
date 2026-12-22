@@ -170,6 +170,7 @@ Publishes listings into partsbazar360.com. Feature is off until the key is set. 
 | `PARTSBAZAR360_RETRY_BASE_MS` | `1000` | Exponential backoff base |
 | `PARTSBAZAR360_CONFIRM_TRIES` | `5` | Status polls inside the publish job before handing off to the delayed re-check |
 | `PARTSBAZAR360_CONFIRM_INTERVAL_MS` | `3000` | Gap between those polls |
+| `PARTSBAZAR360_ORDERS_API_KEY` | — | **Secret, 32+ characters.** Key PartsBazar360 sends as `x-api-key` with its orders (its `SALVAGEOS_API_KEY`). Unset or shorter ⇒ every request is refused. See [partsbazar360-orders.md](../integrations/partsbazar360-orders.md) |
 
 ## Signed B&I enforcement webhook
 

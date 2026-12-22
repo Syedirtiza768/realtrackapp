@@ -38,6 +38,11 @@ import { CROSS_STORE_SALE_SYNC_QUEUE } from './cross-store-sale-sync.util.js';
     PimSaleStockService,
     CrossStoreSaleSyncProcessor,
   ],
-  exports: [OrdersService, OrderFulfillmentService, EbayOrderImportService],
+  exports: [
+    OrdersService,
+    OrderFulfillmentService,
+    EbayOrderImportService,
+    CrossStoreSaleSyncService,
+  ],
 })
 export class OrdersModule {}

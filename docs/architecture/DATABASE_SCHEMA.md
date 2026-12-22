@@ -400,6 +400,7 @@ Migration `1791100000000-CreateWarehouseInventory` (additive). The design is in 
 | `item_location_events` | (2026-12-19) Append-only history of item location changes |
 | `suppliers` | `UNIQUE(organization_id, code)`; `supports_dropship`, `default_lead_time_days` |
 | `inventory_items` | SKU master; `UNIQUE(organization_id, sku)`; nullable FKs to `catalog_products`, `listing_records`, `product_variants`; `tracking_mode`, `sourcing_mode`, weighted-average `unit_cost` |
+| `inventory_items.pim_product_id` | (2026-12-22, migration `1795400000000`) nullable FK to `pim_products`, `ON DELETE SET NULL`; unique per organization. Set only by `POST /api/stock/pim-link` |
 | `inventory_item_sources` | Supplier offer per item; `UNIQUE(inventory_item_id, supplier_id)`; `fulfillment_mode` ship_to_warehouse/dropship |
 | `stock_levels` | Projection; `UNIQUE NULLS NOT DISTINCT (inventory_item_id, warehouse_id, location_id)`; CHECKs non-negative and `reserved + damaged <= on_hand`; `available` generated |
 | `inventory_units` | Serial/one-off units; unique private serial per org; `source_ref` (e.g. `bi_unit:<id>`) |

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DataSource } from 'typeorm';
+import { SALE_CHANNELS } from './cross-store-sale-sync.util.js';
 
 type LineRow = { id: string; sku: string | null; quantity: number };
 type ProductRow = { id: string; sku: string; quantity: number | null };
@@ -29,7 +30,7 @@ export class PimSaleStockService {
     orderId: string;
     channel: string;
   }): Promise<void> {
-    if (payload.channel !== 'ebay') return;
+    if (!SALE_CHANNELS.includes(payload.channel)) return;
     try {
       await this.applyOrder(payload.orderId);
     } catch (err) {
@@ -50,8 +51,8 @@ export class PimSaleStockService {
     >(
       `SELECT o.status, o.channel_status, s.organization_id
          FROM orders o LEFT JOIN stores s ON s.id = o.store_id
-        WHERE o.id = $1 AND o.channel = 'ebay'`,
-      [orderId],
+        WHERE o.id = $1 AND o.channel = ANY($2::text[])`,
+      [orderId, SALE_CHANNELS],
     );
     if (
       !order ||

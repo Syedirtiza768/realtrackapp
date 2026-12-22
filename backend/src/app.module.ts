@@ -31,6 +31,7 @@ import { ListingCompliance } from './listings/listing-compliance.entity';
 import { ListingsModule } from './listings/listings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
+import { PartsbazarOrdersModule } from './integrations/partsbazar-orders/partsbazar-orders.module';
 import { SettingsModule } from './settings/settings.module';
 import { StorageModule } from './storage/storage.module';
 import { OpenAiModule } from './common/openai/openai.module';
@@ -127,6 +128,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     ChannelsModule,
     InventoryModule,
     OrdersModule,
+    PartsbazarOrdersModule,
     DashboardModule,
     FashionInsightsModule,
     SettingsModule,

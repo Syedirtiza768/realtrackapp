@@ -30,6 +30,7 @@ import {
   LocationDto,
   MovementsQueryDto,
   MoveDto,
+  PimLinkDto,
   ReceiveDocumentDto,
   ReceiveDto,
   RecordCountDto,
@@ -49,6 +50,7 @@ import { SuppliersService } from './suppliers.service.js';
 import { StockOperationsService } from './stock-operations.service.js';
 import { StockReportsService } from './stock-reports.service.js';
 import { StockSetupService } from './stock-setup.service.js';
+import { PimStockLinkService } from './pim-stock-link.service.js';
 
 /**
  * Warehouse inventory core. Every route takes an optional `organizationId` query param
@@ -68,6 +70,7 @@ export class StockController {
     private readonly ops: StockOperationsService,
     private readonly reports: StockReportsService,
     private readonly setup: StockSetupService,
+    private readonly pimLink: PimStockLinkService,
   ) {}
 
   private scope(user: User, organizationId?: string) {
@@ -94,6 +97,17 @@ export class StockController {
   @RequirePermissions('stock.view', 'stock.warehouses.manage')
   async bootstrap(@CurrentUser() user: User, @Body() dto: BootstrapDto, @Query('organizationId') org?: string) {
     return this.setup.bootstrap(await this.scope(user, org), dto);
+  }
+
+  @Get('pim-link')
+  async pimLinkReport(@CurrentUser() user: User, @Query('organizationId') org?: string) {
+    return this.pimLink.report(await this.scope(user, org));
+  }
+
+  @Post('pim-link')
+  @RequirePermissions('stock.view', 'stock.warehouses.manage')
+  async linkPim(@CurrentUser() user: User, @Body() dto: PimLinkDto, @Query('organizationId') org?: string) {
+    return this.pimLink.link(await this.scope(user, org), dto.dryRun ?? true);
   }
 
   /* ── Warehouses & bins ──────────────────────────────────────────── */

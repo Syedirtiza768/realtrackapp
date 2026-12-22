@@ -4,6 +4,16 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-22 — PIM replaces SalvageOS as the stock master (not live yet)
+
+**Decision (owner):** Omni Core's PIM becomes the central inventory and SalvageOS retires at cutover. This supersedes the 2026-12-18 decision in the PartsBazar360 repo ("SalvageOS decides sellable stock; Omnicore mirrors it") from the cutover on, not before.
+**Decision (owner):** an order created anywhere takes the part off the eBay stores.
+**Found:** eBay sales already did this. PartsBazar360 orders never reached Omni Core, and both the sale sync and `PimSaleStockService` ignored every channel but eBay.
+**Change:** `POST /api/partsbazar/orders` receives PartsBazar360 orders on the same paths and body as SalvageOS's order API, so PartsBazar360 switches by configuration. The order is imported as channel `partsbazar360`, lowers `catalog_products.quantity`, and ends or lowers every live eBay listing of the SKU. `external_listing_id` stays empty: it names the eBay listing that sold, which the sync leaves alone, and here no eBay listing sold. The ending is queued inside the request, not by the `order.new` listener, so a queue failure returns an error and PartsBazar360 sends the order again.
+**Stock link:** `inventory_items.pim_product_id` and `/api/stock/pim-link` link existing items by SKU. No items are created: an item without counted stock turns each sale into a backorder, and makes `PimSaleStockService` skip the part.
+**Limits:** a listing with the same SKU but a different title is not ended; for a PartsBazar360 sale a warning asks a person to check it. More than 40 listings with one SKU, and listings on disconnected eBay accounts, are not ended either. A cancelled order neither restores the PIM quantity nor relists on eBay, as with eBay sales.
+**Before cutover:** a verified physical count, warehouse and supplier stock loaded separately, and an owner's go-ahead.
+
 ## 2026-12-21 — A sale takes stock off the shared PIM quantity, once per order line
 **Decision (owner):** the PIM stock is shared by every store's list; when a part sells in one store it is removed from the others and ended there.
 **Found:** ending other listings already worked (`CrossStoreSaleSyncService`, 177 ended on prod in 7 days) but nothing lowered `catalog_products.quantity`: 10 of 10 recent sold SKUs still showed quantity 1, so store lists would show them as ready, not sold out, and a team could publish them again. Store list items also kept `live_status = 'live'` until the 04:25 nightly refresh.

@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 import { STOCK_ENTITIES } from '../entities/index.js';
 import { CreateWarehouseInventory1791100000000 } from '../../migrations/1791100000000-CreateWarehouseInventory.js';
+import { LinkInventoryItemsToPim1795400000000 } from '../../migrations/1795400000000-LinkInventoryItemsToPim.js';
 import { CreateItemLocations1793900000000 } from '../../migrations/1793900000000-CreateItemLocations.js';
 
 /**
@@ -40,6 +41,8 @@ export async function createStockTestDb(additionalEntities: Function[] = []): Pr
     CREATE TABLE organizations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text);
     CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text);
     CREATE TABLE catalog_products (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sku text, quantity int, organization_id uuid);
+    CREATE TABLE pim_products (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, sku text NOT NULL UNIQUE, title text NOT NULL DEFAULT 'Part',
+      quantity int NOT NULL DEFAULT 0, stock_source varchar(40));
     CREATE TABLE listing_records (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "customLabelSku" text, quantity text, "quantityNum" int, organization_id uuid);
     CREATE TABLE product_variants (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sku text, quantity int NOT NULL DEFAULT 0);
     CREATE TABLE stores (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid, channel text DEFAULT 'ebay', store_name text DEFAULT 'Store', status text DEFAULT 'active');
@@ -58,6 +61,7 @@ export async function createStockTestDb(additionalEntities: Function[] = []): Pr
   await new CreateWarehouseInventory1791100000000().up(qr);
   await qr.startTransaction();
   await new CreateItemLocations1793900000000().up(qr);
+  await new LinkInventoryItemsToPim1795400000000().up(qr);
   await qr.commitTransaction();
   await qr.release();
 

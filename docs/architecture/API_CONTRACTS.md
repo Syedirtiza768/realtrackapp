@@ -769,6 +769,10 @@ for 30 days.
 | GET | `/api/photo-listings/summary`, `/items`, `/failed` | Listings made from photo folders ([rules](PHOTO_LISTINGS.md)) | image_drive.view |
 | POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | Queue older folders, retry, decide an item under review | listings.create |
 | POST | `/api/photo-listings/worker/*` | The PC worker's queue; `Authorization: Bearer <PHOTO_LISTINGS_WORKER_TOKEN>`, no JWT | worker key |
+| POST | `/api/partsbazar/orders`, `/api/partsbazar/orders/:orderId/cancel` | Orders from partsbazar360.com ([contract](../integrations/partsbazar360-orders.md)); `x-api-key`, no JWT | orders key |
+| GET | `/api/partsbazar/orders/:orderId` | Status and tracking of one such order | orders key |
+| GET | `/api/stock/pim-link` | Which warehouse items match a PIM product, and how the counts differ | stock.view |
+| POST | `/api/stock/pim-link` | Link them; body `{ dryRun?: boolean }`, default `true` | stock.view + stock.warehouses.manage |
 
 `POST /api/image-drive/upload-folder` accepts multipart `files`, a JSON
 `filePaths` array aligned with those files, and `topLevelFolderName`. The
