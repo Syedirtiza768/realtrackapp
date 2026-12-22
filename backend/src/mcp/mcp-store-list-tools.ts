@@ -3,6 +3,7 @@ import type { ActionPlan } from './mcp-action-store.js';
 import { prepareAction, type ActionHost } from './mcp-action-tools.js';
 import type { QueryValue } from './mcp-internal-api.js';
 import { sanitize } from './mcp-output.js';
+import { listingSite, writingRules } from '../common/marketplaces/listing-locale.js';
 import {
   object,
   offsetProp,
@@ -489,8 +490,11 @@ export function storeListTools(host: ActionHost): ToolDefinition[] {
           if (parts.length && size > MAX_PARTS_CHARS) break;
           parts.push(part);
         }
+        const { store } = await openStore(host, ctx, args, false);
+        const site = listingSite(store.marketplaceId);
         return {
           parts,
+          howToWrite: site ? writingRules(site) : undefined,
           askAgainFor:
             parts.length < body.rows.length
               ? body.rows.slice(parts.length).map((r) => r.catalogProductId)
@@ -584,7 +588,7 @@ export function storeListTools(host: ActionHost): ToolDefinition[] {
     {
       name: 'propose_store_content',
       title: 'Propose text and prices for a store',
-      description: `Stage the title, description, item specifics, category, condition note, price and vehicles you worked out for parts of ONE store’s list, up to ${MAX_PROPOSED} per call. Read them first with get_store_parts and pass each part’s version. Only that store’s version changes, never the PIM, other stores or live listings. Every value is checked at once (80-character titles, eBay category, vehicles against eBay’s list) and the result per part comes back, so you can fix and propose again. The user approves in the Omni Core web app, where they see every old and new value and can undo it later.`,
+      description: `Stage the title, description, item specifics, category, condition note, price and vehicles you worked out for parts of ONE store’s list, up to ${MAX_PROPOSED} per call. Read them first with get_store_parts and pass each part’s version. Write all text in the language and spelling of the store’s eBay site (see howToWrite from get_store_parts): German for eBay Germany, British or Australian English for those sites. Text copied from the PIM in another language must be rewritten. Only that store’s version changes, never the PIM, other stores or live listings. Every value is checked at once (80-character titles, eBay category, vehicles against eBay’s list) and the result per part comes back, so you can fix and propose again. The user approves in the Omni Core web app, where they see every old and new value and can undo it later.`,
       write: 'action',
       schema: () =>
         object(

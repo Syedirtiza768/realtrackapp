@@ -53,12 +53,34 @@ const columns = (currency: string): Column[] => [
 const VEHICLE_HEADERS = ['SKU', 'Year', 'Make', 'Model', 'Trim', 'Engine', 'Notes'];
 const VEHICLE_WIDTHS = [20, 16, 18, 20, 28, 34, 30];
 
+/**
+ * The language of each eBay site. Matches backend
+ * common/marketplaces/listing-locale.ts, which the assistant tools use.
+ */
+function languageRules(marketplaceId: string): string[] {
+  const all = (language: string, words: string) => [
+    `Write every new title, description, item specific value and condition note in ${language}. The "now" text may be in another language or for another site: rewrite it, do not copy it.`,
+    words,
+  ];
+  switch (marketplaceId) {
+    case 'EBAY_DE':
+      return all('German', 'Write as a German parts dealer would, not word for word: Außentürgriff, Kotflügel, Stoßstange, Scheinwerfer, vorne/hinten/links/rechts. English only for brands, model names and part numbers.');
+    case 'EBAY_GB':
+      return all('British English', 'Use British words and spelling: bonnet, boot, wing, indicator, wing mirror, colour, tyre. Give sides as Left or Right (N/S, O/S), never "driver side".');
+    case 'EBAY_AU':
+      return all('Australian English', 'Use Australian words and spelling: bonnet, boot, guard, indicator, colour, tyre. Give sides as LH or RH, never "driver side".');
+    default:
+      return all('American English', 'Use American words and spelling: hood, trunk, fender, turn signal, color, tire.');
+  }
+}
+
 /** The rules for whoever fills in the file: the first sheet, and the text to paste into an AI chat. */
 export function instructions(store: StoreListStore): string[] {
   const { label, currency } = marketplace(store.marketplaceId);
   return [
     `This file lists used auto parts for the eBay store "${store.storeName}" (${label}). Improve the listings by filling in the "New" columns of the Parts sheet.`,
     'Look at the photos first. Read part numbers, sides and damage from them.',
+    ...languageRules(store.marketplaceId),
     'Leave a "New" cell empty when nothing should change or when you are not sure. An empty cell never deletes anything.',
     'Never change the SKU or Version columns, and keep one row per SKU. The other columns may be left out of the file you give back.',
     'New title: at most 80 characters. Make, model, years, side or position, part name, part number. No words like "wow" or "L@@K".',

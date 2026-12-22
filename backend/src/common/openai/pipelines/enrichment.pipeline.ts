@@ -173,6 +173,7 @@ export class EnrichmentPipeline {
         userPrompt,
         model: useModel,
         costLane: useLane,
+        listingText: true,
         jsonMode: true,
         temperature: promptTemplate.temperature,
         ...(typeof promptTemplate.maxTokens === 'number'
@@ -226,7 +227,7 @@ export class EnrichmentPipeline {
         marketplace: partContext.marketplace ?? null,
         enhancementId: options?.enhancementId ?? null,
         lane: useLane,
-        model: useModel,
+        model: response.model,
         attempt: useAttempt,
         promptVersion: this.promptVersion,
         routingPolicyVersion: route.policyVersion,
@@ -274,6 +275,7 @@ export class EnrichmentPipeline {
       this.enrichmentCache.set(mpn, this.promptVersion, profile, parsed);
     }
 
+    model = response.model;
     const result = this.buildResultFromParsed(parsed, partContext, {
       model,
       lane,

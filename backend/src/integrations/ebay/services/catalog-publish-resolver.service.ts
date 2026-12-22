@@ -313,6 +313,9 @@ export class CatalogPublishResolverService {
       qb.andWhere(
         "(l.marketplace IS NULL OR upper(regexp_replace(l.marketplace, '^EBAY_', '')) IN ('', 'US'))",
       );
+    } else if (marketplaceKey === 'GB') {
+      // Pipeline rows say UK, eBay says GB.
+      qb.andWhere("upper(regexp_replace(l.marketplace, '^EBAY_', '')) IN ('GB', 'UK')");
     } else {
       qb.andWhere("upper(regexp_replace(l.marketplace, '^EBAY_', '')) = :mkt", {
         mkt: marketplaceKey,

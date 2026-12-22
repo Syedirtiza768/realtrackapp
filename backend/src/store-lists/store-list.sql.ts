@@ -36,7 +36,7 @@ export const sourceRowJoin = (key: string) => `LEFT JOIN LATERAL (
               FROM listing_records l
              WHERE l."customLabelSku" = p.sku AND l."deletedAt" IS NULL
                AND (l.vertical IS NULL OR l.vertical = 'automotive')) r
-     ORDER BY (r.mkt = ${key} OR (${key} = 'US' AND r.mkt = '')) DESC, (r.mkt IN ('', 'US')) DESC,
+     ORDER BY (r.mkt = ${key} OR (${key} = 'US' AND r.mkt = '') OR (${key} = 'GB' AND r.mkt = 'UK')) DESC, (r.mkt IN ('', 'US')) DESC,
               r."publishedAt" DESC NULLS LAST, r."updatedAt" DESC
      LIMIT 1
   ) src ON true`;

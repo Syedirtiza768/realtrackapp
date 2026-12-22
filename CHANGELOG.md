@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-22 — AU, UK and German versions written from the product (not deployed)
+
+- Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model.
+
+- **Write from the product for: AU / UK / DE** in the product editor writes that site's title, description and Type from the product record, in Australian English, British English or German. `POST /api/listing-localisation/:sku` (`catalog.update`). Only that site's listing row changes. Text that fails the checks (wrong language, lost or invented part number, invented or cut-down year, a side or a claim such as "tested" that the product does not state, shipping terms) is not stored. Vehicles held for review are left out.
+- Optimising for DE or AU no longer replaces the product's own (US) title.
+- `UK` listing rows are now found when publishing to an `EBAY_GB` store.
+- The store-list export file and the AI assistant tools now say which language and spelling each store needs.
+- The German fallback description and prompts no longer state that parts ship from the USA.
+
 ## 2026-12-22 — US listings apart from the other marketplaces (not deployed)
 
 - **New:** Published Listings has US / Other marketplaces tabs, a country picker, and active counts for each. API: `site=us|other|GB|AU|DE|FR|IT|ES|CA` on `GET /api/published-listings`; `activeUs` and `activeOther` in the summary; an "eBay Site" column in the CSV.

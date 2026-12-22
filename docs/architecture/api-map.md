@@ -200,6 +200,12 @@ Frontend usage: `src/lib/authApi.ts` (token storage), `src/components/auth/*`.
 4. Add the matching client in `src/lib/<domain>Api.ts`.
 5. Update this file and the [task-completion-checklist](../development/task-completion-checklist.md).
 
+## Site versions of a listing (2026-12-22, not deployed)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/listing-localisation/:sku` | `catalog.update` | Body `{ marketplaces: ['AU'|'GB'|'UK'|'DE'] }`. Writes each site's listing row from the product record (AI). Returns per site `written`, `created` or `failed` with the reasons. Changes no live listing. |
+
 ## Store lists (2026-12-21)
 
 `/api/store-lists`: `GET stores`, `GET overview?days=` (1 to 365, default 30: activity per store and person; other people are only named with `virtual_store.view_all`), `GET products?ids=`, `GET|POST :storeId/items`, `POST :storeId/items/remove`, `POST :storeId/sync`; release 2: `GET|PUT|DELETE :storeId/price-rule`, `POST :storeId/prices`, `POST :storeId/prices/send`, `POST :storeId/check`, `POST :storeId/publish`; release 3: `POST :storeId/export`, `GET|POST :storeId/imports`, `GET :storeId/imports/:importId`, `POST :storeId/imports/:importId/apply|undo`; release 4: `GET|POST :storeId/designs`, `PUT|DELETE :storeId/designs/:id`, `PUT :storeId/designs/default`, `POST :storeId/designs/preview|upload`, `POST :storeId/designs/:id/copy`. New `PUT /api/teams/:id/stores`; `GET /api/teams` also returns `stores`. Table with permissions: [docs/product/store-lists.md](../product/store-lists.md).

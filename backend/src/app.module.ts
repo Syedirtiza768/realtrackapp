@@ -15,6 +15,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { ListingLocalisationModule } from './listing-localisation/listing-localisation.module.js';
 import { ChannelsModule } from './channels/channels.module';
 import { SchedulerModule } from './common/scheduler/scheduler.module';
 import { FeatureFlagModule } from './common/feature-flags/feature-flag.module';
@@ -127,6 +128,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     CatalogImportModule,
     FitmentModule,
     ChannelsModule,
+    ListingLocalisationModule,
     InventoryModule,
     OrdersModule,
     PartsbazarOrdersModule,
