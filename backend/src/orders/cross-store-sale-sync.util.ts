@@ -8,6 +8,14 @@
 export const CROSS_STORE_SALE_SYNC_FLAG = 'ebay_cross_store_sale_sync';
 export const CROSS_STORE_SALE_SYNC_QUEUE = 'ebay-cross-store-sale-sync';
 
+/** orders.channel of a sale made on PartsBazar360. */
+export const PARTSBAZAR360_ORDER_CHANNEL = 'partsbazar360';
+/** Channels whose sales take the part off the eBay stores and the PIM stock. */
+export const SALE_CHANNELS: readonly string[] = [
+  'ebay',
+  PARTSBAZAR360_ORDER_CHANNEL,
+];
+
 /**
  * A SKU that matches more live listings than this is treated as shared by
  * unrelated listings (e.g. a "custom listing" label) and is not synced.
@@ -341,4 +349,14 @@ export function isSamePart(verdict: SamePartVerdict): boolean {
   return ['part_number', 'similar_title', 'shared_words', 'no_title'].includes(
     verdict,
   );
+}
+
+/** A skip reason saying the listing's title describes another item. */
+export function isDifferentPartReason(reason: string | null): boolean {
+  return [
+    'different_part_number',
+    'different_make',
+    'different_size',
+    'unrelated_title',
+  ].includes(reason ?? '');
 }

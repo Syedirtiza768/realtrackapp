@@ -87,6 +87,7 @@ treat the older one as a historical snapshot rather than current truth:
   [[UPGRADE_BLUEPRINT_GridxConnect_MergeKart|UPGRADE_BLUEPRINT_GridxConnect_MergeKart.md]],
   [[enterprise-implementation-blueprint|enterprise-implementation-blueprint.md]]
 - Integration (push, RealTrack → partsbazar360.com): [[integrations/partsbazar360-publish|integrations/partsbazar360-publish.md]]
+- Integration (orders, partsbazar360.com → Omni Core, ends eBay listings): [[integrations/partsbazar360-orders|integrations/partsbazar360-orders.md]]
 - Integration: [[integrations/partsbazar360-trading-enrichment|integrations/partsbazar360-trading-enrichment.md]] —
   see [[areas/ebay-and-partsbazar360-integration]] for the orientation summary
 - Integration: [[integrations/external-published-listings-api|external published listings API and sale events]]

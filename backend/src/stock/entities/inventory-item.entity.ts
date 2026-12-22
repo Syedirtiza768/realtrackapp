@@ -30,6 +30,9 @@ export class InventoryItem {
   imageUrl!: string | null;
   @Column({ name: 'catalog_product_id', type: 'uuid', nullable: true })
   catalogProductId!: string | null;
+  /** pim_products.id (bigint, so a string). Set only by PimStockLinkService. */
+  @Column({ name: 'pim_product_id', type: 'bigint', nullable: true })
+  pimProductId!: string | null;
   @Column({ name: 'listing_record_id', type: 'uuid', nullable: true })
   listingRecordId!: string | null;
   @Column({ name: 'product_variant_id', type: 'uuid', nullable: true })

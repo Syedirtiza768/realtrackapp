@@ -109,6 +109,8 @@ function setup(opts: {
   pushManagedStores?: string[];
   /** eBay's state of the sold order (orders.channel_status). */
   orderChannelStatus?: string | null;
+  /** orders.channel of the sold order ('ebay' by default). */
+  orderChannel?: string;
 }) {
   const queries: Array<{ sql: string; params: unknown[] }> = [];
   const live = { ...(opts.live ?? {}) };
@@ -119,7 +121,7 @@ function setup(opts: {
         return [
           {
             id: 'order-1',
-            channel: 'ebay',
+            channel: opts.orderChannel ?? 'ebay',
             status: 'paid',
             channel_status: opts.orderChannelStatus ?? null,
             store_id: 'store-a',
@@ -646,7 +648,7 @@ describe('CrossStoreSaleSyncService', () => {
     }
   });
 
-  it('only queues eBay orders, and only while the flag is on', async () => {
+  it('queues eBay orders itself (PartsBazar360 orders are queued on receipt), and only while the flag is on', async () => {
     const on = setup({});
     await on.service.onOrderNew({ orderId: 'o1', channel: 'ebay' });
     await on.service.onOrderNew({ orderId: 'o2', channel: 'partsbazar360' });
@@ -938,5 +940,67 @@ describe('CrossStoreSaleSyncService live SKU lookup', () => {
     expect(marketplaceForTradingSite('Germany')).toBe('EBAY_DE');
     expect(marketplaceForTradingSite('UK')).toBe('EBAY_GB');
     expect(marketplaceForTradingSite(null)).toBeNull();
+  });
+});
+
+describe('a sale on PartsBazar360', () => {
+  const line = { sku: 'BU2-6529', external_listing_id: null, quantity: 1 };
+
+  it('ends the part on every eBay store, the source listing included', async () => {
+    const t = setup({
+      orderChannel: 'partsbazar360',
+      line,
+      targets: [
+        target({ id: 'pl-a', store_id: 'store-a', ebay_item_id: '100' }),
+        target({ id: 'pl-b', ebay_item_id: '200' }),
+      ],
+      live: {
+        '100': { quantity: 1, quantitySold: 0 },
+        '200': { quantity: 1, quantitySold: 0 },
+      },
+    });
+    const results = await t.service.syncOrder('order-1');
+    expect(results.map((x) => [x.targetItemId, x.action, x.status])).toEqual([
+      ['100', 'end', 'done'],
+      ['200', 'end', 'done'],
+    ]);
+    expect(t.trading.endFixedPriceItem).toHaveBeenCalledTimes(2);
+    const q = t.queries.find((x) =>
+      x.sql.includes('FROM ebay_published_listings p'),
+    );
+    expect(q?.params).toEqual(['BU2-6529', '']);
+  });
+
+  it('lowers a part with more units instead of ending it', async () => {
+    const t = setup({
+      orderChannel: 'partsbazar360',
+      line,
+      targets: [target({ id: 'pl-b', ebay_item_id: '200' })],
+      live: { '200': { quantity: 5, quantitySold: 0 } },
+    });
+    const [res] = await t.service.syncOrder('order-1');
+    expect(res).toMatchObject({ action: 'set_quantity', quantityAfter: 4 });
+    expect(t.trading.endFixedPriceItem).not.toHaveBeenCalled();
+  });
+
+  it('tells a person when a listing with the SKU has another title', async () => {
+    const t = setup({
+      orderChannel: 'partsbazar360',
+      line,
+      targets: [
+        target({ ebay_item_id: '200', title: 'BMW X5 Headlight 63117214939' }),
+      ],
+      live: { '200': { quantity: 1, quantitySold: 0 } },
+    });
+    await t.service.syncOrder('order-1');
+    expect(t.trading.endFixedPriceItem).not.toHaveBeenCalled();
+    expect(t.notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'cross_store_sale_sync_unverified' }),
+    );
+  });
+
+  it('still ignores other channels', async () => {
+    const t = setup({ orderChannel: 'motoark', line });
+    expect(await t.service.syncOrder('order-1')).toEqual([]);
   });
 });

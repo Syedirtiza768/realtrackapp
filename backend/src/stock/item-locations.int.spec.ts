@@ -46,9 +46,6 @@ describeIt('ItemLocationsService (PostgreSQL integration)', () => {
 
   beforeAll(async () => {
     ({ ds, close } = await createStockTestDb());
-    await ds.query(
-      `CREATE TABLE pim_products (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sku text)`,
-    );
     svc = new ItemLocationsService(ds, new StockAccessService(ds, {} as never));
     [{ id: org }] = await ds.query(
       `INSERT INTO organizations (name) VALUES ('Parts') RETURNING id`,

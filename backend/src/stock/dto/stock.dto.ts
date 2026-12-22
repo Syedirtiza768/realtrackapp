@@ -418,6 +418,11 @@ export class BootstrapDto {
   @IsOptional() @IsString() @MaxLength(120) defaultWarehouseName?: string;
 }
 
+export class PimLinkDto {
+  /** Report what would be linked without writing (default true). */
+  @IsOptional() @IsBoolean() dryRun?: boolean;
+}
+
 export class ScanDto {
   @IsString() @MaxLength(200) code!: string;
 }
