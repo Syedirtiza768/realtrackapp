@@ -20,6 +20,8 @@ import { OpenAiModule } from '../common/openai/openai.module.js';
 import { CatalogProductController } from './catalog-product.controller.js';
 import { CatalogProductService } from './catalog-product.service.js';
 import { TemplateGeneratorService } from './template-generator.service.js';
+import { ExportFitmentService } from './export-fitment.service.js';
+import { FitmentModule } from '../fitment/fitment.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { RbacModule } from '../rbac/rbac.module.js';
@@ -44,6 +46,7 @@ import { ListingsModule } from '../listings/listings.module.js';
     StorageModule,
     ChannelsModule,
     ListingsModule,
+    FitmentModule,
   ],
   controllers: [
     CatalogImportController,
@@ -58,6 +61,7 @@ import { ListingsModule } from '../listings/listings.module.js';
     ComplianceAuditService,
     CatalogProductService,
     TemplateGeneratorService,
+    ExportFitmentService,
     CategoryLookupService,
   ],
   exports: [

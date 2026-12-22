@@ -119,6 +119,12 @@ import {
   EBAY_AU_CATEGORY_TREE_ID,
   translateToAuFitment,
 } from './au-fitment-translator.js';
+import {
+  FITMENT_GAP_TEXT,
+  resolveListingFitment,
+  type FitmentGap,
+  type ListingFitment,
+} from '../../fitment/listing-fitment.js';
 import { conflictSafeSkuFor } from './ebay-sku.util.js';
 
 /** Filter out S3 temp-path URLs that may have been cleaned up. */
@@ -233,6 +239,11 @@ export interface PublishRequest {
   aspects: Record<string, string[]>;
   /** Vehicle compatibility data (fitment) */
   compatibility?: EbayCompatibilityPayload;
+  /**
+   * Publish even when a part that eBay takes compatibility for has none.
+   * Without this such a new listing is held.
+   */
+  allowWithoutFitment?: boolean;
   /** Fulfillment policy ID */
   fulfillmentPolicyId?: string;
   /** Payment policy ID */
@@ -267,6 +278,8 @@ export interface PublishResult {
   /** Actual eBay Seller SKU; differs from the catalog SKU only on BLAP fallback. */
   effectiveSku?: string;
   error?: string;
+  /** Things the seller should know about a listing that did go up. */
+  warnings?: string[];
   /** Internal: SellerPundit bulk-create platform defect — triggers direct eBay fallback. */
   platformError?: boolean;
 }
@@ -394,20 +407,15 @@ export class EbayPublishService {
     return value;
   }
 
-  /**
-   * US fitment rows → eBay AU Make/Model/Year/Variant rows
-   * (`au-fitment-translator.ts`). Never blocks a publish: if nothing matches
-   * or eBay's vehicle list cannot be read, the listing goes up without
-   * fitment, as before.
-   */
-  private async toAuFitment(
-    req: PublishRequest,
-    storeName: string,
-  ): Promise<PublishRequest['compatibility']> {
-    const categoryId = req.categoryId?.trim();
-    if (!categoryId) return undefined;
+  /** eBay AU's version of US fitment rows, for export files. */
+  async auFitmentFor(
+    compatibility: EbayCompatibilityPayload,
+    categoryId: string | null | undefined,
+  ): Promise<ListingFitment> {
+    const category = categoryId?.trim();
+    if (!category) return { gap: 'au_unmatched' };
     try {
-      const result = await translateToAuFitment(req.compatibility, categoryId, {
+      const result = await translateToAuFitment(compatibility, category, {
         makes: (cat) => this.auVehicleValues(cat, 'Make'),
         models: (cat, make) =>
           this.auVehicleValues(cat, 'Model', { Make: make }),
@@ -419,14 +427,16 @@ export class EbayPublishService {
           }),
       });
       this.logger.log(
-        `AU fitment for SKU ${req.sku} on "${storeName}": ${result.inputRows} US row(s) → ${result.outputRows} AU variant row(s), ${result.unmatchedRows} unmatched`,
+        `AU fitment: ${result.inputRows} US row(s) → ${result.outputRows} AU variant row(s), ${result.unmatchedRows} unmatched`,
       );
-      return result.payload;
+      return result.payload
+        ? { payload: result.payload }
+        : { gap: 'au_unmatched' };
     } catch (err: unknown) {
       this.logger.warn(
-        `AU fitment translation failed for SKU ${req.sku} on "${storeName}"; publishing without fitment: ${err instanceof Error ? err.message : String(err)}`,
+        `AU fitment translation failed: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return undefined;
+      return { gap: 'au_lookup_failed' };
     }
   }
 
@@ -667,35 +677,43 @@ export class EbayPublishService {
   private async compatibilityFromCatalog(
     catalog: CatalogProduct | null,
   ): Promise<EbayCompatibilityPayload | undefined> {
-    if (!catalog) return undefined;
-    // Batch-template hold (see findTemplatedCompatibilityIndexes): never
-    // re-promote held rows through MVL at publish time.
-    if (isTemplatedCompatibilityHeld(catalog.fitmentData)) {
+    return (await this.fitmentForCatalog(catalog)).payload;
+  }
+
+  private async fitmentForCatalog(
+    catalog: CatalogProduct | null,
+  ): Promise<ListingFitment> {
+    if (!catalog) return { gap: 'no_fitment' };
+    const found = await resolveListingFitment(
+      catalog,
+      async (rows, categoryId, options) =>
+        this.mvlService
+          ? this.mvlService.validateFitmentData(rows, categoryId, options)
+          : { accepted: [], apiUnavailable: true },
+    );
+    if (found.gap === 'held_templated') {
       this.logger.warn(
         `Compatibility held for SKU ${catalog.sku}: templated batch fitment is not published`,
       );
-      return undefined;
     }
-    const source = selectPublishFitmentSource(
-      catalog.fitmentData as Record<string, unknown>[] | null | undefined,
-      catalog.fitmentRows as Record<string, unknown>[] | null | undefined,
-    );
-    const compatibility = fitmentDataToCompatibilityPayload(source);
-    if (compatibility) return compatibility;
+    if (found.gap !== 'not_approved') return found;
 
-    // No publishable rows from the normal path.  If structured fitment rows
-    // exist but were all needs_review, attempt MVL re-validation to promote
-    // rows whose Make/Model/Year are valid in the eBay MVL DB.
-    const rows = Array.isArray(catalog.fitmentRows) ? catalog.fitmentRows : [];
-    const needsReviewRows = rows.filter(
+    // Rows exist but are all needs_review: MVL re-validation can promote the
+    // ones whose Make/Model/Year are in the eBay MVL.
+    const needsReviewRows = (
+      Array.isArray(catalog.fitmentRows) ? catalog.fitmentRows : []
+    ).filter(
       (r) =>
         typeof r === 'object' &&
         r !== null &&
         getFitmentValidationStatus(r) === 'needs_review',
     );
-    if (needsReviewRows.length === 0) return undefined;
-
-    return this.promoteAndBuildCompatibility(catalog, needsReviewRows);
+    if (needsReviewRows.length === 0) return found;
+    const promoted = await this.promoteAndBuildCompatibility(
+      catalog,
+      needsReviewRows,
+    );
+    return promoted ? { payload: promoted } : found;
   }
 
   /**
@@ -854,22 +872,43 @@ export class EbayPublishService {
     }
   }
 
-  private async categoryRequiresCompatibility(
-    store: Store,
-    categoryId: string,
-    account?: ConnectedEbayAccount | null,
+  /**
+   * Does eBay take vehicle compatibility for this category? Unknown (the
+   * lookup failed) counts as no, so an eBay outage cannot stop publishing;
+   * the listing still carries a warning.
+   */
+  private async categoryNeedsFitment(
+    categoryId: string | null | undefined,
+    marketplaceId: string,
   ): Promise<boolean> {
-    const marketplaceId = account
-      ? this.resolvePublishMarketplaceId(account, store)
-      : resolveMarketplaceId(store);
-
-    const marketplace = this.mpConfig.require(marketplaceId);
-    if (!marketplace.supportsMotorsFitment) return false;
-
-    // eBay Motors P&A categories always support vehicle compatibility.
-    // No need to call the Taxonomy API — the MVL database and fitment
-    // discovery pipeline already provide structured fitment data.
-    return true;
+    const category = categoryId?.trim();
+    if (!category) return false;
+    const tree =
+      marketplaceId === 'EBAY_AU'
+        ? EBAY_AU_CATEGORY_TREE_ID
+        : EbayMvlService.DEFAULT_TREE_ID;
+    const key = `${tree}|${category}`;
+    const known = this.compatibilityCategoryCache.get(key);
+    if (known !== undefined) return known;
+    try {
+      const properties = await this.taxonomyApi.getCompatibilityProperties(
+        tree,
+        category,
+      );
+      const needs = properties.length > 0;
+      this.compatibilityCategoryCache.set(key, needs);
+      return needs;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response
+        ?.status;
+      // eBay answers 400 for a category without compatibility.
+      if (status === 400) this.compatibilityCategoryCache.set(key, false);
+      else
+        this.logger.warn(
+          `Could not check whether category ${category} takes compatibility: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      return false;
+    }
   }
 
   private compatibilityRowKey(
@@ -1010,6 +1049,9 @@ export class EbayPublishService {
         condition: mappedCondition,
         description: desc.description,
         quantity: capEbayPublishQuantity(req.quantity),
+        compatibility: req.compatibility?.compatibleProducts?.length
+          ? req.compatibility
+          : await this.compatibilityFromCatalog(catalog),
       };
     }
 
@@ -1344,7 +1386,10 @@ export class EbayPublishService {
 
     // Process stores in parallel (eBay rate limits are per-app, so serial may be safer at scale)
     for (const storeId of req.storeIds) {
-      const sent: { save?: (result: PublishResult) => Promise<void> } = {};
+      const sent: {
+        save?: (result: PublishResult) => Promise<void>;
+        fitmentWarning?: string;
+      } = {};
       const result = await this.publishToStore(
         storeId,
         normalizedReq,
@@ -1352,7 +1397,14 @@ export class EbayPublishService {
         sent,
       );
       if (result.success) await sent.save?.(result);
-      results.push(result);
+      results.push(
+        result.success && sent.fitmentWarning
+          ? {
+              ...result,
+              warnings: [...(result.warnings ?? []), sent.fitmentWarning],
+            }
+          : result,
+      );
     }
 
     const succeeded = results.filter((r) => r.success).length;
@@ -1615,7 +1667,11 @@ export class EbayPublishService {
     req: PublishRequest,
     catalogVertical: string | null = null,
     /** Gets the step that puts the listing into Omni's copy of eBay. */
-    sent: { save?: (result: PublishResult) => Promise<void> } = {},
+    sent: {
+      save?: (result: PublishResult) => Promise<void>;
+      /** Why the listing goes up without compatibility. */
+      fitmentWarning?: string;
+    } = {},
   ): Promise<PublishResult> {
     const store = await this.storeRepo.findOneBy({ id: storeId });
     if (!store) {
@@ -1740,6 +1796,10 @@ export class EbayPublishService {
     req = { ...req, listingHtml: listingHtml ?? undefined };
 
     const marketplace = this.mpConfig.require(marketplaceId);
+    let fitmentGap: FitmentGap | undefined;
+    if (!marketplace.supportsMotorsFitment) {
+      fitmentGap = 'marketplace_unsupported';
+    }
     if (
       !marketplace.supportsMotorsFitment &&
       req.compatibility?.compatibleProducts?.length
@@ -1759,10 +1819,9 @@ export class EbayPublishService {
       req.compatibility?.compatibleProducts?.length
     ) {
       // eBay AU needs a Variant on every fitment row (2026-12-20).
-      req = {
-        ...req,
-        compatibility: await this.toAuFitment(req, store.storeName),
-      };
+      const au = await this.auFitmentFor(req.compatibility, req.categoryId);
+      req = { ...req, compatibility: au.payload };
+      fitmentGap = au.gap;
     }
     if (marketplaceId === 'EBAY_MOTORS_US') {
       const currentCategoryId = req.categoryId?.trim() ?? '';
@@ -1797,19 +1856,6 @@ export class EbayPublishService {
       });
     };
 
-    if (!req.compatibility?.compatibleProducts?.length) {
-      const requiresCompatibility = await this.categoryRequiresCompatibility(
-        store,
-        req.categoryId,
-        account,
-      );
-      if (requiresCompatibility) {
-        this.logger.warn(
-          `SKU ${req.sku}: no structured fitment rows found for Motors category ${req.categoryId} — publishing with description-only fitment. Run optimization to add structured compatibility.`,
-        );
-      }
-    }
-
     const existingChannel = account
       ? await this.channelRepo.findOne({
           where: {
@@ -1820,6 +1866,40 @@ export class EbayPublishService {
           order: { updatedAt: 'DESC' },
         })
       : null;
+
+    // A part without compatibility: hold a new listing, warn on an update.
+    const automotive =
+      (req.vertical ?? catalogVertical ?? 'automotive') === 'automotive';
+    if (automotive && !req.compatibility?.compatibleProducts?.length) {
+      const reason =
+        FITMENT_GAP_TEXT[
+          fitmentGap ??
+            (
+              await this.fitmentForCatalog(
+                await this.resolveCatalogProductForPublish(
+                  req.listingId,
+                  req.sku,
+                ),
+              )
+            ).gap ??
+            'no_fitment'
+        ];
+      if (
+        marketplace.supportsMotorsFitment &&
+        !existingChannel?.listingId &&
+        !req.allowWithoutFitment &&
+        (await this.categoryNeedsFitment(req.categoryId, marketplaceId))
+      ) {
+        return {
+          storeId,
+          storeName: store.storeName,
+          success: false,
+          error: `Held: category ${req.categoryId} takes vehicle compatibility and ${reason}. Add the fitment, or choose to publish without it.`,
+        };
+      }
+      sent.fitmentWarning = `Published without vehicle compatibility: ${reason}.`;
+      this.logger.warn(`SKU ${req.sku}: ${sent.fitmentWarning}`);
+    }
 
     // Inventory API offers cannot be revised through Trading API. Preserve
     // their offer identity and use updateOffer for live listings, or publish
@@ -2439,6 +2519,7 @@ export class EbayPublishService {
             marketplaceId,
           ),
           compatibility: req.compatibility,
+          allowWithoutFitment: req.allowWithoutFitment,
           listingDuration: req.listingDuration ?? 'GTC',
           location,
           country,
@@ -2456,6 +2537,13 @@ export class EbayPublishService {
         success: true,
         listingId: created.itemId,
         effectiveSku: req.sku,
+        ...(created.fitmentDropped
+          ? {
+              warnings: [
+                'eBay rejected the compatibility rows, so this listing went up without them.',
+              ],
+            }
+          : {}),
       };
     } catch (error: unknown) {
       return this.formatDirectPublishFailure(

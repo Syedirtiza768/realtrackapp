@@ -137,7 +137,7 @@ export class EbayMvlService {
   private readonly logger = new Logger(EbayMvlService.name);
 
   /** Default category tree ID for eBay US */
-  private static readonly DEFAULT_TREE_ID = '0';
+  static readonly DEFAULT_TREE_ID = '0';
 
   /** eBay Motors Parts & Accessories root category */
   static readonly MOTORS_PARTS_CATEGORY = '6000';

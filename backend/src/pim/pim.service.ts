@@ -1,4 +1,6 @@
-import {
+import { EbayMvlService } from '../fitment/ebay-mvl.service.js';
+import { checkAgainstVehicleList } from '../fitment/listing-fitment.js';
+import { Optional,
   BadRequestException,
   Injectable,
   Logger,
@@ -450,6 +452,7 @@ export class PimService implements OnModuleInit {
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly leader: SchedulerLeaderService,
+    @Optional() private readonly mvl?: EbayMvlService,
   ) {}
 
   /**
@@ -835,6 +838,8 @@ export class PimService implements OnModuleInit {
 
     let last = 0;
     let read = 0;
+    /** Vehicle-list answers, shared by every product of this export. */
+    const checkedYears = new Map<string, FitmentRange[]>();
     outer: for (;;) {
       const take = Math.min(200, PIM_EXPORT_CAP - read);
       if (take <= 0) break;
@@ -851,7 +856,7 @@ export class PimService implements OnModuleInit {
       const ids = products.map((p) => p.id);
       const fits = opts.fitment
         ? await this.rows(
-            `SELECT product_id, year_from, year_to, make, model, trim, engine FROM pim_product_fitments
+            `SELECT product_id, year_from, year_to, make, model, trim, engine, source FROM pim_product_fitments
               WHERE product_id = ANY($1::bigint[])`,
             [ids],
           )
@@ -912,12 +917,25 @@ export class PimService implements OnModuleInit {
           if (!picked.returns) policyProblems.push('no return policy stored for this store');
           if (!picked.payment) policyProblems.push('no payment policy stored for this store');
         }
+        const stored = byProduct.get(String(p.id)) ?? [];
+        const vehicles = await this.checkedVehicles(
+          stored,
+          String(p.category_id ?? ''),
+          checkedYears,
+        );
         const block = listingBlock(
           product,
-          byProduct.get(String(p.id)) ?? [],
+          vehicles.ranges,
           specificColumns,
           productOpts,
         );
+        if (vehicles.dropped)
+          block.warnings.push(
+            `${vehicles.dropped} vehicle year(s) left out: ` +
+              (vehicles.unavailable
+                ? "eBay's vehicle list could not be read"
+                : "not in eBay's vehicle list"),
+          );
         block.problems.push(...policyProblems);
         const rowOf = (file: string, status: string) =>
           [
@@ -1004,6 +1022,68 @@ export class PimService implements OnModuleInit {
         .filter((l, i, a) => l !== '' || a[i - 1] !== '')
         .join('\r\n'),
     };
+  }
+
+  /**
+   * The vehicle years that may be written to a file. The live eBay list is
+   * kept as it is; everything else is checked against eBay's vehicle list,
+   * one row per year.
+   */
+  private async checkedVehicles(
+    ranges: Array<FitmentRange & { source?: string }>,
+    categoryId: string,
+    cache: Map<string, FitmentRange[]>,
+  ): Promise<{
+    ranges: FitmentRange[];
+    dropped: number;
+    unavailable: boolean;
+  }> {
+    const mvl = this.mvl;
+    const out: FitmentRange[] = [];
+    let dropped = 0;
+    let unavailable = false;
+    if (!mvl) return { ranges, dropped, unavailable };
+    for (const range of ranges) {
+      if (range.source === 'listing') {
+        out.push(range);
+        continue;
+      }
+      const from = Number(range.year_from);
+      const to = Number(range.year_to);
+      for (let year = from; year <= Math.min(to, from + 100); year++) {
+        const row = {
+          Year: String(year),
+          Make: range.make,
+          Model: range.model,
+          ...(range.trim ? { Trim: range.trim } : {}),
+          ...(range.engine ? { Engine: range.engine } : {}),
+        };
+        const key = `${categoryId}|${Object.values(row).join('|')}`.toLowerCase();
+        let found = cache.get(key);
+        if (!found) {
+          const checked = await checkAgainstVehicleList(
+            [row],
+            categoryId,
+            (rows, category, options) =>
+              mvl.validateFitmentData(rows, category, options),
+          );
+          found = checked.accepted.map((a) => ({
+            year_from: year,
+            year_to: year,
+            make: String(a.Make ?? a.make ?? ''),
+            model: String(a.Model ?? a.model ?? ''),
+            trim: String(a.Trim ?? a.trim ?? ''),
+            engine: String(a.Engine ?? a.engine ?? ''),
+          })) as FitmentRange[];
+          // A failed lookup is not an answer; ask again next time.
+          if (!checked.apiUnavailable) cache.set(key, found);
+          unavailable ||= checked.apiUnavailable;
+        }
+        if (found.length) out.push(...found);
+        else dropped++;
+      }
+    }
+    return { ranges: out, dropped, unavailable };
   }
 
   // ── Search ────────────────────────────────────────────────────────────

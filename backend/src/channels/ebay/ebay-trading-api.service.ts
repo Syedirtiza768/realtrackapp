@@ -42,6 +42,8 @@ export interface TradingFixedPriceItemInput {
   quantity: number;
   price: number;
   currency: string;
+  /** AddItem only: retry without compatibility when eBay rejects the rows. */
+  allowWithoutFitment?: boolean;
   sku: string;
   imageUrls: string[];
   itemSpecifics?: Record<string, string[]>;
@@ -894,7 +896,7 @@ export class EbayTradingApiService {
     storeId: string,
     input: TradingFixedPriceItemInput,
     marketplaceId?: string | null,
-  ): Promise<{ itemId: string }> {
+  ): Promise<{ itemId: string; fitmentDropped?: boolean }> {
     // Trading API validates the whole ItemCompatibilityList against the live
     // Motors vocabulary. Local fitment may contain useful but non-eBay
     // optional values such as Trim, Engine, and notes; sending those values
@@ -909,6 +911,7 @@ export class EbayTradingApiService {
   <WarningLevel>High</WarningLevel>
 ${fixedPriceItemXml(input, includeCompatibility, false)}
 </AddItemRequest>`;
+    let fitmentDropped = false;
     let xml = await this.postTradingRequest(
       storeId,
       'AddItem',
@@ -918,8 +921,10 @@ ${fixedPriceItemXml(input, includeCompatibility, false)}
     if (
       /<Ack>\s*Failure\s*<\/Ack>/i.test(xml) &&
       isInvalidCompatibilityResponse(xml) &&
-      coreCompatibility?.compatibleProducts?.length
+      coreCompatibility?.compatibleProducts?.length &&
+      input.allowWithoutFitment
     ) {
+      fitmentDropped = true;
       this.logger.warn(
         `Trading AddItem rejected compatibility for SKU ${input.sku}; retrying without the compatibility block`,
       );
@@ -944,7 +949,7 @@ ${fixedPriceItemXml(input, includeCompatibility, false)}
     if (!itemId) {
       throw new Error('AddItem succeeded without an ItemID');
     }
-    return { itemId };
+    return { itemId, ...(fitmentDropped ? { fitmentDropped } : {}) };
   }
 
   /** Add up to five standard fixed-price items in one Trading API call. */

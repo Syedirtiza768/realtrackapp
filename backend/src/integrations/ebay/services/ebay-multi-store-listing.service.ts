@@ -355,6 +355,8 @@ export class EbayMultiStoreListingService {
     policyOverridesByStore?: Record<string, Pick<PublishTargetInput, 'requestedFulfillmentPolicyName' | 'requestedPaymentPolicyName' | 'requestedReturnPolicyName'>>;
     marketplaceByStore?: Record<string, string>;
     idempotencyKey?: string;
+    /** Publish parts without compatibility instead of holding them. */
+    allowWithoutFitment?: boolean;
   }): Promise<{
     job: EbayListingJob;
     targetCount: number;
@@ -511,6 +513,9 @@ export class EbayMultiStoreListingService {
             sourceListingId: product.sourceListingId,
             ...(Object.keys(storePolicyOverrides).length
               ? { policyOverrides: storePolicyOverrides }
+              : {}),
+            ...(input.allowWithoutFitment
+              ? { allowWithoutFitment: true }
               : {}),
           },
         });

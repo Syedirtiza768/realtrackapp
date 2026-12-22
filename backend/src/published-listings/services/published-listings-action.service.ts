@@ -491,12 +491,15 @@ export class PublishedListingsActionService {
           );
         }
         await this.inventoryApi.deleteOffer(listing.storeId, resolvedOfferId);
+        // This replaces a listing that is already live, so a rejected
+        // compatibility list must not leave it down.
         const result = await this.tradingApi.addFixedPriceItem(
           listing.storeId,
-          input,
+          { ...input, allowWithoutFitment: true },
           listing.marketplaceId,
         );
         newItemId = result.itemId;
+        if (result.fitmentDropped) input.compatibility = undefined;
       } catch (error) {
         const restoredOffer = await this.restoreInventoryOffer(
           listing,

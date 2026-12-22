@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import {
+import { IsBoolean,
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
@@ -93,6 +93,11 @@ export class EbayPublishJobDto {
 }
 
 export class EbayBulkPublishJobDto {
+  /** Publish parts that have no vehicle compatibility instead of holding them. */
+  @IsOptional()
+  @IsBoolean()
+  allowWithoutFitment?: boolean;
+
   @IsOptional()
   @IsUUID()
   organizationId?: string;

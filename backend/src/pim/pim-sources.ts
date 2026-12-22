@@ -278,6 +278,11 @@ export async function refreshPimSources(
       JOIN catalog_products c ON c.id::text = s.ref
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.fitment_rows) = 'array' THEN c.fitment_rows ELSE '[]'::jsonb END) r
       WHERE s.source = 'catalog' AND s.fitment_count > 0 AND jsonb_typeof(r) = 'object'
+        -- Same rule as publishing (fitment/listing-fitment.ts): no rejected,
+        -- unreviewed or batch-template held rows.
+        AND lower(coalesce(r ->> 'MvlStatus', r ->> 'mvlStatus', r ->> 'validationStatus',
+                           r ->> 'ValidationStatus', '')) NOT IN ('rejected', 'needs_review')
+        AND coalesce(c.fitment_data::text, '') NOT LIKE '%templated_batch_compatibility%'
         AND ${inRange('s.product_id')}`);
   }
   if (has.listing) {

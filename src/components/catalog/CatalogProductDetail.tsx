@@ -430,6 +430,7 @@ export default function CatalogProductDetail() {
       listingNames: params.listingNames,
       stores: params.stores,
       profiles: params.profiles,
+      allowWithoutFitment: params.allowWithoutFitment,
     });
   }, []);
 

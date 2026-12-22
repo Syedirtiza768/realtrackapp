@@ -53,6 +53,8 @@ export interface PublishStartParams {
   listingNames?: Record<string, string>;
   stores: Store[];
   profiles: ProfileSelection;
+  /** Publish parts that have no vehicle compatibility instead of holding them. */
+  allowWithoutFitment?: boolean;
 }
 
 interface SingleProps {
@@ -219,6 +221,7 @@ export default function PublishModal(props: Props) {
   const [pbResult, setPbResult] = useState<{ ok: boolean; lines: string[] } | null>(null);
   const [profiles, setProfiles] = useState<ProfileSelection>(EMPTY_PROFILE_SELECTION);
   const [profileStoreId, setProfileStoreId] = useState<string>('');
+  const [allowWithoutFitment, setAllowWithoutFitment] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkResults, setCheckResults] = useState<ListingStoreCheck[] | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -233,6 +236,7 @@ export default function PublishModal(props: Props) {
       setPbResult(null);
       setProfiles(EMPTY_PROFILE_SELECTION);
       setProfileStoreId('');
+      setAllowWithoutFitment(false);
       setCheckResults(null);
       setCheckError(null);
     }
@@ -417,8 +421,9 @@ export default function PublishModal(props: Props) {
       // Bulk keeps each listing's own policies (the dialog says so); only a
       // single listing sends the profiles chosen here.
       profiles: mode === 'single' ? profiles : EMPTY_PROFILE_SELECTION,
+      allowWithoutFitment,
     });
-  }, [selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, profiles, organizationId, storeOrganizationIds, onPublishStart]);
+  }, [allowWithoutFitment, selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, profiles, organizationId, storeOrganizationIds, onPublishStart]);
 
   if (!open) return null;
 
@@ -792,6 +797,21 @@ export default function PublishModal(props: Props) {
                 </div>
               )}
             </div>
+          )}
+
+          {selected.size > 0 && (
+            <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={allowWithoutFitment}
+                onChange={(e) => setAllowWithoutFitment(e.target.checked)}
+              />
+              <span>
+                Publish parts without vehicle compatibility. Otherwise a new listing in a category that
+                takes compatibility is held when it has none.
+              </span>
+            </label>
           )}
 
           {/* Check before publishing: what each store would get */}
