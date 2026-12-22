@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 — US listings apart from the other marketplaces (not deployed)
+
+- **New:** Published Listings has US / Other marketplaces tabs, a country picker, and active counts for each. API: `site=us|other|GB|AU|DE|FR|IT|ES|CA` on `GET /api/published-listings`; `activeUs` and `activeOther` in the summary; an "eBay Site" column in the CSV.
+- Why: `marketplace_id` is the store's marketplace and is the same for all its listings, so a US store's German listings counted as US. The new column `ebay_published_listings.listing_site` holds the listing's own site (eBay Motors counts as US). Migration `1795600000000`; the store read fills it.
+- **Fix:** the store read saved XML codes in SKUs and titles (`Fuel &amp; Air`), so 2,404 active listings did not match their PIM product. They are decoded now.
+- **Fix:** the page showed `$` for every price; it now uses the listing's currency.
+- Release: on production, add the column and build `idx_epl_org_site_status_updated` with `CREATE INDEX CONCURRENTLY` before the new image starts, then backfill `listing_site`.
+
 ## SalvageOS product sync (2026-12-23)
 
 - Auto parts that go through the pipeline / Studio are sent to Salvage OS every

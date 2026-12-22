@@ -13,6 +13,7 @@ import {
 import type { ConnectedEbayAccount } from '../../integrations/ebay/entities/connected-ebay-account.entity.js';
 import type { EbayListingChannel } from '../../integrations/ebay/entities/ebay-listing-channel.entity.js';
 import { EbayTradingQuotaService } from '../../integrations/ebay/services/ebay-trading-quota.service.js';
+import { listingSiteCode } from '../listing-site.util.js';
 import { EbayPublishedListing } from '../entities/ebay-published-listing.entity.js';
 import { PublishedListingsHealthService } from './published-listings-health.service.js';
 
@@ -294,6 +295,7 @@ export class PublishedListingsStoreReadService {
       ebayAccountId: account.id,
       storeId: account.primaryStoreId,
       marketplaceId,
+      listingSite: listingSiteCode(item.site) ?? row?.listingSite ?? null,
       ebayItemId: item.itemId,
       // Not in the list response: a known offer or part link is kept.
       offerId: row?.offerId ?? channel?.offerId ?? null,

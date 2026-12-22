@@ -20,6 +20,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import {
+  LISTING_SITE_FILTERS,
+  type ListingSiteFilter,
+} from '../listing-site.util.js';
 import type { BulkJobAction } from '../entities/ebay-published-listing-bulk-job.entity.js';
 
 export class ReconcilePimListingsDto {
@@ -72,6 +76,14 @@ export class PublishedListingsQueryDto {
   @IsOptional()
   @IsString()
   marketplaceId?: string;
+
+  /**
+   * eBay site the listing is on: `us` (eBay.com and Motors), `other` (every
+   * other site) or one country code. Not the store's marketplace.
+   */
+  @IsOptional()
+  @IsIn(LISTING_SITE_FILTERS)
+  site?: ListingSiteFilter;
 
   /**
    * Listing status filter (case-sensitive lowercase).

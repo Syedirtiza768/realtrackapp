@@ -120,7 +120,7 @@ describe('PublishedListingsService summary', () => {
     const aggregate = { where: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), clone: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(), addSelect: jest.fn().mockReturnThis(),
       getQueryAndParameters: jest.fn(() => ['select summary', ['org'] as unknown[]]),
-      getRawOne: jest.fn().mockResolvedValue({ total: '10', active: '6', ended: '2', outOfStock: '1', withWarnings: '3' }) };
+      getRawOne: jest.fn().mockResolvedValue({ total: '10', active: '6', ended: '2', outOfStock: '1', withWarnings: '3', activeUs: '4', activeOther: '2' }) };
     const lastSync = { select: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), getRawOne: jest.fn().mockResolvedValue({ max: null }) };
     const createQueryBuilder = jest.fn()
       .mockReturnValueOnce(aggregate).mockReturnValueOnce(lastSync)
@@ -128,7 +128,7 @@ describe('PublishedListingsService summary', () => {
     const service = new PublishedListingsService({ createQueryBuilder } as never,{} as never,{} as never,{} as never,{} as never,{} as never,
       {getAccessibleStoreIds:()=>Promise.resolve(new Set<string>(['store-1']))} as never,{} as never,{} as never);
     const first = await service.getSummary('org',{storeAccessAll:true} as never);
-    expect(first).toMatchObject({total:10,active:6,ended:2,outOfStock:1,withWarnings:3,lastSyncedAt:null});
+    expect(first).toMatchObject({total:10,active:6,ended:2,outOfStock:1,withWarnings:3,activeUs:4,activeOther:2,lastSyncedAt:null});
     expect(aggregate.addSelect).toHaveBeenCalledWith("COUNT(*) FILTER (WHERE l.listing_status = 'active')",'active');
     expect(aggregate.addSelect).toHaveBeenCalledWith('COUNT(*) FILTER (WHERE jsonb_array_length(l.health_flags) > 0)','withWarnings');
     await service.getSummary('org',{storeAccessAll:true} as never);

@@ -75,6 +75,10 @@ export class EbayPublishedListing {
   @Column({ name: 'marketplace_id', type: 'varchar', length: 30 })
   marketplaceId!: string;
 
+  /** eBay site the listing is on (US, GB, DE, …); see listing-site.util. */
+  @Column({ name: 'listing_site', type: 'varchar', length: 20, nullable: true })
+  listingSite!: string | null;
+
   @Column({
     name: 'ebay_item_id',
     type: 'varchar',
