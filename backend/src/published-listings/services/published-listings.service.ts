@@ -418,6 +418,7 @@ export class PublishedListingsService {
       'Store',
       'Account',
       'Marketplace',
+      'eBay Site',
       'Listing URL',
       'Brand',
       'MPN',
@@ -472,6 +473,7 @@ export class PublishedListingsService {
         escape(r.accountDisplayName),
         escape(r.accountDisplayName),
         escape(r.marketplaceId),
+        escape(r.listingSite),
         escape(r.listingUrl),
         escape(brand),
         escape(mpn),
@@ -607,6 +609,11 @@ export class PublishedListingsService {
       qb.andWhere('l.marketplaceId = :marketplaceId', {
         marketplaceId: query.marketplaceId,
       });
+    }
+    if (query.site === 'other') {
+      qb.andWhere("l.listingSite <> 'US'");
+    } else if (query.site) {
+      qb.andWhere('l.listingSite = :site', { site: query.site.toUpperCase() });
     }
 
     const status = query.status ?? 'active';
@@ -992,6 +999,8 @@ export class PublishedListingsService {
     ended: number;
     outOfStock: number;
     withWarnings: number;
+    activeUs: number;
+    activeOther: number;
     lastSyncedAt: string | null;
   }> {
     const accessibleStores = await this.storeAccess.getAccessibleStoreIds(user);
@@ -1007,6 +1016,8 @@ export class PublishedListingsService {
           ended: 0,
           outOfStock: 0,
           withWarnings: 0,
+          activeUs: 0,
+          activeOther: 0,
           lastSyncedAt: null,
         };
       }
@@ -1026,9 +1037,17 @@ export class PublishedListingsService {
         .addSelect("COUNT(*) FILTER (WHERE l.listing_status = 'active')", 'active')
         .addSelect("COUNT(*) FILTER (WHERE l.listing_status = 'ended')", 'ended')
         .addSelect("COUNT(*) FILTER (WHERE l.listing_status = 'out_of_stock')", 'outOfStock')
-        .addSelect('COUNT(*) FILTER (WHERE jsonb_array_length(l.health_flags) > 0)', 'withWarnings'),
+        .addSelect('COUNT(*) FILTER (WHERE jsonb_array_length(l.health_flags) > 0)', 'withWarnings')
+        .addSelect(
+          "COUNT(*) FILTER (WHERE l.listing_status = 'active' AND l.listing_site = 'US')",
+          'activeUs',
+        )
+        .addSelect(
+          "COUNT(*) FILTER (WHERE l.listing_status = 'active' AND l.listing_site <> 'US')",
+          'activeOther',
+        ),
       (aggregate) =>
-        aggregate.getRawOne<{ total: string; active: string; ended: string; outOfStock: string; withWarnings: string }>(),
+        aggregate.getRawOne<{ total: string; active: string; ended: string; outOfStock: string; withWarnings: string; activeUs: string; activeOther: string }>(),
     );
     const total = Number(counts?.total) || 0;
     const active = Number(counts?.active) || 0;
@@ -1048,6 +1067,8 @@ export class PublishedListingsService {
       ended,
       outOfStock,
       withWarnings,
+      activeUs: Number(counts?.activeUs) || 0,
+      activeOther: Number(counts?.activeOther) || 0,
       lastSyncedAt: lastRow?.max?.toISOString() ?? null,
     };
   }

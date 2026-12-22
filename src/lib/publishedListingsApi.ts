@@ -15,6 +15,8 @@ export interface PublishedListing {
   ebayAccountId: string;
   storeId: string;
   marketplaceId: string;
+  /** eBay site the listing is on (US, GB, DE, …); null until the next store read. */
+  listingSite?: string | null;
   ebayItemId: string | null;
   offerId: string | null;
   sku: string | null;
@@ -54,6 +56,8 @@ export interface PublishedListingsSummary {
   ended: number;
   outOfStock: number;
   withWarnings: number;
+  activeUs?: number;
+  activeOther?: number;
   lastSyncedAt: string | null;
 }
 
@@ -64,6 +68,8 @@ export interface PublishedListingsQuery {
   /** eBay storefront slug(s), e.g. salvagea,blackline — or `all` for every store */
   storeSlug?: string;
   marketplaceId?: string;
+  /** `us`, `other` or a country code: the listing's own eBay site. */
+  site?: string;
   status?: string;
   format?: string;
   search?: string;

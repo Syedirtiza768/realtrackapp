@@ -201,6 +201,8 @@ tracks eBay's unused-image expiration response so stale cache entries can be
 replaced.
 
 #### `ebay_published_listings` and `ebay_published_listing_changes`
+
+`listing_site` (2026-12-22, migration `1795600000000`): the eBay site the listing is on (US, GB, DE, …; eBay Motors = US). `marketplace_id` is the store's own marketplace and is the same for all its listings. Index `idx_epl_org_site_status_updated`.
 Partial index `idx_epl_catalog_product_id` on `(catalog_product_id) WHERE catalog_product_id IS NOT NULL` (migration `1792000000001-EbayPublishedListingsCatalogProductIndex`; created on production with `CONCURRENTLY` on 2026-11-22). Only about 38k of the table's 1.39M rows carry a catalog product, so the index is about 1 MB. It serves the catalog publication check and the foreign key to `catalog_products`, so catalog deletes no longer scan the whole table. The migration opts out of its transaction (`CONCURRENTLY`), and on a large table it should be provisioned out of band first.
 
 The published-listing mirror includes `is_test_listing` (default `false`) to

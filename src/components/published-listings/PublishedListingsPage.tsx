@@ -58,6 +58,31 @@ function HealthIndicators({ flags }: { flags: PublishedListing['healthFlags'] })
   );
 }
 
+/** The listing's own eBay site, not the store's: one store sells on several. */
+const SITE_TABS = [
+  { value: '', label: 'All marketplaces' },
+  { value: 'us', label: 'US' },
+  { value: 'other', label: 'Other marketplaces' },
+] as const;
+
+const OTHER_SITES = [
+  { value: 'GB', label: 'United Kingdom' },
+  { value: 'AU', label: 'Australia' },
+  { value: 'DE', label: 'Germany' },
+  { value: 'IT', label: 'Italy' },
+  { value: 'FR', label: 'France' },
+  { value: 'ES', label: 'Spain' },
+  { value: 'CA', label: 'Canada' },
+];
+
+function formatPrice(price: string, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(price));
+  } catch {
+    return `${Number(price).toFixed(2)} ${currency}`;
+  }
+}
+
 export default function PublishedListingsPage() {
   const { has } = usePermissions();
   const canSync = has('published_listings.sync');
@@ -72,6 +97,7 @@ export default function PublishedListingsPage() {
     account: '',
     store: '',
     status: '',
+    site: '',
     sort: 'updated',
   }, 'published-listings-filters');
   const page = urlState.page;
@@ -79,6 +105,7 @@ export default function PublishedListingsPage() {
   const ebayAccountId = urlState.account;
   const storeId = urlState.store;
   const statusFilter = urlState.status;
+  const site = urlState.site;
   const sortBy = urlState.sort;
   const setPage = (v: number | ((prev: number) => number)) =>
     setUrlState(typeof v === 'function' ? (prev) => ({ page: v(prev.page) }) : { page: v });
@@ -86,6 +113,7 @@ export default function PublishedListingsPage() {
   const setEbayAccountId = (v: string) => setUrlState({ account: v, page: 1 });
   const setStoreId = (v: string) => setUrlState({ store: v, page: 1 });
   const setStatusFilter = (v: string) => setUrlState({ status: v, page: 1 });
+  const setSite = (v: string) => setUrlState({ site: v, page: 1 });
   const setSortBy = (v: string) => setUrlState({ sort: v });
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -134,10 +162,11 @@ export default function PublishedListingsPage() {
       // the default Blackline + Salvage scope.
       storeSlug: storeId ? undefined : 'all',
       status: statusFilter || undefined,
+      site: site || undefined,
       sortBy,
       sortDir: 'desc' as const,
     }),
-    [organizationId, page, debouncedSearch, ebayAccountId, storeId, statusFilter, sortBy],
+    [organizationId, page, debouncedSearch, ebayAccountId, storeId, statusFilter, site, sortBy],
   );
 
   // Wait for the workspace lookup so the first request already carries its organisation.
@@ -189,6 +218,7 @@ export default function PublishedListingsPage() {
         storeId: storeId || undefined,
         storeSlug: storeId ? undefined : 'all',
         status: statusFilter || undefined,
+        site: site || undefined,
         sortBy,
         sortDir: 'desc',
       });
@@ -281,10 +311,12 @@ export default function PublishedListingsPage() {
       )}
 
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
           {[
             { label: 'Total', value: summary.total },
             { label: 'Active', value: summary.active },
+            { label: 'Active on US', value: summary.activeUs ?? 0 },
+            { label: 'Active on other marketplaces', value: summary.activeOther ?? 0 },
             { label: 'Ended', value: summary.ended },
             { label: 'Out of stock', value: summary.outOfStock },
             { label: 'With warnings', value: summary.withWarnings },
@@ -301,6 +333,39 @@ export default function PublishedListingsPage() {
 
       <Card>
         <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center gap-2 pb-3" role="group" aria-label="Marketplace">
+            {SITE_TABS.map((tab) => {
+              const on = tab.value === 'other' ? site !== '' && site !== 'us' : site === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setSite(tab.value)}
+                  className={`px-3 py-1.5 rounded-lg text-sm border ${
+                    on
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+            {site !== '' && site !== 'us' && (
+              <select
+                aria-label="Which other marketplace"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                value={site}
+                onChange={(e) => setSite(e.target.value)}
+              >
+                <option value="other">All other marketplaces</option>
+                {OTHER_SITES.map((s) => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="flex flex-col lg:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
@@ -443,13 +508,13 @@ export default function PublishedListingsPage() {
                       <td className="p-3 whitespace-nowrap">
                         {item.price != null ? (
                           <span className="text-emerald-600 dark:text-emerald-400">
-                            ${Number(item.price).toFixed(2)}
+                            {formatPrice(item.price, item.currency)}
                           </span>
                         ) : '—'}
                       </td>
                       <td className="p-3">{item.quantityAvailable}</td>
                       <td className="p-3"><StatusBadge status={item.listingStatus} /></td>
-                      <td className="p-3 text-xs">{item.marketplaceId?.replace('EBAY_', '') ?? '—'}</td>
+                      <td className="p-3 text-xs">{item.listingSite ?? '—'}</td>
                       <td className="p-3">
                         {item.listingUrl && (
                           <a href={item.listingUrl} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-emerald-500">

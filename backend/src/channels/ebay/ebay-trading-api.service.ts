@@ -30,6 +30,8 @@ export interface TradingSellerListItem {
   startTime: string | null;
   endTime: string | null;
   listingUrl: string | null;
+  /** The eBay site the listing is on, as eBay names it (eBayMotors, UK, …). */
+  site: string | null;
 }
 
 export interface TradingFixedPriceItemInput {
@@ -361,10 +363,10 @@ function parseItems(xml: string): TradingSellerListItem[] {
   const blocks = xml.match(/<Item>[\s\S]*?<\/Item>/gi) ?? [];
   for (const block of blocks) {
     const itemId = tagValue(block, 'ItemID');
-    const title = tagValue(block, 'Title');
+    const title = decodeXmlEntities(tagValue(block, 'Title'));
     if (!itemId || !title) continue;
 
-    const sku = tagValue(block, 'SKU');
+    const sku = decodeXmlEntities(tagValue(block, 'SKU'));
     const qty = Number(tagValue(block, 'Quantity') ?? '0');
     const sold = Number(tagValue(block, 'QuantitySold') ?? '0');
     const priceStr =
@@ -408,6 +410,7 @@ function parseItems(xml: string): TradingSellerListItem[] {
       startTime,
       endTime,
       listingUrl: viewItemUrl,
+      site: tagValue(block, 'Site'),
     });
   }
   return detachStrings(items);
