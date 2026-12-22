@@ -2247,3 +2247,10 @@ only the backend with the same three Compose files. This returns to the original
 Primemotive image while keeping the additive export permission migration
 applied. Re-applying the current override requires
 `PRIMEMOTIVE_SALES_WEBHOOK_SECRET` to remain in production `.env`.
+
+## 2026-12-22 17:28 UTC: AU/UK/DE versions and listing text on Claude Haiku 5.5 (PR #185)
+
+- Live backend and frontend: `haiku-69e2d118-20261222`, built as overlays on `listsite-6d6b83ca-20261222` (41 backend files; frontend = live source plus two files). No migration.
+- `mcp/mcp-store-list-tools.js` on the server had a warning text that main does not; the change was merged into the live file, so that text is kept.
+- `ANTHROPIC_API_KEY` in the server `.env` was replaced. Previous file: `.env.bak-anthropic-20261222`.
+- Rollback: `/home/ubuntu/realtrackapp-haiku-69e2d118-20261222/rollback.sh backend|frontend`. To return to the old key, restore the `.env` backup line before the backend rollback.
