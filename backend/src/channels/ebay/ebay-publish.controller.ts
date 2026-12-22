@@ -9,7 +9,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiParam } from '@nestjs/swagger';
-import {
+import { IsBoolean,
   IsString,
   IsArray,
   IsNumber,
@@ -28,6 +28,10 @@ import {
 /* --- DTOs --- */
 
 class PublishDto {
+  @IsOptional()
+  @IsBoolean()
+  allowWithoutFitment?: boolean;
+
   @IsString()
   listingId!: string;
 
@@ -134,6 +138,10 @@ class BulkPublishDto {
 }
 
 class PublishByListingIdsDto {
+  @IsOptional()
+  @IsBoolean()
+  allowWithoutFitment?: boolean;
+
   @IsArray()
   @IsString({ each: true })
   listingIds!: string[];

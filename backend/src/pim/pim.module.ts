@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { PimController } from './pim.controller.js';
 import { PimService } from './pim.service.js';
+import { FitmentModule } from '../fitment/fitment.module.js';
 
 /**
  * Product Information Management: the product master loaded from a PIM
@@ -13,7 +14,7 @@ import { PimService } from './pim.service.js';
  * `pim-daily-sync`) and by every manual analysis run.
  */
 @Module({
-  imports: [AuthModule, SchedulerModule],
+  imports: [AuthModule, SchedulerModule, FitmentModule],
   controllers: [PimController],
   providers: [PimService],
   exports: [PimService],

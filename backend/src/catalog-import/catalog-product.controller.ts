@@ -13,6 +13,7 @@ import * as express from 'express';
 import { CatalogProductService } from './catalog-product.service.js';
 import type { UpdateProductDto } from './catalog-product.service.js';
 import { TemplateGeneratorService } from './template-generator.service.js';
+import { ExportFitmentService } from './export-fitment.service.js';
 import { parseCatalogProductListQuery } from './utils/catalog-product-list-query.js';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import { CategoryLookupService } from './services/category-lookup.service.js';
@@ -35,6 +36,7 @@ export class CatalogProductController {
     private readonly listingsService: ListingsService,
     private readonly ebayMedia: EbayMediaApiService,
     private readonly storesService: StoresService,
+    private readonly exportFitment: ExportFitmentService,
   ) {}
 
   @Get()
@@ -218,10 +220,18 @@ export class CatalogProductController {
     }
 
     const formats = body.formats || ['us', 'au', 'de'];
-    const zip = await this.templateService.generateTemplatesZip(
+    const fitment = await this.exportFitment.forProducts(
       hosted.products,
       formats,
     );
+    const zip = await this.templateService.generateTemplatesZip(
+      hosted.products,
+      formats,
+      fitment,
+    );
+    const withoutFitment = hosted.products.filter((product) =>
+      formats.some((format) => !fitment(product, format)?.payload),
+    ).length;
 
     const dateStr = new Date().toISOString().slice(0, 10);
     res.set({
@@ -229,6 +239,7 @@ export class CatalogProductController {
       'Content-Disposition': `attachment; filename="listings-${dateStr}.zip"`,
       'X-Excluded-Skus': hosted.excludedSkus.join(',').slice(0, 2000),
       'X-Failed-Photo-Count': String(hosted.failedPhotoCount),
+      'X-No-Fitment-Count': String(withoutFitment),
     });
     res.send(zip);
   }

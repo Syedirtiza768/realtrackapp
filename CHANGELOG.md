@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 — One fitment rule for every eBay export and publish (not deployed)
+
+- **Rule** (`backend/src/fitment/listing-fitment.ts`): rejected, needs-review and batch-template held rows never go out; never-validated rows are checked against eBay's vehicle list first (a vehicle failing only on Trim/Engine is sent as Make/Model/Year); 3,000 rows at most.
+- **Publish:** a new auto-part listing in a category that takes compatibility is **held** when it has none. Override: the Publish dialog checkbox, or `allowWithoutFitment` on the publish APIs. Updates to live listings are not held; they carry a warning. Trading `AddItem` no longer drops rejected rows silently unless the override is set.
+- **Catalogue export:** uses the same rule (it wrote raw `fitmentData` before, with Submodel and US rows for AU/DE). AU rows carry Variant, DE has no rows. The zip gets `fitment-report.csv`.
+- **PIM export:** leaves out unreviewed catalogue rows and vehicles eBay's list does not have.
+- Not done: German (and GB) vehicle lists; those listings still go without compatibility, with a warning.
+
 ## 2026-12-22 — US listings apart from the other marketplaces (not deployed)
 
 - **New:** Published Listings has US / Other marketplaces tabs, a country picker, and active counts for each. API: `site=us|other|GB|AU|DE|FR|IT|ES|CA` on `GET /api/published-listings`; `activeUs` and `activeOther` in the summary; an "eBay Site" column in the CSV.

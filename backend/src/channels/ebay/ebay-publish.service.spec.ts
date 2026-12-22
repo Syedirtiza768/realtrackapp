@@ -279,7 +279,13 @@ describe('EbayPublishService', () => {
         resolveMarketplaceForAccount: jest.fn().mockReturnValue('EBAY_US'),
       } as any,
       marketplaceConfig as any,
-      {} as any, // mvlService
+      {
+        // eBay's vehicle list knows every vehicle asked about here.
+        validateFitmentData: jest.fn(async (rows: Record<string, unknown>[]) => ({
+          accepted: rows.map((row) => ({ ...row, MvlStatus: 'valid' })),
+          apiUnavailable: false,
+        })),
+      } as any, // mvlService
       storeRepo as any,
       connectedAccountRepo as any,
       mpRepo as any,
@@ -294,6 +300,12 @@ describe('EbayPublishService', () => {
   });
 
   describe('publish', () => {
+    // These cover the Inventory API path; new listings otherwise use Trading.
+    beforeEach(() => {
+      (svc as any).shouldUseTradingApi = () => false;
+      (inventoryApi as any).getLocation = jest.fn().mockResolvedValue(null);
+    });
+
     it('treats an accepted Trading API revise response as success without a GetItem readback', async () => {
       const reviseFixedPriceItem = jest.fn().mockResolvedValue(undefined);
       (svc as any).tradingApi = { reviseFixedPriceItem };
@@ -785,8 +797,28 @@ describe('EbayPublishService', () => {
       );
 
       expect(results[0].success).toBe(false);
-      expect(results[0].error).toContain('no validated structured fitment');
+      expect(results[0].error).toContain('takes vehicle compatibility');
       expect(inventoryApi.publishOffer).not.toHaveBeenCalled();
+    });
+
+    it('publishes without compatibility when the seller chooses to', async () => {
+      storeRepo.findOneBy = jest.fn().mockResolvedValue({
+        id: 'store-1',
+        storeName: 'My Store',
+        config: { marketplace: 'EBAY_US', locationKey: 'default-loc' },
+      });
+      connectedAccountRepo.findOne = jest.fn().mockResolvedValue(null);
+      listingRepo.findOne = jest.fn().mockResolvedValue({ cBrand: 'TRW' });
+      catalogRepo.findOne = jest.fn().mockResolvedValue(null);
+      taxonomyApi.getCompatibilityProperties.mockResolvedValue([
+        { propertyName: 'Make', localizedPropertyName: 'Make' },
+      ]);
+
+      const results = await svc.publish(
+        validRequest({ compatibility: undefined, allowWithoutFitment: true }),
+      );
+
+      expect(results[0].error ?? '').not.toContain('takes vehicle compatibility');
     });
 
     it('does not publish when eBay compatibility readback is missing rows', async () => {

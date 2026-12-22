@@ -75,6 +75,14 @@ export default function ExportTemplatesModal({
       a.click();
       URL.revokeObjectURL(url);
       onComplete?.();
+      const withoutFitment = Number(res.headers.get('X-No-Fitment-Count') ?? 0);
+      if (withoutFitment > 0) {
+        // Keep the dialog open so this is seen.
+        setError(
+          `Downloaded. ${withoutFitment} listing(s) have no vehicle compatibility in at least one file; fitment-report.csv in the zip says why.`,
+        );
+        return;
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed');

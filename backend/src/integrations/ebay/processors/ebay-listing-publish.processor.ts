@@ -274,7 +274,12 @@ export class EbayListingPublishProcessor extends WorkerHost {
       if (await this.skipIfSellingLimitReached(target.id, listingJob.id, ebayAccountId)) {
         return;
       }
-      const results = await this.ebayPublish.publish(built.publishRequest);
+      const results = await this.ebayPublish.publish({
+        ...built.publishRequest,
+        ...(target.resultPayload?.allowWithoutFitment === true
+          ? { allowWithoutFitment: true }
+          : {}),
+      });
       const r = results[0];
       if (r?.success) {
         await this.targetRepo.update(target.id, {
@@ -283,7 +288,11 @@ export class EbayListingPublishProcessor extends WorkerHost {
             ...(target.resultPayload ?? {}),
             offerId: r.offerId,
             listingId: r.listingId,
-            warnings: [...v.warnings, ...built.warnings],
+            warnings: [
+              ...v.warnings,
+              ...built.warnings,
+              ...(r.warnings ?? []),
+            ],
           },
         });
 

@@ -71,6 +71,7 @@ export interface PublishJob {
   /** Shipping / return / payment profile names chosen in the dialog;
    *  empty names keep each listing's stored policies. */
   profiles: ProfileSelection;
+  allowWithoutFitment?: boolean;
 }
 
 interface Props {
@@ -168,6 +169,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
             requestedFulfillmentPolicyName: job.profiles.shippingProfileName || undefined,
             requestedReturnPolicyName: job.profiles.returnProfileName || undefined,
             requestedPaymentPolicyName: job.profiles.paymentProfileName || undefined,
+            allowWithoutFitment: job.allowWithoutFitment || undefined,
           });
           submissions.push({
             orgId,

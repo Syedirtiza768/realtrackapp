@@ -3,8 +3,25 @@ import * as XLSX from 'xlsx';
 import * as archiver from 'archiver';
 import { CatalogProduct } from './entities/catalog-product.entity.js';
 import { MARKETPLACE_PRICE_MULTIPLIERS } from '../listings/utils/marketplace-price.js';
+import {
+  FITMENT_GAP_TEXT,
+  MAX_COMPATIBILITY_ROWS,
+  type ListingFitment,
+} from '../fitment/listing-fitment.js';
 
-type TemplateFormat = 'us' | 'au' | 'de';
+export type TemplateFormat = 'us' | 'au' | 'de';
+
+/** The fitment a product's listing carries in one marketplace's file. */
+export type ExportFitment = (
+  product: CatalogProduct,
+  format: TemplateFormat,
+) => ListingFitment | undefined;
+
+/** Seller Hub counts the listing row too, so one less than eBay's 3,000. */
+const MAX_FILE_COMPATIBILITY_ROWS = MAX_COMPATIBILITY_ROWS - 1;
+
+/** Name order in "Relationship details". */
+const PROPERTY_ORDER = ['Year', 'Make', 'Model', 'Variant', 'Trim', 'Engine'];
 
 // Default values matching the pipeline script CONFIG
 const DEFAULTS = {
@@ -43,12 +60,13 @@ export class TemplateGeneratorService {
   async generateTemplatesZip(
     products: CatalogProduct[],
     formats: TemplateFormat[],
+    fitment: ExportFitment,
   ): Promise<Buffer> {
     const dateStr = new Date().toISOString().slice(0, 10);
     const buffers: { name: string; data: Buffer }[] = [];
 
     for (const fmt of formats) {
-      const wb = this.generateWorkbook(products, fmt);
+      const wb = this.generateWorkbook(products, fmt, fitment);
       const xlsxBuf = XLSX.write(wb, {
         type: 'buffer',
         bookType: 'xlsx',
@@ -65,6 +83,11 @@ export class TemplateGeneratorService {
       });
     }
 
+    const report = this.fitmentReport(products, formats, fitment);
+    if (report) {
+      buffers.push({ name: 'fitment-report.csv', data: Buffer.from(report) });
+    }
+
     return this.zipBuffers(buffers);
   }
 
@@ -74,28 +97,33 @@ export class TemplateGeneratorService {
   generateSingleTemplate(
     products: CatalogProduct[],
     format: TemplateFormat,
+    fitment: ExportFitment,
   ): Buffer {
-    const wb = this.generateWorkbook(products, format);
+    const wb = this.generateWorkbook(products, format, fitment);
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   }
 
   private generateWorkbook(
     products: CatalogProduct[],
     format: TemplateFormat,
+    fitment: ExportFitment,
   ): XLSX.WorkBook {
     switch (format) {
       case 'us':
-        return this.buildUSWorkbook(products);
+        return this.buildUSWorkbook(products, fitment);
       case 'au':
-        return this.buildAUWorkbook(products);
+        return this.buildAUWorkbook(products, fitment);
       case 'de':
-        return this.buildDEWorkbook(products);
+        return this.buildDEWorkbook(products, fitment);
     }
   }
 
   // ────────── US Motors Template ──────────
 
-  private buildUSWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
+  private buildUSWorkbook(
+    products: CatalogProduct[],
+    fitment: ExportFitment,
+  ): XLSX.WorkBook {
     const headers = [
       '*Action(SiteID=eBayMotors|Country=AE|Currency=USD|Version=1193)',
       'Custom label (SKU)',
@@ -186,7 +214,7 @@ export class TemplateGeneratorService {
       rows.push(this.buildUSRow(headers, p));
       for (const fitRow of this.buildCompatibilityRows(
         headers,
-        p.fitmentData,
+        fitment(p, 'us'),
       )) {
         rows.push(fitRow);
       }
@@ -250,7 +278,10 @@ export class TemplateGeneratorService {
 
   // ────────── AU Template ──────────
 
-  private buildAUWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
+  private buildAUWorkbook(
+    products: CatalogProduct[],
+    fitment: ExportFitment,
+  ): XLSX.WorkBook {
     const headers = [
       '*Action(SiteID=Australia|Country=AE|Currency=AUD|Version=1193)',
       'Custom label (SKU)',
@@ -335,7 +366,7 @@ export class TemplateGeneratorService {
       rows.push(this.buildAURow(headers, p));
       for (const fitRow of this.buildCompatibilityRows(
         headers,
-        p.fitmentData,
+        fitment(p, 'au'),
       )) {
         rows.push(fitRow);
       }
@@ -404,7 +435,10 @@ export class TemplateGeneratorService {
 
   // ────────── DE Template ──────────
 
-  private buildDEWorkbook(products: CatalogProduct[]): XLSX.WorkBook {
+  private buildDEWorkbook(
+    products: CatalogProduct[],
+    fitment: ExportFitment,
+  ): XLSX.WorkBook {
     const headers = [
       '*Action(SiteID=Germany|Country=AE|Currency=EUR|Version=1193)',
       'Custom label (SKU)',
@@ -486,7 +520,7 @@ export class TemplateGeneratorService {
       rows.push(this.buildDERow(headers, p));
       for (const fitRow of this.buildCompatibilityRows(
         headers,
-        p.fitmentData,
+        fitment(p, 'de'),
       )) {
         rows.push(fitRow);
       }
@@ -568,10 +602,8 @@ export class TemplateGeneratorService {
 
   private buildCompatibilityRows(
     headers: string[],
-    fitmentData: Record<string, unknown>[] | null | undefined,
+    fitment: ListingFitment | undefined,
   ): (string | number | null)[][] {
-    if (!fitmentData?.length) return [];
-
     const relIdx = headers.findIndex((h) => /^Relationship$/i.test(h));
     const relDetailIdx = headers.findIndex((h) =>
       /^Relationship\s*details$/i.test(h),
@@ -579,21 +611,47 @@ export class TemplateGeneratorService {
     const rIdx = relIdx >= 0 ? relIdx : 5;
     const rdIdx = relDetailIdx >= 0 ? relDetailIdx : 6;
 
-    return fitmentData
-      .filter((f: Record<string, unknown>) => f.year && f.make && f.model)
-      .map((f: Record<string, unknown>) => {
+    return (fitment?.payload?.compatibleProducts ?? [])
+      .slice(0, MAX_FILE_COMPATIBILITY_ROWS)
+      .map((compatible) => {
         const row = new Array(headers.length).fill(null);
         row[rIdx] = 'Compatibility';
-        const parts: string[] = [];
-        if (f.year) parts.push(`Year=${f.year}`);
-        if (f.make) parts.push(`Make=${f.make}`);
-        if (f.model) parts.push(`Model=${f.model}`);
-        if (f.submodel) parts.push(`Submodel=${f.submodel}`);
-        if (f.trim) parts.push(`Trim=${f.trim}`);
-        if (f.engine) parts.push(`Engine=${f.engine}`);
-        row[rdIdx] = parts.join('|');
+        row[rdIdx] = [...compatible.compatibilityProperties]
+          .sort(
+            (a, b) =>
+              PROPERTY_ORDER.indexOf(a.name) - PROPERTY_ORDER.indexOf(b.name),
+          )
+          .map((p) => `${p.name}=${p.value.replace(/[|=\r\n]+/g, ' ').trim()}`)
+          .join('|');
         return row;
       });
+  }
+
+  /** Listings that went into a file without compatibility, and why. */
+  private fitmentReport(
+    products: CatalogProduct[],
+    formats: TemplateFormat[],
+    fitment: ExportFitment,
+  ): string | null {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines: string[] = [];
+    for (const format of formats) {
+      for (const product of products) {
+        const found = fitment(product, format);
+        if (found?.payload?.compatibleProducts.length) continue;
+        const reason = FITMENT_GAP_TEXT[found?.gap ?? 'no_fitment'];
+        lines.push(
+          [format.toUpperCase(), product.sku ?? '', product.title ?? '', reason]
+            .map(cell)
+            .join(','),
+        );
+      }
+    }
+    return lines.length
+      ? ['Marketplace,SKU,Title,Why it has no compatibility', ...lines].join(
+          '\r\n',
+        )
+      : null;
   }
 
   private async zipBuffers(

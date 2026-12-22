@@ -1252,3 +1252,9 @@ to it going forward — don't let it go stale.)*
 
 - The Seller Hub Motors template's `Action` header sets the item country, not the Location column. `Country=US` listed Dubai items as "Dubai, United States". The US template now uses `Country=AE` and writes the city only (`Dubai`) in Location. Alternatives rejected: putting `AE` into the Location column (eBay reads it as the city).
 - Owner decision 2026-12-21: all items are located in AE, Dubai, so the AU and DE templates use Country=AE too (the site stays Australia or Germany) and write the city only. The 2026-12-18 location fix had already revised the Omni-created listings to Country=AE on every site.
+
+## 2026-12-22 — Missing fitment holds new listings; exports report it
+
+- New listings in categories that take compatibility are held without it, unless the seller chooses otherwise. Live listings are not held, so price and quantity changes still go through. Export files are never held; they list the gaps in a report.
+- A failed category lookup does not hold anything, so an eBay outage cannot stop publishing.
+

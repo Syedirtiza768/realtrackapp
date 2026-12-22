@@ -16,7 +16,7 @@ function product(location: string | null): CatalogProduct {
 }
 
 function read(format: 'us' | 'au' | 'de', location: string | null) {
-  const buf = new TemplateGeneratorService().generateSingleTemplate([product(location)], format);
+  const buf = new TemplateGeneratorService().generateSingleTemplate([product(location)], format, () => undefined);
   const rows = XLSX.read(buf, { type: 'buffer' }).Sheets[
     XLSX.read(buf, { type: 'buffer' }).SheetNames[0]
   ];
@@ -52,5 +52,43 @@ describe('template item location', () => {
 
   it('defaults to Dubai when the product has no location', () => {
     expect(readUs(null).location).toBe('Dubai');
+  });
+});
+
+describe('template compatibility rows', () => {
+  const rows = (format: 'us' | 'de') => {
+    const buf = new TemplateGeneratorService().generateSingleTemplate(
+      [product('Dubai')],
+      format,
+      (_p, f) =>
+        f === 'us'
+          ? {
+              payload: {
+                compatibleProducts: [
+                  {
+                    compatibilityProperties: [
+                      { name: 'Make', value: 'BMW' },
+                      { name: 'Model', value: 'X5' },
+                      { name: 'Year', value: '2014' },
+                    ],
+                  },
+                ],
+              },
+            }
+          : { gap: 'marketplace_unsupported' },
+    );
+    const book = XLSX.read(buf, { type: 'buffer' });
+    return XLSX.utils
+      .sheet_to_json<string[]>(book.Sheets[book.SheetNames[0]], { header: 1, defval: '' })
+      .filter((r) => r.includes('Compatibility'))
+      .map((r) => r.filter(Boolean));
+  };
+
+  it('writes one Compatibility row per vehicle year', () => {
+    expect(rows('us')).toEqual([['Compatibility', 'Year=2014|Make=BMW|Model=X5']]);
+  });
+
+  it('writes none for a site without fitment support', () => {
+    expect(rows('de')).toEqual([]);
   });
 });
