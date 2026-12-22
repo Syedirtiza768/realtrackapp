@@ -151,6 +151,11 @@ services:
       # which must be shared with the service account's email as Viewer.
       GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY:-}
       GOOGLE_DRIVE_SYNC_FOLDER_ID: ${GOOGLE_DRIVE_SYNC_FOLDER_ID:-}
+      # Sends pipeline / Studio auto parts to Salvage OS every ten minutes. Off
+      # until the key is set. Only products changed on or after SYNC_SINCE.
+      SALVAGEOS_IRTZA_API_KEY: ${SALVAGEOS_IRTZA_API_KEY:-}
+      SALVAGEOS_IRTZA_URL: ${SALVAGEOS_IRTZA_URL:-}
+      SALVAGEOS_SYNC_SINCE: ${SALVAGEOS_SYNC_SINCE:-}
       # Key of the PC that enriches photo folders (tools/photo-listings-worker);
       # at least 32 characters. Its routes are closed while this is empty.
       PHOTO_LISTINGS_WORKER_TOKEN: ${PHOTO_LISTINGS_WORKER_TOKEN:-}

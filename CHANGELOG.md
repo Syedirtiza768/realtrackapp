@@ -1,5 +1,11 @@
 # Changelog
 
+## SalvageOS product sync (2026-12-23)
+
+- Auto parts that go through the pipeline / Studio are sent to Salvage OS every
+  ten minutes (off until `SALVAGEOS_IRTZA_API_KEY` is set). New table
+  `salvageos_sync`. See docs/architecture/SALVAGEOS_PRODUCT_SYNC.md.
+
 ## 2026-12-22 — PartsBazar360 orders end the eBay listings; PIM products link to warehouse items (not deployed)
 
 - **New:** `POST /api/partsbazar/orders`, `POST …/:orderId/cancel`, `GET …/:orderId`. Closed until `PARTSBAZAR360_ORDERS_API_KEY` is set. An order received there is saved, lowers the PIM quantity, and ends the part on every eBay store (or lowers it if units remain). See `docs/integrations/partsbazar360-orders.md`.
