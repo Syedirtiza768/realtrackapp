@@ -13,6 +13,7 @@
  *   - AI (OpenRouter) is used ONLY to polish the description text.
  */
 
+import { rowMake, rowModels, rowYears, stripVehicleText } from './lib/row-vehicle.mjs';
 import fs from 'fs';
 import path from 'path';
 import XLSX from 'xlsx';
@@ -162,36 +163,6 @@ function extractVehicleFromFilename(filename) {
   return { year, make, model, vin, rawName: cleaned };
 }
 
-// Extract model + year from free text (filename or a row description) given a
-// known make. Works for ANY make — not just the ones in MAKE_ALIASES — because
-// the make is supplied (from the sheet's "Vehicle Make" column) rather than
-// detected from a hardcoded list. Descriptions reliably start "YEAR MAKE MODEL
-// <part>", so anchoring on the make yields the model.
-const MODEL_STOP_WORDS =
-  /^(front|rear|back|left|right|upper|lower|inner|outer|lh|rh|fr|rr|driver|passenger|used|oem|oe|genuine|with|w\/|for|assembly|complete)$/i;
-
-function extractModelYear(text, make) {
-  const s = String(text || '');
-  const yearMatch = s.match(/\b(19|20)\d{2}\b/);
-  const year = yearMatch ? parseInt(yearMatch[0]) : null;
-  let model = null;
-  if (make) {
-    const mk = make.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = s.match(new RegExp(mk + '\\s+([A-Za-z0-9][A-Za-z0-9\\- ]{0,24})', 'i'));
-    if (m) {
-      const toks = m[1].trim().split(/\s+/);
-      const modelToks = [];
-      for (const t of toks) {
-        if (MODEL_STOP_WORDS.test(t) || /^\d{5,}$/.test(t) || /^[A-HJ-NPR-Z0-9]{17}$/i.test(t)) break;
-        modelToks.push(t);
-        if (modelToks.length >= 2) break;
-      }
-      model = modelToks.join(' ').replace(/[,\.]+$/, '').trim() || null;
-    }
-  }
-  return { year, model };
-}
-
 /**
  * VIN pattern-based model lookup for common makes when NHTSA fails
  * (e.g. non-US-market VINs). Uses the VDS section (chars 4-8) to
@@ -278,7 +249,7 @@ const CATALOG_NOISE_STRIP = [
   /\([^)]*\)/g,
 ];
 
-function cleanPartName(desc, make, model) {
+function cleanPartName(desc) {
   // Strip VIN, year, make, model, position words, and OEM/Used boilerplate so
   // the remaining text is just the part type (e.g. "Intercooler Support
   // Bracket"). Model + position + "OEM Used" are added by the title template
@@ -290,14 +261,6 @@ function cleanPartName(desc, make, model) {
     name = name.replace(pattern, ' ');
   }
   name = name.replace(/\b(19|20)\d{2}\b/g, ''); // year
-  if (make) {
-    const mk = make.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    name = name.replace(new RegExp('\\b' + mk + '\\b', 'gi'), '');
-  }
-  if (model) {
-    const md = String(model).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (md) name = name.replace(new RegExp('\\b' + md + '\\b', 'gi'), '');
-  }
   name = name.replace(POSITION_STRIP, ' ');
   name = name.replace(BOILERPLATE_STRIP, ' ');
   // Normalize whitespace before the trailing-digit check below — an earlier
@@ -543,6 +506,52 @@ async function queryMvl(vehicleMake, vehicleModel, donorYear) {
   }
 }
 
+// ── MVL lookups for one row: only what that row states ──
+let _rowPool = null;
+const _modelsByMake = new Map();
+const _rowsByModel = new Map();
+async function rowPool() {
+  if (_rowPool) return _rowPool;
+  const { default: pg } = await import('pg');
+  _rowPool = new pg.Pool({
+    host: process.env.DB_HOST || 'postgres',
+    port: parseInt(process.env.DB_PORT || '5432'),
+    user: process.env.DB_USER || 'postgres',
+    password: process.env.DB_PASSWORD || 'postgres',
+    database: process.env.DB_NAME || 'listingpro',
+  });
+  return _rowPool;
+}
+
+async function mvlModels(make) {
+  const key = make.toLowerCase();
+  if (!_modelsByMake.has(key)) {
+    const res = await (await rowPool()).query(
+      `SELECT DISTINCT model FROM ebay_mvl_entries WHERE marketplace = 'US' AND make ILIKE $1`,
+      [make],
+    );
+    _modelsByMake.set(key, res.rows.map((r) => r.model));
+  }
+  return _modelsByMake.get(key);
+}
+
+async function mvlRows(make, model, years) {
+  const key = `${make}|${model}`.toLowerCase();
+  if (!_rowsByModel.has(key)) {
+    const res = await (await rowPool()).query(
+      `SELECT DISTINCT make, year, trim, engine, submodel, display_name, epid FROM ebay_mvl_entries
+        WHERE marketplace = 'US' AND make ILIKE $1 AND model = $2 ORDER BY year`,
+      [make, model],
+    );
+    _rowsByModel.set(key, res.rows.map((r) => ({
+      year: r.year, make: r.make, model,
+      trim: r.trim || '', engine: r.engine || '', submodel: r.submodel || '',
+      display_name: r.display_name || '', epid: r.epid || '',
+    })));
+  }
+  return _rowsByModel.get(key).filter((r) => Number(r.year) >= years.from && Number(r.year) <= years.to);
+}
+
 // ── Build compatibility string for eBay File Exchange — limit to 20 entries per cell ──
 // AI description enhancement -- title year/make/model/OEM stay fully
 // deterministic; Position + Part Name are refined via Gemini Flash Lite
@@ -757,7 +766,7 @@ async function main() {
     const rawDesc = clean(row[iDesc]);
     const price = parseFloat(clean(row[iPrice])) || 0;
     const quantity = parseInt(clean(row[iQty])) || CONFIG.defaultQuantity;
-    const make = clean(row[iMake]) || vehicleInfo.make || '';
+    const make = rowMake(clean(row[iMake]), rawDesc) || vehicleInfo.make || '';
     const sku = cleanSku(row[iSku]) || '';
     const imageUrls = clean(row[iImages])
       .split(/[\n|]/)
@@ -766,23 +775,16 @@ async function main() {
 
     // Extract position from description
     const position = extractPosition(rawDesc);
-    // Clean part name from description
-    const partName = cleanPartName(rawDesc, make || vehicleInfo.make, vehicleInfo.model);
 
     parts.push({
       partNumber,
       rawDesc,
       price,
       quantity,
-      make: titleCase(make || vehicleInfo.make || ''),
-      rawMake: make || vehicleInfo.make || '',
+      make,
       sku,
       imageUrls,
       position,
-      partName,
-      year: vehicleInfo.year,
-      model: vehicleInfo.model,
-      vin: vehicleInfo.vin,
       weight: clean(row[iWeight]) || '',
       inputRow: i,
     });
@@ -791,32 +793,6 @@ async function main() {
   console.log(`Parsed ${parts.length} parts from input`);
   progress('enrichment', { processed: 0, total: parts.length });
 
-  // Determine the donor make. The sheet's "Vehicle Make" column is
-  // authoritative (present on every real inventory sheet); the filename is a
-  // fallback. This is what makes coverage work for ANY make, not just the ones
-  // in MAKE_ALIASES — MVL's queryMvl canonicalizes it via ILIKE.
-  const donorMake = parts[0]?.rawMake || vehicleInfo.make || '';
-
-  // If the filename didn't yield model/year, derive them from row descriptions
-  // using the donor make (descriptions are "YEAR MAKE MODEL <part>"). Scan
-  // several rows — the first data row is sometimes noise / missing a year.
-  if ((!vehicleInfo.model || !vehicleInfo.year) && parts.length > 0) {
-    for (const p of parts.slice(0, 25)) {
-      const ex = extractModelYear(p.rawDesc || '', donorMake);
-      if (!vehicleInfo.model && ex.model) {
-        vehicleInfo.model = ex.model;
-        console.log(`Extracted model from description: ${ex.model}`);
-      }
-      if (!vehicleInfo.year && ex.year) {
-        vehicleInfo.year = ex.year;
-        console.log(`Extracted year from description: ${ex.year}`);
-      }
-      if (vehicleInfo.model && vehicleInfo.year) break;
-    }
-  }
-
-  // 3b. VIN decode fallback — when model is still missing and we have a VIN,
-  // try NHTSA vPIC API (works for US-market VINs) then VIN pattern matching.
   if (!vehicleInfo.model && vehicleInfo.vin) {
     console.log(`Model still missing; attempting VIN decode for ${vehicleInfo.vin}...`);
     try {
@@ -863,33 +839,56 @@ async function main() {
     }
   }
 
-  if (!vehicleInfo.year) {
-    console.warn(
-      'No donor year resolved (filename/descriptions) — MVL fitment will be empty rather than dumping the full make/model history. Titles will omit a fabricated year range.',
-    );
-  }
-
-  // 4. MVL lookup for fitment
-  console.log('Querying MVL for vehicle fitment...');
-  let allFitments = [];
-  try {
-    allFitments = await queryMvl(
-      donorMake,
-      vehicleInfo.model || '',
-      vehicleInfo.year,
-    );
-    console.log(`MVL returned ${allFitments.length} fitment entries`);
-  } catch (err) {
-    console.log(`MVL query failed: ${err.message}`);
-  }
-
-  // Build year range from scoped MVL data only — never invent a multi-decade range.
+  // 4. Each row gets the vehicle it names itself. The file name speaks for a
+  // row only when it describes one donor car and the row names no model of its
+  // own for another make.
+  console.log('Resolving each row\'s vehicle...');
   const { yearRangeFromRows } = await import('./lib/mvl-donor-scope.mjs');
-  const yearRange = yearRangeFromRows(allFitments, vehicleInfo.year);
-  // Use MVL canonical model name when available
-  const mvlModel = allFitments.length > 0 ? allFitments[0].model : (vehicleInfo.model || '');
-  const mvlMake = allFitments.length > 0 ? allFitments[0].make : (vehicleInfo.make || '');
-  console.log(`MVL year range: ${yearRange || '(none)'}, make=${mvlMake}, model=${mvlModel}, fitment entries=${allFitments.length}`);
+  const donor =
+    vehicleInfo.make && vehicleInfo.model
+      ? { make: vehicleInfo.make, model: vehicleInfo.model, year: vehicleInfo.year }
+      : null;
+  let donorRows = null;
+  let fitmentTotal = 0;
+  for (const p of parts) {
+    let models = [];
+    let years = rowYears(p.rawDesc);
+    let fitments = [];
+    let mvlMake = p.make;
+    try {
+      if (p.make) models = rowModels(p.rawDesc, p.make, await mvlModels(p.make));
+      if (years) {
+        for (const model of models) fitments.push(...(await mvlRows(p.make, model, years)));
+      }
+      if (donor && (!p.make || p.make.toLowerCase() === donor.make.toLowerCase())) {
+        // Only a model the vehicle list knows: file names also carry dates and initials.
+        const [donorModel] = rowModels(donor.model, donor.make, await mvlModels(donor.make));
+        // A row that names no model, or the donor's own without years, is the donor car.
+        if (donorModel && (!models.length || (!years && models.length === 1 && models[0] === donorModel))) {
+          donorRows ??= await queryMvl(donor.make, donorModel, donor.year);
+          fitments = donorRows;
+          models = [donorModel];
+          p.make = donor.make;
+          if (!years && donor.year) years = { from: donor.year, to: donor.year };
+        }
+      }
+    } catch (err) {
+      console.log(`MVL query failed for ${p.partNumber}: ${err.message}`);
+    }
+    if (fitments.length) mvlMake = fitments[0].make;
+    p.make = mvlMake;
+    p.model = models.slice(0, 2).join(' ');
+    p.fitments = fitments;
+    p.fitmentYearRange = years
+      ? yearRangeFromRows(fitments, null) || (years.from === years.to ? String(years.from) : `${years.from}-${years.to}`)
+      : '';
+    p.partName = cleanPartName(stripVehicleText(p.rawDesc, p.make, models, p.partNumber));
+    fitmentTotal += fitments.length;
+  }
+  if (_rowPool) await _rowPool.end();
+  console.log(
+    `Vehicles: ${parts.filter((p) => p.model).length}/${parts.length} rows name a model, ${parts.filter((p) => p.fitments.length).length} have compatibility`,
+  );
 
   // 5a. Gemini Flash Lite batch: refine Position + Part Name only.
   // Year / Make / Model / OEM / "OEM Used" stay deterministic in buildTitle().
@@ -905,9 +904,9 @@ async function main() {
       id: String(idx),
       rawDesc: p.rawDesc,
       partNumber: p.partNumber,
-      make: titleCase(mvlMake || p.make),
-      model: mvlModel || p.model,
-      year: yearRange || p.year || '',
+      make: p.make,
+      model: p.model,
+      year: p.fitmentYearRange,
       fallbackPosition: p.position,
       fallbackPartName: p.partName,
     })),
@@ -926,16 +925,15 @@ async function main() {
     `Title slots: ${geminiSlotCount}/${parts.length} from Gemini, ${parts.length - geminiSlotCount} heuristic fallback`,
   );
 
-  // 5. Build deterministic titles using MVL data (year always comes from MVL's
-  // donor-year-scoped range, never guessed) + Gemini Position/Part Name when available
+  // 5. Build deterministic titles from each row's own vehicle (never another
+  // row's) + Gemini Position/Part Name when available
   for (const p of parts) {
     p.title = buildTitle(
-      { year: yearRange, make: titleCase(mvlMake || p.make), model: mvlModel || p.model },
+      { year: p.fitmentYearRange, make: p.make, model: p.model },
       p.partName,
       p.partNumber,
       p.position,
     );
-    p.fitmentYearRange = yearRange;
   }
 
   // 6. AI-enhanced descriptions ─ title/category/compatibility remain deterministic;
@@ -944,7 +942,7 @@ async function main() {
   let aiEnhancedCount = 0;
   let processedCount = 0;
   await mapWithConcurrency(parts, AI_CONCURRENCY, async (p) => {
-    const vehicle = { year: yearRange, make: titleCase(mvlMake || p.make), model: mvlModel || p.model };
+    const vehicle = { year: p.fitmentYearRange, make: p.make, model: p.model };
     const { text, aiUsed } = await enhanceDescription(p.rawDesc, p.partName, p.partNumber, vehicle);
     if (aiUsed) aiEnhancedCount++;
     p.descriptionHtml = buildDescriptionHtml(text);
@@ -1065,7 +1063,7 @@ async function main() {
 
     // Fully populate eBay Item Compatibility -- one row per MVL fitment entry
     // (no cap), immediately following the product row per File Exchange format.
-    for (const f of allFitments) {
+    for (const f of p.fitments) {
       const compatRow = new Array(templateHeaders.length).fill(null);
       compatRow[iRelationship] = 'Compatibility';
       compatRow[iRelationshipDetails] =
@@ -1076,7 +1074,7 @@ async function main() {
 
   if (writeBuffer) fs.writeSync(fd, writeBuffer);
   fs.closeSync(fd);
-  console.log(`Output: ${outFile} (${parts.length} listings, ${allFitments.length} fitment entries)`);
+  console.log(`Output: ${outFile} (${parts.length} listings, ${fitmentTotal} fitment entries)`);
 
   // 8. Generate enrichment report
   const report = {
@@ -1087,8 +1085,7 @@ async function main() {
     totalAiEnriched: aiEnhancedCount,
     totalFallbackEnrichment: parts.length - aiEnhancedCount,
     totalListingsGenerated: parts.length,
-    totalFitmentEntries: allFitments.length,
-    yearRange: yearRange,
+    totalFitmentEntries: fitmentTotal,
     enrichmentMode: 'fast-direct-ai-description',
     openai: { totalTokens: 0, defaultModel: AI_MODEL },
     categoryMapping: { categoryMode: 'default', apiMapped: 0, aiMapped: 0, fallbackMapped: parts.length },

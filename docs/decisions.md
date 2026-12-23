@@ -1262,3 +1262,9 @@ to it going forward — don't let it go stale.)*
 ## 2026-12-22: listing text on Claude Haiku 5.5
 
 Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model. The model and effort are pinned in `anthropic.service.ts`; callers opt in with `listingText: true` on `OpenAiService.chat`.
+
+## 2026-12-24 — A spreadsheet row's vehicle comes from that row only
+
+**Decision:** `ebay-enrichment-pipeline.mjs` never carries a make, model or year from one row to another. The file name supplies a vehicle only when it names one car (make and a model the vehicle list knows).
+
+**Why:** Inventory sheets mix makes. Taking the vehicle from the first rows of a file put one car on every part (539 catalogue rows corrected on 2026-12-23, 341 of them from spreadsheet imports). A title without a model or year is better than a wrong one. The `templated_batch_compatibility` hold stays as a second guard.
