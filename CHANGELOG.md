@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 — Spreadsheet import takes each row's vehicle from that row (not deployed)
+
+- **Fixed:** the pipeline treated a whole spreadsheet as parts from one car: the first row's make, and the first model and year found, went into every title, Brand and compatibility list. In the 10 and 12 December uploads this put Bentley and other wrong vehicles on Audi, BMW and Land Rover parts.
+- Each row now gets the make from its "Vehicle Make" cell (or its description when that names only another make), models from its description checked against the eBay vehicle list, and years only when the row states them. A row with no model or no years gets no compatibility list.
+- A file named `YEAR MAKE MODEL VIN` still applies its car to rows of that make that name no model of their own.
+- Code: `scripts/lib/row-vehicle.mjs`; test: `node --test scripts/lib/row-vehicle.test.mjs`.
+- Listings already imported are not changed by this.
+
 ## 2026-12-22 — AU, UK and German versions written from the product (not deployed)
 
 - Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model.
