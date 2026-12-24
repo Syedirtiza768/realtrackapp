@@ -8,6 +8,8 @@ import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.m
 import { OrdersModule } from '../orders/orders.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { StoreBuyersService } from './store-buyers.service.js';
+import { StoreHealthService } from './store-health.service.js';
 import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
@@ -21,6 +23,7 @@ import { StoreListSpecificsService } from './store-list-specifics.service.js';
 import { StoreListsController } from './store-lists.controller.js';
 import { StoreListsService } from './store-lists.service.js';
 import { StoreLiveEbayService } from './store-live-ebay.service.js';
+import { StoreMarketingService } from './store-marketing.service.js';
 import { StoreLiveProcessor } from './store-live.processor.js';
 import { STORE_LIVE_QUEUE, StoreLiveService } from './store-live.service.js';
 import { StoreOrderActionsService } from './store-order-actions.service.js';
@@ -30,6 +33,8 @@ import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
 import { StoreReturnsService } from './store-returns.service.js';
 import { StoreTableEditsController } from './store-table-edits.controller.js';
 import { StoreTableEditsService } from './store-table-edits.service.js';
+import { StoreWorkspaceAccess } from './store-vertical.scope.js';
+import { StoreWorkspaceController } from './store-workspace.controller.js';
 
 @Module({
   imports: [
@@ -50,6 +55,7 @@ import { StoreTableEditsService } from './store-table-edits.service.js';
     StoreListsController,
     StoreOrdersController,
     StoreTableEditsController,
+    StoreWorkspaceController,
   ],
   providers: [
     StoreListsService,
@@ -68,7 +74,20 @@ import { StoreTableEditsService } from './store-table-edits.service.js';
     StoreOrdersService,
     StoreReturnsService,
     StoreTableEditsService,
+    StoreWorkspaceAccess,
+    StoreBuyersService,
+    StoreMarketingService,
+    StoreHealthService,
   ],
-  exports: [StoreListsService],
+  exports: [
+    StoreListsService,
+    StoreWorkspaceAccess,
+    StoreBuyersService,
+    StoreMarketingService,
+    StoreHealthService,
+    StoreLiveService,
+    StoreOrdersService,
+    StoreReturnsService,
+  ],
 })
 export class StoreListsModule {}

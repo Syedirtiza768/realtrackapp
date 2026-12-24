@@ -664,12 +664,44 @@ export class StoreLiveService {
       fields.imageUrls = await this.media.hostImages(storeId, saved);
     }
 
+    if (fields.price != null)
+      await this.assertFashionFloor(storeId, live, fields.price);
     const after = await this.ebay.change(target, live, fields);
     if (action === 'restore_photos' || (action === 'edit' && fields.imageUrls))
       await this.photos.forgetOriginals(storeId, key);
     await this.saveLive(target, after);
     if (fields.price != null) await this.keepStorePrice(target, fields.price);
     return `Changed on eBay.${note}`.trim();
+  }
+
+  /**
+   * Fashion stores: a live price is never lowered under the item's MergeKart
+   * price (owner rule, 2026-12-16; the price kept with the catalogue product,
+   * 0 = no floor). A listing already under its floor may still be raised
+   * towards it. The floor is in US dollars, so listings in another currency
+   * are not compared.
+   */
+  private async assertFashionFloor(
+    storeId: string,
+    live: TradingItemDetails,
+    price: number,
+  ): Promise<void> {
+    if (!live.sku || (live.currency ?? 'USD') !== 'USD') return;
+    const now = live.startPrice ?? live.price;
+    if (now != null && price >= now) return;
+    const [row] = await this.db.query<Array<{ floor: string | null }>>(
+      `SELECT max(NULLIF(regexp_replace(p.vertical_attributes->'_sellerpundit'->>'Price', '[^0-9.]', '', 'g'), '')::numeric) AS floor
+         FROM stores s
+         JOIN catalog_products p ON p.sku = $2 AND p.vertical = 'fashion'
+        WHERE s.id = $1
+          AND COALESCE(s.vertical_config->>'ownerVertical', s.vertical_config->>'defaultVertical') = 'fashion'`,
+      [storeId, live.sku],
+    );
+    const floor = Number(row?.floor ?? 0);
+    if (floor > 0 && price < floor)
+      throw new Error(
+        `${price.toFixed(2)} is under this item's MergeKart price of ${floor.toFixed(2)}, the lowest a fashion listing may be sold for.`,
+      );
   }
 
   private safePrice(

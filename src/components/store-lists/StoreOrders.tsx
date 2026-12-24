@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, PackageCheck, Printer, Search } from 'lucide-react';
-import { usePermissions } from '../../hooks/usePermissions';
+import { useStoreMay } from './storeWorkspace';
 import {
   Badge, Drawer, Empty, Notice, PrimaryButton, Section, Thumb, btn, card, field, fmtDate, fmtDay, fmtMoney, td, th, useAction, useLoad,
 } from '../stock/stockUi';
@@ -240,7 +240,7 @@ function SendForm({ org, store, order, onDone }: Base & { order: StoreOrderDetai
 }
 
 function CancelRequest({ org, store, request, onDone }: Base & { request: { id: string; reason: string | null }; onDone: (message: string) => void }) {
-  const { has } = usePermissions();
+  const may = useStoreMay();
   const [ship, setShip] = useState({ carrier: '', tracking: '' });
   const [declining, setDeclining] = useState(false);
   const action = useAction();
@@ -266,7 +266,7 @@ function CancelRequest({ org, store, request, onDone }: Base & { request: { id: 
         </>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {has('orders.refund') ? <PrimaryButton disabled={action.busy} onClick={() => void answer(true)}>Accept and refund</PrimaryButton>
+          {may.refund ? <PrimaryButton disabled={action.busy} onClick={() => void answer(true)}>Accept and refund</PrimaryButton>
             : <p className="text-sm text-slate-500">Accepting refunds the buyer, so a manager or admin has to do it.</p>}
           <button type="button" className={btn} disabled={action.busy} onClick={() => setDeclining(true)}>Decline…</button>
         </div>
@@ -276,7 +276,7 @@ function CancelRequest({ org, store, request, onDone }: Base & { request: { id: 
 }
 
 function OrderPanel({ org, store, order, onClose, onChanged }: Base & { order: StoreOrder; onClose: () => void; onChanged: () => void }) {
-  const { has } = usePermissions();
+  const may = useStoreMay();
   const { data, error, loading, reload } = useLoad((signal) => storeOrdersApi.details(org, store.storeId, order.id, signal), [org, store.storeId, order.id]);
   const [message, setMessage] = useState('');
   const [form, setForm] = useState<'refund' | 'cancel' | null>(null);
@@ -286,9 +286,9 @@ function OrderPanel({ org, store, order, onClose, onChanged }: Base & { order: S
   const [label, tone] = orderStatus(o.status);
   const a = o.address;
   const done = (text: string) => { setMessage(text); setForm(null); reload(); onChanged(); };
-  const canSend = store.canEdit && has('orders.ship') && ['awaiting_shipment', 'partly_shipped', 'partly_refunded'].includes(o.status ?? '');
-  const canCancel = canSend && o.status === 'awaiting_shipment' && has('orders.refund');
-  const canRefund = store.canEdit && has('orders.refund') && !!live && live.refundable > 0 && !['cancel_requested', 'awaiting_payment', 'payment_failed', 'cancelled'].includes(o.status ?? '');
+  const canSend = store.canEdit && may.ship && ['awaiting_shipment', 'partly_shipped', 'partly_refunded'].includes(o.status ?? '');
+  const canCancel = canSend && o.status === 'awaiting_shipment' && may.refund;
+  const canRefund = store.canEdit && may.refund && !!live && live.refundable > 0 && !['cancel_requested', 'awaiting_payment', 'payment_failed', 'cancelled'].includes(o.status ?? '');
   const money: Array<[string, ReactNode]> = live ? [
     ['Buyer paid, without tax eBay collects', fmtMoney(live.total, live.currency)],
     ['Of which delivery', fmtMoney(live.delivery, live.currency)],
@@ -303,7 +303,7 @@ function OrderPanel({ org, store, order, onClose, onChanged }: Base & { order: S
         {loading && !data && <p role="status" className="text-sm">Reading the order from eBay…</p>}
         {data && !live && <Notice error="eBay could not be reached, so this is the last known state. Nothing can be changed right now." />}
         {live?.note && <Section title="Note from the buyer"><p className="whitespace-pre-wrap text-sm">{live.note}</p></Section>}
-        {live?.cancelRequest && store.canEdit && has('orders.update') && (
+        {live?.cancelRequest && store.canEdit && may.answer && (
           <Section title="Cancellation asked"><CancelRequest org={org} store={store} request={live.cancelRequest} onDone={done} /></Section>
         )}
         {canSend && live && live.unsentLines.length > 0 && (
@@ -369,7 +369,7 @@ function SendBy({ date }: { date: string }) {
 
 export default function StoreOrders({ org, store, onChanged }: Base & { /** Something was sent or cancelled. */ onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
-  const { has } = usePermissions();
+  const may = useStoreMay();
   const view = ORDER_VIEWS.find(([v]) => v === params.get('orders'))?.[0] ?? 'to_ship';
   const q = params.get('q') ?? '';
   const [text, setText] = useState(q);
@@ -388,7 +388,7 @@ export default function StoreOrders({ org, store, onChanged }: Base & { /** Some
   }, { replace: true });
 
   const items = data?.items ?? [];
-  const canShip = store.canEdit && has('orders.ship') && view === 'to_ship';
+  const canShip = store.canEdit && may.ship && view === 'to_ship';
   const chosen = items.filter((o) => selected.has(o.id));
   const all = items.length > 0 && items.every((o) => selected.has(o.id));
   const toggle = (id: string) => setSelected((cur) => {

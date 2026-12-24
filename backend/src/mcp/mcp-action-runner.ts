@@ -194,6 +194,10 @@ export class McpActionRunner {
 
       if (record.kind === 'pim_suggestions') {
         await this.runPim(record, call);
+      } else if (record.kind === 'store_desk') {
+        record.status = 'running';
+        await this.store.saveAction(record);
+        await this.runStoreDesk(record, call);
       } else if (record.kind.startsWith('store_')) {
         record.status = 'running';
         await this.store.saveAction(record);
@@ -819,6 +823,61 @@ export class McpActionRunner {
     }
   }
 
+  // ── Store workspace, every vertical ─────────────────────────────────
+
+  /**
+   * Sends what a store desk tool prepared: one call per step, through the
+   * routes the store's page uses, so rights, the price floor and the log are
+   * the page's own. A step is never sent twice: one that was under way when
+   * the process stopped is reported as not certain instead.
+   */
+  private async runStoreDesk(
+    record: ActionRecord,
+    call: Caller,
+  ): Promise<void> {
+    const steps = (record.params.calls ?? []) as unknown as Array<{
+      path: string;
+      body: Record<string, unknown>;
+      what: string;
+    }>;
+    record.total = steps.length;
+    const started = Number(record.params.started ?? 0);
+    if (started > record.done + record.failed) {
+      record.failed += 1;
+      record.errors.push({
+        item: steps[started - 1]?.what,
+        message:
+          'Interrupted while it was being sent. Check on eBay whether it went through before trying again.',
+      });
+    }
+    for (let i = record.done + record.failed; i < steps.length; i++) {
+      if (await this.store.cancelRequested(record.id)) return;
+      const step = steps[i];
+      if (!STORE_DESK_PATH.test(step.path))
+        throw new RunStopped('This action names an address it may not call');
+      record.params.started = i + 1;
+      await this.store.saveAction(record);
+      try {
+        const res = (await call('POST', step.path, {
+          body: { ...step.body, organizationId: record.workspaceId },
+        })) as { result?: string; queued?: number; skipped?: number } | null;
+        record.done += 1;
+        if (res?.result) record.notes.push(`${step.what}: ${res.result}`);
+        else if (res?.queued != null)
+          record.notes.push(
+            `${step.what}: ${res.queued} being sent to eBay${res.skipped ? `, ${res.skipped} skipped (a change was already waiting)` : ''}. The result of each is under Changes in the store.`,
+          );
+      } catch (err) {
+        record.failed += 1;
+        record.errors.push({
+          item: step.what,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+      await this.store.saveAction(record);
+    }
+  }
+
   // ── Store lists ─────────────────────────────────────────────────────
 
   /** One store's list, through the routes its page uses. */
@@ -952,6 +1011,10 @@ type Changes = Record<
   string,
   string | number | Record<string, string | string[]>
 >;
+
+/** Only a store's own workspace routes; anything else in a plan is refused. */
+export const STORE_DESK_PATH =
+  /^\/store-workspace\/(auto-parts|fashion|business-industrial)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-z/-]+$/;
 
 type Caller = (
   method: 'GET' | 'POST' | 'PATCH' | 'PUT',

@@ -11,6 +11,7 @@ import {
   Store,
   Upload,
   Users,
+  Briefcase,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
@@ -30,6 +31,8 @@ const NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: Boxes, label: 'Stock', path: '/business-industrial/stock', permission: 'stock.view' },
   { icon: Upload, label: 'Bulk import', path: '/business-industrial/import', permission: 'business_industrial.import' },
   { icon: ClipboardCheck, label: 'Compliance review', path: '/business-industrial/review', permission: 'business_industrial.review' },
+  // Everything after a listing is live: orders, returns, buyers, sales, payouts.
+  { icon: Briefcase, label: 'Store workspace', path: '/business-industrial/store-workspace', permission: 'business_industrial.stores.view' },
   { icon: Store, label: 'Stores', path: '/business-industrial/stores', permission: 'business_industrial.stores.view' },
   { icon: ShieldAlert, label: 'Incidents', path: '/business-industrial/incidents', permission: 'business_industrial.incidents.view' },
   { icon: Users, label: 'Users', path: '/business-industrial/users', permission: 'business_industrial.users.manage' },

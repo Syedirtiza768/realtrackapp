@@ -19,6 +19,13 @@ import StoreOrders from './StoreOrders';
 import StoreReturns from './StoreReturns';
 import StoreListsOverview from './StoreListsOverview';
 import StoreFilters, { LIST_ONLY_FILTERS, LIVE_FILTERS, PART_FILTERS, PART_SORTS } from './StoreFilters';
+import StoreFeedback from './StoreFeedback';
+import StoreHealth from './StoreHealth';
+import StoreMessages from './StoreMessages';
+import StoreMoney from './StoreMoney';
+import StoreOffers from './StoreOffers';
+import StorePromotions, { PROMOTION_TOOLS, type PromotionHandoff } from './StorePromotions';
+import { setWorkspace, useStoreMay } from './storeWorkspace';
 
 /**
  * One workspace per connected eBay store: the parts its team picked, the parts
@@ -30,8 +37,14 @@ const VIEWS = [
   ['list', 'Parts in this store'],
   ['not_live', 'Not live yet'],
   ['live', 'Live on eBay'],
+  ['health', 'Health'],
   ['orders', 'Orders'],
   ['returns', 'Returns'],
+  ['messages', 'Messages'],
+  ['offers', 'Offers'],
+  ['feedback', 'Feedback'],
+  ['sales', 'Sales & ads'],
+  ['money', 'Money'],
   ['photos', 'Photo templates'],
   ['designs', 'Listing design'],
   ['activity', 'Changes'],
@@ -323,7 +336,11 @@ function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store:
   const [params, setParams] = useSearchParams();
   const { has } = usePermissions();
   const canSell = store.canEdit && has('ebay.publish');
-  const view: View = VIEWS.find(([v]) => v === params.get('view') && (has('orders.view') || (v !== 'orders' && v !== 'returns')))?.[0] ?? 'list';
+  const may = useStoreMay();
+  const [handoff, setHandoff] = useState<PromotionHandoff>(null);
+  /** Views that show buyers' names need the right to see orders. */
+  const allowed = (v: View) => has('orders.view') || !['orders', 'returns', 'messages', 'feedback'].includes(v);
+  const view: View = VIEWS.find(([v]) => v === params.get('view') && allowed(v))?.[0] ?? 'list';
   const address = params.toString();
   const filters = useMemo(() => {
     const p = new URLSearchParams(address);
@@ -334,8 +351,12 @@ function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store:
     for (const [k, v] of Object.entries(next)) if (v) p.set(k, v); else p.delete(k);
     return p;
   }, { replace: true });
-  const views = VIEWS.filter(([v]) => has('orders.view') || (v !== 'orders' && v !== 'returns'));
-  const open = (v: View) => setParams(v === 'list' ? { store: store.storeId } : { store: store.storeId, view: v });
+  const views = VIEWS.filter(([v]) => allowed(v));
+  const open = (v: View, found: Record<string, string> = {}) => setParams(v === 'list' ? { store: store.storeId } : { store: store.storeId, view: v, ...found });
+  // Listings ticked in "Live on eBay" go straight into a sale or an ad campaign.
+  const extraTools = store.canEdit && may.promotions
+    ? (['sale', 'ads'] as const).map((kind) => ({ ...PROMOTION_TOOLS[kind], onPick: (items: Chosen[]) => { setHandoff({ kind, items }); open('sales'); } }))
+    : [];
 
   return (
     <div className="space-y-4">
@@ -347,7 +368,13 @@ function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store:
           </button>
         ))}
       </nav>
-      {view === 'live' ? <LiveListings org={org} store={store} canSell={canSell} filters={filters} onFilters={onFilters} />
+      {view === 'live' ? <LiveListings org={org} store={store} canSell={canSell} filters={filters} onFilters={onFilters} extraTools={extraTools} />
+        : view === 'health' ? <StoreHealth org={org} store={store} onOpen={(v, f) => open((views.find(([x]) => x === v)?.[0] ?? 'live') as View, f)} />
+        : view === 'messages' ? <StoreMessages org={org} store={store} />
+        : view === 'offers' ? <StoreOffers org={org} store={store} />
+        : view === 'feedback' ? <StoreFeedback org={org} store={store} />
+        : view === 'sales' ? <StorePromotions org={org} store={store} handoff={handoff} onHandled={() => setHandoff(null)} />
+        : view === 'money' ? <StoreMoney org={org} store={store} />
         : view === 'orders' ? <StoreOrders org={org} store={store} onChanged={onChanged} />
         : view === 'returns' ? <StoreReturns org={org} store={store} />
         : view === 'photos' ? <PhotoTemplates org={org} store={store} canEdit={canSell} />
@@ -359,6 +386,8 @@ function StoreWorkspace({ org, store, stores, onChanged }: { org: string; store:
 }
 
 export default function StoreListsPage() {
+  // Before any child asks the API for anything.
+  setWorkspace('auto-parts');
   const org = useAutoPartsWorkspace();
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useLoad(

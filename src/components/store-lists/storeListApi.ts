@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { fetchWithAuth } from '../../lib/authApi';
+import { sharedApi, type StoreMay } from './storeWorkspace';
 
 /** The parts each eBay store's team picked from PIM: /api/store-lists. Rules: docs/product/store-lists.md */
 
@@ -389,6 +390,9 @@ function query(organizationId: string, extra: Record<string, string | number | u
 
 const post = <T>(path: string, body: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST') =>
   fetchWithAuth<T>(`${API}/${path}`, { method, body: JSON.stringify(body) });
+/** For the routes every workspace has: live listings and their changes. */
+const send = <T>(path: string, body: Record<string, unknown>) =>
+  fetchWithAuth<T>(`${sharedApi()}/${path}`, { method: 'POST', body: JSON.stringify(body) });
 
 async function add(org: string, storeId: string, pick: StoreListPick): Promise<AddResult> {
   const send = (body: Record<string, unknown>) => post<AddResult>(`${storeId}/items`, { organizationId: org, ...body });
@@ -425,26 +429,26 @@ async function add(org: string, storeId: string, pick: StoreListPick): Promise<A
 
 export const storeListApi = {
   stores: (org: string, signal?: AbortSignal) =>
-    fetchWithAuth<{ stores: StoreListStore[] }>(`${API}/stores?${query(org)}`, { signal }).then((r) => r.stores),
+    fetchWithAuth<{ stores: StoreListStore[] }>(`${sharedApi()}/stores?${query(org)}`, { signal }).then((r) => r.stores),
   /** Connected stores, plus the names of those whose eBay login has expired. */
   storesWithExpired: (org: string, signal?: AbortSignal) =>
-    fetchWithAuth<{ stores: StoreListStore[]; disconnected: Array<{ storeId: string; storeName: string }> }>(`${API}/stores?${query(org)}`, { signal }),
+    fetchWithAuth<{ stores: StoreListStore[]; disconnected: Array<{ storeId: string; storeName: string }>; may?: StoreMay }>(`${sharedApi()}/stores?${query(org)}`, { signal }),
   overview: (org: string, days: number, signal?: AbortSignal) =>
     fetchWithAuth<{ days: number; seesEveryone: boolean; rows: OverviewRow[] }>(`${API}/overview?${query(org, { days })}`, { signal }),
   facets: (org: string, storeId: string, view: 'list' | 'not_live', signal?: AbortSignal) =>
     fetchWithAuth<Facets>(`${API}/${storeId}/facets?${query(org, { view })}`, { signal }),
   live: (org: string, storeId: string, filters: Record<string, string | number | undefined>, signal?: AbortSignal) =>
-    fetchWithAuth<LivePage>(`${API}/${storeId}/live?${query(org, filters)}`, { signal }),
+    fetchWithAuth<LivePage>(`${sharedApi()}/${storeId}/live?${query(org, filters)}`, { signal }),
   liveDetails: (org: string, storeId: string, itemId: string, signal?: AbortSignal) =>
-    fetchWithAuth<LiveDetails>(`${API}/${storeId}/live/${itemId}?${query(org)}`, { signal }),
+    fetchWithAuth<LiveDetails>(`${sharedApi()}/${storeId}/live/${itemId}?${query(org)}`, { signal }),
   changeLive: (org: string, storeId: string, change: LiveChangeRequest) =>
-    post<{ batchId: string; queued: number; skipped: number }>(`${storeId}/live/changes`, { organizationId: org, ...change }),
+    send<{ batchId: string; queued: number; skipped: number }>(`${storeId}/live/changes`, { organizationId: org, ...change }),
   liveChanges: (org: string, storeId: string, batchId?: string, signal?: AbortSignal) =>
-    fetchWithAuth<LiveChanges>(`${API}/${storeId}/live/changes?${query(org, { batchId })}`, { signal }),
+    fetchWithAuth<LiveChanges>(`${sharedApi()}/${storeId}/live/changes?${query(org, { batchId })}`, { signal }),
   refreshLive: (org: string, storeId: string) =>
-    post<{ started: boolean; calls: number }>(`${storeId}/live/refresh`, { organizationId: org }),
+    send<{ started: boolean; calls: number }>(`${storeId}/live/refresh`, { organizationId: org }),
   policies: (org: string, storeId: string, signal?: AbortSignal) =>
-    fetchWithAuth<Policies>(`${API}/${storeId}/policies?${query(org)}`, { signal }),
+    fetchWithAuth<Policies>(`${sharedApi()}/${storeId}/policies?${query(org)}`, { signal }),
   photoSetup: (org: string, storeId: string, signal?: AbortSignal) =>
     fetchWithAuth<PhotoSetup>(`${API}/${storeId}/photo-templates?${query(org)}`, { signal }),
   uploadSample: (org: string, storeId: string, file: File, kind: 'template' | 'closing') => {

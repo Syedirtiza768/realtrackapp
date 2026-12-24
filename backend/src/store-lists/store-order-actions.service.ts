@@ -10,6 +10,10 @@ import type { User } from '../auth/entities/user.entity.js';
 import { formatEbayApiError } from '../channels/ebay/ebay-api-error.util.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { StoreListsService, type StoreRow } from './store-lists.service.js';
+import {
+  STORE_WORKSPACE_PERMISSIONS,
+  storeVertical,
+} from './store-vertical.scope.js';
 
 /** An action still "running" after this lost its worker (a restart). */
 const STUCK = `interval '10 minutes'`;
@@ -103,10 +107,17 @@ export class StoreOrderActionsService {
 
   /** Anything that gives money back needs the refund permission. */
   async assertMayRefund(user: User): Promise<void> {
-    if (!(await this.rbac.userHasPermission(user.id, 'orders.refund')))
-      throw new ForbiddenException(
-        'This gives money back to the buyer, which your account is not allowed to do. Ask a manager or admin.',
-      );
+    // Auto Parts keeps `orders.refund`; the other verticals have their own key.
+    const vertical = storeVertical();
+    const needs =
+      vertical === 'automotive'
+        ? ['orders.refund']
+        : STORE_WORKSPACE_PERMISSIONS[vertical].refund;
+    for (const key of needs)
+      if (!(await this.rbac.userHasPermission(user.id, key)))
+        throw new ForbiddenException(
+          'This gives money back to the buyer, which your account is not allowed to do. Ask a manager or admin.',
+        );
   }
 
   async run(

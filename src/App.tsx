@@ -52,6 +52,7 @@ const FitmentPage = lazy(() => import('./components/fitment/FitmentPage'));
 const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'));
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
 const StoreListsPage = lazy(() => import('./components/store-lists/StoreListsPage'));
+const StoreWorkspacePage = lazy(() => import('./components/store-lists/StoreWorkspacePage'));
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
 const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/CatalogMotorsFiltersPage'));
@@ -313,6 +314,8 @@ function App() {
                     {/* Batch tracking: a Studio run followed to the end across every later run, plus publish to other stores. */}
                     <Route path="publish-studio/runs/:id/track" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionStudioTrackPage /></ProtectedRoute>} />
                     <Route path="stores" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><FashionStoresPage /></ProtectedRoute>} />
+                    {/* Live listings, orders, returns, messages, offers, feedback, sales and payouts of each store (docs/product/store-workspace.md). */}
+                    <Route path="store-workspace" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreWorkspacePage workspace="fashion" /></ProtectedRoute>} />
                     <Route path="users" element={<ProtectedRoute permissions={['fashion.users.manage']} loginPath="/fashion/login"><FashionUsersPage /></ProtectedRoute>} />
                     <Route path="incidents" element={<ProtectedRoute permissions={['fashion.incidents.manage']} loginPath="/fashion/login"><FashionIncidentsPage /></ProtectedRoute>} />
                     <Route path="settings" element={<ProtectedRoute permissions={['fashion.settings.manage']} loginPath="/fashion/login"><FashionSettingsPage /></ProtectedRoute>} />
@@ -336,6 +339,7 @@ function App() {
                     <Route path="review" element={<ProtectedRoute permissions={['business_industrial.review']} loginPath="/business-industrial/login"><BusinessIndustrialReviewPage /></ProtectedRoute>} />
                     <Route path="stock" element={<ProtectedRoute permissions={['stock.view']} loginPath="/business-industrial/login"><StockWorkspace vertical="business_industrial" /></ProtectedRoute>} />
                     <Route path="stores" element={<ProtectedRoute permissions={['business_industrial.stores.view']} loginPath="/business-industrial/login"><BusinessIndustrialStoresPage /></ProtectedRoute>} />
+                    <Route path="store-workspace" element={<ProtectedRoute permissions={['business_industrial.stores.view']} loginPath="/business-industrial/login"><StoreWorkspacePage workspace="business-industrial" /></ProtectedRoute>} />
                     <Route path="incidents" element={<ProtectedRoute permissions={['business_industrial.incidents.view']} loginPath="/business-industrial/login"><BusinessIndustrialIncidentsPage /></ProtectedRoute>} />
                     <Route path="users" element={<ProtectedRoute permissions={['business_industrial.users.manage']} loginPath="/business-industrial/login"><BusinessIndustrialUsersPage /></ProtectedRoute>} />
                     <Route path="*" element={<div><h1 className="text-2xl font-semibold">Business &amp; Industrial page not found</h1><Link to="/business-industrial" className="mt-4 inline-block" style={{ color: 'var(--brand-primary)' }}>Return to overview</Link></div>} />

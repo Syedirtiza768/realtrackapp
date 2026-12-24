@@ -101,6 +101,18 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **2026-10-13 recovery evidence:** `BU1-16336`, `BU1-16349`, and `BU1-16394` inherited Volkswagen Golf context during inline recovery despite lacking exact part-to-vehicle evidence. Their unsupported active fitment/title claims and cached optimization payload were withdrawn after full backups, and unpublished records were returned to manual review. Do not force optimization of these SKUs until supported fitment is supplied. See [Add Part recovery](../operations/ADD_PART_RECOVERY_2026-10-13.md).
 
+### R43: Store workspace of 2026-12-25 is untried on real eBay and on a real database
+- **What:** the workspace for every vertical, its Messages, Offers, Feedback, Sales & ads and Money views and Store health were tested with unit tests, on real answers read from eBay, and with every new query run read-only on production. Not done: the database-backed suites (`*.int.spec.ts`, no PostgreSQL on the build PC without starting Docker), a start of the whole backend, and any change on real eBay.
+- **Before release:** run `PIM_IT_DATABASE_URL=… npx jest src/store-lists` and a boot test of the image. **After release:** one real answer, offer answer and small sale per vertical, chosen by the owner.
+
+### R42: Traffic, seller level, payment disputes and store categories are refused by eBay (403)
+- **What:** checked on all 16 connected stores on 2026-12-25. The stores' logins lack `sell.analytics.readonly`, `sell.payment.dispute` and `sell.stores`. eBay's Compliance API (policy violations per listing) answers 404 with nothing.
+- **Fix:** add the scopes to the connect link (`EBAY_SCOPES` / `EbayAccountTokenService`), then every store has to be reconnected by its owner. Store health checks its rules itself meanwhile.
+
+### R41: Listing titles in the synced copy contain HTML entities
+- **What:** `ebay_published_listings.title` holds `Women&apos;s` for some listings; every list of live listings shows it that way.
+- **Fix:** decode when the store read writes the row.
+
 ### R39: eBay switches off cancellation, inquiry and case calls on 2027-06-30
 - **What:** the store page's Returns view uses eBay's Post-Order API v2. eBay marks its cancellation, inquiry and case calls as deprecated and removes them on 2027-06-30. The return calls were not marked on 2026-12-21.
 - **Replace with:** eBay's Cancellation API and Order Inquiry API (GraphQL). All calls are in `backend/src/channels/ebay/ebay-post-order-api.service.ts`.

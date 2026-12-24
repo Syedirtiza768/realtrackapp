@@ -7,6 +7,16 @@
 - **Fix:** live edits use the site the listing is on (`listing_site`), not the store's. A listing set to quantity 0 shows as out of stock.
 - **Removed:** "Set price" and "Set quantity" from the Bulk box; they only worked for the few listings with an Inventory offer.
 
+## 2026-12-25 — One store workspace for every vertical; messages, offers, feedback, sales, money, store health (not deployed)
+
+- **New:** Fashion and Business & Industrial get the store workspace (`/fashion/store-workspace`, `/business-industrial/store-workspace`): live listings (edit, reprice, end, relist), orders (send, cancel, refund) and returns, as Auto Parts has. One API for all three: `/api/store-workspace/:workspace/…`. `/api/store-lists/…` is unchanged.
+- **New views in all three workspaces:** Messages (buyer questions, the eBay inbox, a message to an order's buyer), Offers (best offers; offers to buyers who watch a listing), Feedback (read, reply, leave), Sales & ads (markdown sales, promoted-listing campaigns), Money (payouts, funds, fees, the selling limit; reading only).
+- **New: Store health.** A score and findings from eBay's rules and good selling practice, each with its reason and, where one step fixes it, a one-click action that is confirmed once and worked out again on the server. It only advises.
+- **New permissions:** `store_workspace.orders.view`, `.orders.manage`, `.orders.refund`, `.promotions.manage`, `.money.view`. Added to the default roles at start-up; a customised role must be given them by hand.
+- **New MCP tools:** `list_store_workspaces`, `get_store_health`, `read_store_desk`, and seven actions approved in the web app.
+- **Rule:** a fashion listing is never lowered, put on sale or offered under its MergeKart price, from any of these views.
+- No migration. No change was made on eBay or to production data. Audit: `docs/audits/2026-12-25-vertical-parity-seller-hub-audit.md`.
+
 ## 2026-12-24 — PIM keeps a selling price apart from the supplier's price (not deployed)
 
 - **New:** `pim_products.selling_price` / `selling_currency` (migration `1795700000000`). The eBay Seller Hub file uses them when set; otherwise nothing changes.

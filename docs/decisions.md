@@ -4,6 +4,15 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-25 — One store workspace for every vertical, opened by the vertical's own rights (not live yet)
+
+**Found:** after a listing went live, only Auto Parts could manage it. The three Fashion stores had 26,755 live listings and 400 orders in 90 days with no screen for them. Every store's login could already reach eBay's messages, offers, feedback, promotions and payouts; none was used.
+**Decision:** not a copy per vertical. The existing live-listing, order and return services run inside a vertical scope (`inStoreVertical`); outside one they mean auto parts, exactly as before. A second address, `/api/store-workspace/:workspace`, checks per vertical what the user may do. New views are built once and shown in all three.
+**Why not give Fashion roles `orders.*`:** `/api/orders` is not scoped by workspace, so those keys would show them Auto Parts orders. Five `store_workspace.*` keys instead.
+**Store health:** advice only, counted from real data; a finding eBay could not confirm is named, not guessed. Duplicates are ended only after eBay confirmed each listing within a day, because the local copy can show an ended listing as live.
+**Fashion floor:** enforced where the change is sent (live price, sale, offer to watchers), not in each screen.
+**Still open:** KNOWN_ISSUES R41 to R43.
+
 ## 2026-12-24 — A PartsBazar360 publish never guesses stock, condition or authenticity (not live yet)
 
 **Found:** a listing with no quantity went out as 1, one with no condition as Used, and any status that was not ended as active, so drafts could go on sale. A new part with an OE number was labelled OEM.
