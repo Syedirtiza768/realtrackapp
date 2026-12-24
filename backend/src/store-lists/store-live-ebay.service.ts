@@ -23,7 +23,10 @@ export type LiveTarget = {
   storeId: string;
   /** eBay item number. */
   item: string;
+  /** The eBay site the listing is on; one store can sell on several. */
   marketplaceId: string;
+  /** The store's own marketplace. */
+  storeMarketplaceId: string;
   accountId: string;
   /** Row in the synced copy of eBay, when it has one. */
   mirrorId: string | null;

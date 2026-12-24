@@ -27,6 +27,26 @@ export function listingSiteCode(
   return SITE_CODES[name.toLowerCase()] ?? name.slice(0, 20);
 }
 
+const US_MARKETPLACES = ['EBAY_US', 'EBAY_MOTORS_US'];
+const SITES = new Set(Object.values(SITE_CODES));
+
+/**
+ * The marketplace to use for calls about one listing: its own site's when that
+ * is known and differs from the store's. eBay reads and changes a listing
+ * through the site it is on.
+ */
+export function listingMarketplaceId(
+  storeMarketplaceId: string,
+  site: string | null | undefined,
+): string {
+  if (!site || !SITES.has(site)) return storeMarketplaceId;
+  if (site === 'US')
+    return US_MARKETPLACES.includes(storeMarketplaceId)
+      ? storeMarketplaceId
+      : 'EBAY_US';
+  return `EBAY_${site}`;
+}
+
 /** Values of the `site` filter: one group of sites, or one country code. */
 export const LISTING_SITE_FILTERS = [
   'us',

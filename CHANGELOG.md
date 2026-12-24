@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-25 — Edit many published listings in the table (not deployed)
+
+- **New:** Published Listings has **Edit in table**: change title, price and quantity of many listings, paste from Excel, or fill in one change for ticked rows, then review and save to eBay. Each row shows its result; **Edit history** keeps who changed what. API: `POST /api/published-listings/table-edits`, `GET …/history`, `GET …/batches/:batchId`. See `docs/product/published-listings-table.md`.
+- A row that changed on eBay since the person saw it is held, not overwritten.
+- **Fix:** live edits use the site the listing is on (`listing_site`), not the store's. A listing set to quantity 0 shows as out of stock.
+- **Removed:** "Set price" and "Set quantity" from the Bulk box; they only worked for the few listings with an Inventory offer.
+
 ## 2026-12-24 — PIM keeps a selling price apart from the supplier's price (not deployed)
 
 - **New:** `pim_products.selling_price` / `selling_currency` (migration `1795700000000`). The eBay Seller Hub file uses them when set; otherwise nothing changes.
