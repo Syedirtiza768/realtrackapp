@@ -1,6 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store lists release 6: overview, My Store removed (2026-12-21 15:31 UTC, PR #175) — current backend and frontend
+## PIM selling price next to the supplier's list price (2026-12-24 11:48 UTC, main `a3ba9d65`) — current backend and frontend
+
+- **Backend `pimsell-a3ba9d65-20261224`** (healthy 11:48:28 UTC) = `pbguess-19d83275-20261224` image + 12 files (`pim.service`, `pim-ebay-export`, `mcp-tools.service`, the migration). The live files differed from the new build only by this change.
+- **Migration first:** `1795700000000-AddPimSellingPrice` was the only one pending and ran with the staged image (`migrate.sh`). Two nullable columns and one check; the previous backend works with them.
+- **Frontend `pimsell-a3ba9d65-20261224`** (11:49:02 UTC) = live source + the `src` diff `19d83275 a3ba9d65`. The rebuild of the live source matched all 208 live files first. Item locations are still not in the build.
+- **Data:** 20,059 FEBEST products got a USD selling price in one transaction. The AED list price of every one is unchanged. Backup and script: `~/febest-pim-selling-20261224/`.
+- **Checked live:** every row against the approved file, `pim_search` returns both prices, no errors in the log. **Not checked:** the PIM pages while signed in, and an eBay export file from production.
+- **Release dir:** `/home/ubuntu/realtrackapp-pimsell-a3ba9d65-20261224/` (`rollback.sh backend|frontend` → `pbguess-19d83275-20261224` / `haiku-69e2d118-20261222`; the columns can stay). Next builds go FROM it.
+
+## Store lists release 6: overview, My Store removed (2026-12-21 15:31 UTC, PR #175) — superseded
 
 **Backend `stover-1b3ca586-20261221`** (healthy 15:31:19 UTC) = `mcpmgr-c766cb99-20261221` image + 40 dist files (6 new), and `dist/src/virtual-stores` (33 files) deleted in the image, because the entity glob would still load it. 2,599 → 2,572 dist files. No migration.
 - **Built from commit `d63b4f84`, not from main.** Main also has #166/#167 (one part number once per store, waiting for the owner) and #176/#177 (a sale takes the part off PIM stock, migration `1795300000000`, released by its own session). **None of these four is in this image.**
