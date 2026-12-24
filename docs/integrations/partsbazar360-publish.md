@@ -1,6 +1,6 @@
 # Publishing listings to PartsBazar360 (push)
 
-**Last reviewed:** 2026-09-29
+**Last reviewed:** 2026-12-24
 
 RealTrack can publish listings **directly into partsbazar360.com** as a channel
 (`partsbazar360`), next to eBay. This is the reverse of the existing
@@ -64,12 +64,16 @@ connection wins.
 marketplaceId, condition, categoryName, brand, mpn, oeNumbers[], description, imageUrls[],
 itemSpecifics, compatibility{compatibleProducts[]}, ebayItemId, listingUrl`. `hints`
 carries `qualityTier` / `partSource` / `partType` so a NEW aftermarket part is not stored
-as used salvage OEM (the receiver's default).
+as used salvage OEM (the receiver's default). A new part is always sent as `partSource: AFTERMARKET`:
+an OE number on it is a cross-reference and does not show who made the part.
 
 Mapping rules (`partsbazar360-listing.mapper.ts`, pure and unit-tested):
 
 - **Refused up front** (no push, `UnrecoverableError`, message on the instance): no title,
-  price ≤ 0, no usable image.
+  price ≤ 0, no usable image, no quantity, no condition, or a status other than `published` or `ready`.
+  Quantity and condition are never guessed.
+- **Taking a listing off sale always works**: `sold`, `delisted` and `archived` listings are sent as
+  `ended` with quantity 0, even when their quantity or condition is missing.
 - **Photos** (`PartsBazar360Service.publicImageUrls`): everything PartsBazar360 shows is a WebP object in
   RealTrack's S3 bucket, exposed through RealTrack's public `{PARTSBAZAR360_IMAGE_BASE_URL or
   FRONTEND_BASE_URL}/api/storage/serve/<key>` route (the bucket is private; the route is public and
