@@ -13,9 +13,10 @@ import {
   Package,
   CheckSquare,
   Square,
-  DollarSign,
   XCircle,
   Download,
+  History,
+  Pencil,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -33,6 +34,21 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
 import OptimizedImage from '../ui/OptimizedImage';
 import { useQuery } from '@tanstack/react-query';
+import { AdjustBar, EditCell, HistoryPanel, ReviewPanel, RowState, SaveBar } from './TableEditPanels';
+import { useTableEdits } from './useTableEdits';
+import {
+  adjustRows,
+  editable,
+  formatPrice,
+  parseGrid,
+  pasteGrid,
+  setValue,
+  shownText,
+  toShown,
+  type Adjust,
+  type Field,
+  type Shown,
+} from './tableEdits';
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { variant: 'success' | 'destructive' | 'warning' | 'secondary'; label: string }> = {
@@ -75,14 +91,6 @@ const OTHER_SITES = [
   { value: 'CA', label: 'Canada' },
 ];
 
-function formatPrice(price: string, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(price));
-  } catch {
-    return `${Number(price).toFixed(2)} ${currency}`;
-  }
-}
-
 export default function PublishedListingsPage() {
   const { has } = usePermissions();
   const canSync = has('published_listings.sync');
@@ -118,8 +126,7 @@ export default function PublishedListingsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBulkModal, setShowBulkModal] = useState(false);
-  const [bulkAction, setBulkAction] = useState('update_price');
-  const [bulkValue, setBulkValue] = useState('');
+  const [bulkAction, setBulkAction] = useState('sync');
   const [syncMessage, setSyncMessage] = useState('');
   const [exporting, setExporting] = useState(false);
 
@@ -175,7 +182,12 @@ export default function PublishedListingsPage() {
   const syncMutation = useSyncPublishedListings();
   const bulkMutation = useBulkPublishedListings();
 
-  const items = data?.items ?? [];
+  const table = useTableEdits(organizationId, data?.items ?? []);
+  const { rows: items, drafts } = table;
+  // Changes kept from before open the table for editing again.
+  const [editing, setEditing] = useState(() => canManage && (Object.keys(drafts).length > 0 || table.running));
+  const [panel, setPanel] = useState<'review' | 'history' | null>(null);
+  const [editNote, setEditNote] = useState('');
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
 
@@ -188,10 +200,13 @@ export default function PublishedListingsPage() {
     });
   }, []);
 
-  const toggleAll = useCallback(() => {
-    if (selected.size === items.length) setSelected(new Set());
-    else setSelected(new Set(items.map((i) => i.id)));
-  }, [items, selected.size]);
+  // While editing, ticks add up over pages; the bulk actions act on one page.
+  const allTicked = editing ? items.length > 0 && items.every((i) => selected.has(i.id)) : selected.size === items.length;
+  const toggleAll = () => {
+    const ids = items.map((i) => i.id);
+    if (!editing) setSelected(new Set(allTicked ? [] : ids));
+    else setSelected((prev) => (allTicked ? new Set([...prev].filter((id) => !ids.includes(id))) : new Set([...prev, ...ids])));
+  };
 
   const handleSync = async () => {
     if (!organizationId) return;
@@ -229,20 +244,47 @@ export default function PublishedListingsPage() {
     }
   };
 
+  const closePanel = useCallback(() => setPanel(null), []);
+  const cells = items.map((l) => (editable(l) && table.results[l.id]?.state !== 'sending' ? toShown(l) : null));
+  const chosen = [...selected].flatMap((id) => {
+    const row = table.seen.get(id);
+    return row && table.results[id]?.state !== 'sending' ? [row] : [];
+  });
+
+  const typeInto = (row: Shown, field: Field, text: string) => {
+    setEditNote('');
+    table.edit(setValue(drafts, row, field, text));
+  };
+  const pasteInto = (index: number, field: Field, text: string) => {
+    const out = pasteGrid(drafts, cells, index, field, parseGrid(text));
+    table.edit(out.drafts);
+    setEditNote(`${out.cells} cell${out.cells === 1 ? '' : 's'} filled in.${out.leftOver ? ` ${out.leftOver} copied row${out.leftOver === 1 ? '' : 's'} did not fit on this page.` : ''}`);
+  };
+  const copyDown = (index: number, field: Field) => {
+    const above = items[index - 1];
+    const row = cells[index];
+    if (above && row) typeInto(row, field, drafts[above.id]?.values[field] ?? shownText(toShown(above), field));
+  };
+  const adjust = (change: Adjust) => {
+    setEditNote('');
+    table.edit(adjustRows(drafts, chosen, change));
+  };
+  const stopEditing = () => {
+    const n = Object.keys(drafts).length;
+    if (n && !confirm(`Discard the changes on ${n} listing${n === 1 ? '' : 's'}?`)) return;
+    setEditNote('');
+    setEditing(false);
+    setSelected(new Set());
+    table.reset();
+    refetch();
+  };
+
   const handleBulk = async () => {
     if (!organizationId || selected.size === 0) return;
-    const payload: Record<string, unknown> = {};
-    if (bulkAction === 'update_price') {
-      payload.mode = 'set';
-      payload.value = Number(bulkValue);
-    } else if (bulkAction === 'update_quantity') {
-      payload.quantity = Number(bulkValue);
-    }
     await bulkMutation.mutateAsync({
       organizationId,
       listingIds: [...selected],
       action: bulkAction,
-      payload,
     });
     setShowBulkModal(false);
     setSelected(new Set());
@@ -261,7 +303,7 @@ export default function PublishedListingsPage() {
             Live eBay listings across all connected stores
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canExport && (
             <button
               type="button"
@@ -277,7 +319,31 @@ export default function PublishedListingsPage() {
               Export CSV
             </button>
           )}
-          {canBulk && selected.size > 0 && (
+          {organizationId && (
+            <button
+              type="button"
+              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center"
+              onClick={() => setPanel('history')}
+            >
+              <History className="mr-2" size={16} /> Edit history
+            </button>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              aria-pressed={editing}
+              disabled={editing && table.running}
+              className={`px-4 py-2 rounded-lg border text-sm flex items-center disabled:opacity-50 ${
+                editing
+                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              onClick={() => (editing ? stopEditing() : setEditing(true))}
+            >
+              <Pencil className="mr-2" size={16} /> {editing ? 'Stop editing' : 'Edit in table'}
+            </button>
+          )}
+          {canBulk && !editing && selected.size > 0 && (
             <button
               type="button"
               className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -420,6 +486,12 @@ export default function PublishedListingsPage() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          {editing && <AdjustBar count={chosen.length} onApply={adjust} onClear={() => setSelected(new Set())} />}
+          {editing && (editNote || (table.error && panel !== 'review')) && (
+            <p role={table.error ? 'alert' : 'status'} className={`px-4 py-2 text-sm ${table.error ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+              {table.error || editNote}
+            </p>
+          )}
           {isLoading || !workspaceFetched ? (
             <div className="flex justify-center py-16">
               <Loader2 className="animate-spin text-slate-400" size={32} />
@@ -437,10 +509,10 @@ export default function PublishedListingsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700 text-left text-slate-500">
-                    {canBulk && (
+                    {(canBulk || editing) && (
                       <th className="p-3 w-10">
-                        <button type="button" onClick={toggleAll} className="text-slate-400 hover:text-slate-600">
-                          {selected.size === items.length ? <CheckSquare size={16} /> : <Square size={16} />}
+                        <button type="button" aria-label="Select every row on this page" onClick={toggleAll} className="text-slate-400 hover:text-slate-600">
+                          {allTicked ? <CheckSquare size={16} /> : <Square size={16} />}
                         </button>
                       </th>
                     )}
@@ -456,14 +528,30 @@ export default function PublishedListingsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item) => (
+                  {items.map((item, index) => {
+                    const cell = cells[index];
+                    const open = editing && editable(item);
+                    const state = editing ? table.results[item.id] : undefined;
+                    const editCell = (field: Field) => (
+                      <EditCell
+                        row={cell ?? toShown(item)}
+                        index={index}
+                        field={field}
+                        draft={drafts[item.id]}
+                        locked={!cell || table.saving}
+                        onChange={(text) => typeInto(cell ?? toShown(item), field, text)}
+                        onPaste={(text) => pasteInto(index, field, text)}
+                        onCopyDown={() => copyDown(index, field)}
+                      />
+                    );
+                    return (
                     <tr
                       key={item.id}
                       className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
                     >
-                      {canBulk && (
+                      {(canBulk || editing) && (
                         <td className="p-3">
-                          <button type="button" onClick={() => toggleSelect(item.id)}>
+                          <button type="button" aria-pressed={selected.has(item.id)} aria-label={`Select ${item.sku ?? item.title}`} onClick={() => toggleSelect(item.id)}>
                             {selected.has(item.id) ? (
                               <CheckSquare size={16} className="text-emerald-500" />
                             ) : (
@@ -487,32 +575,35 @@ export default function PublishedListingsPage() {
                           </div>
                         )}
                       </td>
-                      <td className="p-3 max-w-xs">
-                        <Link
-                          to={`/auto-parts/published-listings/${item.id}`}
-                          className="font-medium text-slate-900 dark:text-white hover:text-emerald-500 line-clamp-2"
-                        >
-                          {item.title}
-                        </Link>
+                      <td className={open ? 'p-3' : 'p-3 max-w-xs'}>
+                        {open ? editCell('title') : (
+                          <Link
+                            to={`/auto-parts/published-listings/${item.id}`}
+                            className="font-medium text-slate-900 dark:text-white hover:text-emerald-500 line-clamp-2"
+                          >
+                            {item.title}
+                          </Link>
+                        )}
                         <div className="flex items-center gap-2 mt-0.5">
                           {item.ebayItemId && (
                             <span className="text-xs text-slate-400">#{item.ebayItemId}</span>
                           )}
                           <HealthIndicators flags={item.healthFlags} />
                         </div>
+                        {editing && <RowState result={state} onUndo={drafts[item.id] && cell ? () => table.discard(item.id) : null} />}
                       </td>
                       <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {item.accountDisplayName ?? '—'}
                       </td>
                       <td className="p-3 font-mono text-xs">{item.sku ?? '—'}</td>
                       <td className="p-3 whitespace-nowrap">
-                        {item.price != null ? (
+                        {open ? editCell('price') : item.price != null ? (
                           <span className="text-emerald-600 dark:text-emerald-400">
                             {formatPrice(item.price, item.currency)}
                           </span>
                         ) : '—'}
                       </td>
-                      <td className="p-3">{item.quantityAvailable}</td>
+                      <td className="p-3">{open ? editCell('quantity') : item.quantityAvailable}</td>
                       <td className="p-3"><StatusBadge status={item.listingStatus} /></td>
                       <td className="p-3 text-xs">{item.listingSite ?? '—'}</td>
                       <td className="p-3">
@@ -523,7 +614,8 @@ export default function PublishedListingsPage() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -540,6 +632,7 @@ export default function PublishedListingsPage() {
                   type="button"
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm disabled:opacity-50"
                   disabled={page <= 1}
+                  aria-label="Previous page"
                   onClick={() => setPage((p) => p - 1)}
                 >
                   <ChevronLeft size={16} />
@@ -549,6 +642,7 @@ export default function PublishedListingsPage() {
                   type="button"
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm disabled:opacity-50"
                   disabled={page >= totalPages}
+                  aria-label="Next page"
                   onClick={() => setPage((p) => p + 1)}
                 >
                   <ChevronRight size={16} />
@@ -556,8 +650,34 @@ export default function PublishedListingsPage() {
               </div>
             </div>
           )}
+          {editing && (
+            <SaveBar
+              drafts={drafts}
+              running={table.running}
+              left={table.left}
+              saving={table.saving}
+              onReview={() => setPanel('review')}
+              onDiscard={() => {
+                const n = Object.keys(drafts).length;
+                if (confirm(`Discard the changes on ${n} listing${n === 1 ? '' : 's'}?`)) table.discard();
+              }}
+            />
+          )}
         </CardContent>
       </Card>
+
+      {panel === 'review' && (
+        <ReviewPanel
+          drafts={drafts}
+          saving={table.saving}
+          error={table.error}
+          onClose={closePanel}
+          onSave={async (confirmLow) => {
+            if (await table.save(confirmLow)) setPanel(null);
+          }}
+        />
+      )}
+      {panel === 'history' && organizationId && <HistoryPanel organizationId={organizationId} onClose={closePanel} />}
 
       {showBulkModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -576,21 +696,11 @@ export default function PublishedListingsPage() {
                 value={bulkAction}
                 onChange={(e) => setBulkAction(e.target.value)}
               >
-                <option value="update_price">Set price</option>
-                <option value="update_quantity">Set quantity</option>
                 <option value="sync">Re-sync from eBay</option>
                 <option value="health_check">Re-check health</option>
                 {canManage && <option value="end_listing">End listings</option>}
               </select>
-              {(bulkAction === 'update_price' || bulkAction === 'update_quantity') && (
-                <input
-                  type="number"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                  placeholder={bulkAction === 'update_price' ? 'New price' : 'New quantity'}
-                  value={bulkValue}
-                  onChange={(e) => setBulkValue(e.target.value)}
-                />
-              )}
+              {canManage && <p className="text-xs text-slate-500">To change titles, prices or quantities, close this and choose Edit in table.</p>}
               {bulkAction === 'end_listing' && (
                 <p className="text-sm text-red-500">This will end selected listings on eBay. This cannot be undone easily.</p>
               )}

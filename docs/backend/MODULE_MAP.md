@@ -211,6 +211,8 @@ Removed 2026-12-19 (never used in production; see [docs/audits/2026-12-19-app-co
 
 `published-listings.controller.ts` exposes the organization-scoped listing mirror and detail APIs; `services/published-listings.service.ts` filters the database mirror, while the sync service refreshes it from eBay. The Primemotive JSON feed resolves the exact store associated with the authenticated organization and returns active published listings without a make-specific filter. Snapshot imports use a stable UUID cursor and listing revision; incremental changes use a committed sequence cursor. `includeCatalogData=true` optionally batch-loads linked `catalog_products` source fields for the page, restricted to same-organization or legacy null-organization rows; fitment projection includes only explicitly MVL-validated rows. These values are not canonical Partslink24 values. The migration-backed `/primemotive/changes` feed records added, edited, ended, and deleted listings; its optional HMAC-signed outbound callbacks require a configured URL, secret, and organization scope. Synthetic rows are marked `is_test_listing`; the opt-in simulator changes only those database rows and makes no eBay calls. The legacy sale-event receiver requires `published_listings.sales.notify` plus timestamped HMAC verification and records deduplicated receipts without changing inventory quantities.
 
+Table edits (`/api/published-listings/table-edits`) live in `store-lists/store-table-edits.*`, because they use that module's live-change queue.
+
 ### MotoArk (`integrations/motoark/`)
 
 Deployed 2026-11-03. `motoark.controller.ts` exposes signed order events,

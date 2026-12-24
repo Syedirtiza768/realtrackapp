@@ -12,6 +12,7 @@ import {
   StorePhotosService,
 } from '../channels/ebay/store-photos.service.js';
 import { EbayTradingQuotaService } from '../integrations/ebay/services/ebay-trading-quota.service.js';
+import { listingMarketplaceId } from '../published-listings/listing-site.util.js';
 import { PublishedListingsSyncService } from '../published-listings/services/published-listings-sync.service.js';
 import { updateReturning } from '../common/utils/update-returning.js';
 import {
@@ -36,7 +37,7 @@ import {
 export const STORE_LIVE_QUEUE = 'store-live-changes';
 export const LIVE_PAGE_SIZE = 50;
 /** Read, change, read back. */
-const CALLS_PER_CHANGE = 3;
+export const CALLS_PER_CHANGE = 3;
 /** A change left open this long lost its worker (a restart); it is closed. */
 const STUCK = `interval '2 hours'`;
 
@@ -45,6 +46,15 @@ type Payload = LiveFields & {
   value?: number;
   confirmLow?: boolean;
   template?: string;
+  /** What the person saw when they typed the change (Published Listings table). */
+  shown?: ShownValues;
+  /** The row edited there. */
+  listingId?: string;
+};
+export type ShownValues = {
+  title?: string;
+  price?: number;
+  quantity?: number;
 };
 type Change = {
   id: string;
@@ -64,6 +74,42 @@ export function nextPrice(current: number | null, p: Payload): number {
       ? current * (1 + (p.value ?? 0) / 100)
       : current + (p.value ?? 0),
   );
+}
+
+/**
+ * Compares a change with what eBay shows now. Values eBay already has are
+ * left out of `fields`; `moved` names the ones that are no longer what the
+ * person saw, for example because a unit was sold in between.
+ */
+export function compareWithShown(
+  live: TradingItemDetails,
+  shown: ShownValues,
+  wanted: LiveFields,
+): { fields: LiveFields; moved: string[] } {
+  const fields = { ...wanted };
+  const moved: string[] = [];
+  const text = (v: string | null | undefined) =>
+    (v ?? '').replace(/\s+/g, ' ').trim();
+  if (wanted.title != null) {
+    if (live.title?.trim() === wanted.title.trim()) delete fields.title;
+    else if (shown.title != null && text(live.title) !== text(shown.title))
+      moved.push(`the title is now "${text(live.title)}"`);
+  }
+  const price = live.startPrice ?? live.price;
+  if (wanted.price != null && price != null) {
+    if (cents(price) === cents(wanted.price)) delete fields.price;
+    else if (shown.price != null && cents(price) !== cents(shown.price))
+      moved.push(
+        `the price is now ${price.toFixed(2)}, not ${shown.price.toFixed(2)}`,
+      );
+  }
+  const quantity = liveQuantity(live);
+  if (wanted.quantity != null) {
+    if (quantity === wanted.quantity) delete fields.quantity;
+    else if (shown.quantity != null && quantity !== shown.quantity)
+      moved.push(`the quantity is now ${quantity}, not ${shown.quantity}`);
+  }
+  return { fields, moved };
 }
 
 /**
@@ -256,15 +302,20 @@ export class StoreLiveService {
     };
   }
 
-  /** What was changed in the store lately, newest first; one batch if given. */
-  async changes(user: User, org: string, storeId: string, batchId?: string) {
-    await this.lists.resolveStore(user, org, storeId, 'view');
+  /** Closes changes whose worker was lost, so the listing can be changed again. */
+  async closeStuck(storeIds: string[]): Promise<void> {
     await this.db.query(
       `UPDATE store_live_changes SET status = 'failed', finished_at = now(),
               result = 'Stopped before it finished. Check the listing on eBay, then try again.'
-        WHERE store_id = $1 AND status IN ('queued','running') AND created_at < now() - ${STUCK}`,
-      [storeId],
+        WHERE store_id = ANY($1::uuid[]) AND status IN ('queued','running') AND created_at < now() - ${STUCK}`,
+      [storeIds],
     );
+  }
+
+  /** What was changed in the store lately, newest first; one batch if given. */
+  async changes(user: User, org: string, storeId: string, batchId?: string) {
+    await this.lists.resolveStore(user, org, storeId, 'view');
+    await this.closeStuck([storeId]);
     const scope = 'c.store_id = $1 AND ($2::uuid IS NULL OR c.batch_id = $2)';
     const params = [storeId, batchId ?? null];
     const [items, counts] = await Promise.all([
@@ -332,7 +383,8 @@ export class StoreLiveService {
     return store;
   }
 
-  private async assertAllowance(calls: number, what: string) {
+  /** Refuses when too few of today's shared eBay calls would be left. */
+  async assertAllowance(calls: number, what: string) {
     const { remaining, reset } = await this.quota.getPublishCapacity();
     if (remaining - calls < PRICE_SEND_TRADING_RESERVE)
       throw new BadRequestException(
@@ -449,15 +501,17 @@ export class StoreLiveService {
   // ─── Carrying them out ───
 
   private async target(storeId: string, item: string): Promise<LiveTarget> {
-    const [row] = await this.db.query<LiveTarget[]>(
-      `SELECT s.id AS "storeId", $2::text AS item,
-              COALESCE(NULLIF(s.ebay_marketplace_id, ''), s.config->>'marketplace', 'EBAY_US') AS "marketplaceId",
+    const [row] = await this.db.query<
+      Array<Omit<LiveTarget, 'marketplaceId'> & { site: string | null }>
+    >(
+      `SELECT s.id AS "storeId", $2::text AS item, l.listing_site AS site,
+              COALESCE(NULLIF(s.ebay_marketplace_id, ''), s.config->>'marketplace', 'EBAY_US') AS "storeMarketplaceId",
               a.id AS "accountId", l.id AS "mirrorId", COALESCE(l.offer_id, c.offer_id) AS "offerId",
               COALESCE(i.catalog_product_id, c.catalog_product_id) AS "productId"
          FROM stores s
          JOIN LATERAL (SELECT id FROM connected_ebay_accounts
                         WHERE primary_store_id = s.id AND connection_status = 'active' LIMIT 1) a ON true
-         LEFT JOIN LATERAL (SELECT id, offer_id FROM ebay_published_listings
+         LEFT JOIN LATERAL (SELECT id, offer_id, listing_site FROM ebay_published_listings
                              WHERE ebay_account_id = a.id AND ebay_item_id = $2::text
                              ORDER BY (listing_status = 'active') DESC LIMIT 1) l ON true
          LEFT JOIN LATERAL (SELECT offer_id, catalog_product_id FROM ebay_listing_channels
@@ -469,7 +523,11 @@ export class StoreLiveService {
     );
     if (!row)
       throw new BadRequestException("This store's eBay login has expired");
-    return row;
+    const { site, ...target } = row;
+    return {
+      ...target,
+      marketplaceId: listingMarketplaceId(target.storeMarketplaceId, site),
+    };
   }
 
   /** The queue worker: one change, start to finish. */
@@ -538,7 +596,7 @@ export class StoreLiveService {
 
     const { storeId } = target;
     const key = listingKey(live.sku, item);
-    const fields: LiveFields = {};
+    let fields: LiveFields = {};
     if (action === 'price')
       fields.price = this.safePrice(
         live,
@@ -557,8 +615,24 @@ export class StoreLiveService {
       fields.quantity = payload.quantity;
       fields.categoryId = payload.categoryId;
       fields.itemSpecifics = payload.itemSpecifics;
-      if (payload.price != null)
-        fields.price = this.safePrice(live, payload.price, payload.confirmLow);
+      fields.price = payload.price;
+      if (payload.shown) {
+        const now = compareWithShown(live, payload.shown, fields);
+        if (now.moved.length) {
+          // The table then shows eBay's values, and the person decides.
+          await this.saveLive(target, live);
+          throw new Error(
+            `Not sent: this listing changed on eBay since you saw it (${now.moved.join('; ')}). Check your change and save again.`,
+          );
+        }
+        fields = now.fields;
+        if (!Object.values(fields).some((v) => v !== undefined)) {
+          await this.saveLive(target, live);
+          return 'eBay already shows these values';
+        }
+      }
+      if (fields.price != null)
+        fields.price = this.safePrice(live, fields.price, payload.confirmLow);
       if (payload.imageUrls)
         fields.imageUrls = await this.media.hostImages(
           storeId,
@@ -676,7 +750,7 @@ export class StoreLiveService {
               SET title = COALESCE($2, title), price = COALESCE($3, price), quantity_available = $4, quantity_sold = COALESCE($5, quantity_sold),
                   image_urls = CASE WHEN jsonb_array_length($6::jsonb) > 0 THEN $6::jsonb ELSE image_urls END,
                   category_id = COALESCE($7, category_id),
-                  listing_status = CASE WHEN $8::boolean THEN 'active' ELSE 'ended' END, last_synced_at = now(), updated_at = now()
+                  listing_status = CASE WHEN NOT $8::boolean THEN 'ended' WHEN $4::int = 0 THEN 'out_of_stock' ELSE 'active' END, last_synced_at = now(), updated_at = now()
             WHERE id = $1`,
           [
             target.mirrorId,
@@ -718,7 +792,9 @@ export class StoreLiveService {
 
   /** A price set on the live listing becomes the part's own price in this store. */
   private async keepStorePrice(target: LiveTarget, price: number) {
-    if (!target.productId) return;
+    // A price in another site's currency is not the store's price.
+    if (!target.productId || target.marketplaceId !== target.storeMarketplaceId)
+      return;
     await this.db.query(
       `INSERT INTO listing_store_overrides (catalog_product_id, ebay_account_id, marketplace_id, price_override)
        SELECT i.catalog_product_id, $2, $3, $4 FROM store_list_items i

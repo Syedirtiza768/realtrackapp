@@ -34,6 +34,7 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 - Filters: the ones on PIM's page plus brand, category, part type, condition, stock, photos, fitment, live elsewhere, PIM eBay status, SKU, title and part number. They are kept in the page address. "Live on eBay" has its own set, limited to columns in `idx_epl_store_workspace`; there is no photo-count filter there, because it would read every full row.
 - Changes to live listings: edit (title, price, quantity, category, photos, specifics, policies, description), and in bulk price, quantity, policies, photo template, end and relist. At most 200 listings per request.
 - One open change per listing. Each is queued (`store-live-changes`, two at a time, never retried by itself), read back from eBay, and kept in `store_live_changes` with the values it replaced.
+- Since 2026-12-25 (not deployed): calls use the site the listing is on, quantity 0 is saved as out of stock, and the same queue serves [[product/published-listings-table|edits in the Published Listings table]].
 - Only changed fields are sent. A listing made with the Inventory API is changed through its item and offer; if the offer's stored price differs from the live price, the change is refused, because saving the offer would move the price (KNOWN_ISSUES R36).
 - A price more than 30% under the current eBay price needs a confirmation, checked again on the server.
 - A price set on a live listing becomes the part's own price in that store.

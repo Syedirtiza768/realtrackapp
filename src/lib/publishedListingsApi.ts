@@ -171,6 +171,64 @@ export async function bulkPublishedListingsAction(body: {
   );
 }
 
+/** One edited row: only the changed values, and what the table showed. */
+export interface TableEditRequest {
+  listingId: string;
+  title?: string;
+  price?: number;
+  quantity?: number;
+  shown: { title?: string; price?: number; quantity?: number };
+  confirmLow?: boolean;
+}
+
+export interface TableEditProgressRow {
+  listingId: string;
+  status: 'queued' | 'running' | 'done' | 'failed';
+  result: string | null;
+  title: string | null;
+  price: string | null;
+  quantity: number | null;
+  listingStatus: string | null;
+}
+
+type EditedValues = { title?: string | null; price?: number | null; quantity?: number | null };
+export interface TableEditHistoryItem {
+  id: string;
+  listingId: string;
+  itemId: string;
+  sku: string | null;
+  title: string | null;
+  store: string;
+  status: TableEditProgressRow['status'];
+  result: string | null;
+  createdAt: string;
+  currency: string | null;
+  by: string | null;
+  wanted: EditedValues;
+  before: EditedValues;
+}
+
+export async function saveTableEdits(organizationId: string, edits: TableEditRequest[]) {
+  return fetchWithAuth<{ batchId: string; queued: string[]; refused: Array<{ listingId: string; reason: string }> }>(
+    `${API}/published-listings/table-edits`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId, edits }) },
+  );
+}
+
+export async function fetchTableEditProgress(batchId: string, organizationId: string, signal?: AbortSignal) {
+  return fetchWithAuth<{ rows: TableEditProgressRow[]; open: number }>(
+    `${API}/published-listings/table-edits/batches/${batchId}${buildQuery({ organizationId })}`,
+    { signal },
+  );
+}
+
+export async function fetchTableEditHistory(organizationId: string, signal?: AbortSignal) {
+  return fetchWithAuth<{ items: TableEditHistoryItem[] }>(
+    `${API}/published-listings/table-edits/history${buildQuery({ organizationId })}`,
+    { signal },
+  );
+}
+
 export async function refreshCompetitorPricing(
   id: string,
   organizationId?: string,

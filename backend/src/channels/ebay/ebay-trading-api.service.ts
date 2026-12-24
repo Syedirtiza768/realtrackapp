@@ -88,6 +88,10 @@ const MARKETPLACE_SITE_ID: Record<string, number> = {
   EBAY_GB: 3,
   EBAY_DE: 77,
   EBAY_AU: 15,
+  EBAY_CA: 2,
+  EBAY_FR: 71,
+  EBAY_IT: 101,
+  EBAY_ES: 186,
 };
 
 function tagValue(block: string, tag: string): string | null {

@@ -28,6 +28,8 @@ import { StoreOrdersController } from './store-orders.controller.js';
 import { StoreOrdersService } from './store-orders.service.js';
 import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
 import { StoreReturnsService } from './store-returns.service.js';
+import { StoreTableEditsController } from './store-table-edits.controller.js';
+import { StoreTableEditsService } from './store-table-edits.service.js';
 
 @Module({
   imports: [
@@ -44,7 +46,11 @@ import { StoreReturnsService } from './store-returns.service.js';
     SchedulerModule,
     StorageModule,
   ],
-  controllers: [StoreListsController, StoreOrdersController],
+  controllers: [
+    StoreListsController,
+    StoreOrdersController,
+    StoreTableEditsController,
+  ],
   providers: [
     StoreListsService,
     StoreListPricesService,
@@ -61,6 +67,7 @@ import { StoreReturnsService } from './store-returns.service.js';
     StoreOrderActionsService,
     StoreOrdersService,
     StoreReturnsService,
+    StoreTableEditsService,
   ],
   exports: [StoreListsService],
 })

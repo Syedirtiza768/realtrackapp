@@ -1,5 +1,11 @@
 # Testing
 
+## Table edits (2026-12-25)
+
+- `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists/store-table-edits`: 21 pass on PostgreSQL 17 with every migration.
+- Rest of `src/store-lists`: 137 pass, 1 fails (`store-orders.int.spec.ts`, "lists what must be sent": its fixed ship-by date, 2026-12-22, has passed; not related). `src/published-listings`, `src/channels/ebay/ebay-trading*`, `src/rbac`: 94 pass.
+- Browser, with the real edit code and a fake eBay: typing, Excel paste, wrong values, a price drop over 30%, a listing sold meanwhile, an eBay refusal, 68 rows over two pages, reload during a save, phone width. Not tested: a real eBay listing.
+
 ## US listings apart from other marketplaces (2026-12-22)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/published-listings`: 60 pass on PostgreSQL 16 with every migration, 1 new (the store read saves each listing's own site and keeps it when eBay leaves it out).

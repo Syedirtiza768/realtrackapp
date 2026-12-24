@@ -98,6 +98,7 @@ treat the older one as a historical snapshot rather than current truth:
 - PrimeMotive US reconciliation (2026-11-05): [[operations/PRIMEMOTIVE_US_RECONCILIATION_2026-11-05|committed source reconciliation, current eBay evidence, verified backup, and remaining stock/sync gates]]
 - [[product/store-lists|Store lists]] (2026-12-21): the parts each eBay store's team picked from PIM; [[product/store-lists-design|design and remaining releases]]
 - [[product/store-workspace|Store workspace]] (live since 2026-12-21 11:39 UTC): manage a store's eBay listings and photo templates; what Seller Hub is still needed for
+- [[product/published-listings-table|Published Listings: edit in the table]] (built 2026-12-25, not deployed)
 - [[product/store-designs|Listing design per store]] (live since 2026-12-21): the page buyers see under "Item description", and how older layouts are taken out
 - Ops: [[operations/SETUP|operations/SETUP.md]], [[operations/TESTING|operations/TESTING.md]],
   [[operations/FASHION_CATALOG_IMAGE_CLEANUP_2026-11-09|Fashion catalog image-missing cleanup (2026-11-09)]],
