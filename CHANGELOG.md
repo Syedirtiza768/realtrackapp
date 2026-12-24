@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-25 — Edit many published listings in the table (not deployed)
+## 2026-12-24 — Edit many published listings in the table (live since 2026-12-24 19:42 UTC)
 
 - **New:** Published Listings has **Edit in table**: change title, price and quantity of many listings, paste from Excel, or fill in one change for ticked rows, then review and save to eBay. Each row shows its result; **Edit history** keeps who changed what. API: `POST /api/published-listings/table-edits`, `GET …/history`, `GET …/batches/:batchId`. See `docs/product/published-listings-table.md`.
 - A row that changed on eBay since the person saw it is held, not overwritten.
