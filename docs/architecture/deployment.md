@@ -1,6 +1,14 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM selling price next to the supplier's list price (2026-12-24 11:48 UTC, main `a3ba9d65`) — current backend and frontend
+## Edit in table on Published Listings (2026-12-24 19:42 UTC, PR #189, main `2bcd236c`) — current backend and frontend
+
+- **Backend `tabledit-76d17478-20261224`** (healthy 19:42:39 UTC) = `pimsell-a3ba9d65-20261224` image + 22 files (`store-lists/store-table-edits.*` new; `store-live`, `store-live-ebay`, `store-lists.module`, `listing-site.util`). The live files equalled the old build. `ebay-trading-api.service.js` differs on production, so only the four new site ids were added to the live file. No migration.
+- **Frontend `tabledit-76d17478-20261224`** (19:42:44 UTC) = live source + the `src` diff `5e774994 76d17478`. The rebuild of the live source matched all 208 live files first. 209 files now.
+- **Still not live on purpose:** item locations, #166/#167, the Trading pass of the liveness check.
+- **Checked live:** health 200, the new addresses answer 401 without a login, files as built, release settings kept, no errors in the log. **Not checked:** the page while signed in, and a change on a real eBay listing.
+- **Release dir:** `/home/ubuntu/realtrackapp-tabledit-76d17478-20261224/` (`rollback.sh backend|frontend` → `pimsell-a3ba9d65-20261224`). Next builds go FROM it.
+
+## PIM selling price next to the supplier's list price (2026-12-24 11:48 UTC, main `a3ba9d65`) — superseded
 
 - **Backend `pimsell-a3ba9d65-20261224`** (healthy 11:48:28 UTC) = `pbguess-19d83275-20261224` image + 12 files (`pim.service`, `pim-ebay-export`, `mcp-tools.service`, the migration). The live files differed from the new build only by this change.
 - **Migration first:** `1795700000000-AddPimSellingPrice` was the only one pending and ran with the staged image (`migrate.sh`). Two nullable columns and one check; the previous backend works with them.

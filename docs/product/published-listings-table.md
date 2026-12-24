@@ -1,6 +1,6 @@
 # Published Listings: edit many listings in the table
 
-**Status (2026-12-25):** built on branch `feat/published-listings-table-edit`; not deployed, not yet tried on a real eBay listing. Title, price and quantity only.
+**Status:** live since 2026-12-24 19:42 UTC (PR #189). Not yet tried on a real eBay listing. Title, price and quantity only.
 
 ## What it does
 
