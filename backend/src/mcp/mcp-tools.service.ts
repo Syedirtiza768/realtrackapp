@@ -769,7 +769,7 @@ export class McpToolsService {
         name: 'pim_search',
         title: 'Search PIM products',
         description:
-          'Search the product master by words, SKU, or a part number in any notation ("A 202 626 07 11" finds A2026260711), with filters. Returns {total, columns, rows}: only the fields you ask for. Fields: id, sku, title, brand, mpn, primaryPartNumber, carMake, price, currency, quantity, source, make, yearFrom, yearTo, partType, placement, condition, country, categoryId, category, categoryPath, imageCount, image, specificsCount, descriptionChars, locale, qualityScore, ebayStatus, issues.',
+          'Search the product master by words, SKU, or a part number in any notation ("A 202 626 07 11" finds A2026260711), with filters. Returns {total, columns, rows}: only the fields you ask for. Fields: id, sku, title, brand, mpn, primaryPartNumber, carMake, price, currency (what the source says; a supplier list price for supplier feeds), sellingPrice, sellingCurrency (what we ask; empty = price), quantity, source, make, yearFrom, yearTo, partType, placement, condition, country, categoryId, category, categoryPath, imageCount, image, specificsCount, descriptionChars, locale, qualityScore, ebayStatus, issues.',
         schema: () =>
           object({
             fields: {

@@ -50,6 +50,8 @@ describe('PimService.exportRows', () => {
         condition: 'used',
         price: 85.85,
         currency: 'USD',
+        sellingPrice: 120.5,
+        sellingCurrency: 'USD',
         quantity: 1,
         source: 'csku',
         stockSource: 'New vendor',
@@ -69,10 +71,10 @@ describe('PimService.exportRows', () => {
     const text = await collect(new PimService(fakeDb(query), {} as never).exportRows({}));
     const [heading, line] = text.split('\r\n');
     expect(heading).toBe(
-      'SKU,Title,Brand,Part number,Condition,Price,Currency,Quantity,Feed,Stock source,eBay category id,Category,Part type,eBay status,Quality,Photos,Live listings,Imported,Source updated,Google Drive date,Findings',
+      'SKU,Title,Brand,Part number,Condition,Price,Currency,Selling price,Selling currency,Quantity,Feed,Stock source,eBay category id,Category,Part type,eBay status,Quality,Photos,Live listings,Imported,Source updated,Google Drive date,Findings',
     );
     expect(line).toBe(
-      'FIAT-1,"Door handle, front",Fiat,735603387,used,85.85,USD,1,csku,New vendor,179851,eBay Motors:Door Handles,Door Handle,ready,88,3,0,2026-12-14T05:00:00.000Z,,2026-12-13,few_images',
+      'FIAT-1,"Door handle, front",Fiat,735603387,used,85.85,USD,120.5,USD,1,csku,New vendor,179851,eBay Motors:Door Handles,Door Handle,ready,88,3,0,2026-12-14T05:00:00.000Z,,2026-12-13,few_images',
     );
     expect(query).toHaveBeenCalledTimes(1);
   });

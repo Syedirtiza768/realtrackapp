@@ -124,6 +124,13 @@ Backend tests: `backend/src/pim/pim.service.filters.spec.ts`.
 
 Not built: the column-level Image column (thumbnails are shown in the Product column instead).
 
+### Source price and selling price (2026-12-24)
+
+- `price` / `currency`: what the product's source says. For a supplier feed that is the supplier's list price in the supplier's currency.
+- `selling_price` / `selling_currency`: what we ask for it. Both empty means the source price is also the selling price, as before. The database refuses one without the other, and a selling price of zero or less.
+- The list and the product drawer show the selling price when there is one, each price in its own currency (they used to print `$` on every price). The price filters, sorting and the summary figures still use the source price, whatever its currency.
+- The catalogue sync and the file import do not touch the selling price.
+
 ## Source picker and stock source (2026-12-14)
 
 - **Source picker** (products list): filters `pim_products.stock_source`, the business bucket of each product. Options: New vendor, AKAA Own Stock, Blackline Owned Used, 600-car inventory, and Not assigned (NULL). All four buckets and Not assigned are always listed; a bucket with no products shows 0. The picker is built from `STOCK_SOURCE_OPTIONS` in `PimProductsTab.tsx`, and the backend accepts the same values (`PIM_STOCK_SOURCES`, `PimFilterDto.stockSource`).
@@ -142,10 +149,11 @@ The Products tab has an **Export for eBay Seller Hub** button next to **Export C
 - Up to the export cap of 100,000 products and 100 files per download.
 
 **Rows and columns** (layout of eBay's Motors category template):
-- One `Add` row per product on eBay Motors, priced in USD. It carries the SKU, category id and name, title (cut to 80 characters), price, quantity, condition id (new 1000, remanufactured 2500, used 3000), FixedPrice / GTC, and the description.
+- One `Add` row per product on eBay Motors, priced in USD: the selling price when the product has one, else its source price. It carries the SKU, category id and name, title (cut to 80 characters), price, quantity, condition id (new 1000, remanufactured 2500, used 3000), FixedPrice / GTC, and the description.
   - The description is the stored HTML, or plain text wrapped in `<p>`. Line breaks are flattened so each row stays on one line.
 - Item location, and the shipping / return / payment policies of the chosen store (see **Store and policies** below).
 - **Item specifics:** one `C:` column per specific name, for the 120 most common names among the exported products. Brand, Manufacturer Part Number, OE/OEM Part Number, Type, Placement on Vehicle and Country of Origin always come first. Gaps are filled from the product fields (brand, mpn, primary part number, part type, placement, country). Several values are joined with `|`; values are cut to 65 characters.
+- **Never exported:** specifics whose name holds "supplier", "vendor", "cost price" or "purchase price" (supplier list price, supplier stock, the supplier's own text). They stay in PIM for our own use.
 - **Photos:** up to 24 per listing, joined with `|`. eBay-hosted photos are switched from the stored 400 px rendition (`$_1`, `s-l400`) to full size (`$_57`, `s-l1600`).
 - **Vehicle compatibility:** one child row per vehicle and year (`Relationship = Compatibility`, `Relationship details = Year=…|Make=…|Model=…[|Trim=…][|Engine=…]`). The rows are expanded from `pim_product_fitments` year ranges, deduplicated, and capped at 2,999 per listing. eBay's limit is 3,000, but Seller Hub counts the listing row too, so exactly 3,000 fails with BAF.Error.3 and aborts the rest of the file (found 2026-12-17; constant `EBAY_MAX_COMPATIBILITY`). Policy cells hold the policy names as they appear in Seller Hub, with no ID suffix.
 

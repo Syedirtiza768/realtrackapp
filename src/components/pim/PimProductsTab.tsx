@@ -145,6 +145,8 @@ const SELECTION_EXPORT = [
   { key: 'condition', label: 'Condition' },
   { key: 'price', label: 'Price' },
   { key: 'currency', label: 'Currency' },
+  { key: 'sellingPrice', label: 'Selling price' },
+  { key: 'sellingCurrency', label: 'Selling currency' },
   { key: 'quantity', label: 'Quantity' },
   { key: 'source', label: 'Feed' },
   { key: 'stockSource', label: 'Stock source' },
@@ -469,7 +471,13 @@ export default function PimProductsTab({
       case 'condition':
         return item.condition ?? <span className="text-slate-400">Not stated</span>;
       case 'price':
-        return <span className="tabular-nums">{fmtPrice(item.price)}</span>;
+        return item.sellingPrice ? (
+          <span className="tabular-nums" title={`Source price ${fmtPrice(item.price, item.currency)}`}>
+            {fmtPrice(item.sellingPrice, item.sellingCurrency)}
+          </span>
+        ) : (
+          <span className="tabular-nums">{fmtPrice(item.price, item.currency)}</span>
+        );
       case 'qty':
         return <span className="tabular-nums">{fmtInt(item.quantity)}</span>;
       case 'photos':

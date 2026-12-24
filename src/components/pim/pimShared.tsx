@@ -4,11 +4,22 @@ import { PIM_STATUS_LABEL, type PimEbayStatus, type PimRule } from '../../lib/pi
 
 const whole = new Intl.NumberFormat('en-US');
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const price = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const priceFormats = new Map<string, Intl.NumberFormat>();
+/** Formatter for a currency; an unknown or missing code shows as US dollars, as before. */
+const priceFormat = (currency: string | null | undefined) => {
+  const code = /^[A-Z]{3}$/i.test(currency ?? '') ? currency!.toUpperCase() : 'USD';
+  let format = priceFormats.get(code);
+  if (!format) {
+    format = new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
+    priceFormats.set(code, format);
+  }
+  return format;
+};
 
 export const fmtInt = (n: number | null | undefined) => (n === null || n === undefined ? '-' : whole.format(n));
 export const fmtMoney = (n: number | null | undefined) => (n === null || n === undefined ? '-' : money.format(n));
-export const fmtPrice = (n: number | null | undefined) => (n === null || n === undefined ? '-' : price.format(n));
+export const fmtPrice = (n: number | null | undefined, currency?: string | null) =>
+  n === null || n === undefined ? '-' : priceFormat(currency).format(n);
 export const fmtPct = (part: number, total: number) =>
   total > 0 ? `${((part / total) * 100).toFixed(part / total < 0.1 ? 1 : 0)}%` : '-';
 

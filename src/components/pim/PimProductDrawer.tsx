@@ -125,7 +125,8 @@ export default function PimProductDrawer({
                   Quality <ScorePill score={product.qualityScore} /> / 100
                 </span>
                 <span className="text-slate-600 dark:text-slate-300">
-                  {fmtPrice(product.price)} · {fmtInt(product.quantity)} in stock
+                  {product.sellingPrice ? `Selling ${fmtPrice(product.sellingPrice, product.sellingCurrency)} · Source ` : ''}
+                  {fmtPrice(product.price, product.currency)} · {fmtInt(product.quantity)} in stock
                 </span>
               </div>
             ) : null}
@@ -331,7 +332,7 @@ export default function PimProductDrawer({
                         <span className="block truncate font-medium text-slate-900 underline-offset-2 hover:underline dark:text-slate-100">{other.title}</span>
                         <span className="block truncate text-xs text-slate-500">{other.sku} · {other.source}</span>
                       </button>
-                      <span className="shrink-0 tabular-nums">{fmtPrice(other.price)}</span>
+                      <span className="shrink-0 tabular-nums">{fmtPrice(other.price, other.currency)}</span>
                       <span className="w-12 shrink-0 text-right tabular-nums text-slate-500">×{other.quantity}</span>
                       <StatusBadge status={other.ebayStatus} short />
                     </li>

@@ -204,6 +204,9 @@ export interface PimListItem {
   mpn: string | null;
   price: number | null;
   currency: string | null;
+  /** What we ask for it; null means `price` is also the selling price. */
+  sellingPrice?: number | null;
+  sellingCurrency?: string | null;
   quantity: number;
   source: string | null;
   /** Business bucket, or null when not yet assigned. */
@@ -275,6 +278,9 @@ export interface PimProductDetail {
   category: string | null;
   price: number | null;
   currency: string | null;
+  /** What we ask for it; null means `price` is also the selling price. */
+  sellingPrice?: number | null;
+  sellingCurrency?: string | null;
   quantity: number;
   images: string[];
   imageCount: number;
@@ -343,6 +349,7 @@ export interface PimProductDetail {
     title: string;
     brand: string | null;
     price: number | null;
+    currency?: string | null;
     quantity: number;
     source: string | null;
     ebayStatus: PimEbayStatus | null;

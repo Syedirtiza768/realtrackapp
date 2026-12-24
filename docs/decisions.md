@@ -1269,3 +1269,7 @@ to it going forward — don't let it go stale.)*
 ## 2026-12-22: listing text on Claude Haiku 5.5
 
 Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model. The model and effort are pinned in `anthropic.service.ts`; callers opt in with `listingText: true` on `OpenAiService.chat`.
+
+## 2026-12-24 — A PIM product has a source price and, optionally, a selling price
+
+The FEBEST list is in AED and is what the supplier charges. Writing our USD price over it would lose the supplier price, and anything that adds a markup to `price` would then add it twice. So `price` / `currency` stay as the source gives them and `selling_price` / `selling_currency` hold what we ask. The pricing rule is the owner's and is not in the code: selling prices are loaded as data.

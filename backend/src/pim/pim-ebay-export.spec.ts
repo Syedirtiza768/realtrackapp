@@ -5,6 +5,7 @@ import {
   conditionId,
   descriptionHtml,
   EBAY_MAX_COMPATIBILITY,
+  FIELD_SPECIFICS,
   headerColumns,
   hubCell,
   listingBlock,
@@ -231,5 +232,48 @@ describe('PIM → eBay Seller Hub export', () => {
     const last = split.flush()!;
     expect(last.startsWith('﻿h1\r\nh2\r\nrow0')).toBe(true);
     expect(split.flush()).toBeNull();
+  });
+});
+
+describe('selling price and supplier details', () => {
+  const start = (over: Partial<PimExportProduct>) => {
+    const block = listingBlock(product(over), [], [], opts);
+    const at = headerColumns([]).indexOf('Start price');
+    return { problems: block.problems, price: cells(block.lines[0])[at] };
+  };
+
+  it('sells at the selling price, whatever the supplier currency', () => {
+    expect(
+      start({ price: '100', currency: 'AED', selling_price: '40.00', selling_currency: 'USD' }),
+    ).toEqual({ problems: [], price: '40.00' });
+  });
+
+  it('still refuses a supplier price in another currency without a selling price', () => {
+    expect(
+      start({ price: '100', currency: 'AED', selling_price: null, selling_currency: null }).problems,
+    ).toContain('price is in AED, the file is USD');
+  });
+
+  it('refuses a selling price that is not in USD', () => {
+    expect(
+      start({ price: '100', currency: 'USD', selling_price: '40', selling_currency: 'AED' }).problems,
+    ).toContain('price is in AED, the file is USD');
+  });
+
+  it('never offers supplier details as columns', () => {
+    const names = ['Supplier Price', 'Supplier Stock Sharjah', 'Description (supplier)', 'Material'];
+    const { columns, dropped } = chooseSpecificColumns(names.map((name) => ({ name, count: 9 })));
+    expect(columns).toEqual([...FIELD_SPECIFICS, 'Material']);
+    expect(dropped).toBe(0);
+  });
+
+  it('never writes supplier details, even when a column asks for them', () => {
+    const block = listingBlock(
+      product({ specifics: { Brand: ['FEBEST'], 'Supplier Price': ['13.26'] } }),
+      [],
+      [...FIELD_SPECIFICS, 'Supplier Price'],
+      opts,
+    );
+    expect(block.lines.join('\n')).not.toContain('13.26');
   });
 });

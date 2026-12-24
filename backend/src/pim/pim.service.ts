@@ -98,6 +98,8 @@ const FIELDS: Record<string, string> = {
   carMake: 'p.car_make',
   price: 'p.price::float8',
   currency: 'p.currency',
+  sellingPrice: 'p.selling_price::float8',
+  sellingCurrency: 'p.selling_currency',
   quantity: 'p.quantity',
   source: 'p.source',
   stockSource: 'p.stock_source',
@@ -136,6 +138,8 @@ const LIST_FIELDS = [
   'mpn',
   'price',
   'currency',
+  'sellingPrice',
+  'sellingCurrency',
   'quantity',
   'source',
   'stockSource',
@@ -197,6 +201,8 @@ const EXPORT_FIELDS = [
   'condition',
   'price',
   'currency',
+  'sellingPrice',
+  'sellingCurrency',
   'quantity',
   'source',
   'stockSource',
@@ -220,6 +226,8 @@ const EXPORT_LABELS: Record<(typeof EXPORT_FIELDS)[number], string> = {
   condition: 'Condition',
   price: 'Price',
   currency: 'Currency',
+  sellingPrice: 'Selling price',
+  sellingCurrency: 'Selling currency',
   quantity: 'Quantity',
   source: 'Feed',
   stockSource: 'Stock source',
@@ -841,7 +849,7 @@ export class PimService implements OnModuleInit {
       const cursor = `$${params.length + 1}`;
       const products = await this.rows(
         `SELECT p.id, p.sku, p.title, p.brand, p.mpn, p.category_id, coalesce(p.category_leaf, p.category_name) AS category_name,
-                p.price, p.currency, p.quantity, p.images, p.specifics, p.description_text, p.part_type, p.placement,
+                p.price, p.currency, p.selling_price, p.selling_currency, p.quantity, p.images, p.specifics, p.description_text, p.part_type, p.placement,
                 p.country_of_origin, p.item_condition, p.primary_part_number, p.locale
            FROM pim_products p ${where ? `${where} AND` : 'WHERE'} p.id > ${cursor}
           ORDER BY p.id LIMIT ${take}`,
@@ -1198,7 +1206,8 @@ export class PimService implements OnModuleInit {
     const [product] = await this.rows(
       `SELECT p.id::text AS id, p.sku, p.title, p.brand, p.mpn, p.car_make AS "carMake",
               p.category_id AS "categoryId", p.category_name AS "categoryPath",
-              p.category_leaf AS category, p.price::float8 AS price, p.currency, p.quantity,
+              p.category_leaf AS category, p.price::float8 AS price, p.currency,
+              p.selling_price::float8 AS "sellingPrice", p.selling_currency AS "sellingCurrency", p.quantity,
               p.images, p.image_count AS "imageCount", p.image_hosts AS "imageHosts",
               p.specifics, p.specifics_count AS "specificsCount", p.source,
               p.enrichment_source AS "enrichmentSource",
@@ -1238,7 +1247,7 @@ export class PimService implements OnModuleInit {
         ),
         product.primaryPartNumber
           ? this.rows(
-              `SELECT p.id::text AS id, p.sku, p.title, p.brand, p.price::float8 AS price,
+              `SELECT p.id::text AS id, p.sku, p.title, p.brand, p.price::float8 AS price, p.currency,
                     p.quantity, p.source, p.ebay_status AS "ebayStatus", p.quality_score AS "qualityScore"
              FROM pim_products p
              WHERE p.part_numbers && ARRAY[$1]::text[] AND p.id <> $2

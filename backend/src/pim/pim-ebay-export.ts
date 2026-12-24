@@ -226,6 +226,9 @@ export type PimExportProduct = {
   category_name: string | null;
   price: string | number | null;
   currency: string | null;
+  /** What we ask for it; empty means `price` is also the selling price. */
+  selling_price?: string | number | null;
+  selling_currency?: string | null;
   quantity: number | null;
   images: unknown;
   specifics: Record<string, unknown> | null;
@@ -267,6 +270,25 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }
 
+/**
+ * Supplier facts kept on the product for our own use (list price, warehouse
+ * stock, the supplier's own text). They must never reach a buyer.
+ */
+export function isPrivateSpecific(name: string): boolean {
+  return /\b(supplier|vendor|cost price|purchase price)\b/i.test(name);
+}
+
+/** The price and currency we sell at: the selling price, else the source price. */
+export function askingPrice(p: PimExportProduct): {
+  price: number;
+  currency: string | null;
+} {
+  const selling = Number(p.selling_price);
+  return selling > 0
+    ? { price: selling, currency: p.selling_currency ?? null }
+    : { price: Number(p.price), currency: p.currency };
+}
+
 /** The product row and its compatibility rows for one product. */
 export function listingBlock(
   p: PimExportProduct,
@@ -285,11 +307,11 @@ export function listingBlock(
   }
   if (!title) problems.push('no title');
   if (!p.category_id) problems.push('no eBay category');
-  const price = Number(p.price);
+  const { price, currency } = askingPrice(p);
   if (!(price > 0)) problems.push('no price');
-  if (p.currency && p.currency.toUpperCase() !== 'USD')
-    problems.push(`price is in ${p.currency}, the file is USD`);
-  else if (!p.currency) warnings.push('currency not recorded; exported as USD');
+  if (currency && currency.toUpperCase() !== 'USD')
+    problems.push(`price is in ${currency}, the file is USD`);
+  else if (!currency) warnings.push('currency not recorded; exported as USD');
   let qty = Math.max(0, Math.floor(Number(p.quantity ?? 0)));
   if (qty === 0) {
     if (opts.zeroQtyAsOne) {
@@ -336,6 +358,7 @@ export function listingBlock(
   let cut = false;
   let dropped = 0;
   for (const [name, value] of Object.entries(specs)) {
+    if (isPrivateSpecific(name)) continue;
     const v = specificValue(value);
     if (!v.text) continue;
     if (!wanted.has(name)) {
@@ -388,7 +411,7 @@ export function chooseSpecificColumns(
   counts: Array<{ name: string; count: number }>,
 ): { columns: string[]; dropped: number } {
   const valid = counts.filter(
-    (c) => c.name && c.name.length <= EBAY_SPECIFIC_MAX && !/[\r\n|]/.test(c.name),
+    (c) => c.name && !isPrivateSpecific(c.name) && c.name.length <= EBAY_SPECIFIC_MAX && !/[\r\n|]/.test(c.name),
   );
   const byCount = [...valid].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const columns: string[] = [...FIELD_SPECIFICS];

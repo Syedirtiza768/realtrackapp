@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 — PIM keeps a selling price apart from the supplier's price (not deployed)
+
+- **New:** `pim_products.selling_price` / `selling_currency` (migration `1795700000000`). The eBay Seller Hub file uses them when set; otherwise nothing changes.
+- **Fix:** the Seller Hub file no longer writes supplier details (list price, warehouse stock, the supplier's text) as item specifics.
+- **Fix:** PIM screens showed `$` for every price; they now use the product's currency.
+
 ## 2026-12-24 — PartsBazar360 publish refuses incomplete listings (not deployed)
 
 - **Fix:** publishing to PartsBazar360 no longer assumes quantity 1 or condition Used, and no longer sends drafts as active. The listing is refused with the reason. Sold, delisted and archived listings still come off sale.
