@@ -1,8 +1,15 @@
 # Decision log
 
-**Last reviewed:** 2026-12-20
+**Last reviewed:** 2026-12-24
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
+
+## 2026-12-24 — A PartsBazar360 publish never guesses stock, condition or authenticity (not live yet)
+
+**Found:** a listing with no quantity went out as 1, one with no condition as Used, and any status that was not ended as active, so drafts could go on sale. A new part with an OE number was labelled OEM.
+**Change:** the mapper refuses to publish a listing with no quantity, no condition, or a status other than `published` or `ready`. Ended listings always go through with quantity 0. A new part is sent as aftermarket; its OE number is a cross-reference.
+**Effect:** some listings that published before are now refused, with the reason on the instance. Genuine new parts are labelled aftermarket until the product record can state who made the part.
+**Still open:** the channel reads `listing_records`, not the PIM, and there is no approval check.
 
 ## 2026-12-22 — Site versions are written from the product record, on request (not live yet)
 

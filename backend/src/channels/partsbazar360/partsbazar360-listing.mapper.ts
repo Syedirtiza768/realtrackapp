@@ -136,7 +136,7 @@ function quantityOf(
   listing: PartsBazarListingSource,
   catalog: PartsBazarCatalogSource | null,
   override?: number,
-): { quantity: number; defaulted: boolean } {
+): number | null {
   const candidates: Array<number | string | null | undefined> = [
     override,
     listing.quantityNum,
@@ -150,10 +150,9 @@ function quantityOf(
       typeof candidate === 'number'
         ? candidate
         : parseInt(String(candidate), 10);
-    if (Number.isInteger(n) && n >= 0) return { quantity: n, defaulted: false };
+    if (Number.isInteger(n) && n >= 0) return n;
   }
-  // Same fallback the eBay publish path uses when a row carries no quantity.
-  return { quantity: 1, defaulted: true };
+  return null;
 }
 
 /** Stored photo URLs in publish order: the catalog product's, else the listing's. */
@@ -350,9 +349,20 @@ export function buildPartsBazarPushItem(
     return { ok: false, reason: 'Listing has no valid image URL', warnings };
   }
 
-  const qty = quantityOf(listing, catalog, context.overrides?.quantity);
-  if (qty.defaulted) {
-    warnings.push('Listing has no quantity; published with quantity 1');
+  // A listing that is no longer for sale must always get through, so the
+  // receiver can take it off sale. Anything going on sale states its stock and
+  // condition; neither is guessed.
+  const ended = ['sold', 'delisted', 'archived'].includes(listing.status);
+  if (!ended && listing.status !== 'published' && listing.status !== 'ready') {
+    return {
+      ok: false,
+      reason: `Listing status "${listing.status}" cannot be published`,
+      warnings,
+    };
+  }
+  const quantity = quantityOf(listing, catalog, context.overrides?.quantity);
+  if (quantity === null && !ended) {
+    return { ok: false, reason: 'Listing has no quantity', warnings };
   }
 
   const conditionSource = firstText(
@@ -361,8 +371,8 @@ export function buildPartsBazarPushItem(
     listing.conditionLabel,
     catalog?.conditionLabel,
   );
-  if (!conditionSource) {
-    warnings.push('Listing has no condition; published as Used');
+  if (!conditionSource && !ended) {
+    return { ok: false, reason: 'Listing has no condition', warnings };
   }
   const conditionEnum = mapToEbayConditionEnum(conditionSource ?? undefined);
   const qualityTier = qualityTierOf(conditionEnum);
@@ -384,9 +394,10 @@ export function buildPartsBazarPushItem(
 
   const hints: PartsBazarProvenanceHints = { qualityTier };
   if (qualityTier === 'NEW') {
-    hints.partSource = oeNumbers.length > 0 ? 'OEM' : 'AFTERMARKET';
-    hints.partType =
-      hints.partSource === 'AFTERMARKET' ? 'AFTERMARKET' : 'UNCLASSIFIED';
+    // An OE number on a new part is a cross-reference. It does not show who
+    // made the part, so it never makes the part genuine.
+    hints.partSource = 'AFTERMARKET';
+    hints.partType = oeNumbers.length > 0 ? 'UNCLASSIFIED' : 'AFTERMARKET';
   }
 
   const payload: PartsBazarListingPayload = {
@@ -394,10 +405,8 @@ export function buildPartsBazarPushItem(
     sku: firstText(listing.customLabelSku, catalog?.sku),
     price: price.toFixed(2),
     currency: context.currency,
-    quantityAvailable: qty.quantity,
-    listingStatus: ['sold', 'delisted', 'archived'].includes(listing.status)
-      ? 'ended'
-      : 'active',
+    quantityAvailable: ended ? 0 : (quantity ?? 0),
+    listingStatus: ended ? 'ended' : 'active',
     marketplaceId: context.marketplaceId,
     condition: humanize(conditionEnum),
     categoryName: firstText(catalog?.categoryName, listing.categoryName),

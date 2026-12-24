@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — PartsBazar360 publish refuses incomplete listings (not deployed)
+
+- **Fix:** publishing to PartsBazar360 no longer assumes quantity 1 or condition Used, and no longer sends drafts as active. The listing is refused with the reason. Sold, delisted and archived listings still come off sale.
+- **Fix:** a new part is no longer labelled OEM because it carries an OE number.
+
 ## 2026-12-22 — AU, UK and German versions written from the product (not deployed)
 
 - Listing text enrichment (enrichment and listing-generation pipelines, part lookup, AU/UK/DE versions) uses Claude Haiku 5.5 at medium effort when `ANTHROPIC_API_KEY` is set; without it, OpenRouter as before. Photo reading and web-search lookups are unchanged. A Claude failure is not retried on another model.

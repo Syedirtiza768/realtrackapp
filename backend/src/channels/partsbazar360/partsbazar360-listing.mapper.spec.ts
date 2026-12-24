@@ -149,7 +149,7 @@ describe('buildPartsBazarPushItem', () => {
     expect(item.listing.condition).toBe(label);
   });
 
-  it('flags new parts as aftermarket unless an OE number backs them', () => {
+  it('never calls a new part OEM because it carries an OE number', () => {
     const noOe = mapped(
       listing({ conditionId: '1000', cOeOemPartNumber: null }),
     ).item.hints;
@@ -161,7 +161,7 @@ describe('buildPartsBazarPushItem', () => {
 
     const withOe = mapped(listing({ conditionId: '1000' })).item.hints;
     expect(withOe).toMatchObject({
-      partSource: 'OEM',
+      partSource: 'AFTERMARKET',
       partType: 'UNCLASSIFIED',
     });
   });
@@ -171,10 +171,14 @@ describe('buildPartsBazarPushItem', () => {
     expect(hints).toEqual({ qualityTier: 'USED' });
   });
 
-  it('warns and assumes Used when no condition is recorded', () => {
-    const { item, warnings } = mapped(listing({ conditionId: null }));
-    expect(item.hints.qualityTier).toBe('USED');
-    expect(warnings).toContain('Listing has no condition; published as Used');
+  it('takes a sold listing off sale even when its facts are incomplete', () => {
+    const { item } = mapped(
+      listing({ status: 'sold', conditionId: null, quantity: null }),
+    );
+    expect(item.listing).toMatchObject({
+      listingStatus: 'ended',
+      quantityAvailable: 0,
+    });
   });
 
   it('falls back to the catalog product for missing listing fields', () => {
@@ -266,6 +270,9 @@ describe('buildPartsBazarPushItem', () => {
       ['no title', listing({ title: null }), 'no title'],
       ['no price', listing({ startPrice: null }), 'no price'],
       ['zero price', listing({ startPrice: '0' }), 'no price'],
+      ['no quantity', listing({ quantity: null }), 'no quantity'],
+      ['no condition', listing({ conditionId: null }), 'no condition'],
+      ['a draft', listing({ status: 'draft' }), 'cannot be published'],
       ['no image', listing({ itemPhotoUrl: null }), 'image'],
       [
         'only a temp image',
