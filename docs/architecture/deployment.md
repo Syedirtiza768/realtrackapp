@@ -1,5 +1,12 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Salvage OS product sync (2026-12-22 15:46 UTC, PR #181) — current backend
+
+- Backend `salvageos-83274740-20261222` = `pborders-11307a03-20261222` + 6 compiled files. Frontend unchanged.
+- Migration `1795500000000` ran. The release override adds `SALVAGEOS_IRTZA_API_KEY`, `SALVAGEOS_IRTZA_URL`, `SALVAGEOS_SYNC_SINCE`; the key is in the server `.env`.
+- First run 15:50 UTC: 3 sent, 116 already there, 1 deleted on their side, 0 errors.
+- Directory `/home/ubuntu/realtrackapp-salvageos-83274740-20261222/`; rollback image `pborders-11307a03-20261222`.
+
 ## Store lists release 6: overview, My Store removed (2026-12-21 15:31 UTC, PR #175) — current backend and frontend
 
 **Backend `stover-1b3ca586-20261221`** (healthy 15:31:19 UTC) = `mcpmgr-c766cb99-20261221` image + 40 dist files (6 new), and `dist/src/virtual-stores` (33 files) deleted in the image, because the entity glob would still load it. 2,599 → 2,572 dist files. No migration.
