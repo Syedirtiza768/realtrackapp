@@ -35,6 +35,12 @@ import {
   StoreReturnsService,
 } from './store-returns.service.js';
 
+/**
+ * When an order has to be sent unless a test says otherwise: a week ahead, so
+ * it is never "late". (A fixed date made this suite fail once that day passed.)
+ */
+const SHIP_BY = `${new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+
 // Disposable PostgreSQL with the repository's migrations applied (docs/operations/TESTING.md).
 const url = process.env.PIM_IT_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -447,7 +453,7 @@ suite('Store orders and returns with PostgreSQL', () => {
       payment: 'PAID',
       cancel: 'NONE_REQUESTED',
       refunds: [],
-      shipBy: '2026-12-22T00:00:00.000Z',
+      shipBy: SHIP_BY,
       ...patch,
     });
     const [row] = await db.query<Array<{ id: string }>>(
@@ -621,9 +627,7 @@ suite('Store orders and returns with PostgreSQL', () => {
       late: 1,
     });
     expect((await row(6)).channel_status).toBe('shipped');
-    expect((await row(1)).ship_by?.toISOString()).toBe(
-      '2026-12-22T00:00:00.000Z',
-    );
+    expect((await row(1)).ship_by?.toISOString()).toBe(SHIP_BY);
     expect(page.items[0]).toMatchObject({
       address: { name: 'Ann Buyer' },
       lines: [{ title: 'Brake disc', quantity: 2 }],

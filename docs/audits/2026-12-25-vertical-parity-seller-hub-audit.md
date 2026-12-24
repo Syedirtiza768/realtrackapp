@@ -1,6 +1,6 @@
 # Vertical parity and Seller Hub coverage: audit and build (2026-12-25)
 
-**Status:** built on branch `feat/vertical-parity-sellerhub` from `main` `5e774994`. Not committed to `main`, not deployed. No change was made on eBay or to production data; production was only read.
+**Status:** pull request #191 (branch `feat/vertical-parity-sellerhub`), not merged, not deployed. No change was made on eBay or to production data; production was only read.
 **Spec of what was built:** [store-workspace.md](../product/store-workspace.md). **Tests:** [TESTING.md](../operations/TESTING.md).
 
 ## The request (owner, 2026-12-25)
@@ -139,13 +139,11 @@ Found on production while checking, as examples of what it reports: one Auto Par
 | Health findings that need eBay's own violation report | eBay returns nothing for these logins | – |
 | Business & Industrial in practice | Its 2 stores wait to be reconnected (owner, 2026-12-20: not now) | The owner |
 | A real change on eBay from any new view | Would change live stores | Listings, a buyer question and a small sale chosen by the owner |
-| The database-backed test suites (`*.int.spec.ts`, 104 tests) | No PostgreSQL without starting Docker Desktop on this PC | Run them before release |
-| Starting the whole backend with the new module | Same reason | Boot test on the release image |
 | Pre-existing: listing titles in the local copy contain `&apos;` | From the store read, not this work | Decode when the copy is written |
 
 ## Next steps, in order
 
-1. Run the database-backed suites and a boot test, then merge.
+1. Merge pull request #191. The database-backed suites (507 tests on PostgreSQL) and a start of the whole backend passed on 2026-12-25.
 2. Release (backend and frontend; no migration). The five new permissions are added to roles at start-up; a role customised in Permissions must be given them by hand.
 3. With the owner: one real answer to a buyer, one real offer answer, one small sale, on a store of each vertical.
 4. Add `sell.analytics.readonly`, `sell.payment.dispute` and `sell.stores` to the connect link and reconnect the stores; then build traffic, seller level and disputes.
