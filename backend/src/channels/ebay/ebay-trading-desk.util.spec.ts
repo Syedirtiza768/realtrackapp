@@ -11,6 +11,7 @@ import {
   parseFeedback,
   parseInbox,
   parseMemberMessages,
+  plainTitle,
   replyToFeedbackRequest,
   replyToQuestionRequest,
   respondToOfferRequest,
@@ -229,6 +230,13 @@ describe('Trading answers for the store workspace', () => {
     </RespondToBestOffer></R>`;
     expect(offerAnswerResult(xml, '1')).toBeNull();
     expect(offerAnswerResult(xml, '2')).toBe('Offer no longer open.');
+  });
+
+  it('shows a title without the escapes it was stored with', () => {
+    expect(plainTitle('Lululemon Men&apos;s Pants &amp; Belt')).toBe(
+      "Lululemon Men's Pants & Belt",
+    );
+    expect(plainTitle('Plain title 50% wool')).toBe('Plain title 50% wool');
   });
 
   it('decodes words once more only when something is left to decode', () => {

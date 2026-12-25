@@ -43,6 +43,35 @@ export type EbayMarkdownSale = {
   }>;
 };
 
+/** An order discount, volume pricing or coupon ("threshold promotion"). */
+export type EbayItemPromotion = {
+  name: string;
+  description?: string;
+  startDate: string;
+  endDate: string;
+  marketplaceId: string;
+  promotionStatus: string;
+  /** ORDER_DISCOUNT, VOLUME_DISCOUNT or CODED_COUPON */
+  promotionType: string;
+  promotionImageUrl?: string;
+  priority?: string;
+  applyDiscountToSingleItemOnly?: boolean;
+  couponConfiguration?: { couponCode: string; couponType: string };
+  discountRules: Array<{
+    discountSpecification: { minQuantity?: number; minAmount?: EbayAmount };
+    discountBenefit: {
+      percentageOffOrder?: string;
+      amountOffOrder?: EbayAmount;
+    };
+    ruleOrder?: number;
+    maxDiscountAmount?: EbayAmount;
+  }>;
+  inventoryCriterion: {
+    inventoryCriterionType: string;
+    listingIds?: string[] | null;
+  };
+};
+
 export type EbayAdCampaign = {
   campaignId: string;
   campaignName: string;
@@ -265,6 +294,60 @@ export class EbaySellerDeskApiService {
       marketplaceId,
       'DELETE',
       `/sell/marketing/v1/item_price_markdown/${encodeURIComponent(promotionId)}`,
+    );
+  }
+
+  itemPromotion(storeId: string, marketplaceId: string, promotionId: string) {
+    return this.call<EbayItemPromotion>(
+      storeId,
+      marketplaceId,
+      'GET',
+      `/sell/marketing/v1/item_promotion/${encodeURIComponent(promotionId)}`,
+    );
+  }
+
+  /** Returns the new promotion's id. */
+  createItemPromotion(
+    storeId: string,
+    marketplaceId: string,
+    promotion: EbayItemPromotion,
+  ) {
+    return this.call<string | null>(
+      storeId,
+      marketplaceId,
+      'POST',
+      '/sell/marketing/v1/item_promotion',
+      { data: promotion, location: true },
+    );
+  }
+
+  /** eBay replaces the whole promotion: send every field. */
+  updateItemPromotion(
+    storeId: string,
+    marketplaceId: string,
+    promotionId: string,
+    promotion: EbayItemPromotion,
+  ) {
+    return this.call<void>(
+      storeId,
+      marketplaceId,
+      'PUT',
+      `/sell/marketing/v1/item_promotion/${encodeURIComponent(promotionId)}`,
+      { data: promotion },
+    );
+  }
+
+  /** Not for a running promotion: shorten its end date instead. */
+  deleteItemPromotion(
+    storeId: string,
+    marketplaceId: string,
+    promotionId: string,
+  ) {
+    return this.call<void>(
+      storeId,
+      marketplaceId,
+      'DELETE',
+      `/sell/marketing/v1/item_promotion/${encodeURIComponent(promotionId)}`,
     );
   }
 

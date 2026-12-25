@@ -9,13 +9,16 @@ import type { User } from '../auth/entities/user.entity.js';
 import {
   EbaySellerDeskApiService,
   type EbayAmount,
+  type EbayItemPromotion,
   type EbayMarkdownSale,
 } from '../channels/ebay/ebay-seller-desk-api.service.js';
+import { plainTitle } from '../channels/ebay/ebay-trading-desk.util.js';
 import type {
   AdsQueryDto,
   CampaignListingsDto,
   CampaignStateDto,
   CreateCampaignDto,
+  CreateDiscountDto,
   CreateSaleDto,
   DeskPageQueryDto,
   MoneyQueryDto,
@@ -116,10 +119,16 @@ export class StoreMarketingService {
         ORDER BY l.ebay_item_id, (l.listing_status = 'active') DESC`,
       [storeId, itemIds],
     );
-    return new Map(rows.map((r) => [r.itemId, r]));
+    // Some titles are kept with their XML escapes (KNOWN_ISSUES R41).
+    return new Map(
+      rows.map((r) => [
+        r.itemId,
+        typeof r.title === 'string' ? { ...r, title: plainTitle(r.title) } : r,
+      ]),
+    );
   }
 
-  /** Only listings of this store may be put on sale, advertised or offered. */
+  /** Only listings of this store  /** Only listings of this store may be put on sale, advertised or offered. */
   private async assertOwn(storeId: string, itemIds: string[]): Promise<void> {
     const known = await this.listings(storeId, itemIds);
     const unknown = itemIds.filter((id) => !known.has(id));
@@ -157,6 +166,49 @@ export class StoreMarketingService {
       [storeId, itemIds, percentOff],
     );
     return new Set(rows.map((r) => r.itemId));
+  }
+
+  /**
+   * How many of a fashion store's live listings a discount on the whole store
+   * would take under their MergeKart price. A whole-store promotion cannot
+   * leave listings out, so the number is shown before it is confirmed.
+   */
+  async underFloorInStore(
+    storeId: string,
+    percentOff: number,
+  ): Promise<number> {
+    const [row] = await this.db.query<Array<{ n: number }>>(
+      `SELECT count(*)::int AS n
+         FROM stores s
+         JOIN ebay_published_listings l ON l.store_id = s.id AND l.listing_status = 'active'
+         JOIN LATERAL (
+           SELECT max(NULLIF(regexp_replace(p.vertical_attributes->'_sellerpundit'->>'Price', '[^0-9.]', '', 'g'), '')::numeric) AS floor
+             FROM catalog_products p
+            WHERE p.sku = l.sku AND p.vertical = 'fashion'
+         ) f ON f.floor > 0
+        WHERE s.id = $1
+          AND COALESCE(s.vertical_config->>'ownerVertical', s.vertical_config->>'defaultVertical') = 'fashion'
+          AND COALESCE(l.currency, 'USD') = 'USD'
+          AND l.price::numeric * (1 - $2::numeric / 100) < f.floor`,
+      [storeId, percentOff],
+    );
+    return row?.n ?? 0;
+  }
+
+  /** A picture for a promotion's banner: one of its listings' own photos on eBay. */
+  private async promotionImage(
+    storeId: string,
+    itemIds: string[],
+  ): Promise<string | null> {
+    const [row] = await this.db.query<Array<{ url: string }>>(
+      `SELECT l.image_urls->>0 AS url FROM ebay_published_listings l
+        WHERE l.store_id = $1 AND l.listing_status = 'active'
+          AND ($2::text[] IS NULL OR l.ebay_item_id = ANY($2::text[]))
+          AND l.image_urls->>0 LIKE 'https://i.ebayimg.com/%'
+        ORDER BY l.sku, l.id LIMIT 1`,
+      [storeId, itemIds.length ? itemIds : null],
+    );
+    return row?.url ?? null;
   }
 
   /** The newest sales, ads and offers sent from this store. */
@@ -205,8 +257,9 @@ export class StoreMarketingService {
             startDate: p.startDate ?? null,
             endDate: p.endDate ?? null,
             couponCode: p.couponCode ?? null,
-            // Sales are made and ended here; the other kinds only paused.
-            canEnd: p.promotionType === 'MARKDOWN_SALE',
+            /** sale = markdown; the others are order discounts, volume pricing, coupons */
+            isSale: p.promotionType === 'MARKDOWN_SALE',
+            canEnd: p.promotionStatus !== 'ENDED',
             canPause:
               p.promotionType !== 'MARKDOWN_SALE' &&
               ['RUNNING', 'PAUSED'].includes(p.promotionStatus),
@@ -281,7 +334,7 @@ export class StoreMarketingService {
     )
       throw new BadRequestException(
         dto.wholeStore
-          ? 'This puts every listing of the store on sale. Confirm it to go on.'
+          ? `This puts every listing of the store on sale.${await this.wholeStoreFloorNote(storeId, dto.percentOff)} Confirm it to go on.`
           : `${dto.percentOff}% is a large discount. Confirm it to go on.`,
       );
     // eBay wants the start a little in the future.
@@ -442,6 +495,320 @@ export class StoreMarketingService {
       },
     );
     this.forget(storeId, 'promotions');
+    return out;
+  }
+
+  private async wholeStoreFloorNote(
+    storeId: string,
+    percentOff: number,
+  ): Promise<string> {
+    const n = await this.underFloorInStore(storeId, percentOff);
+    return n
+      ? ` ${n.toLocaleString('en-US')} listing${n === 1 ? '' : 's'} would go under ${n === 1 ? 'its' : 'their'} MergeKart price, and a whole-store promotion cannot leave ${n === 1 ? 'it' : 'them'} out: choose listings instead to keep the floor.`
+      : '';
+  }
+
+  // ─── Volume pricing, order discounts, coupons ───
+
+  /** One of these promotions with its rules, in plain terms. */
+  async discount(
+    user: User,
+    org: string,
+    storeId: string,
+    promotionId: string,
+  ) {
+    const store = await this.actions.store(user, org, storeId, 'view');
+    return this.read(`${storeId}:discount:${promotionId}`, false, async () => {
+      const p = await this.ebay.itemPromotion(
+        storeId,
+        store.marketplaceId,
+        promotionId,
+      );
+      const ids = p.inventoryCriterion.listingIds ?? [];
+      const known = await this.listings(storeId, ids.slice(0, 500));
+      return {
+        id: promotionId,
+        name: p.name,
+        type: p.promotionType,
+        status: p.promotionStatus,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        couponCode: p.couponConfiguration?.couponCode ?? null,
+        privateCoupon:
+          p.couponConfiguration?.couponType === 'PRIVATE_SINGLE_SELLER_COUPON',
+        sameItemOnly: p.applyDiscountToSingleItemOnly === true,
+        wholeStore:
+          p.inventoryCriterion.inventoryCriterionType !== 'INVENTORY_BY_VALUE',
+        rules: p.discountRules
+          .map((r) => ({
+            minQuantity: r.discountSpecification.minQuantity ?? null,
+            minAmount: amount(r.discountSpecification.minAmount),
+            percentOff: r.discountBenefit.percentageOffOrder
+              ? Number(r.discountBenefit.percentageOffOrder)
+              : null,
+            amountOff: amount(r.discountBenefit.amountOffOrder),
+            maxDiscount: amount(r.maxDiscountAmount),
+          }))
+          // Volume pricing carries a first step of "1 item, 0% off".
+          .filter((r) => r.percentOff !== 0 || r.amountOff),
+        listings: ids
+          .slice(0, 500)
+          .map((id) => known.get(id) ?? { itemId: id, title: null }),
+        listingCount: ids.length,
+      };
+    });
+  }
+
+  /**
+   * Creates volume pricing (buy more of one item, save more), an order
+   * discount (buy or spend this much, save on the order) or a coupon. The
+   * shapes follow promotions these stores already run on eBay.
+   */
+  async createDiscount(user: User, storeId: string, dto: CreateDiscountDto) {
+    const store = await this.actions.store(
+      user,
+      dto.organizationId,
+      storeId,
+      'operate',
+    );
+    const refuse = (message: string): never => {
+      throw new BadRequestException(message);
+    };
+    const currency = store.currency;
+    const money = (value: number): EbayAmount => ({
+      value: value.toFixed(2),
+      currency,
+    });
+    const itemIds = [...new Set(dto.itemIds ?? [])];
+    if (dto.wholeStore ? itemIds.length : !itemIds.length)
+      refuse('Choose the listings, or the whole store, not both.');
+
+    let rules: EbayItemPromotion['discountRules'];
+    let largest: number;
+    if (dto.kind === 'volume') {
+      const tiers = [...(dto.tiers ?? [])].sort(
+        (a, b) => a.quantity - b.quantity,
+      );
+      if (!tiers.length)
+        refuse('Give at least one step, such as 10% off for 2.');
+      if (new Set(tiers.map((t) => t.quantity)).size !== tiers.length)
+        refuse('Each quantity can have one step only.');
+      if (tiers[0].quantity !== 2)
+        refuse('The first step is for buying 2 of an item.');
+      tiers.forEach((t, i) => {
+        if (t.quantity !== i + 2)
+          refuse('The steps are for 2, 3 and 4 or more, without a gap.');
+        if (i && t.percentOff < tiers[i - 1].percentOff)
+          refuse('A larger quantity cannot save less than a smaller one.');
+      });
+      largest = tiers[tiers.length - 1].percentOff;
+      // eBay wants the price of a single item as the first step.
+      rules = [{ quantity: 1, percentOff: 0 }, ...tiers].map((t, i) => ({
+        discountSpecification: { minQuantity: t.quantity },
+        discountBenefit: { percentageOffOrder: String(t.percentOff) },
+        ruleOrder: i + 1,
+      }));
+    } else {
+      if ((dto.percentOff == null) === (dto.amountOff == null))
+        refuse(
+          'Give the discount as a percentage or as an amount, one of the two.',
+        );
+      if (
+        dto.kind === 'order' &&
+        (dto.minQuantity == null) === (dto.minAmount == null)
+      )
+        refuse(
+          'Say when the discount applies: a number of items, or an amount spent, one of the two.',
+        );
+      if (dto.kind === 'coupon' && !dto.couponCode)
+        refuse('Give the coupon code: 4 to 15 capital letters and digits.');
+      if (
+        dto.amountOff != null &&
+        dto.minAmount != null &&
+        dto.amountOff >= dto.minAmount
+      )
+        refuse(
+          'The amount off has to be less than the amount the buyer must spend.',
+        );
+      if (
+        dto.amountOff != null &&
+        dto.minAmount == null &&
+        dto.kind === 'coupon'
+      )
+        refuse(
+          'A coupon for an amount off needs a minimum the buyer must spend.',
+        );
+      largest = dto.percentOff ?? 0;
+      rules = [
+        {
+          discountSpecification:
+            dto.minAmount != null
+              ? { minAmount: money(dto.minAmount) }
+              : { minQuantity: dto.minQuantity ?? 1 },
+          discountBenefit:
+            dto.percentOff != null
+              ? { percentageOffOrder: String(dto.percentOff) }
+              : { amountOffOrder: money(dto.amountOff!) },
+          ruleOrder: 1,
+          ...(dto.kind === 'coupon' && dto.maxDiscount != null
+            ? { maxDiscountAmount: money(dto.maxDiscount) }
+            : {}),
+        },
+      ];
+    }
+    if (
+      (largest > LARGE_DISCOUNT_PERCENT || dto.wholeStore) &&
+      !dto.confirmLarge
+    )
+      refuse(
+        dto.wholeStore
+          ? `This applies to every listing of the store.${await this.wholeStoreFloorNote(storeId, largest)} Confirm it to go on.`
+          : `${largest}% is a large discount. Confirm it to go on.`,
+      );
+
+    const start = dto.startDate
+      ? new Date(dto.startDate)
+      : new Date(Date.now() + 5 * 60_000);
+    const end = new Date(dto.endDate);
+    if (!(end.getTime() > start.getTime() + 3600_000))
+      refuse('It has to end at least an hour after it starts.');
+    if (itemIds.length) await this.assertOwn(storeId, itemIds);
+    const tooLow = largest
+      ? await this.underFloor(storeId, itemIds, largest)
+      : new Set<string>();
+    const chosen = itemIds.filter((id) => !tooLow.has(id));
+    if (itemIds.length && !chosen.length)
+      refuse(
+        `${largest}% off would take every chosen listing under its MergeKart price, the lowest a fashion item may be sold for.`,
+      );
+    // eBay shows a banner for order discounts and coupons, so they need a picture.
+    const image =
+      dto.kind === 'volume' ? null : await this.promotionImage(storeId, chosen);
+    if (dto.kind !== 'volume' && !image)
+      refuse(
+        'eBay needs a picture for this promotion and none of these listings has a photo kept on eBay. Read the store from eBay again, or choose other listings.',
+      );
+
+    const site =
+      store.marketplaceId === 'EBAY_MOTORS_US'
+        ? 'EBAY_US'
+        : store.marketplaceId;
+    const promotion: EbayItemPromotion = {
+      name: dto.name.trim(),
+      ...(dto.kind === 'coupon' ? { description: dto.name.trim() } : {}),
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+      marketplaceId: site,
+      promotionStatus: 'SCHEDULED',
+      promotionType: {
+        volume: 'VOLUME_DISCOUNT',
+        order: 'ORDER_DISCOUNT',
+        coupon: 'CODED_COUPON',
+      }[dto.kind],
+      ...(image ? { promotionImageUrl: image } : {}),
+      ...(dto.kind === 'volume' ? { applyDiscountToSingleItemOnly: true } : {}),
+      ...(dto.kind === 'coupon'
+        ? {
+            couponConfiguration: {
+              couponCode: dto.couponCode!,
+              couponType: dto.privateCoupon
+                ? 'PRIVATE_SINGLE_SELLER_COUPON'
+                : 'PUBLIC_SINGLE_SELLER_COUPON',
+            },
+          }
+        : {}),
+      discountRules: rules,
+      inventoryCriterion: dto.wholeStore
+        ? { inventoryCriterionType: 'INVENTORY_ANY' }
+        : { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: chosen },
+    };
+    const what = {
+      volume: 'Volume pricing',
+      order: 'Order discount',
+      coupon: `Coupon ${dto.couponCode ?? ''}`.trim(),
+    }[dto.kind];
+    let id: string | null = null;
+    const out = await this.actions.run(
+      user,
+      dto.organizationId,
+      storeId,
+      {
+        subject: `promotion:new:${dto.name.trim()}`.slice(0, 120),
+        externalOrderId: null,
+        action: `create_${dto.kind}`,
+        payload: {
+          name: promotion.name,
+          rules,
+          startDate: promotion.startDate,
+          endDate: promotion.endDate,
+          wholeStore: dto.wholeStore === true,
+          listings: chosen.length,
+          leftOutUnderFloor: tooLow.size,
+        },
+      },
+      async () => {
+        id = await this.ebay.createItemPromotion(
+          storeId,
+          store.marketplaceId,
+          promotion,
+        );
+        const left = tooLow.size
+          ? `. ${tooLow.size} left out: the discount would take ${tooLow.size === 1 ? 'it' : 'them'} under the MergeKart price`
+          : '';
+        return `${what} created on eBay${id ? ` (${id})` : ''} for ${dto.wholeStore ? 'every listing' : `${chosen.length} listing${chosen.length === 1 ? '' : 's'}`}${left}`;
+      },
+    );
+    this.forget(storeId, 'promotions');
+    return { ...out, id, leftOut: [...tooLow] };
+  }
+
+  /**
+   * Ends volume pricing, an order discount or a coupon. As with sales, a
+   * running one cannot be deleted: its end is moved to a few minutes from now.
+   */
+  async endDiscount(
+    user: User,
+    org: string,
+    storeId: string,
+    promotionId: string,
+  ) {
+    const store = await this.actions.store(user, org, storeId, 'operate');
+    const out = await this.actions.run(
+      user,
+      org,
+      storeId,
+      {
+        subject: `promotion:${promotionId}`,
+        externalOrderId: null,
+        action: 'end_promotion',
+        payload: {},
+      },
+      async () => {
+        const p = await this.ebay.itemPromotion(
+          storeId,
+          store.marketplaceId,
+          promotionId,
+        );
+        if (p.promotionStatus === 'ENDED') return 'It had already ended';
+        if (!['RUNNING', 'PAUSED'].includes(p.promotionStatus)) {
+          await this.ebay.deleteItemPromotion(
+            storeId,
+            store.marketplaceId,
+            promotionId,
+          );
+          return 'It had not started and was removed';
+        }
+        await this.ebay.updateItemPromotion(
+          storeId,
+          store.marketplaceId,
+          promotionId,
+          { ...p, endDate: new Date(Date.now() + 5 * 60_000).toISOString() },
+        );
+        return 'It ends within minutes';
+      },
+    );
+    this.forget(storeId, 'promotions');
+    this.forget(storeId, `discount:${promotionId}`);
     return out;
   }
 

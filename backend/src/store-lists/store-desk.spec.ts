@@ -250,6 +250,10 @@ describe('StoreMarketingService', () => {
     createMarkdownSale: jest.fn(),
     updateMarkdownSale: jest.fn(),
     deleteMarkdownSale: jest.fn(),
+    itemPromotion: jest.fn(),
+    createItemPromotion: jest.fn(),
+    updateItemPromotion: jest.fn(),
+    deleteItemPromotion: jest.fn(),
     adCampaigns: jest.fn(),
     createAdCampaign: jest.fn(),
     addAds: jest.fn(),
@@ -264,16 +268,25 @@ describe('StoreMarketingService', () => {
   let service: StoreMarketingService;
   /** The store's own listings, as the synced copy knows them. */
   const underFloor: string[] = [];
+  /** Listings a whole-store discount would take under the floor, and a banner photo. */
+  let floorInStore = 0;
+  let photo: string | null = 'https://i.ebayimg.com/images/g/x/s-l1600.jpg';
   const own = (...ids: string[]) =>
     query.mockImplementation((sql: string) =>
       Promise.resolve(
-        sql.includes('_sellerpundit')
-          ? underFloor.map((itemId) => ({ itemId }))
-          : ids.map((itemId) => ({
-              itemId,
-              title: `Listing ${itemId}`,
-              price: '20.00',
-            })),
+        sql.includes('count(*)::int AS n')
+          ? [{ n: floorInStore }]
+          : sql.includes('AS url')
+            ? photo
+              ? [{ url: photo }]
+              : []
+            : sql.includes('_sellerpundit')
+              ? underFloor.map((itemId) => ({ itemId }))
+              : ids.map((itemId) => ({
+                  itemId,
+                  title: `Listing ${itemId}`,
+                  price: '20.00',
+                })),
       ),
     );
   const inDays = (n: number) =>
@@ -284,6 +297,8 @@ describe('StoreMarketingService', () => {
     Object.values(ebay).forEach((m) => m.mockReset());
     query.mockReset().mockResolvedValue([]);
     underFloor.length = 0;
+    floorInStore = 0;
+    photo = 'https://i.ebayimg.com/images/g/x/s-l1600.jpg';
     actions = actionsStub();
     service = new StoreMarketingService(
       { query } as never,
@@ -316,12 +331,14 @@ describe('StoreMarketingService', () => {
     expect(out.items).toEqual([
       expect.objectContaining({
         id: '1@EBAY_US',
+        isSale: true,
         canEnd: true,
         canPause: false,
       }),
       expect.objectContaining({
         id: '2@EBAY_US',
-        canEnd: false,
+        isSale: false,
+        canEnd: true,
         canPause: true,
       }),
     ]);
@@ -543,6 +560,285 @@ describe('StoreMarketingService', () => {
       result: 'The sale had already ended',
     });
     expect(ebay.updateMarkdownSale).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds volume pricing the way eBay stores it', async () => {
+    own('3771', '3772');
+    ebay.createItemPromotion.mockResolvedValue('1600@EBAY_US');
+    const base = {
+      organizationId: ORG,
+      kind: 'volume' as const,
+      name: 'Buy more, save more',
+      endDate: inDays(30),
+      itemIds: ['3771', '3772'],
+    };
+    const out = await service.createDiscount(user, STORE, {
+      ...base,
+      tiers: [
+        { quantity: 3, percentOff: 15 },
+        { quantity: 2, percentOff: 10 },
+      ],
+    });
+    expect(out.result).toBe(
+      'Volume pricing created on eBay (1600@EBAY_US) for 2 listings',
+    );
+    const sent = ebay.createItemPromotion.mock.calls[0][2];
+    expect(sent).toMatchObject({
+      promotionType: 'VOLUME_DISCOUNT',
+      promotionStatus: 'SCHEDULED',
+      applyDiscountToSingleItemOnly: true,
+      inventoryCriterion: {
+        inventoryCriterionType: 'INVENTORY_BY_VALUE',
+        listingIds: ['3771', '3772'],
+      },
+      // The price of one item comes first, as in eBay's own promotions.
+      discountRules: [
+        {
+          discountSpecification: { minQuantity: 1 },
+          discountBenefit: { percentageOffOrder: '0' },
+          ruleOrder: 1,
+        },
+        {
+          discountSpecification: { minQuantity: 2 },
+          discountBenefit: { percentageOffOrder: '10' },
+          ruleOrder: 2,
+        },
+        {
+          discountSpecification: { minQuantity: 3 },
+          discountBenefit: { percentageOffOrder: '15' },
+          ruleOrder: 3,
+        },
+      ],
+    });
+    expect(sent.promotionImageUrl).toBeUndefined();
+    expect(sent.couponConfiguration).toBeUndefined();
+
+    const bad = (tiers: Array<{ quantity: number; percentOff: number }>) =>
+      service.createDiscount(user, STORE, { ...base, tiers });
+    await expect(bad([{ quantity: 3, percentOff: 10 }])).rejects.toThrow(
+      'The first step is for buying 2',
+    );
+    await expect(
+      bad([
+        { quantity: 2, percentOff: 10 },
+        { quantity: 4, percentOff: 20 },
+      ]),
+    ).rejects.toThrow('without a gap');
+    await expect(
+      bad([
+        { quantity: 2, percentOff: 15 },
+        { quantity: 3, percentOff: 10 },
+      ]),
+    ).rejects.toThrow('cannot save less');
+    await expect(bad([{ quantity: 2, percentOff: 40 }])).rejects.toThrow(
+      '40% is a large discount',
+    );
+    expect(ebay.createItemPromotion).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds an order discount and a coupon, with a banner photo from the listings', async () => {
+    own('3771');
+    ebay.createItemPromotion.mockResolvedValue('1100@EBAY_US');
+    const base = {
+      organizationId: ORG,
+      name: 'Spend 100, save 10',
+      endDate: inDays(30),
+      itemIds: ['3771'],
+    };
+    await service.createDiscount(user, STORE, {
+      ...base,
+      kind: 'order',
+      minAmount: 100,
+      amountOff: 10,
+    });
+    expect(ebay.createItemPromotion.mock.calls[0][2]).toMatchObject({
+      promotionType: 'ORDER_DISCOUNT',
+      promotionImageUrl: 'https://i.ebayimg.com/images/g/x/s-l1600.jpg',
+      discountRules: [
+        {
+          discountSpecification: {
+            minAmount: { value: '100.00', currency: 'USD' },
+          },
+          discountBenefit: {
+            amountOffOrder: { value: '10.00', currency: 'USD' },
+          },
+        },
+      ],
+    });
+
+    await service.createDiscount(user, STORE, {
+      ...base,
+      kind: 'coupon',
+      name: 'Extra 5% off',
+      couponCode: 'WINTER5',
+      percentOff: 5,
+      maxDiscount: 100,
+      privateCoupon: true,
+    });
+    expect(ebay.createItemPromotion.mock.calls[1][2]).toMatchObject({
+      promotionType: 'CODED_COUPON',
+      description: 'Extra 5% off',
+      couponConfiguration: {
+        couponCode: 'WINTER5',
+        couponType: 'PRIVATE_SINGLE_SELLER_COUPON',
+      },
+      discountRules: [
+        {
+          discountSpecification: { minQuantity: 1 },
+          discountBenefit: { percentageOffOrder: '5' },
+          maxDiscountAmount: { value: '100.00', currency: 'USD' },
+        },
+      ],
+    });
+
+    const order = (more: object) =>
+      service.createDiscount(user, STORE, { ...base, kind: 'order', ...more });
+    await expect(order({ minQuantity: 2 })).rejects.toThrow(
+      'as a percentage or as an amount',
+    );
+    await expect(order({ percentOff: 10 })).rejects.toThrow(
+      'Say when the discount applies',
+    );
+    await expect(order({ minAmount: 20, amountOff: 25 })).rejects.toThrow(
+      'less than the amount the buyer must spend',
+    );
+    await expect(
+      service.createDiscount(user, STORE, {
+        ...base,
+        kind: 'coupon',
+        percentOff: 5,
+      }),
+    ).rejects.toThrow('Give the coupon code');
+    photo = null;
+    await expect(order({ minQuantity: 2, percentOff: 10 })).rejects.toThrow(
+      'eBay needs a picture for this promotion',
+    );
+    expect(ebay.createItemPromotion).toHaveBeenCalledTimes(2);
+  });
+
+  it('says how many fashion listings a whole-store discount would take under the floor', async () => {
+    own();
+    floorInStore = 381;
+    const whole = {
+      organizationId: ORG,
+      kind: 'order' as const,
+      name: 'Buy 2, save 10%',
+      endDate: inDays(30),
+      wholeStore: true,
+      minQuantity: 2,
+      percentOff: 10,
+    };
+    await expect(service.createDiscount(user, STORE, whole)).rejects.toThrow(
+      '381 listings would go under their MergeKart price, and a whole-store promotion cannot leave them out',
+    );
+    await expect(
+      service.createSale(user, STORE, {
+        organizationId: ORG,
+        name: 'Winter sale',
+        percentOff: 10,
+        endDate: inDays(7),
+        wholeStore: true,
+      }),
+    ).rejects.toThrow('381 listings would go under their MergeKart price');
+    ebay.createItemPromotion.mockResolvedValue('1100@EBAY_US');
+    // The person may still decide to go on.
+    await expect(
+      service.createDiscount(user, STORE, { ...whole, confirmLarge: true }),
+    ).resolves.toMatchObject({ id: '1100@EBAY_US' });
+    expect(
+      ebay.createItemPromotion.mock.calls[0][2].inventoryCriterion,
+    ).toEqual({
+      inventoryCriterionType: 'INVENTORY_ANY',
+    });
+  });
+
+  it('leaves listings out of a discount that would take them under the floor', async () => {
+    own('3771', '3772');
+    underFloor.push('3771');
+    ebay.createItemPromotion.mockResolvedValue('1600@EBAY_US');
+    const out = await service.createDiscount(user, STORE, {
+      organizationId: ORG,
+      kind: 'volume',
+      name: 'Buy more',
+      endDate: inDays(30),
+      itemIds: ['3771', '3772'],
+      tiers: [{ quantity: 2, percentOff: 20 }],
+    });
+    expect(out.leftOut).toEqual(['3771']);
+    expect(out.result).toContain('for 1 listing. 1 left out');
+    // The floor is checked for the largest step.
+    const floorCall = query.mock.calls.find(
+      ([sql]) =>
+        String(sql).includes('ANY($2::text[])') &&
+        String(sql).includes('_sellerpundit'),
+    );
+    expect(floorCall?.[1]).toEqual([STORE, ['3771', '3772'], 20]);
+  });
+
+  it('ends a running discount by moving its end, and removes one that has not started', async () => {
+    const running = {
+      name: 'Buy more',
+      promotionStatus: 'RUNNING',
+      promotionType: 'VOLUME_DISCOUNT',
+      startDate: '2026-12-01T00:00:00Z',
+      endDate: '2027-06-01T00:00:00Z',
+      marketplaceId: 'EBAY_US',
+      discountRules: [],
+      inventoryCriterion: { inventoryCriterionType: 'INVENTORY_ANY' },
+    };
+    ebay.itemPromotion.mockResolvedValue(running);
+    await expect(
+      service.endDiscount(user, ORG, STORE, '1600@EBAY_US'),
+    ).resolves.toEqual({ result: 'It ends within minutes' });
+    const sent = ebay.updateItemPromotion.mock.calls[0][3];
+    expect(sent.promotionType).toBe('VOLUME_DISCOUNT');
+    expect(new Date(sent.endDate).getTime()).toBeLessThan(
+      Date.now() + 10 * 60_000,
+    );
+    ebay.itemPromotion.mockResolvedValue({
+      ...running,
+      promotionStatus: 'SCHEDULED',
+    });
+    await service.endDiscount(user, ORG, STORE, '1601@EBAY_US');
+    expect(ebay.deleteItemPromotion).toHaveBeenCalledWith(
+      STORE,
+      'EBAY_US',
+      '1601@EBAY_US',
+    );
+    expect(ebay.updateItemPromotion).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a discount back in plain terms', async () => {
+    ebay.itemPromotion.mockResolvedValue({
+      name: 'Buy more',
+      promotionStatus: 'RUNNING',
+      promotionType: 'VOLUME_DISCOUNT',
+      startDate: '2026-12-01T00:00:00Z',
+      endDate: '2027-06-01T00:00:00Z',
+      applyDiscountToSingleItemOnly: true,
+      inventoryCriterion: {
+        inventoryCriterionType: 'INVENTORY_ANY',
+        listingIds: null,
+      },
+      discountRules: [
+        {
+          discountSpecification: { minQuantity: 1 },
+          discountBenefit: { percentageOffOrder: '0' },
+        },
+        {
+          discountSpecification: { minQuantity: 2 },
+          discountBenefit: { percentageOffOrder: '10' },
+        },
+      ],
+    });
+    await expect(
+      service.discount(user, ORG, STORE, '1600@EBAY_US'),
+    ).resolves.toMatchObject({
+      type: 'VOLUME_DISCOUNT',
+      wholeStore: true,
+      sameItemOnly: true,
+      rules: [{ minQuantity: 2, percentOff: 10 }],
+    });
   });
 
   it('shows which campaigns take listings by hand', async () => {

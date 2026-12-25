@@ -109,9 +109,10 @@ in manual review; do not force-retry them until title selection is fixed.
 - **What:** checked on all 16 connected stores on 2026-12-25. The stores' logins lack `sell.analytics.readonly`, `sell.payment.dispute` and `sell.stores`. eBay's Compliance API (policy violations per listing) answers 404 with nothing.
 - **Fix:** add the scopes to the connect link (`EBAY_SCOPES` / `EbayAccountTokenService`), then every store has to be reconnected by its owner. Store health checks its rules itself meanwhile.
 
-### R41: Listing titles in the synced copy contain HTML entities
-- **What:** `ebay_published_listings.title` holds `Women&apos;s` for some listings; every list of live listings shows it that way.
-- **Fix:** decode when the store read writes the row.
+### R41: Listing titles in the synced copy are stored with XML escapes
+- **What:** `ebay_published_listings.title` holds `Men&apos;s` and `&amp;` instead of `Men's` and `&`. Counted on production 2026-12-25: 7,512 of 8,883 live titles in one fashion store, 4,993 of 9,048 in another, 1 of 9,058 in an auto parts store (fashion titles have far more apostrophes). eBay's own answers show the live titles are correct, so buyers are not affected.
+- **Done 2026-12-25:** the store workspace shows them as written ("Live on eBay", health findings, promotion lists) through `plainTitle`.
+- **Open:** the stored values, and which writer leaves them escaped: `parseItems` and the GetItem reader both decode. Other screens that read this table still show the escaped form. Fix at the writer, then repair the stored titles once (a production data change: ask first).
 
 ### R39: eBay switches off cancellation, inquiry and case calls on 2027-06-30
 - **What:** the store page's Returns view uses eBay's Post-Order API v2. eBay marks its cancellation, inquiry and case calls as deprecated and removes them on 2027-06-30. The return calls were not marked on 2026-12-21.

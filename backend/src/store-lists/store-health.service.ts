@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { User } from '../auth/entities/user.entity.js';
+import { plainTitle } from '../channels/ebay/ebay-trading-desk.util.js';
 import { StoreBuyersService } from './store-buyers.service.js';
 import { StoreLiveService } from './store-live.service.js';
 import { StoreMarketingService } from './store-marketing.service.js';
@@ -63,6 +64,19 @@ export type StoreHealth = {
   unchecked: string[];
   listings: number;
   checkedAt: string;
+};
+
+/** What waits in a store, counted from Omni's own tables. */
+export type StoreAttention = {
+  late: number;
+  dueToday: number;
+  cancelRequests: number;
+  /** Changes to live listings eBay refused in the last day. */
+  failedChanges: number;
+  /** Things sent in the last day that eBay never confirmed. */
+  uncertain: number;
+  /** When the whole store was last read from eBay. */
+  readAt: string | null;
 };
 
 /** Which right each one-click action needs. */
@@ -173,6 +187,43 @@ export class StoreHealthService {
       if (key.startsWith(`${storeId}:`)) this.cache.delete(key);
   }
 
+  // ─── Every store at a glance ───
+
+  /**
+   * What waits in each store, from Omni's own tables only: no eBay call, so
+   * it can be shown for every store at once and as often as the page opens.
+   * Order counts are left out for someone who may not see buyers.
+   */
+  async attention(storeIds: string[], seesBuyers: boolean) {
+    if (!storeIds.length) return new Map<string, StoreAttention>();
+    const rows = await this.db.query<
+      Array<StoreAttention & { storeId: string }>
+    >(
+      `SELECT s.id AS "storeId",
+              (SELECT count(*) FROM orders o WHERE o.store_id = s.id AND o.channel = 'ebay'
+                  AND o.channel_status IN ('awaiting_shipment', 'partly_shipped') AND o.ship_by < now())::int AS late,
+              (SELECT count(*) FROM orders o WHERE o.store_id = s.id AND o.channel = 'ebay'
+                  AND o.channel_status IN ('awaiting_shipment', 'partly_shipped')
+                  AND o.ship_by >= now() AND o.ship_by < now() + interval '24 hours')::int AS "dueToday",
+              (SELECT count(*) FROM orders o WHERE o.store_id = s.id AND o.channel = 'ebay'
+                  AND o.channel_status = 'cancel_requested')::int AS "cancelRequests",
+              (SELECT count(*) FROM store_live_changes c WHERE c.store_id = s.id AND c.status = 'failed'
+                  AND c.created_at > now() - interval '24 hours')::int AS "failedChanges",
+              (SELECT count(*) FROM store_order_actions a WHERE a.store_id = s.id AND a.status = 'unknown'
+                  AND a.created_at > now() - interval '24 hours')::int AS "uncertain",
+              (SELECT a.last_successful_sync_at FROM connected_ebay_accounts a
+                WHERE a.primary_store_id = s.id AND a.connection_status = 'active' LIMIT 1) AS "readAt"
+         FROM stores s WHERE s.id = ANY($1::uuid[])`,
+      [storeIds],
+    );
+    return new Map(
+      rows.map(({ storeId, ...r }) => [
+        storeId,
+        seesBuyers ? r : { ...r, late: 0, dueToday: 0, cancelRequests: 0 },
+      ]),
+    );
+  }
+
   // ─── What the store's own data says ───
 
   private async listingFacts(storeId: string) {
@@ -215,7 +266,10 @@ export class StoreHealthService {
     params: unknown[] = [],
   ): Promise<Array<{ itemId: string; title: string; sku: string | null }>> {
     try {
-      return await this.examplesOf(storeId, where, params);
+      return (await this.examplesOf(storeId, where, params)).map((l) => ({
+        ...l,
+        title: plainTitle(l.title),
+      }));
     } catch {
       return [];
     }
@@ -285,7 +339,7 @@ export class StoreHealthService {
       sku: r.sku,
       keep: r.items[0],
       end: r.items.slice(1),
-      title: r.title,
+      title: plainTitle(r.title),
       checked: r.checked === true,
     }));
   }
@@ -697,7 +751,7 @@ export class StoreHealthService {
         points: sharePoints('should', floors.count, live),
         examples: floors.rows.map((r) => ({
           itemId: r.itemId,
-          label: r.title,
+          label: plainTitle(r.title),
           detail: `${Number(r.price).toFixed(2)} now, floor ${Number(r.floor).toFixed(2)}`,
         })),
       });

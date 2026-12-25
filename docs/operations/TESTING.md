@@ -6,6 +6,14 @@
 - Rest of `src/store-lists`: 137 pass, 1 fails (`store-orders.int.spec.ts`, "lists what must be sent": its fixed ship-by date, 2026-12-22, has passed; not related). `src/published-listings`, `src/channels/ebay/ebay-trading*`, `src/rbac`: 94 pass.
 - Browser, with the real edit code and a fake eBay: typing, Excel paste, wrong values, a price drop over 30%, a listing sold meanwhile, an eBay refusal, 68 rows over two pages, reload during a save, phone width. Not tested: a real eBay listing.
 
+## Volume pricing, order discounts, coupons; every store at a glance (2026-12-25)
+
+- On PostgreSQL 16 with all 121 migrations: `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists src/published-listings src/orders src/rbac src/mcp src/channels/ebay/ebay-trading src/dashboard`: 517 pass in 39 suites, none fail, none skipped. New: 6 unit tests for the three promotion kinds (steps without a gap, a saving as a percentage or an amount but not both, the banner photo, the whole-store floor warning, ending), 3 database tests (what waits in every store, the count a whole-store discount would take under the floor, a banner photo only from eBay's picture service), 1 for showing escaped titles. Two MCP tests were added after that run and pass with the rest of `src/mcp` (52), which needs no database.
+- **Real eBay, reading only:** one order discount, one volume pricing and one coupon that the stores already run were read to copy their shapes (volume pricing carries a first step of "1 item, 0%"; order discounts and coupons carry a picture).
+- Browser, with a stand-in API: the store list of Fashion with counts that open the right view and a health score on request; the strip on the Auto Parts page; a coupon for the whole store with the floor warning and "Yes, create it anyway"; details and ending.
+- **Not tested:** creating or ending any of these on real eBay.
+- One slip while checking: a title comparison query I ran on production had no time limit and ran for two minutes before I cancelled it. Read-only, nothing changed; later checks use `SET LOCAL statement_timeout`.
+
 ## Store workspace for every vertical, buyers, sales, money, health (2026-12-25)
 
 - `npx jest src/store-lists/store-health src/store-lists/store-desk src/store-lists/store-vertical src/channels/ebay/ebay-trading-desk src/mcp/mcp-store-desk`: 82 pass (18 health, 29 services and routes, 11 scope and permissions, 13 eBay formats, 11 MCP). They cover: one vertical's users kept out of another's stores, each action checked against the user's rights, the Auto Parts store filter unchanged byte for byte, two requests at the same moment kept apart, lists read once and kept, reading paused when few eBay calls are left, the fashion price floor on sales and offers, duplicates never ended before eBay confirmed them, a click acting on the store as it is now, an MCP step never sent twice.

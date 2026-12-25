@@ -134,12 +134,12 @@ Found on production while checking, as examples of what it reports: one Auto Par
 | Item | Why | Needs |
 |---|---|---|
 | Traffic and seller-level reports, payment disputes, store categories | The logins lack the permission | The owner reconnects each store after the scopes are added to the connect link |
-| Create and edit shipping and payment policies; order discounts, coupons, volume pricing | Large forms; they can be paused and applied from here | A later release |
+| Create and edit shipping and payment policies | Large forms; policies can be applied to listings from here | A later release |
 | Scheduled listings, auctions, variations management | Trading API work per listing type | A later release |
 | Health findings that need eBay's own violation report | eBay returns nothing for these logins | – |
 | Business & Industrial in practice | Its 2 stores wait to be reconnected (owner, 2026-12-20: not now) | The owner |
 | A real change on eBay from any new view | Would change live stores | Listings, a buyer question and a small sale chosen by the owner |
-| Pre-existing: listing titles in the local copy contain `&apos;` | From the store read, not this work | Decode when the copy is written |
+| Listing titles in the local copy contain `&apos;` | Shown correctly since the second batch; the stored values are unchanged and the writer is not found yet | A one-time repair of the stored titles (needs a go-ahead), and the fix at the writer |
 
 ## Next steps, in order
 
@@ -147,4 +147,11 @@ Found on production while checking, as examples of what it reports: one Auto Par
 2. Release (backend and frontend; no migration). The five new permissions are added to roles at start-up; a role customised in Permissions must be given them by hand.
 3. With the owner: one real answer to a buyer, one real offer answer, one small sale, on a store of each vertical.
 4. Add `sell.analytics.readonly`, `sell.payment.dispute` and `sell.stores` to the connect link and reconnect the stores; then build traffic, seller level and disputes.
-5. Policies (create, edit) and the remaining promotion kinds.
+5. Policies (create, edit).
+
+## Second batch (same day, branch `feat/store-workspace-discounts-overview`, stacked on pull request #191)
+
+- Volume pricing, order discounts and coupons can now be created and ended, not only paused. Their request shapes were modelled on promotions the stores already run (read from eBay).
+- The store page of every workspace opens with what waits in each store, from Omni's own records.
+- A whole-store promotion on a fashion store states how many listings it would take under their MergeKart price before it is confirmed.
+- Titles stored with XML escapes are shown as written. On production 7,512 of 8,883 live titles of one fashion store and 4,993 of 9,048 of another are stored that way; eBay's own answers show the real titles are correct. The stored values and the writer that leaves them escaped are still open (KNOWN_ISSUES R41).

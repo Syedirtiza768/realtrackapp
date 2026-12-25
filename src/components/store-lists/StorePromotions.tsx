@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Megaphone, Pause, Play, Plus, Tag, XCircle } from 'lucide-react';
 import { Badge, Drawer, Empty, Notice, PrimaryButton, Section, Stat, btn, card, field, fmtDate, fmtDay, fmtMoney, td, th, useAction, useLoad } from '../stock/stockUi';
 import { Choice, DeskLog, ItemLink, ListingsInput, ReadLine, type DeskProps } from './DeskUi';
-import { LARGE_AD_RATE, LARGE_DISCOUNT, itemNumbers, storeDeskApi, type Amount, type Campaign, type DeskListing, type Promotion } from './storeDeskApi';
+import { LARGE_AD_RATE, LARGE_DISCOUNT, itemNumbers, storeDeskApi, type Amount, type Campaign, type DeskListing, type DiscountDraft, type DiscountKind, type Promotion } from './storeDeskApi';
+import { marketplace } from './storeListApi';
 import { useStoreMay } from './storeWorkspace';
 
 /**
@@ -91,12 +92,150 @@ function SaleDetailsPanel({ org, store, promotion, onClose }: DeskProps & { prom
   );
 }
 
+const DISCOUNT = {
+  volume: ['Volume pricing', 'Buy more of the same item, save more. eBay shows the steps on the listing.'],
+  order: ['Order discount', 'Buy several items or spend an amount, save on the whole order.'],
+  coupon: ['Coupon', 'A code the buyer types at checkout.'],
+} as const;
+const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+
+/** Volume pricing, an order discount or a coupon. The server checks the combination again. */
+function DiscountPanel({ org, store, kind, onClose, onDone }: DeskProps & { kind: DiscountKind; onClose: () => void; onDone: (m: string) => void }) {
+  const currency = marketplace(store.marketplaceId).currency;
+  const [name, setName] = useState(kind === 'volume' ? 'Buy more, save more' : kind === 'order' ? 'Buy 2 or more, save 10%' : 'Extra 5% off');
+  const [end, setEnd] = useState(local(inDays(30)));
+  const [scope, setScope] = useState<'listings' | 'store'>('listings');
+  const [typed, setTyped] = useState('');
+  const [tiers, setTiers] = useState(['10', '15', '20']);
+  const [how, setHow] = useState<'percent' | 'amount'>('percent');
+  const [off, setOff] = useState(kind === 'coupon' ? '5' : '10');
+  const [when, setWhen] = useState<'quantity' | 'amount'>('quantity');
+  const [min, setMin] = useState('2');
+  const [max, setMax] = useState('');
+  const [code, setCode] = useState('');
+  const [hidden, setHidden] = useState(false);
+  const action = useAction();
+  const ids = itemNumbers(typed);
+  const whole = scope === 'store';
+  const steps = tiers.map(num).map((p, i) => ({ quantity: i + 2, percentOff: p })).filter((t): t is { quantity: number; percentOff: number } => !!t.percentOff);
+  const largest = kind === 'volume' ? Math.max(0, ...steps.map((t) => t.percentOff)) : how === 'percent' ? Number(off) || 0 : 0;
+  const ready = name.trim().length >= 3 && !!end && (whole || (ids.length > 0 && ids.length <= 500))
+    && (kind === 'volume' ? steps.length > 0 && steps[0].quantity === 2 : Number(off) > 0)
+    && (kind !== 'order' || Number(min) > 0) && (kind !== 'coupon' || /^[A-Z0-9]{4,15}$/.test(code));
+  const summary = () => {
+    if (kind === 'volume') return steps.map((t) => `${t.percentOff}% off for ${t.quantity}${t.quantity === 4 ? ' or more' : ''}`).join(', ');
+    const saving = how === 'percent' ? `${off}% off` : `${fmtMoney(Number(off), currency)} off`;
+    if (kind === 'coupon') return `${saving} with code ${code}${when === 'amount' && min ? ` on ${fmtMoney(Number(min), currency)} or more` : ''}`;
+    return `${saving} when a buyer ${when === 'quantity' ? `buys ${min} or more items` : `spends ${fmtMoney(Number(min), currency)} or more`}`;
+  };
+  const draft = (confirmLarge: boolean): DiscountDraft => ({
+    kind, name: name.trim(), endDate: new Date(end).toISOString(), confirmLarge, ...(whole ? { wholeStore: true } : { itemIds: ids }),
+    ...(kind === 'volume' ? { tiers: steps } : how === 'percent' ? { percentOff: Number(off) } : { amountOff: Number(off) }),
+    ...(kind === 'order' ? (when === 'quantity' ? { minQuantity: Number(min) } : { minAmount: Number(min) }) : {}),
+    ...(kind === 'coupon' ? { couponCode: code, privateCoupon: hidden, ...(when === 'amount' && num(min) ? { minAmount: Number(min) } : {}), ...(num(max) ? { maxDiscount: Number(max) } : {}) } : {}),
+  });
+  /**
+   * The first try is sent without the extra "yes". When the server answers
+   * that it needs one (a large discount, the whole store, the price floor),
+   * its words are shown and the button becomes "Yes, create it anyway".
+   */
+  async function create(confirmed = false) {
+    if (!confirmed) {
+      const what = whole ? `every listing of ${store.storeName}` : `${ids.length} listing${ids.length === 1 ? '' : 's'}`;
+      if (!window.confirm(`Create this on eBay for ${what}, until ${fmtDate(new Date(end).toISOString())}?\n\n${summary()}`)) return;
+    }
+    const out = await action.run(() => storeDeskApi.createDiscount(org, store.storeId, draft(confirmed)));
+    if (out) onDone(out.result);
+  }
+  const needsConfirm = /Confirm it to go on\.$/.test(action.error);
+  return (
+    <Drawer title={`New ${DISCOUNT[kind][0].toLowerCase()}`} subtitle={store.storeName} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <p className="text-sm text-slate-500">{DISCOUNT[kind][1]}</p>
+        <label className="block text-sm font-medium">Name (buyers see it)<input className={field} required minLength={3} maxLength={90} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        {kind === 'volume' ? (
+          <fieldset className="grid gap-3 sm:grid-cols-3">
+            <legend className="mb-1 text-sm font-medium">Percent off when a buyer takes</legend>
+            {tiers.map((t, i) => (
+              <label key={i} className="block text-sm">{i + 2}{i === 2 ? ' or more' : ''}
+                <input className={field} type="number" min="1" max="80" step="1" value={t} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? e.target.value : x)))} />
+              </label>
+            ))}
+            <p className="text-xs text-slate-500 sm:col-span-3">Leave a later step empty to stop there. A larger quantity cannot save less.</p>
+          </fieldset>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Choice label="Kind of saving" value={how} options={[['percent', 'Percent off'], ['amount', `${currency} off`]] as const} onChange={setHow} /></div>
+              <label className="block text-sm font-medium">{how === 'percent' ? 'Percent off the order' : `Amount off the order (${currency})`}<input className={field} type="number" min="1" max={how === 'percent' ? 80 : undefined} step={how === 'percent' ? 1 : 0.01} required value={off} onChange={(e) => setOff(e.target.value)} /></label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Choice label="When it applies" value={when} options={(kind === 'order' ? [['quantity', 'Items bought'], ['amount', 'Amount spent']] : [['quantity', 'Any order'], ['amount', 'Amount spent']]) as ReadonlyArray<readonly ['quantity' | 'amount', string]>} onChange={setWhen} /></div>
+              {(kind === 'order' || when === 'amount') && <label className="block text-sm font-medium">{when === 'quantity' ? 'At least this many items' : `At least this much (${currency})`}<input className={field} type="number" min="1" step={when === 'quantity' ? 1 : 0.01} required value={min} onChange={(e) => setMin(e.target.value)} /></label>}
+            </div>
+          </>
+        )}
+        {kind === 'coupon' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-medium">Code<input className={`${field} font-mono uppercase`} required maxLength={15} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="WINTER5" /><span className="mt-1 block text-xs font-normal text-slate-500">4 to 15 capital letters and digits.</span></label>
+            <label className="block text-sm font-medium">Most one order can save ({currency}, optional)<input className={field} type="number" min="1" step="0.01" value={max} onChange={(e) => setMax(e.target.value)} /></label>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-1" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> <span>Only for people who are given the code<span className="block text-xs text-slate-500">Otherwise eBay shows the code on the listings.</span></span></label>
+          </div>
+        )}
+        <label className="block text-sm font-medium">Ends<input className={field} type="datetime-local" required value={end} min={local(inDays(0))} onChange={(e) => setEnd(e.target.value)} /></label>
+        <Choice label="Which listings" value={scope} options={[['listings', 'Chosen listings'], ['store', 'The whole store']] as const} onChange={setScope} />
+        {whole
+          ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">It applies to every listing of the store, also ones added later.</p>
+          : <ListingsInput chosen={[]} value={typed} onChange={setTyped} />}
+        {largest > LARGE_DISCOUNT && <p className="text-sm text-amber-700 dark:text-amber-300">{largest}% is a large discount. You are asked once more before it is sent.</p>}
+        <p className="text-xs text-slate-500">It starts within minutes. {kind !== 'volume' && 'eBay shows a banner for it, with a photo of one of the listings.'}</p>
+        <Notice error={action.error} />
+        {needsConfirm
+          ? <PrimaryButton disabled={action.busy} onClick={() => void create(true)}>{action.busy ? 'Creating…' : 'Yes, create it anyway'}</PrimaryButton>
+          : <PrimaryButton type="submit" disabled={action.busy || !ready}>{action.busy ? 'Creating…' : `Create the ${DISCOUNT[kind][0].toLowerCase()} on eBay`}</PrimaryButton>}
+      </form>
+    </Drawer>
+  );
+}
+
+function DiscountDetailsPanel({ org, store, promotion, onClose }: DeskProps & { promotion: Promotion; onClose: () => void }) {
+  const { data, error, loading } = useLoad((signal) => storeDeskApi.discount(org, store.storeId, promotion.id, signal), [org, store.storeId, promotion.id]);
+  return (
+    <Drawer wide title={promotion.name} subtitle={`${KIND[promotion.type] ?? word(promotion.type)} · ${fmtDate(promotion.startDate)} to ${fmtDate(promotion.endDate)}`} onClose={onClose}>
+      <div className="space-y-3">
+        <Notice error={error} />
+        {loading && !data ? <p role="status" className="text-sm">Reading it from eBay…</p> : data && (
+          <>
+            {data.couponCode && <p className="text-sm">Code <strong className="font-mono">{data.couponCode}</strong>{data.privateCoupon ? ' (only for people who are given it)' : ' (shown on the listings)'}</p>}
+            <ul className={`${card} space-y-1 text-sm`}>
+              {data.rules.map((r, i) => (
+                <li key={i}>
+                  <strong>{r.percentOff != null ? `${r.percentOff}% off` : r.amountOff ? `${money(r.amountOff)} off` : 'A saving'}</strong>
+                  {r.minAmount ? ` on ${money(r.minAmount)} or more` : r.minQuantity && r.minQuantity > 1 ? ` for ${r.minQuantity} or more${data.sameItemOnly ? ' of the same item' : ' items'}` : ''}
+                  {r.maxDiscount ? `, at most ${money(r.maxDiscount)}` : ''}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm">{data.wholeStore ? 'Applies to the listings eBay selects for the whole store.' : `Applies to ${data.listingCount.toLocaleString()} listing${data.listingCount === 1 ? '' : 's'}.`}</p>
+            {data.listings.length > 0 && (
+              <ul className={`${card} max-h-[50vh] space-y-2 overflow-y-auto`}>
+                {data.listings.map((l) => <li key={l.itemId} className="flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate"><ItemLink store={store} itemId={l.itemId}>{l.title ?? l.itemId}</ItemLink></span><span className="shrink-0 tabular-nums text-slate-500">{fmtMoney(l.price, l.currency)}</span></li>)}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
 function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { handoff: DeskListing[] | null; onHandled: () => void; onDone: (m: string) => void; tick: number }) {
   const may = useStoreMay();
   const [state, setState] = useState<State>('');
   const [refresh, setRefresh] = useState(0);
   const [creating, setCreating] = useState<DeskListing[] | null>(handoff);
   const [details, setDetails] = useState<Promotion | null>(null);
+  const [discount, setDiscount] = useState<DiscountKind | null>(null);
   const action = useAction();
   const { data, error, loading } = useLoad(
     (signal) => storeDeskApi.promotions(org, store.storeId, { status: state || undefined, offset: 0, refresh: refresh > 0 }, signal), [org, store.storeId, state, refresh, tick]);
@@ -104,8 +243,8 @@ function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { h
   const s = data?.summary;
   const canRun = store.canEdit && may.promotions;
   async function end(p: Promotion) {
-    if (!window.confirm(`End "${p.name}" now? eBay puts the prices back to what they were.`)) return;
-    const out = await action.run(() => storeDeskApi.endSale(org, store.storeId, p.id));
+    if (!window.confirm(p.isSale ? `End "${p.name}" now? eBay puts the prices back to what they were.` : `End "${p.name}" now? Buyers no longer get this discount.`)) return;
+    const out = await action.run(() => (p.isSale ? storeDeskApi.endSale(org, store.storeId, p.id) : storeDeskApi.endDiscount(org, store.storeId, p.id)));
     if (out) onDone(out.result);
   }
   async function pause(p: Promotion) {
@@ -126,6 +265,12 @@ function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { h
           <Stat label="All sales in eBay's report" value={money(s.total)} hint={s.updatedAt ? `Updated ${fmtDate(s.updatedAt)}` : undefined} />
         </div>
       )}
+      {canRun && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">Also new:</span>
+          {(Object.keys(DISCOUNT) as DiscountKind[]).map((k) => <button key={k} type="button" className={btn} onClick={() => setDiscount(k)}><Plus className="h-4 w-4" /> {DISCOUNT[k][0]}</button>)}
+        </div>
+      )}
       <Choice label="Which promotions" value={state} options={STATES} onChange={setState} />
       <Notice error={error || action.error} />
       {loading && !data ? <p role="status" className="text-sm">Reading promotions from eBay…</p> : !items.length && !error ? <Empty title="No promotions of this kind">A sale lowers the price of chosen listings for a set time and shows the old price crossed out.</Empty> : (
@@ -135,7 +280,7 @@ function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { h
             <tbody>
               {items.map((p) => (
                 <tr key={p.id} className="border-t border-slate-200 dark:border-slate-800">
-                  <td className={td}>{p.canEnd ? <button type="button" className="max-w-sm truncate text-left text-blue-700 hover:underline dark:text-blue-300" onClick={() => setDetails(p)}>{p.name}</button> : <span className="block max-w-sm truncate">{p.name}</span>}{p.couponCode && <span className="block text-xs text-slate-500">Code {p.couponCode}</span>}</td>
+                  <td className={td}><button type="button" className="max-w-sm truncate text-left text-blue-700 hover:underline dark:text-blue-300" onClick={() => setDetails(p)}>{p.name}</button>{p.couponCode && <span className="block text-xs text-slate-500">Code {p.couponCode}</span>}</td>
                   <td className={td}>{KIND[p.type] ?? word(p.type)}</td>
                   <td className={td}><Badge tone={TONE[p.status] ?? 'slate'}>{word(p.status)}</Badge></td>
                   <td className={`${td} whitespace-nowrap`}>{fmtDay(p.startDate)}</td>
@@ -143,7 +288,7 @@ function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { h
                   <td className={td}>
                     {canRun && (
                       <span className="flex flex-wrap gap-1.5">
-                        {p.canEnd && p.status !== 'ENDED' && <button type="button" className={btn} disabled={action.busy} onClick={() => void end(p)}><XCircle className="h-4 w-4" /> End</button>}
+                        {p.canEnd && <button type="button" className={btn} disabled={action.busy} onClick={() => void end(p)}><XCircle className="h-4 w-4" /> End</button>}
                         {p.canPause && <button type="button" className={btn} disabled={action.busy} onClick={() => void pause(p)}>{p.status === 'PAUSED' ? <><Play className="h-4 w-4" /> Resume</> : <><Pause className="h-4 w-4" /> Pause</>}</button>}
                       </span>
                     )}
@@ -155,9 +300,11 @@ function Sales({ org, store, handoff, onHandled, onDone, tick }: DeskProps & { h
         </div>
       )}
       {data && data.total > items.length && <p className="text-xs text-slate-500">The newest {items.length} of {data.total.toLocaleString()} are shown.</p>}
-      <p className="text-xs text-slate-500">Order discounts, volume pricing and coupons are set up on eBay; here they can be paused and resumed.</p>
       {creating && <SalePanel org={org} store={store} chosen={creating} onClose={() => { setCreating(null); onHandled(); }} onDone={(m) => { setCreating(null); onHandled(); onDone(m); }} />}
-      {details && <SaleDetailsPanel org={org} store={store} promotion={details} onClose={() => setDetails(null)} />}
+      {details && (details.isSale
+        ? <SaleDetailsPanel org={org} store={store} promotion={details} onClose={() => setDetails(null)} />
+        : <DiscountDetailsPanel org={org} store={store} promotion={details} onClose={() => setDetails(null)} />)}
+      {discount && <DiscountPanel org={org} store={store} kind={discount} onClose={() => setDiscount(null)} onDone={(m) => { setDiscount(null); onDone(m); }} />}
     </Section>
   );
 }

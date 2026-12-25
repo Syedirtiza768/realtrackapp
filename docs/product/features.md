@@ -203,7 +203,7 @@ Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Part
 
 ## Store workspace in every vertical, with buyers, sales, money and health (built 2026-12-25, not deployed)
 
-Auto Parts, Fashion and Business & Industrial each open a connected eBay store and work in the same views: **Health** (what eBay's rules and good practice say about the store, with one-click fixes), **Live on eBay**, **Orders**, **Returns**, **Messages** (buyer questions, inbox), **Offers** (best offers, offers to watchers), **Feedback**, **Sales & ads** (markdown sales, promoted listings), **Money** (payouts, fees, selling limit) and **Changes**. Fashion and B&I reach it under "Store workspace"; Auto Parts under Store lists. A fashion listing is never taken under its MergeKart price. Details: [store-workspace.md](store-workspace.md).
+Auto Parts, Fashion and Business & Industrial each open a connected eBay store and work in the same views: **Health** (what eBay's rules and good practice say about the store, with one-click fixes), **Live on eBay**, **Orders**, **Returns**, **Messages** (buyer questions, inbox), **Offers** (best offers, offers to watchers), **Feedback**, **Sales & ads** (markdown sales, promoted listings), **Money** (payouts, fees, selling limit) and **Changes**. Fashion and B&I reach it under "Store workspace"; Auto Parts under Store lists. The store page opens with what waits in each store today. Sales & ads also creates volume pricing, order discounts and coupons. A fashion listing is never taken under its MergeKart price. Details: [store-workspace.md](store-workspace.md).
 
 ## Store workspace (live since 2026-12-21 11:39 UTC)
 

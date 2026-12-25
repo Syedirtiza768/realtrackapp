@@ -30,6 +30,16 @@ export function xmlDecode(value: string): string {
     .replaceAll('&amp;', '&');
 }
 
+/**
+ * `Men&apos;s` → `Men's`. Some listing titles are kept in the synced copy
+ * with their XML escapes still on (KNOWN_ISSUES R41); this is for showing
+ * them, the stored value is left alone.
+ */
+export const plainTitle = (title: string): string =>
+  /&(?:#\d+|#x[0-9a-f]+|amp|quot|apos|lt|gt);/i.test(title)
+    ? xmlDecode(title)
+    : title;
+
 const open = (name: string) => `<${name}(?:\\s[^>]*)?>`;
 
 /** The text of the first `<name>` element, decoded; null when it is absent. */
