@@ -340,6 +340,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
       if (!cancelled) {
         setOverallStatus('complete');
         queryClient.invalidateQueries({ queryKey: ['ebay-stores'] });
+        queryClient.invalidateQueries({ queryKey: ['unsent-changes'] });
       }
     };
 

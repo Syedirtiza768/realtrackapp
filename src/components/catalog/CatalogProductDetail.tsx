@@ -20,6 +20,7 @@ import type { Store } from '../../types/multiStore';
 import { EbayListingPreview } from '../preview/EbayPreviewPage';
 import PublishModal, { type PublishStartParams } from '../channels/PublishModal';
 import PublishProgressPanel, { type PublishJob } from './PublishProgressPanel';
+import UnsentChangesNotice from './UnsentChangesNotice';
 import { useAuth } from '../auth/AuthContext';
 
 /* ── Category suggestion helper ──────────────────────────── */
@@ -462,6 +463,8 @@ export default function CatalogProductDetail() {
     });
   }, []);
 
+  const versionListingId = mktData?.listingIds?.[selectedMktTab] ?? id;
+
   const handleSaveCategory = async () => {
     if (!currentListing) return;
     const value = categoryDraft.trim();
@@ -547,6 +550,7 @@ export default function CatalogProductDetail() {
 
       qc.invalidateQueries({ queryKey: ['listing', id] });
       qc.invalidateQueries({ queryKey: ['marketplace-listings', sku] });
+      qc.invalidateQueries({ queryKey: ['unsent-changes'] });
       setEditedFields({});
       setEditMode(false);
     } catch (err) {
@@ -637,6 +641,14 @@ export default function CatalogProductDetail() {
           key={publishJob.id}
           job={publishJob}
           onDismiss={() => setPublishJob(null)}
+        />
+      )}
+
+      {!hasUnsavedEdits && versionListingId && (
+        <UnsentChangesNotice
+          listingId={versionListingId}
+          canPublish={canPublish}
+          onPublish={(storeIds) => { setPublishStoreIds(storeIds); setPublishOpen(true); }}
         />
       )}
 
