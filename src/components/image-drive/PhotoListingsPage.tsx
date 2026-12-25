@@ -6,7 +6,6 @@ import {
   getFailedFolders,
   getPhotoListings,
   getPhotoListingsSummary,
-  queueExistingFolders,
   resolvePhotoListing,
   retryFailedFolders,
   type PhotoListingItem,
@@ -174,7 +173,6 @@ export default function PhotoListingsPage() {
     queryFn: getFailedFolders,
     enabled: tab === 'failed',
   });
-  const queueAll = useMutation({ mutationFn: queueExistingFolders, onSuccess: refresh });
   const retryAll = useMutation({ mutationFn: retryFailedFolders, onSuccess: refresh });
 
   const waiting = (summary?.jobs.queued ?? 0) + (summary?.jobs.claimed ?? 0);
@@ -190,6 +188,8 @@ export default function PhotoListingsPage() {
         : null);
   const count = (key: Tab) =>
     key === 'failed' ? (summary?.jobs.failed ?? 0) : (summary?.items[key] ?? 0);
+  const sheetCount = (key: 'waiting' | 'queued' | 'done' | 'review') =>
+    (summary?.sheet?.[key] ?? 0).toLocaleString();
   const active = TABS.find((t) => t.key === tab)!;
   const items = list.data?.items ?? [];
   const pages = list.data ? Math.ceil(list.data.total / list.data.pageSize) : 1;
@@ -211,25 +211,17 @@ export default function PhotoListingsPage() {
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Image Drive
           </Link>
-          {(summary?.unqueued ?? 0) > 0 && (
-            <button
-              className={BUTTON}
-              disabled={queueAll.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Read ${summary!.unqueued.toLocaleString()} older folders as well? New uploads always go first.`,
-                  )
-                ) {
-                  queueAll.mutate();
-                }
-              }}
-            >
-              Add {summary!.unqueued.toLocaleString()} older folders
-            </button>
-          )}
         </div>
       </div>
+
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        Folders are read when a sheet uploaded in the{' '}
+        <Link to="/auto-parts/pipeline" className="text-blue-600 hover:underline dark:text-blue-400">
+          spreadsheet pipeline
+        </Link>{' '}
+        names their SKU or part number. Sheet rows: {sheetCount('done')} updated, {sheetCount('queued')} in
+        line, {sheetCount('waiting')} waiting for photos, {sheetCount('review')} to check.
+      </p>
 
       {problem && (
         <p

@@ -8,6 +8,8 @@ export interface PhotoListingsSummary {
   jobs: Partial<Record<'queued' | 'claimed' | 'done' | 'failed', number>>;
   items: Partial<Record<PhotoOutcome, number>>;
   unqueued: number;
+  /** Rows of sheets uploaded in the pipeline, by what happened to them. */
+  sheet?: Partial<Record<'waiting' | 'queued' | 'done' | 'review', number>>;
   worker: { host: string; at: string; problem?: string | null; aiCallsToday?: number } | null;
 }
 
@@ -61,6 +63,5 @@ export const getPhotoListings = (outcome: PhotoOutcome, page: number) =>
   fetchWithAuth<PhotoListingPage>(`${API}/items?outcome=${outcome}&page=${page}`);
 export const getFailedFolders = () => fetchWithAuth<FailedFolder[]>(`${API}/failed`);
 export const retryFailedFolders = () => post<{ queued: number }>('/failed/retry');
-export const queueExistingFolders = () => post<{ queued: number }>('/queue-existing');
 export const resolvePhotoListing = (id: string, input: ResolveInput) =>
   post<{ outcome: PhotoOutcome; reasons: string[] }>(`/items/${id}/resolve`, input);

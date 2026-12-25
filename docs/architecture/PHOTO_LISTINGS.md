@@ -9,11 +9,9 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 
 ## Flow
 
-1. **Trigger.** `ImageDriveService.addFile` emits `image-drive.file-added` for every new
-   photo: page upload, folder upload or [Google Drive sync](IMAGE_DRIVE_GOOGLE_SYNC.md).
-   `PhotoListingsService.onFileAdded` queues the folder, ready five minutes after its last photo.
-   **Only photos from Google Drive do this for now** (owner, 2026-12-21). Folders filled another
-   way, and the older ones, get status `held`; "Add older folders" on the page releases them.
+1. **Trigger: a sheet, not the photos** (owner, 2026-12-25). An automotive sheet uploaded in the
+   [spreadsheet pipeline](#sheets) queues the Image Drive folders of its rows. A new photo only
+   queues its folder when an uploaded sheet names it; every other folder is `held`.
 2. **Pick-up.** Windows Task Scheduler runs `tools/photo-listings-worker` every five
    minutes. It claims folders by when their latest photo was added, newest first; for photos
    copied from Google Drive that is when they were put there (`photo_listing_jobs.added_at`). An empty queue costs one request and no AI.
@@ -29,6 +27,27 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 6. **Checks and writing.** `PhotoListingsService.decide` creates the listing, adds photos to
    an existing one, or puts the item under review.
 
+## Sheets
+
+`POST /api/pipeline/upload` emits `pipeline.sheet-uploaded`; `PhotoListingsService.onSheetUploaded`
+reads the rows (`sheet.ts`) into `photo_sheet_rows` (migration `1795800000000`, which also puts
+folders still queued on hold). A row needs a SKU or a part number. Its folders are found by the
+sticker read earlier, else by the part number (the sheet's, or the catalogue's for the SKU).
+
+- The pipeline run itself is unchanged. The folders are claimed only after it ends (or after six
+  hours), so the photo pass writes last.
+- Rows with no photos stay `waiting`; arriving photos link and queue them. Only rows uploaded from
+  now on are known.
+- A newer sheet replaces the rows of the same SKU (or part number, without a SKU). When all rows of
+  a folder name SKUs, other items in it are left alone.
+- A filled cell wins (title, brand, part type, placement, price, quantity, condition, vehicles, a
+  description of 120 characters or more). A blank cell blanks nothing. All cells go to Claude.
+- An existing listing is rewritten in catalogue, `listing_records` and PIM. Price and quantity change
+  only when the sheet gives them. **Nothing is sent to eBay**, also for a live listing.
+- A sheet part number that differs from the one on the part puts the item under review.
+- Each row keeps the listing as it was at upload (`before`).
+- The "Add older folders" button is gone from the page; its API still queues held folders.
+
 ## Outcomes
 
 | Outcome | When |
@@ -38,7 +57,7 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 | `review` | No readable SKU, part not identified, number and folder disagree, or **the SKU already belongs to a different part**. Nothing is written until a person decides |
 | `dismissed` | A person closed the review |
 
-An existing listing's text, price and category are never changed here.
+Without a sheet row, an existing listing's text, price and category are never changed here.
 
 ## Rules
 

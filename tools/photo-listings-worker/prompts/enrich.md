@@ -9,6 +9,7 @@ Open `job.json` first, then **look at every photo listed in it** (open the files
 - `folderName`: typed by hand. Usually the part number, sometimes with slips (letter O for zero, missing suffix).
 - `notes`: text file from the studio, if any. Written by a person who held the part.
 - `photos`: id, file name to open, original name, and `codes`: barcodes and QR codes a decoder read in that photo. A code is exact; trust it over your own reading.
+- `sheet`: rows of a spreadsheet our team uploaded for items of this folder, by their own column headings. A row belongs to the item with its `SKU` (without one, to the item with its part number). Use it to name the part, brand, position and vehicles. Empty when there is no sheet.
 - `stickers`: our SKUs found in these photos so far. `alreadyListed: true` means that item has its listing.
 - `vehicles`: the vehicles this number fits, already settled: independent sellers agree on them and eBay's vehicle list has them. Empty when nothing settled it.
 - `market`: other sellers' eBay listings found by searching the folder name. Some are for other parts.
@@ -18,6 +19,7 @@ Open `job.json` first, then **look at every photo listed in it** (open the files
 
 1. What is printed, moulded or engraved on the part itself
 2. Decoded codes and our sticker
+   Then the `sheet` row. It wins over everything below; when the part's own marking contradicts it, say so in `problems`.
 3. The notes
 4. The folder name
 5. Market listings that show the same number **and** the same-looking part
