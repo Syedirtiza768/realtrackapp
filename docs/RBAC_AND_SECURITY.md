@@ -438,6 +438,14 @@ Security notes: the Anthropic key is read from the backend environment only (com
 model. Photos go to Anthropic as base64 from the private S3 bucket and are never made public. The
 model's description HTML is sanitised to a small tag list before it is stored.
 
+## Store workspace in every vertical (2026-12-25, not deployed)
+
+- New keys: `store_workspace.orders.view` and `store_workspace.orders.manage` (every Fashion and B&I role), `store_workspace.orders.refund` (their managers and admins), `store_workspace.promotions.manage` (managers and admins of every workspace), `store_workspace.money.view` (admins and managers). `syncFromRegistry` adds them at start-up; a role with `isCustomized` is skipped and must be given them in Permissions.
+- `/api/store-workspace/:workspace/…` lets in anyone with at least one workspace key; each route then checks the capability for that workspace (`STORE_WORKSPACE_PERMISSIONS` in `backend/src/store-lists/store-vertical.scope.ts`) and runs inside the workspace's scope, so only that vertical's stores can be opened. Store access (`view` / `operate`) is checked as before.
+- Fashion and B&I roles still hold no `orders.*` key: `/api/orders` is not scoped by workspace and stays closed to them.
+- Auto Parts routes and keys are unchanged.
+- Details: [store-workspace.md](product/store-workspace.md).
+
 ## Team stores and store lists (2026-12-21)
 
 - `StoreAccessService` counts a person's own `user_store_assignments` plus `operate` on the stores of every active team they belong to (`team_stores`); the higher level wins. `store_access_all` still means every store.

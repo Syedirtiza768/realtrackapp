@@ -268,9 +268,24 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
 
   // ── Catalog ──
   p('catalog.view', 'View catalog products', 'catalog', READ_ONLY),
-  p('pim.stock.lookup', 'Look up PIM stock and inquiries', 'catalog', READ_ONLY),
-  p('pim.review.approve', 'Approve submitted PIM reviews', 'catalog', SUPER_AND_ADMIN),
-  p('pim.inquiries.receive', 'Receive stock inquiries from a connector', 'catalog', []),
+  p(
+    'pim.stock.lookup',
+    'Look up PIM stock and inquiries',
+    'catalog',
+    READ_ONLY,
+  ),
+  p(
+    'pim.review.approve',
+    'Approve submitted PIM reviews',
+    'catalog',
+    SUPER_AND_ADMIN,
+  ),
+  p(
+    'pim.inquiries.receive',
+    'Receive stock inquiries from a connector',
+    'catalog',
+    [],
+  ),
   // Store lists (docs/product/store-lists.md); the keys predate them (My Store)
   p(
     'pim.claim',
@@ -319,10 +334,25 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
 
   // ── Warehouse stock (/api/stock) ──
   p('stock.view', 'View warehouse stock', 'stock', STOCK_VIEW),
-  p('stock.receive', 'Receive stock and edit SKU stock settings', 'stock', STOCK_OPERATE),
-  p('stock.move', 'Move stock between bins and warehouses', 'stock', STOCK_OPERATE),
+  p(
+    'stock.receive',
+    'Receive stock and edit SKU stock settings',
+    'stock',
+    STOCK_OPERATE,
+  ),
+  p(
+    'stock.move',
+    'Move stock between bins and warehouses',
+    'stock',
+    STOCK_OPERATE,
+  ),
   p('stock.count', 'Perform cycle counts', 'stock', STOCK_OPERATE),
-  p('stock.fulfil', 'Allocate, pick and link order stock', 'stock', STOCK_OPERATE),
+  p(
+    'stock.fulfil',
+    'Allocate, pick and link order stock',
+    'stock',
+    STOCK_OPERATE,
+  ),
   p(
     'stock.adjust',
     'Adjust stock and mark damage',
@@ -330,11 +360,36 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     STOCK_MANAGE,
     'Adjustments above STOCK_ADJUST_APPROVAL_QTY units wait for stock.adjust.approve.',
   ),
-  p('stock.adjust.approve', 'Approve large adjustments and count variances', 'stock', STOCK_MANAGE),
-  p('stock.procure', 'Manage suppliers, procurement and purchase orders', 'stock', STOCK_MANAGE),
-  p('stock.valuation.view', 'View stock cost and valuation', 'stock', STOCK_MANAGE),
-  p('stock.serials.private', 'View private serial numbers', 'stock', STOCK_MANAGE),
-  p('stock.warehouses.manage', 'Manage warehouses, bins, store links and stock setup', 'stock', STOCK_ADMIN),
+  p(
+    'stock.adjust.approve',
+    'Approve large adjustments and count variances',
+    'stock',
+    STOCK_MANAGE,
+  ),
+  p(
+    'stock.procure',
+    'Manage suppliers, procurement and purchase orders',
+    'stock',
+    STOCK_MANAGE,
+  ),
+  p(
+    'stock.valuation.view',
+    'View stock cost and valuation',
+    'stock',
+    STOCK_MANAGE,
+  ),
+  p(
+    'stock.serials.private',
+    'View private serial numbers',
+    'stock',
+    STOCK_MANAGE,
+  ),
+  p(
+    'stock.warehouses.manage',
+    'Manage warehouses, bins, store links and stock setup',
+    'stock',
+    STOCK_ADMIN,
+  ),
   p(
     'stock.channel_sync.manage',
     'Control channel quantity push',
@@ -428,10 +483,32 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   ),
 
   // ── Settings (tenant operational) ──
-  p('motoark.orders.notify', 'Report MotoArk order lifecycle events', 'motoark', ADMIN_UP, 'Submit signed organization/store-scoped purchase, shipment, cancellation, return and refund facts.'),
-  p('motoark.orders.view', 'Read MotoArk event and quantity results', 'motoark', ADMIN_UP, 'Read authorized lifecycle processing and stock results.'),
-  p('motoark.returns.receive', 'Confirm physical MotoArk returns', 'motoark', ADMIN_UP),
-  p('motoark.returns.restock', 'Inspect and dispose MotoArk returns', 'motoark', ADMIN_UP),
+  p(
+    'motoark.orders.notify',
+    'Report MotoArk order lifecycle events',
+    'motoark',
+    ADMIN_UP,
+    'Submit signed organization/store-scoped purchase, shipment, cancellation, return and refund facts.',
+  ),
+  p(
+    'motoark.orders.view',
+    'Read MotoArk event and quantity results',
+    'motoark',
+    ADMIN_UP,
+    'Read authorized lifecycle processing and stock results.',
+  ),
+  p(
+    'motoark.returns.receive',
+    'Confirm physical MotoArk returns',
+    'motoark',
+    ADMIN_UP,
+  ),
+  p(
+    'motoark.returns.restock',
+    'Inspect and dispose MotoArk returns',
+    'motoark',
+    ADMIN_UP,
+  ),
   p('settings.view', 'View settings', 'settings', READ_ONLY),
   p('settings.manage', 'Manage settings', 'settings', ADMIN_UP),
 
@@ -623,6 +700,45 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'Manage Fashion catalog listing policies',
     'fashion',
     FASHION_MANAGER_UP,
+  ),
+
+  // ── Store workspace, every vertical (docs/product/store-workspace.md) ──
+  // Auto Parts roles use `orders.*` for a store's orders; Fashion and B&I roles
+  // never held those (they also open the unscoped /api/orders list).
+  p(
+    'store_workspace.orders.view',
+    "See a store's orders, returns and buyer messages",
+    'store_workspace',
+    [...FASHION_ALL, ...BUSINESS_INDUSTRIAL_ALL],
+    'Fashion and Business & Industrial: orders, returns, buyer questions, offers and feedback of the stores the user may open. Shows buyer names and addresses.',
+  ),
+  p(
+    'store_workspace.orders.manage',
+    "Send a store's orders and answer its buyers",
+    'store_workspace',
+    [...FASHION_ALL, ...BUSINESS_INDUSTRIAL_ALL],
+    'Fashion and Business & Industrial: mark orders as sent, answer returns, questions, offers and feedback on eBay.',
+  ),
+  p(
+    'store_workspace.orders.refund',
+    'Give money back to a buyer',
+    'store_workspace',
+    [...FASHION_MANAGER_UP, ...BUSINESS_INDUSTRIAL_MANAGER_UP],
+    'Fashion and Business & Industrial: refunds, cancellations and return refunds on eBay.',
+  ),
+  p(
+    'store_workspace.promotions.manage',
+    'Run sales, promoted listings and offers to buyers',
+    'store_workspace',
+    [...MANAGER_UP, ...FASHION_MANAGER_UP, ...BUSINESS_INDUSTRIAL_MANAGER_UP],
+    'Every workspace: create and end sales, promoted-listing campaigns and offers to buyers who watch a listing. These lower prices or add ad fees on eBay.',
+  ),
+  p(
+    'store_workspace.money.view',
+    "See a store's payouts and fees",
+    'store_workspace',
+    [...ADMIN_UP, ...FASHION_MANAGER_UP, ...BUSINESS_INDUSTRIAL_MANAGER_UP],
+    'Every workspace: eBay payouts, funds on hold, fees and refunds of the stores the user may open.',
   ),
 
   // ── Business & Industrial vertical ──

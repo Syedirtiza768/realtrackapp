@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import { usePermissions } from '../../hooks/usePermissions';
+import { useStoreMay } from './storeWorkspace';
 import {
   Badge, Drawer, Empty, Notice, PrimaryButton, Section, Thumb, btn, card, field, fmtDate, fmtDay, fmtMoney, td, th, useAction, useLoad,
 } from '../stock/stockUi';
@@ -126,15 +126,15 @@ function BuyerPhotos({ org, store, id }: Base & { id: string }) {
 }
 
 function ReturnPanel({ org, store, item, onClose, onChanged }: Base & { item: StoreReturn; onClose: () => void; onChanged: () => void }) {
-  const { has } = usePermissions();
+  const may = useStoreMay();
   const { data, error, loading, reload } = useLoad((signal) => storeOrdersApi.returnDetails(org, store.storeId, item.kind, item.id, signal), [org, store.storeId, item.kind, item.id]);
   const [form, setForm] = useState<ReturnAction | null>(null);
   const [message, setMessage] = useState('');
   const r = data ?? item;
-  const mayAnswer = store.canEdit && has('orders.update');
+  const mayAnswer = store.canEdit && may.answer;
   const order = Object.keys(LABEL[item.kind]) as ReturnAction[];
   const offered = order.filter((a) => data?.actions.includes(a));
-  const allowed = offered.filter((a) => !pays(item.kind, a) || has('orders.refund'));
+  const allowed = offered.filter((a) => !pays(item.kind, a) || may.refund);
   const done = (text: string) => { setMessage(text); setForm(null); reload(); onChanged(); };
   return (
     <Drawer wide title={`${RETURN_KIND[item.kind]} ${item.id}`} subtitle={r.title} onClose={onClose}>

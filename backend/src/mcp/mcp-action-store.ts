@@ -38,7 +38,8 @@ export type ActionKind =
   | 'pim_suggestions'
   | 'store_add'
   | 'store_content'
-  | 'store_publish';
+  | 'store_publish'
+  | 'store_desk';
 export type ActionStatus =
   | 'queued'
   | 'selecting'

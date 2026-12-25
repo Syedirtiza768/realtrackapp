@@ -216,6 +216,8 @@ Store workspace (live since 2026-12-21 11:39 UTC): `GET :storeId/facets`, `GET :
 
 Orders and returns (live since 2026-12-21 13:32 UTC): `GET :storeId/orders`, `GET :storeId/orders/:id`, `POST :storeId/orders/:id/ship|cancel|refund`, `GET :storeId/returns`, `GET|POST :storeId/returns/:kind/:id`, `GET :storeId/returns/return/:id/photos`. `GET stores` also returns `toSend`. Permissions: [store-workspace.md](../product/store-workspace.md#release-b-orders-and-returns).
 
+Every vertical (built 2026-12-25, not deployed): `/api/store-workspace/:workspace/…` with `workspace` = `auto-parts`, `fashion` or `business-industrial`. The live-listing, order and return routes above at this address, plus `GET stores` (with `may`), `GET :storeId/health`, `POST :storeId/health/apply`, `GET :storeId/limits`, `GET :storeId/questions`, `POST :storeId/questions/answer`, `GET :storeId/inbox`, `GET :storeId/inbox/:messageId`, `POST :storeId/messages`, `GET :storeId/offers`, `POST :storeId/offers/answer`, `GET|POST :storeId/offers/watchers`, `GET :storeId/feedback`, `GET :storeId/feedback/awaiting`, `POST :storeId/feedback/reply|leave`, `GET :storeId/promotions`, `POST :storeId/promotions/sales`, `GET :storeId/promotions/sales/:id`, `POST :storeId/promotions/sales/:id/end`, `POST :storeId/promotions/:id/pause|resume`, `GET|POST :storeId/ads`, `POST :storeId/ads/:id/state|listings`, `GET :storeId/money`, `GET :storeId/money/entries`, `GET :storeId/desk-log`. Permissions per workspace and capability: `docs/product/store-workspace.md`.
+
 ## Virtual stores (2026-12-15; superseded by store lists)
 
 > **Removed 2026-12-21** with store lists release 6. `/api/virtual-stores` answers 404. The store access checks named below stay, in `StoreAccessService`.

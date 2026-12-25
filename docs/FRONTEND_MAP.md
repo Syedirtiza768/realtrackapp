@@ -474,6 +474,8 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 ## Store lists UI (2026-12-21)
 
 - Route `/auto-parts/store-lists` → `src/components/store-lists/StoreListsPage.tsx` (permission `pim.claim`; sidebar "Store lists"). `/auto-parts/my-store` redirects here.
+- Routes `/fashion/store-workspace` and `/business-industrial/store-workspace` → `StoreWorkspacePage.tsx` (`fashion.stores.view` / `business_industrial.stores.view`; menu "Store workspace"). Built 2026-12-25, not deployed. Same views as the Auto Parts page without its parts lists and photo templates.
+- Views in all three: `StoreHealth`, `StoreMessages`, `StoreOffers`, `StoreFeedback`, `StorePromotions` (Sales & ads), `StoreMoney`; shared pieces in `DeskUi.tsx`, API in `storeDeskApi.ts`. `storeWorkspace.tsx` holds the workspace in use (`setWorkspace`, `sharedApi`, `deskApi`) and what the user may do there (`useStoreMay`); `LiveListings`, `StoreOrders` and `StoreReturns` use it instead of fixed permission keys and addresses.
 - Store workspace (live since 2026-12-21 11:39 UTC): `?view=` is `list`, `not_live`, `live`, `photos` or `activity`; filters are also in the address. `StoreFilters.tsx` (filters), `LiveListings.tsx` (live listings and change log), `LivePanels.tsx` (edit and bulk changes), `PhotoTemplates.tsx` (templates, closing photos, preview).
 - Store workspace, orders and returns (live since 2026-12-21 13:32 UTC): `?view=orders` (`StoreOrders.tsx`, `packingSlip.ts`) and `?view=returns` (`StoreReturns.tsx`), client `storeOrdersApi.ts`. Both views need `orders.view`.
 - `StoreListPanels.tsx` (release 2): price rule, set price, send prices and publish panels.

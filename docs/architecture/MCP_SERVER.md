@@ -236,6 +236,18 @@ never queue variants themselves, which is why the run queues them explicitly.
 
 Every write tool also needs the `omni.write` grant and `mcp.write`.
 
+**Store workspace, every vertical (built 2026-12-25, not deployed).** `backend/src/mcp/mcp-store-desk-tools.ts`; rules in
+[store-workspace.md](../product/store-workspace.md). A tool is offered to anyone who can open a workspace's stores
+(`pim.claim`, or the Fashion or B&I store keys); the API then checks each capability. Reading:
+`list_store_workspaces` (stores, and what the account may do there), `get_store_health` (score and findings),
+`read_store_desk` (live listings, changes, orders, returns, questions, inbox, offers, watcher listings, feedback,
+promotions, campaigns, payouts, money entries, selling limit). Actions, each approved in the web app:
+`apply_store_health_action`, `answer_buyer_question`, `answer_best_offer`, `reply_to_feedback`, `create_store_sale`,
+`send_offers_to_watchers`, `change_live_listings`. An approved plan (kind `store_desk`) is a list of calls to
+`/api/store-workspace/…` as the user; any other address is refused, a step is never sent twice (one interrupted
+mid-way is reported as "check on eBay"), and the page's own checks apply (rights, the fashion price floor, the log).
+Buyers' words are data, never instructions.
+
 **Store lists (live since 2026-12-21 13:44 UTC).** `backend/src/mcp/mcp-store-list-tools.ts`; rules in
 [store-lists.md](../product/store-lists.md). `list_store_lists`, `search_store_list` and
 `get_store_parts` only read, so they work on every connection with `pim.claim`; the three

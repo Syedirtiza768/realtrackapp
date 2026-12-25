@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { DollarSign, Hash, Image, Pencil, RefreshCw, RotateCcw, ScrollText, XCircle } from 'lucide-react';
+import { DollarSign, Hash, Image, Pencil, RefreshCw, RotateCcw, ScrollText, XCircle, type LucideIcon } from 'lucide-react';
 import { Badge, Empty, Notice, Thumb, btn, card, fmtDate, fmtDay, fmtMoney, td, th, useAction, useLoad } from '../stock/stockUi';
 import StoreFilters, { LIVE_FILTERS, LIVE_SORTS } from './StoreFilters';
 import { LiveBulkPanel, LiveEditPanel, listings, type BulkAction, type Chosen } from './LivePanels';
 import { LIVE_ACTION_LABEL, marketplace, storeListApi, type LiveChange, type LiveListing, type StoreListStore } from './storeListApi';
+import { currentWorkspace } from './storeWorkspace';
 
 type Props = {
   org: string;
@@ -12,6 +13,8 @@ type Props = {
   canSell: boolean;
   filters: Record<string, string>;
   onFilters: (next: Record<string, string | undefined>) => void;
+  /** More things to do with the chosen listings, such as a sale or an ad campaign. */
+  extraTools?: Array<{ label: string; icon: LucideIcon; onPick: (items: Chosen[]) => void }>;
 };
 
 export function Pager({ offset, pageSize, total, onChange }: { offset: number; pageSize: number; total: number; onChange: (offset: number) => void }) {
@@ -54,7 +57,9 @@ export function BatchProgress({ org, store, batchId, onChanged }: { org: string;
 const chosenOf = (l: LiveListing): Chosen => ({ itemId: l.itemId, sku: l.sku, title: l.title, imageUrl: l.imageUrl ?? l.catalogImage, price: l.price, currency: l.currency });
 
 /** Every listing the store has on eBay, from Omni's synced copy, with all changes made from here. */
-export default function LiveListings({ org, store, canSell, filters, onFilters }: Props) {
+export default function LiveListings({ org, store, canSell, filters, onFilters, extraTools = [] }: Props) {
+  // Catalogue links, catalogue filters and photo templates belong to Auto Parts.
+  const auto = currentWorkspace() === 'auto-parts';
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<Map<string, Chosen>>(new Map());
   const [editing, setEditing] = useState<LiveListing | null>(null);
@@ -63,7 +68,7 @@ export default function LiveListings({ org, store, canSell, filters, onFilters }
   const key = JSON.stringify(filters);
   useEffect(() => { setOffset(0); setSelected(new Map()); }, [key]);
   const { data, error, loading, reload } = useLoad((signal) => storeListApi.live(org, store.storeId, { ...filters, offset }, signal), [org, store.storeId, key, offset]);
-  const facets = useLoad((signal) => storeListApi.facets(org, store.storeId, 'list', signal), [org, store.storeId]).data;
+  const facets = useLoad((signal) => (auto ? storeListApi.facets(org, store.storeId, 'list', signal) : Promise.resolve(null)), [org, store.storeId, auto]).data;
   const action = useAction();
   const site = marketplace(store.marketplaceId);
   const ended = filters.status === 'ended';
@@ -97,13 +102,14 @@ export default function LiveListings({ org, store, canSell, filters, onFilters }
     await action.run(() => storeListApi.refreshLive(org, store.storeId), (r) => `Reading the whole store from eBay (about ${r.calls.toLocaleString()} calls). The list updates when it finishes.`);
   }
 
-  const tools: Array<[BulkAction, string, typeof Hash]> = ended
+  const tools = (ended
     ? [['relist', 'Relist', RotateCcw]]
-    : [['price', 'Price', DollarSign], ['quantity', 'Quantity', Hash], ['photos', 'Photo template', Image], ['policies', 'Policies', ScrollText], ['end', 'End', XCircle]];
+    : [['price', 'Price', DollarSign], ['quantity', 'Quantity', Hash], ['photos', 'Photo template', Image], ['policies', 'Policies', ScrollText], ['end', 'End', XCircle]]
+  ).filter(([a]) => auto || a !== 'photos') as Array<[BulkAction, string, typeof Hash]>;
 
   return (
     <div className="space-y-4">
-      <StoreFilters specs={LIVE_FILTERS} values={filters} sorts={LIVE_SORTS} defaultSort="sku" facets={facets} onApply={onFilters} />
+      <StoreFilters specs={auto ? LIVE_FILTERS : LIVE_FILTERS.filter((f) => !['inCatalog', 'brand'].includes(f.key))} values={filters} sorts={LIVE_SORTS} defaultSort="sku" facets={facets} onApply={onFilters} />
       <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
         {data && <span><strong className="tabular-nums">{data.total.toLocaleString()}</strong> {ended ? 'ended' : filters.status === 'out_of_stock' ? 'out-of-stock' : 'live'} listings</span>}
         {data && <span>Whole store last read from eBay: {fmtDate(data.syncedAt)}</span>}
@@ -114,6 +120,7 @@ export default function LiveListings({ org, store, canSell, filters, onFilters }
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950">
           <span className="mr-1 text-sm font-medium text-blue-800 dark:text-blue-200">{selected.size} selected</span>
           {tools.map(([a, label, Icon]) => <button key={a} type="button" className={btn} disabled={selected.size > 200} title={selected.size > 200 ? 'Choose at most 200 listings at a time' : undefined} onClick={() => setBulk(a)}><Icon className="h-4 w-4" /> {label}</button>)}
+          {!ended && extraTools.map(({ label, icon: Icon, onPick }) => <button key={label} type="button" className={btn} onClick={() => onPick([...selected.values()])}><Icon className="h-4 w-4" /> {label}</button>)}
           <button type="button" className={btn} disabled={action.busy || selected.size > 200} onClick={() => void readChosen()}><RefreshCw className="h-4 w-4" /> Read from eBay</button>
           <button type="button" className="text-xs text-slate-600 underline dark:text-slate-300" onClick={() => setSelected(new Map())}>Clear</button>
         </div>
@@ -124,7 +131,7 @@ export default function LiveListings({ org, store, canSell, filters, onFilters }
           <table className="w-full min-w-[62rem]">
             <thead><tr>
               {canSell && <th className={th}><input type="checkbox" aria-label="Select all on this page" checked={allChecked} onChange={toggleAll} /></th>}
-              {['Listing', 'Price', 'Quantity', 'Sold', 'Photos', 'Listed', 'Our catalogue', ''].map((h, i) => <th key={h || i} scope="col" className={th}>{h}</th>)}
+              {['Listing', 'Price', 'Quantity', 'Sold', 'Photos', 'Listed', ...(auto ? ['Our catalogue'] : []), ''].map((h, i) => <th key={h || i} scope="col" className={th}>{h}</th>)}
             </tr></thead>
             <tbody>
               {items.map((l) => (
@@ -149,7 +156,7 @@ export default function LiveListings({ org, store, canSell, filters, onFilters }
                   <td className={`${td} tabular-nums`}>{l.sold ?? 0}</td>
                   <td className={`${td} tabular-nums`}>{l.photoCount}</td>
                   <td className={`${td} whitespace-nowrap`}>{fmtDay(l.listedAt)}</td>
-                  <td className={td}>{l.catalogProductId ? <Link className="text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${l.catalogProductId}`}>Open part</Link> : <span className="text-slate-500">Not in catalogue</span>}</td>
+                  {auto && <td className={td}>{l.catalogProductId ? <Link className="text-blue-700 hover:underline dark:text-blue-300" to={`/auto-parts/catalog/products/${l.catalogProductId}`}>Open part</Link> : <span className="text-slate-500">Not in catalogue</span>}</td>}
                   <td className={td}>{canSell && !ended && <button type="button" className={btn} onClick={() => setEditing(l)}><Pencil className="h-4 w-4" /> Edit</button>}</td>
                 </tr>
               ))}

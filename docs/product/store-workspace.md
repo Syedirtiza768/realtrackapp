@@ -1,6 +1,6 @@
 # Store workspace: run an eBay store without Seller Hub
 
-**Status (2026-12-21):** release A (listings and photo templates) is live since 11:39 UTC (PR #149), not yet tried on a real eBay listing. Release B (orders and returns) is live since 13:32 UTC (PR #165): reading works for all 11 connected stores, no real order was changed from it yet. Releases C to E are not built. · **Route:** `/auto-parts/store-lists` · **API:** `/api/store-lists` · Extends [store-lists.md](store-lists.md).
+**Status (2026-12-25):** release A (listings and photo templates, live since 2026-12-21 11:39 UTC, PR #149) and release B (orders and returns, live since 13:32 UTC, PR #165) are in production for Auto Parts. **Built 2026-12-25, not deployed:** the workspace for Fashion and Business & Industrial, the views Messages, Offers, Feedback, Sales & ads and Money, and Store health with one-click actions, in all three workspaces (branch `feat/vertical-parity-sellerhub`; audit: [2026-12-25-vertical-parity-seller-hub-audit.md](../audits/2026-12-25-vertical-parity-seller-hub-audit.md)). No real change was made on eBay from any view yet. · **Routes:** `/auto-parts/store-lists`, `/fashion/store-workspace`, `/business-industrial/store-workspace` · **API:** `/api/store-lists` (Auto Parts, unchanged) and `/api/store-workspace/:workspace` (every vertical) · Extends [store-lists.md](store-lists.md).
 
 ## The request (owner, 2026-12-21)
 
@@ -68,14 +68,16 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 | eBay cases | **Release B**, reading only | Post-Order API | eBay has no reply or refund call for cases |
 | Payment disputes | Seller Hub for now | Fulfillment API | Refused (403): **reconnect every store** with a new permission |
 | Uploading a return label, sending a replacement, correcting a tracking number | Seller Hub | – | – |
-| Buyer messages and questions | Release C | Trading or Message API | Check access |
-| Best offers; offers to watchers | Release C | Trading and Negotiation APIs | Login has it |
-| Feedback | Release C | Trading or Feedback API | Check access |
-| Sales, coupons, volume discounts, promoted listings | Release D | Marketing API | Login has it |
+| Buyer questions, the eBay inbox, a message to an order's buyer | **Built 2026-12-25** | Trading API | Works with today's login. eBay's newer Message API is refused (403) and not needed |
+| Best offers; offers to watchers | **Built 2026-12-25** | Trading and Negotiation APIs | Works with today's login |
+| Feedback: read, reply, leave | **Built 2026-12-25** | Trading API | Works with today's login |
+| Sales (markdown): create, end. Promoted listings: campaigns, add listings, pause, end | **Built 2026-12-25** | Marketing API | Works with today's login |
+| Order discounts, coupons, volume pricing | Pause and resume **built**; creating them: Seller Hub for now | Marketing API | – |
 | Shipping, return and payment policies | Release A can apply them; create and edit in release D | Account API | Login has it |
-| Store categories, time away, storefront | Release D | Trading and Stores APIs | Check access |
+| Store categories, time away, storefront | Later | Stores API | Refused (403): **reconnect every store** with a new permission |
 | Traffic, seller level, service metrics | Release E | Analytics API | **Reconnect every store** with a new permission |
-| Payouts, fees, transactions | Release E | Finances API | **Reconnect**; UK and EU stores also need signed requests |
+| Payouts, funds on hold, fees, refunds; the selling limit | **Built 2026-12-25**, reading only | Finances and Account APIs | Works with today's login for all 16 stores (checked 2026-12-25); UK and EU registered sellers may need signed requests (KNOWN_ISSUES R39) |
+| eBay's report of policy violations per listing | Not available | Compliance API | eBay answers 404 with nothing for these logins; Store health checks its rules itself |
 | Buying shipping labels | Not planned | eBay limits this API to approved partners | Seller Hub or own carrier |
 | Product research (Terapeak sold data) | Not planned | Marketplace Insights is restricted; tickets were filed 2026-12-14 | Seller Hub |
 | Bank account, identity checks, tax details, store subscription, selling limits, appeals | Never | eBay offers no access to outside apps | Seller Hub |
@@ -83,7 +85,7 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 So Seller Hub can be left for daily work, not for account administration.
 
 ### Order of the next releases
-B (orders and returns) is built. Next C (messages, offers, feedback), D (promotions, policies, storefront), E (reports, money, special listing types).
+A and B are live. Built 2026-12-25 and waiting for release: every vertical, messages, offers, feedback, sales, promoted listings, money, store health. Next: traffic, seller level and disputes (after the stores are reconnected with more permissions), creating policies and the other promotion kinds, special listing types.
 
 ## Release B: orders and returns
 
@@ -158,3 +160,94 @@ Reading needs `pim.claim` and view access to the store. Changing needs `pim.clai
 1. **Release A:** try one real listing of each kind (Trading-made and Inventory-made): edit, photo template, undo, end, relist.
 2. **Release B**, with a real order each: send with tracking, a small refund, a cancellation, and an answer to a return.
 3. "Live on eBay" is as fresh as the last full read; the page shows the date. Parts published from Omni Core are added at once (`EbayPublishedCopyService`); listings made on eBay itself wait for the read. The weekly read was repaired on 2026-12-21 (PR #156).
+
+## Every vertical (built 2026-12-25)
+
+Auto Parts, Fashion and Business & Industrial have the same views for everything that happens after a listing is live. They are the same components and the same services; only the address and the permissions differ.
+
+| | Auto Parts | Fashion | Business & Industrial |
+|---|---|---|---|
+| Page | `/auto-parts/store-lists` | `/fashion/store-workspace` | `/business-industrial/store-workspace` |
+| Menu | Selling → Store lists | Store workspace | Store workspace |
+| Health, Live on eBay, Orders, Returns, Messages, Offers, Feedback, Sales & ads, Money, Changes | Yes | Yes | Yes |
+| Parts lists, prices, listing designs, photo templates | Yes | No: they belong to the auto parts catalogue and its publish path | No |
+
+### Rules
+- A workspace's address opens only that workspace's stores. The store filter is `stores.vertical_config.ownerVertical`, else `defaultVertical`, else auto parts (`storeScopeSql`). The Auto Parts address still uses exactly the filter it always had.
+- Each route first checks what the user may do in that workspace (table below), then runs the same service the Auto Parts page uses.
+- In Fashion and B&I, "Live on eBay" has no catalogue link, no catalogue filters and no photo-template action.
+- **Fashion price floor:** a live price is never lowered under the item's MergeKart price (`catalog_products.vertical_attributes._sellerpundit.Price`, US dollars, 0 = none; owner rule 2026-12-16). A listing already under its floor may be raised towards it. A sale or an offer to watchers leaves out the listings it would take under the floor and says how many.
+- A change made here to a Fashion or B&I listing changes eBay and the synced copy. That vertical's own catalogue record is not changed; the daily liveness check ends its record when the listing ended.
+
+### What a user may do
+
+| Capability | Auto Parts needs | Fashion needs | B&I needs |
+|---|---|---|---|
+| Open a store; live listings, sales, campaigns, selling limit, health | `pim.claim` | `fashion.access` + `fashion.stores.view` | `business_industrial.access` + `business_industrial.stores.view` |
+| Change live listings; accept or counter an offer | + `ebay.publish` | + `fashion.publish` | + `business_industrial.publish` |
+| See orders, returns, questions, offers, feedback | + `orders.view` | + `store_workspace.orders.view` | + `store_workspace.orders.view` |
+| Send orders | + `orders.ship` | + `store_workspace.orders.manage` | + `store_workspace.orders.manage` |
+| Answer returns, questions, feedback; decline an offer | + `orders.update` | + `store_workspace.orders.manage` | + `store_workspace.orders.manage` |
+| Give money back | + `orders.refund` | + `store_workspace.orders.refund` | + `store_workspace.orders.refund` |
+| Sales, promoted listings, offers to watchers | + `store_workspace.promotions.manage` | the same | the same |
+| Payouts and fees | + `store_workspace.money.view` | the same | the same |
+
+The five `store_workspace.*` keys are new. Defaults: orders view and manage for every Fashion and B&I role, refund for their managers and admins; promotions for managers and admins of every workspace; money for admins and managers. They are added to roles at start-up; a role customised in Permissions keeps its own list and must be given them by hand. Fashion and B&I roles still hold no `orders.*` key, so `/api/orders` stays closed to them. All changes also need `operate` access to the store.
+
+## Messages, offers, feedback (built 2026-12-25)
+
+- Read from eBay when the view opens, kept for two minutes; "Read again" reads now. Nothing is stored but the log of what was sent (`store_order_actions`, subjects `question:`, `buyer:`, `offer:`, `feedback:`).
+- **Questions:** waiting, answered or all, 7 to 90 days back. An answer can also be shown on the listing. eBay does not send the earlier answer along for answered questions. The buyer's e-mail address is never passed on.
+- **Inbox:** headers of 30 days; opening a message reads its text and marks it read on eBay. Scripts and markup are dropped.
+- **A new message** goes only to the buyer of one of the store's own orders (eBay: within 90 days).
+- **Offers:** eBay lists only offers still waiting. Accept sells at once and cannot be undone; a counter has to be above the offer. Accept and counter need the right to change listings.
+- **Offers to watchers:** the listings eBay names as eligible; at least 5% off, open 2 days, 50 listings a request. More than 30% asks again.
+- **Feedback:** received feedback with the score, a public reply (permanent), and positive feedback for up to 25 buyers at a time. A sale the store has already rated is not listed.
+- **eBay calls:** each list is one Trading call. Reading stops when fewer than 500 of the day's shared allowance are left; answers go on until 50 are left.
+
+## Sales, promoted listings, money (built 2026-12-25)
+
+- **Sales:** eBay's markdown sales. New: 5 to 80% off chosen listings (500 at most, own listings only) or the whole store, at most 45 days, starting within minutes. More than 30%, or the whole store, asks again. A running sale is ended by moving its end to a few minutes from now (eBay does not allow deleting it); one that has not started is deleted.
+- **Order discounts, volume pricing, coupons:** listed; pause and resume. Created on eBay.
+- **Promoted listings:** campaigns with their rate; pause, resume, end. Listings are added only to fixed-rate campaigns paid per sale, or to a new one made here. An ad rate above 15% asks again.
+- **Money:** funds held, ready, on hold; payouts with what is in each; sales, refunds and fees. Reading only. The payout account shows its last four digits only.
+- **Selling limit:** eBay's monthly value and quantity limits next to what is live.
+- Kept for one minute. Log subjects `sale:`, `promotion:`, `campaign:`, `watchers:`.
+
+## Store health (built 2026-12-25)
+
+What eBay's rules and good selling practice say about the store now. It only advises: nothing is blocked by it. The rules, with the reason behind each and its one-click action, are in the [audit](../audits/2026-12-25-vertical-parity-seller-hub-audit.md#store-health-rules).
+
+- A score out of 100; each finding shows the points it costs. A finding about a share of the listings costs more the larger the share. 85 and above is "in good shape", 65 and above "needs some attention".
+- Findings a user may not see (buyers, money) are left out for that user; an action the user may not take is shown greyed.
+- A part that could not be read is named and left out of the score.
+- Kept for five minutes; an applied action clears it. Listing counts come from the synced copy and take a few seconds on a store of 100,000 listings; they run one after another.
+- **One click** shows exactly what will happen on eBay and asks once. The server works out again what it acts on: feedback for 25 buyers, a 10% sale for 14 days on up to 500 stale listings, a 10% offer to the watchers of up to 50 listings, a full read of the store, a check of suspected duplicates (200), ending confirmed duplicates (100).
+- **Duplicates:** the same SKU live twice on the same eBay site. Because the copy can be behind eBay, a group is ended only when every listing in it was read from eBay within the last day; until then the action is "Check on eBay". The listing with the most sales, then the oldest, stays.
+- eBay gives these logins no report of policy violations, so each rule is checked here.
+
+## API for every vertical (`/api/store-workspace/:workspace/…`, with `organizationId`)
+
+`workspace` is `auto-parts`, `fashion` or `business-industrial`. The live-listing, order and return routes are the ones listed above, at this address.
+
+| Method | Path | Capability |
+|---|---|---|
+| GET | `stores` (also returns `may`: what the user may do) | view |
+| GET | `:storeId/health?refresh=yes` | view |
+| POST | `:storeId/health/apply` `{ action }` | the action's own |
+| GET | `:storeId/limits` | view |
+| GET | `:storeId/questions?status=&days=&page=`, `inbox`, `inbox/:messageId` | buyers |
+| POST | `:storeId/questions/answer`, `:storeId/messages` | answer |
+| GET | `:storeId/offers` | buyers |
+| POST | `:storeId/offers/answer` `{ offerId, itemId, action, offered, price? }` | answer; listings to accept or counter |
+| GET, POST | `:storeId/offers/watchers` | view; promotions |
+| GET | `:storeId/feedback?rating=&page=`, `feedback/awaiting` | buyers |
+| POST | `:storeId/feedback/reply`, `feedback/leave` | answer |
+| GET | `:storeId/promotions`, `promotions/sales/:id`, `ads` | view |
+| POST | `:storeId/promotions/sales`, `promotions/sales/:id/end`, `promotions/:id/pause\|resume`, `ads`, `ads/:id/state`, `ads/:id/listings` | promotions |
+| GET | `:storeId/money`, `money/entries?payoutId=&type=` | money |
+| GET | `:storeId/desk-log?kind=buyers\|promotions` | buyers; view |
+
+## AI assistants (MCP)
+
+`list_store_workspaces`, `get_store_health`, `read_store_desk`, and, approved in the web app before anything is sent: `apply_store_health_action`, `answer_buyer_question`, `answer_best_offer`, `reply_to_feedback`, `create_store_sale`, `send_offers_to_watchers`, `change_live_listings`. They call the API above as the user. See [MCP_SERVER.md](../architecture/MCP_SERVER.md).

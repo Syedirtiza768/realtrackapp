@@ -492,6 +492,28 @@ export class EbayTradingApiService {
   }
 
   /**
+   * Any other Trading call (buyer messages, best offers, feedback). The caller
+   * builds the inside of the request and reads the answer; see
+   * ebay-trading-desk.util.ts.
+   */
+  async call(
+    storeId: string,
+    callName: string,
+    innerXml: string,
+    marketplaceId?: string | null,
+  ): Promise<string> {
+    if (!/^[A-Za-z]{3,60}$/.test(callName))
+      throw new Error('Unknown Trading call');
+    const body = `<?xml version="1.0" encoding="utf-8"?>
+<${callName}Request xmlns="urn:ebay:apis:eBLBaseComponents">
+  <ErrorLanguage>en_US</ErrorLanguage>
+  <WarningLevel>High</WarningLevel>
+${innerXml}
+</${callName}Request>`;
+    return this.postTradingRequest(storeId, callName, body, marketplaceId);
+  }
+
+  /**
    * GetMyeBaySelling ActiveList — canonical source for all live seller listings.
    * GetSellerList requires date windows and misses GTC inventory; ActiveList does not.
    */

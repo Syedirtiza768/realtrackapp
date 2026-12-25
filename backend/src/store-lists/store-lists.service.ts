@@ -22,6 +22,7 @@ import {
   STAGE_OR_NEW_SQL,
   STAGE_SQL,
 } from './store-list.sql.js';
+import { storeScopeSql } from './store-vertical.scope.js';
 import type {
   AddStoreListItemsDto,
   StoreListFacetsQueryDto,
@@ -131,7 +132,11 @@ export class StoreListsService {
     );
   }
 
-  /** The store, if it is in `org` and the user has `level` access to it. */
+  /**
+   * The store, if it is in `org`, belongs to the vertical in scope (auto parts
+   * unless a route of another vertical opened the scope) and the user has
+   * `level` access to it.
+   */
   async resolveStore(
     user: User,
     org: string,
@@ -147,7 +152,7 @@ export class StoreListsService {
          LEFT JOIN LATERAL (SELECT c.id, c.connection_status FROM connected_ebay_accounts c
                              WHERE c.primary_store_id = s.id
                              ORDER BY (c.connection_status = 'active') DESC, c.created_at LIMIT 1) a ON true
-        WHERE s.id = $1 AND s.organization_id = $2 AND ${AUTO_STORE_SQL}`,
+        WHERE s.id = $1 AND s.organization_id = $2 AND ${storeScopeSql()}`,
       [storeId, org],
     );
     if (!row) throw new NotFoundException('Store was not found');
@@ -224,7 +229,7 @@ export class StoreListsService {
                     WHERE i.organization_id = $1 GROUP BY 1, 2) g
             GROUP BY store_id
          ) c ON c.store_id = s.id
-        WHERE s.organization_id = $1 AND ${AUTO_STORE_SQL}
+        WHERE s.organization_id = $1 AND ${storeScopeSql()}
           AND ($2::uuid[] IS NULL OR s.id = ANY($2::uuid[]))
         ORDER BY s.store_name`,
       [org, visible && [...visible]],
@@ -244,7 +249,7 @@ export class StoreListsService {
     };
   }
 
-  /** The auto parts stores of the workspace the user may open. */
+  /** The stores of the workspace (and the vertical in scope) the user may open. */
   async visibleStoreIds(user: User, org: string): Promise<string[]> {
     await this.automotive.buildFilter(user, 'p', org); // workspace membership
     const visible = user.storeAccessAll
@@ -252,7 +257,7 @@ export class StoreListsService {
       : [...(await this.storeAccess.getStoreIdsAtLevel(user, 'view'))];
     const rows = await this.db.query<Array<{ id: string }>>(
       `SELECT s.id FROM stores s
-        WHERE s.organization_id = $1 AND ${AUTO_STORE_SQL}
+        WHERE s.organization_id = $1 AND ${storeScopeSql()}
           AND ($2::uuid[] IS NULL OR s.id = ANY($2::uuid[]))`,
       [org, visible],
     );
@@ -613,11 +618,14 @@ export class StoreListsService {
       duplicates.map((p) => ({
         sku: p.sku,
         sameAs:
-          kept.find(  (k) => partKeyOf(k.mpnNormalized) === partKeyOf(p.mpnNormalized))
-            ?.sku ?? null,
+          kept.find(
+            (k) => partKeyOf(k.mpnNormalized) === partKeyOf(p.mpnNormalized),
+          )?.sku ?? null,
       }));
     const inList = kept.length
-      ? await this.db.query<Array<{ mpn: string; sku: string | null; id: string }>>(
+      ? await this.db.query<
+          Array<{ mpn: string; sku: string | null; id: string }>
+        >(
           `SELECT p.mpn_normalized AS mpn, p.sku, p.id
              FROM store_list_items i JOIN catalog_products p ON p.id = i.catalog_product_id
             WHERE i.store_id = $1 AND p.mpn_normalized = ANY($2::text[])`,
@@ -626,7 +634,9 @@ export class StoreListsService {
       : [];
     const keptIds = new Set(kept.map((p) => p.id));
     const listedParts = new Map(
-      inList.filter((row) => !keptIds.has(row.id)).map((row) => [row.mpn, row.sku]),
+      inList
+        .filter((row) => !keptIds.has(row.id))
+        .map((row) => [row.mpn, row.sku]),
     );
     const alreadyHere = new Set(inList.map((row) => row.id));
     const fresh = kept.filter((p) => {

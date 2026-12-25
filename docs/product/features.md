@@ -201,6 +201,10 @@ Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM
 
 Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Parts Search (buyer prices, stock, fitment). It collects the vehicle and part, and hands buyers who are ready to order, want a price or delivery quote, need sourcing, or ask for a person to a WATI sales agent with a summary. If it cannot answer within 3 minutes, a person gets the chat. Any WATI account can be connected from `/whatsapp` (no deploy); each goes off → test numbers → everyone. See [WATI_ASSISTANT.md](../architecture/WATI_ASSISTANT.md).
 
+## Store workspace in every vertical, with buyers, sales, money and health (built 2026-12-25, not deployed)
+
+Auto Parts, Fashion and Business & Industrial each open a connected eBay store and work in the same views: **Health** (what eBay's rules and good practice say about the store, with one-click fixes), **Live on eBay**, **Orders**, **Returns**, **Messages** (buyer questions, inbox), **Offers** (best offers, offers to watchers), **Feedback**, **Sales & ads** (markdown sales, promoted listings), **Money** (payouts, fees, selling limit) and **Changes**. Fashion and B&I reach it under "Store workspace"; Auto Parts under Store lists. A fashion listing is never taken under its MergeKart price. Details: [store-workspace.md](store-workspace.md).
+
 ## Store workspace (live since 2026-12-21 11:39 UTC)
 
 Opening a store shows its parts, the parts not live there yet, everything it has on eBay (edit, reprice, end, relist), its photo templates and a log of changes. **Orders** (send with tracking, several at once, packing slips, cancel, refund) and **Returns** (returns, cancellations, "item not received" requests, answered from the page). Seller Hub areas still to come, and those eBay keeps to itself: [store-workspace.md](store-workspace.md).

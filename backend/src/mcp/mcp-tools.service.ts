@@ -26,6 +26,7 @@ import {
   type ActionHost,
 } from './mcp-action-tools.js';
 import { catalogTools } from './mcp-catalog-tools.js';
+import { storeDeskTools } from './mcp-store-desk-tools.js';
 import { storeListTools } from './mcp-store-list-tools.js';
 import { imageTools, McpImageFetcher } from './mcp-image-tools.js';
 import { McpImageStager } from './mcp-image-stager.js';
@@ -830,6 +831,8 @@ export class McpToolsService {
       ...actionTools(this as ActionHost),
       // Each store's own parts (2026-12-21).
       ...storeListTools(this as ActionHost),
+      // Every vertical's store workspace: health, buyers, sales, money (2026-12-25).
+      ...storeDeskTools(this as ActionHost),
       // ChatGPT deep research and company knowledge look for exactly these two
       // tools: search(query) -> {results:[{id,title,url}]}, fetch(id) -> document.
       {

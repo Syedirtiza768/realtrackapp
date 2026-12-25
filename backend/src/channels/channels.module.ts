@@ -36,6 +36,7 @@ import { EbaySellingMetadataService } from './ebay/ebay-selling-metadata.service
 import { EbayFulfillmentApiService } from './ebay/ebay-fulfillment-api.service.js';
 import { EbayPublishedCopyService } from './ebay/ebay-published-copy.service.js';
 import { EbayPostOrderApiService } from './ebay/ebay-post-order-api.service.js';
+import { EbaySellerDeskApiService } from './ebay/ebay-seller-desk-api.service.js';
 import { EbayBrowseApiService } from './ebay/ebay-browse-api.service.js';
 import { EbayTradingApiService } from './ebay/ebay-trading-api.service.js';
 import { EbayMediaApiService } from './ebay/ebay-media-api.service.js';
@@ -120,6 +121,7 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbayTaxonomyApiService,
     EbayFulfillmentApiService,
     EbayPostOrderApiService,
+    EbaySellerDeskApiService,
     EbayBrowseApiService,
     EbayTradingApiService,
     EbayMediaApiService,
@@ -149,6 +151,7 @@ import { PartsBazar360Service } from './partsbazar360/partsbazar360.service.js';
     EbayTaxonomyApiService,
     EbayFulfillmentApiService,
     EbayPostOrderApiService,
+    EbaySellerDeskApiService,
     EbayBrowseApiService,
     EbayTradingApiService,
     EbayMediaApiService,

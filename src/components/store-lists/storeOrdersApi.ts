@@ -1,4 +1,5 @@
 import { fetchWithAuth } from '../../lib/authApi';
+import { sharedApi } from './storeWorkspace';
 
 /** Orders and returns of one store: /api/store-lists/:storeId/orders and /returns. Rules: docs/product/store-workspace.md */
 
@@ -154,21 +155,20 @@ export const RETURN_KIND: Record<ReturnKind, string> = {
 /** The ones these stores use come first; any other name can be typed. */
 export const CARRIERS = ['Emirates Post', 'SpeedPAK', 'FedEx', 'USPS', 'UPS', 'DHL Express', 'DHL', 'Aramex', 'Royal Mail', 'Australia Post', 'DPD', 'Hermes'];
 
-const API = '/api/store-lists';
 function query(organizationId: string, extra: Record<string, string | number | undefined> = {}) {
   const params = new URLSearchParams({ organizationId });
   for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') params.set(k, String(v));
   return params.toString();
 }
 const post = <T>(path: string, organizationId: string, body: object) =>
-  fetchWithAuth<T>(`${API}/${path}`, { method: 'POST', body: JSON.stringify({ organizationId, ...body }) });
+  fetchWithAuth<T>(`${sharedApi()}/${path}`, { method: 'POST', body: JSON.stringify({ organizationId, ...body }) });
 type Done = { result: string };
 
 export const storeOrdersApi = {
   list: (org: string, storeId: string, filters: { view: OrderView; q?: string; from?: string; to?: string; offset?: number }, signal?: AbortSignal) =>
-    fetchWithAuth<OrdersPage>(`${API}/${storeId}/orders?${query(org, filters)}`, { signal }),
+    fetchWithAuth<OrdersPage>(`${sharedApi()}/${storeId}/orders?${query(org, filters)}`, { signal }),
   details: (org: string, storeId: string, id: string, signal?: AbortSignal) =>
-    fetchWithAuth<StoreOrderDetails>(`${API}/${storeId}/orders/${id}?${query(org)}`, { signal }),
+    fetchWithAuth<StoreOrderDetails>(`${sharedApi()}/${storeId}/orders/${id}?${query(org)}`, { signal }),
   ship: (org: string, storeId: string, id: string, body: Shipment & { lineItemIds?: string[]; withoutTracking?: boolean }) =>
     post<Done>(`${storeId}/orders/${id}/ship`, org, body),
   cancel: (org: string, storeId: string, id: string, reason: string) =>
@@ -176,11 +176,11 @@ export const storeOrdersApi = {
   refund: (org: string, storeId: string, id: string, body: { amount: number; reason: string; comment?: string; refundedSoFar: number }) =>
     post<Done>(`${storeId}/orders/${id}/refund`, org, body),
   returns: (org: string, storeId: string, refresh: boolean, signal?: AbortSignal) =>
-    fetchWithAuth<ReturnsPage>(`${API}/${storeId}/returns?${query(org, { refresh: refresh ? 'yes' : undefined })}`, { signal }),
+    fetchWithAuth<ReturnsPage>(`${sharedApi()}/${storeId}/returns?${query(org, { refresh: refresh ? 'yes' : undefined })}`, { signal }),
   returnDetails: (org: string, storeId: string, kind: ReturnKind, id: string, signal?: AbortSignal) =>
-    fetchWithAuth<StoreReturnDetails>(`${API}/${storeId}/returns/${kind}/${id}?${query(org)}`, { signal }),
+    fetchWithAuth<StoreReturnDetails>(`${sharedApi()}/${storeId}/returns/${kind}/${id}?${query(org)}`, { signal }),
   returnPhotos: (org: string, storeId: string, id: string, signal?: AbortSignal) =>
-    fetchWithAuth<{ photos: Array<{ id: string; by: string | null; image: string; url: string | null }> }>(`${API}/${storeId}/returns/return/${id}/photos?${query(org)}`, { signal }),
+    fetchWithAuth<{ photos: Array<{ id: string; by: string | null; image: string; url: string | null }> }>(`${sharedApi()}/${storeId}/returns/return/${id}/photos?${query(org)}`, { signal }),
   answer: (org: string, storeId: string, kind: ReturnKind, id: string, body: ReturnAnswer) =>
     post<Done>(`${storeId}/returns/${kind}/${id}`, org, body),
 };

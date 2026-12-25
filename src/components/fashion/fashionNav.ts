@@ -16,6 +16,7 @@ import {
   Sparkles,
   TrendingUp,
   Bot,
+  Briefcase,
 } from 'lucide-react';
 import type { VerticalNavItem } from '../layout/VerticalWorkspaceShell';
 
@@ -45,6 +46,8 @@ export const FASHION_NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: Sparkles, label: 'Publish Studio', path: '/fashion/publish-studio', permission: 'fashion.listings.view' },
   { icon: Rocket, label: 'Publish batches', path: '/fashion/batches', permission: 'fashion.listings.view' },
   { icon: ShieldCheck, label: 'Compliance review', path: '/fashion/compliance-review', permission: 'fashion.authenticity.review' },
+  // Everything after a listing is live: orders, returns, buyers, sales, payouts.
+  { icon: Briefcase, label: 'Store workspace', path: '/fashion/store-workspace', permission: 'fashion.stores.view' },
   { icon: Store, label: 'Stores', path: '/fashion/stores', permission: 'fashion.stores.view' },
   { icon: ShieldAlert, label: 'Incidents', path: '/fashion/incidents', permission: 'fashion.incidents.manage' },
   { icon: Users, label: 'Users', path: '/fashion/users', permission: 'fashion.users.manage' },
