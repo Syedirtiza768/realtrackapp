@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-25: the listing page says when a saved edit is not on eBay (not deployed)
+## 2026-12-25: the listing page says when a saved edit is not on eBay (live 2026-12-25 17:58 UTC)
 
 - **New:** saving a listing sends nothing to eBay. The auto parts listing page now shows **Saved, but not on eBay yet** when a version was edited by hand after its last publish and its title or price differs from a live listing, and **Publish changes** opens the publish dialog with those stores ticked. `GET /api/listings/:id/unsent-changes`.
 - Covers title and price only, and stores on the same marketplace as the open tab (others get a converted price).
