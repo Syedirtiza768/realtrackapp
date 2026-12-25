@@ -471,3 +471,7 @@ Child tables reference `pim_products` with `ON DELETE CASCADE`. Trigger `trg_pim
 | `pim_products` | New: `fitment_count`, `fitment_year_from`, `fitment_year_to`, `fitment_makes` text[], `live_listings`. 2026-12-14: `stock_source varchar(40)`, the Source picker's business bucket (migration `1793500000000-AddPimStockSource`); NULL = not assigned. 2026-12-24: `selling_price numeric(12,2)` and `selling_currency varchar(3)`, both or neither (migration `1795700000000-AddPimSellingPrice`); NULL = `price` is also the selling price |
 
 `pim_enrichment_suggestions.status` can also be `superseded`. New object only otherwise.
+
+## photo_sheet_rows (2026-12-25, migration 1795800000000)
+
+Rows of sheets uploaded in the pipeline: `pipeline_job_id`, `row_no`, `sku`, `part_key`, `data` (the parsed row), `folder_ids` (Image Drive), `status` (waiting, queued, done, review), `reasons`, `before` (listing as it was at upload).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-25: photo enrichment starts from an uploaded sheet
+
+- New Drive photos no longer start enrichment by themselves; a sheet uploaded in the pipeline does, for the SKUs it names, and updates listings already made. Nothing is sent to eBay. Migration `1795800000000`.
+
 ## 2026-12-25 — Volume pricing, order discounts and coupons; every store at a glance (not deployed)
 
 - **New:** Sales & ads creates **volume pricing** (2, 3, 4 or more of an item), **order discounts** (buy or spend this much, save on the order) and **coupons**, for chosen listings or the whole store, and ends them. Before, these could only be paused. `POST /api/store-workspace/:workspace/:storeId/promotions/discounts`.

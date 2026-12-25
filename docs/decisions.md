@@ -1282,3 +1282,7 @@ Listing text enrichment (enrichment and listing-generation pipelines, part looku
 ## 2026-12-24 — A PIM product has a source price and, optionally, a selling price
 
 The FEBEST list is in AED and is what the supplier charges. Writing our USD price over it would lose the supplier price, and anything that adds a markup to `price` would then add it twice. So `price` / `currency` stay as the source gives them and `selling_price` / `selling_currency` hold what we ask. The pricing rule is the owner's and is not in the code: selling prices are loaded as data.
+
+## 2026-12-25: a sheet, not an upload, starts photo enrichment
+
+Owner decision. The pipeline upload keeps its own run; the photo pass follows it and lets filled sheet cells win. Live eBay listings are not revised. See [PHOTO_LISTINGS](architecture/PHOTO_LISTINGS.md#sheets).

@@ -58,6 +58,14 @@ import {
   type PhotoVehicle,
 } from './photo-listings.rules.js';
 import { SET_PRODUCTION_DAYS } from './production-days.js';
+import {
+  SHEET_UPLOADED,
+  numberKey,
+  parseSheet,
+  withSheet,
+  type SheetRow,
+  type SheetUploaded,
+} from './sheet.js';
 
 /** A folder waits this long after its last photo. */
 const SETTLE_MINUTES = 5;
@@ -84,8 +92,10 @@ const CONDITIONS = {
 
 type Outcome = 'created' | 'existing' | 'review' | 'dismissed';
 
-const numberKey = (number: string | null) =>
-  (number ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A folder's part number as `numberKey` writes one. */
+const FOLDER_KEY = `lower(regexp_replace(coalesce(f.linked_part_number, f.name), '[^A-Za-z0-9]', '', 'g'))`;
+/** How long a running pipeline job holds its folders back. */
+const PIPELINE_WAIT_HOURS = 6;
 /** The product's number: an older listing's sticker may have been misread. */
 const PRODUCT_NUMBER = `lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g'))`;
 const NO_VEHICLES = `coalesce(p.fitment_data, '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)`;
@@ -105,6 +115,21 @@ const VEHICLES_MAY_CHANGE = `
 const VEHICLE_ROW = `i.id, i.data, i.reasons, i.title, p.id AS product_id, l.id AS listing_id,
   p.title AS product_title, NOT (${NO_VEHICLES}) AS has_fitment,
   p.source_file IS NOT DISTINCT FROM $2 AS own, p.mpn, p.brand, p.part_type`;
+
+interface SheetRowRecord {
+  id: string;
+  sku: string | null;
+  data: SheetRow;
+}
+
+/** The listing a sheet upload rewrites instead of making a new one. */
+interface Target {
+  productId: string;
+  listingId: string | null;
+  published: boolean;
+  images: string[];
+  ownImages: boolean;
+}
 
 interface JobRow {
   id: string;
@@ -181,25 +206,49 @@ export class PhotoListingsService {
   // ─── Queue ───────────────────────────────────────────────────
 
   /**
-   * A new photo from Google Drive queues its folder. A folder being worked on
-   * goes back in the queue too, and the worker's stale claim is refused.
-   * Folders filled any other way are put on hold (owner, 2026-12-21: only the
-   * Google Drive ones for now); the page's "Add older folders" releases them.
+   * A new photo queues its folder only when an uploaded sheet asks for it
+   * (owner, 2026-12-25: no enrichment just because photos arrived). Every other
+   * folder is put on hold until a sheet names it.
    */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
   async onFileAdded(event: ImageDriveFileAdded): Promise<void> {
     try {
+      // Rows that waited for these photos now know their folder.
+      const found = await this.db.query<unknown[]>(
+        `WITH folder AS (
+           SELECT f.id, ${FOLDER_KEY} AS key FROM image_drive_folders f WHERE f.id = $1
+         ), linked AS (
+           UPDATE photo_sheet_rows s
+              SET folder_ids = array_append(s.folder_ids, folder.id), updated_at = now(),
+                  status = CASE WHEN s.status = 'waiting' THEN 'queued' ELSE s.status END
+             FROM folder
+            WHERE coalesce(s.part_key,
+                    (SELECT nullif(lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')), '')
+                       FROM catalog_products p WHERE p.sku = s.sku LIMIT 1)) = folder.key
+              AND NOT (s.folder_ids @> ARRAY[folder.id])
+           RETURNING s.id
+         )
+         SELECT 1 FROM photo_sheet_rows s, folder
+          WHERE s.folder_ids @> ARRAY[folder.id] OR s.part_key = folder.key
+         UNION ALL SELECT 1 FROM linked
+          LIMIT 1`,
+        [event.folderId],
+      );
       await this.db.query(
         `INSERT INTO photo_listing_jobs (folder_id, status, added_at, ready_at)
-         VALUES ($1, CASE WHEN $3::timestamptz IS NULL THEN 'held' ELSE 'queued' END,
-                 coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
+         VALUES ($1, $4, coalesce($3::timestamptz, now()), now() + make_interval(mins => $2))
          ON CONFLICT (folder_id) DO UPDATE SET
            added_at = greatest(photo_listing_jobs.added_at, EXCLUDED.added_at),
            status = CASE WHEN photo_listing_jobs.status IN ('queued', 'claimed')
                          THEN 'queued' ELSE EXCLUDED.status END,
            attempts = 0, claim_token = NULL,
            error = NULL, ready_at = EXCLUDED.ready_at, updated_at = now()`,
-        [event.folderId, SETTLE_MINUTES, event.addedAt ?? null],
+        [
+          event.folderId,
+          SETTLE_MINUTES,
+          event.addedAt ?? null,
+          found.length ? 'queued' : 'held',
+        ],
       );
     } catch (err) {
       // Never fail an upload over this; "Add existing folders" catches it up.
@@ -207,6 +256,107 @@ export class PhotoListingsService {
         `Could not queue folder ${event.folderId}: ${(err as Error).message}`,
       );
     }
+  }
+
+  // ─── Sheets ──────────────────────────────────────────────────
+
+  /**
+   * A sheet uploaded in the pipeline: keep its rows, find the Image Drive
+   * folders that show them and queue those. The listings as they are now are
+   * kept with each row, before the pipeline or the photos change them.
+   */
+  @OnEvent(SHEET_UPLOADED)
+  async onSheetUploaded(event: SheetUploaded): Promise<void> {
+    if (event.vertical !== 'automotive') return;
+    try {
+      const rows = parseSheet(event.buffer);
+      if (!rows.length) return;
+      const input = JSON.stringify(
+        rows.map((row) => ({
+          row_no: row.rowNo,
+          sku: row.sku,
+          part_key: numberKey(row.partNumber) || null,
+          data: row,
+        })),
+      );
+      const queued = await this.db.transaction(async (m) => {
+        // A newer sheet replaces what an older one said about the same item.
+        await m.query(
+          `DELETE FROM photo_sheet_rows s
+             USING jsonb_to_recordset($1::jsonb) AS n(sku text, part_key text)
+            WHERE (n.sku IS NOT NULL AND s.sku = n.sku)
+               OR (n.sku IS NULL AND s.sku IS NULL AND s.part_key = n.part_key)`,
+          [input],
+        );
+        // By the sticker read earlier, else by the folder's part number: the
+        // sheet's, or the catalogue's for the SKU.
+        await m.query(
+          `WITH folders AS MATERIALIZED (
+             SELECT f.id, ${FOLDER_KEY} AS key FROM image_drive_folders f WHERE f.file_count > 0
+           ), n AS (
+             SELECT * FROM jsonb_to_recordset($1::jsonb)
+               AS n(row_no int, sku text, part_key text, data jsonb)
+           ), found AS (
+             SELECT n.*,
+                    coalesce(
+                      nullif(ARRAY(SELECT DISTINCT j.folder_id FROM photo_listing_items i
+                                     JOIN photo_listing_jobs j ON j.id = i.job_id
+                                    WHERE i.sku = n.sku), '{}'),
+                      ARRAY(SELECT fo.id FROM folders fo
+                             WHERE fo.key = coalesce(n.part_key,
+                                     (SELECT nullif(lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')), '')
+                                        FROM catalog_products p WHERE p.sku = n.sku LIMIT 1)))
+                    ) AS folder_ids
+               FROM n
+           )
+           INSERT INTO photo_sheet_rows
+             (pipeline_job_id, filename, row_no, sku, part_key, data, folder_ids, status, before)
+           SELECT $2, $3, f.row_no, f.sku, f.part_key, f.data, f.folder_ids,
+                  CASE WHEN cardinality(f.folder_ids) > 0 THEN 'queued' ELSE 'waiting' END,
+                  (SELECT jsonb_build_object(
+                            'product', to_jsonb(p) - 'searchVector' - 'search_text',
+                            'listings', (SELECT jsonb_agg(to_jsonb(l) - 'searchVector')
+                                           FROM listing_records l
+                                          WHERE l."customLabelSku" = f.sku AND l."deletedAt" IS NULL))
+                     FROM catalog_products p WHERE p.sku = f.sku LIMIT 1)
+             FROM found f`,
+          [input, event.jobId, event.filename],
+        );
+        await m.query(
+          `INSERT INTO photo_listing_jobs (folder_id, status, added_at, ready_at)
+           SELECT DISTINCT unnest(folder_ids), 'queued', now(), now()
+             FROM photo_sheet_rows WHERE pipeline_job_id = $1
+           ON CONFLICT (folder_id) DO UPDATE SET
+             status = 'queued', added_at = now(), ready_at = now(), attempts = 0,
+             claim_token = NULL, error = NULL, updated_at = now()`,
+          [event.jobId],
+        );
+        const [{ n }] = await m.query(
+          `SELECT count(DISTINCT f)::int AS n FROM photo_sheet_rows, unnest(folder_ids) AS f
+            WHERE pipeline_job_id = $1`,
+          [event.jobId],
+        );
+        return n as number;
+      });
+      this.logger.log(
+        `Sheet ${event.filename}: ${rows.length} rows, ${queued} photo folders queued`,
+      );
+    } catch (err) {
+      // The pipeline upload itself must not fail over the photos.
+      this.logger.error(
+        `Could not map sheet ${event.filename} to Image Drive: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  /** Open sheet rows of these folders, newest first. */
+  private sheetRows(folderIds: string[]) {
+    return this.db.query<Array<SheetRowRecord & { folder_ids: string[] }>>(
+      `SELECT id, sku, data, folder_ids FROM photo_sheet_rows
+        WHERE folder_ids && $1::uuid[] AND status IN ('waiting', 'queued')
+        ORDER BY created_at DESC, row_no`,
+      [folderIds],
+    );
   }
 
   /** Queue the folders on hold and every part folder never looked at. */
@@ -253,13 +403,20 @@ export class PhotoListingsService {
           SET status = 'claimed', claimed_at = now(), claim_token = gen_random_uuid(),
               attempts = attempts + 1, updated_at = now()
         WHERE j.id IN (
-          SELECT id FROM photo_listing_jobs
-           WHERE (status = 'queued' AND ready_at <= now())
-              OR (status = 'claimed' AND claimed_at < now() - make_interval(mins => $2))
-           ORDER BY added_at DESC
+          SELECT q.id FROM photo_listing_jobs q
+           WHERE ((q.status = 'queued' AND q.ready_at <= now())
+              OR (q.status = 'claimed' AND q.claimed_at < now() - make_interval(mins => $2)))
+             -- The pipeline run of its sheet writes first, the photos after it.
+             AND NOT EXISTS (
+               SELECT 1 FROM photo_sheet_rows s
+                 JOIN pipeline_jobs p ON p.id = s.pipeline_job_id
+                WHERE s.folder_ids @> ARRAY[q.folder_id] AND s.status IN ('waiting', 'queued')
+                  AND p.status NOT IN ('completed', 'failed', 'cancelled')
+                  AND s.created_at > now() - make_interval(hours => $3))
+           ORDER BY q.added_at DESC
            LIMIT $1 FOR UPDATE SKIP LOCKED)
         RETURNING j.id, j.claim_token, j.folder_id`,
-      [limit, CLAIM_MINUTES],
+      [limit, CLAIM_MINUTES, PIPELINE_WAIT_HOURS],
     );
     if (!claimed.length) return { jobs: [] };
     const folderIds = claimed.map((job) => job.folder_id);
@@ -287,8 +444,12 @@ export class PhotoListingsService {
         WHERE job_id = ANY($1) AND outcome IN ('created', 'existing') AND sku IS NOT NULL`,
       [claimed.map((job) => job.id)],
     );
+    const sheets = await this.sheetRows(folderIds);
     return {
       jobs: claimed.map((job) => {
+        const sheet = sheets
+          .filter((row) => row.folder_ids.includes(job.folder_id))
+          .map(({ sku, data }) => ({ sku, ...data.cells }));
         const folder = folders.find((f) => f.id === job.folder_id);
         return {
           id: job.id,
@@ -296,6 +457,8 @@ export class PhotoListingsService {
           folderName: folder?.name ?? '',
           partNumber: folder?.linked ?? folder?.name ?? '',
           notes: folder?.notes ?? null,
+          /** Rows of an uploaded sheet: these items are enriched again. */
+          sheet,
           knownSkus: earlier
             .filter((e) => e.job_id === job.id)
             .map((e) => e.sku),
@@ -561,13 +724,36 @@ export class PhotoListingsService {
       reasons: string[];
     }> = [];
     const seen = new Set<string>();
+    const sheet = await this.sheetRows([job.folder_id]);
+    const applied = new Set<string>();
+    // A sheet that names SKUs speaks for those only; the rest is left alone.
+    const bySku = sheet.length > 0 && sheet.every((row) => row.sku);
     for (const item of items) {
       const sku = cleanSku(item.sku);
       if (sku && seen.has(sku)) continue;
       if (sku) seen.add(sku);
-      const result = await this.decide(job, { item: { ...item, sku }, market });
+      const row =
+        sheet.find((r) => r.sku && r.sku === sku) ??
+        sheet.find(
+          (r) => !r.sku && samePart(r.data.partNumber, item.partNumber ?? job.name),
+        );
+      if (bySku && !row && sku) continue;
+      const result = await this.decide(job, { item: { ...item, sku }, market }, row);
       await this.record(id, { item: { ...item, sku }, market }, result);
+      if (row) {
+        applied.add(row.id);
+        await this.closeSheetRow(
+          row.id,
+          result.outcome === 'review' ? 'review' : 'done',
+          result.reasons,
+        );
+      }
       outcomes.push({ sku, outcome: result.outcome, reasons: result.reasons });
+    }
+    for (const row of sheet.filter((r) => !applied.has(r.id))) {
+      await this.closeSheetRow(row.id, 'review', [
+        `${row.sku ?? row.data.partNumber} was not seen in the photos of folder ${job.name}`,
+      ]);
     }
     if (!items.length) {
       await this.record(
@@ -590,9 +776,17 @@ export class PhotoListingsService {
     return { outcomes };
   }
 
+  private async closeSheetRow(id: string, status: string, reasons: string[]) {
+    await this.db.query(
+      `UPDATE photo_sheet_rows SET status = $2, reasons = $3::jsonb, updated_at = now() WHERE id = $1`,
+      [id, status, JSON.stringify(reasons)],
+    );
+  }
+
   private async decide(
     job: Pick<JobRow, 'folder_id' | 'name' | 'linked_part_number'>,
-    { item, market }: Stored,
+    { item: seen, market }: Stored,
+    sheet?: SheetRowRecord,
   ): Promise<{
     outcome: Outcome;
     reasons: string[];
@@ -601,7 +795,21 @@ export class PhotoListingsService {
     listingId?: string;
   }> {
     const folderNumber = job.linked_part_number ?? job.name;
+    const item = sheet ? withSheet(seen, sheet.data) : seen;
     const numbers = [item.partNumber, folderNumber, ...item.otherPartNumbers];
+    const asked = sheet?.data.partNumber;
+    if (
+      asked &&
+      seen.partNumber &&
+      !anySamePart([asked], [seen.partNumber, ...seen.otherPartNumbers])
+    ) {
+      return {
+        outcome: 'review',
+        reasons: [
+          `The sheet says ${asked}, but the part shows ${seen.partNumber}. Nothing was changed.`,
+        ],
+      };
+    }
 
     if (item.sku) {
       const [row] = await this.existing([item.sku]);
@@ -616,6 +824,18 @@ export class PhotoListingsService {
             listingId: row.listing_id ?? undefined,
           };
         }
+        if (sheet && row.product_id) {
+          const reasons = blockingReasons(item);
+          if (reasons.length) return { outcome: 'review', reasons };
+          const images = row.images ?? [];
+          return this.create(job.folder_id, item, market, sheet.data, {
+            productId: row.product_id,
+            listingId: row.listing_id,
+            published: row.published,
+            images,
+            ownImages: row.source_file === SOURCE,
+          });
+        }
         const added = await this.addPhotos(job.folder_id, item, row);
         return {
           outcome: 'existing',
@@ -629,6 +849,7 @@ export class PhotoListingsService {
 
     const reasons = blockingReasons(item);
     if (
+      !sheet &&
       item.partNumber &&
       !numbers.slice(1).some((n) => samePart(n, item.partNumber))
     ) {
@@ -637,7 +858,7 @@ export class PhotoListingsService {
       );
     }
     if (reasons.length) return { outcome: 'review', reasons };
-    return this.create(job.folder_id, item, market);
+    return this.create(job.folder_id, item, market, sheet?.data);
   }
 
   /** Photos for a listing that has none, or that this feature made. */
@@ -700,10 +921,22 @@ export class PhotoListingsService {
     folderId: string,
     input: PhotoItem,
     market: MarketListing[],
+    sheet?: SheetRow,
+    target?: Target,
   ) {
-    // eBay's vehicle list first; Claude's research when it settles nothing.
-    let checked = await this.vehiclesFor([input.partNumber], market);
-    let vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
+    // The sheet's vehicles, then eBay's vehicle list, then Claude's research.
+    let checked = sheet?.vehicles.length
+      ? await this.checkVehicles(sheet.vehicles)
+      : await this.vehiclesFor([input.partNumber], market);
+    let vehicleBasis = sheet?.vehicles.length
+      ? 'sheet'
+      : checked.known
+        ? 'vehicle list'
+        : 'Claude';
+    if (!checked.known && vehicleBasis === 'sheet') {
+      checked = await this.vehiclesFor([input.partNumber], market);
+      vehicleBasis = checked.known ? 'vehicle list' : 'Claude';
+    }
     if (!checked.known) {
       checked = await this.checkVehicles(
         input.vehicles.filter((v) => v.yearTo >= v.yearFrom),
@@ -721,14 +954,13 @@ export class PhotoListingsService {
     };
     const fitment = checked.accepted;
     const sku = item.sku!;
-    const title = composeTitle(item);
+    const title = sheet?.title ?? composeTitle(item);
     const urls = await this.photoUrls(folderId, item.photoIds);
     const [conditionId, conditionLabel] = CONDITIONS[item.condition];
-    const { price, basis: priceBasis } = choosePrice(
-      market,
-      item.comparableIds,
-      item.partNumber,
-    );
+    const chosen = choosePrice(market, item.comparableIds, item.partNumber);
+    const price = sheet?.price ?? chosen.price;
+    const priceBasis = sheet?.price ? 'sheet' : chosen.basis;
+    const quantity = sheet?.quantity ?? 1;
 
     const category = await this.categoryFor(sku, title, item, market);
 
@@ -786,7 +1018,7 @@ export class PhotoListingsService {
           countryOfOrigin: item.countryOfOrigin,
           oemPartNumber: oem,
           price,
-          quantity: 1,
+          quantity,
           imageUrls: urls,
           shippingProfile,
           returnProfile: 'BL Auto Return policy 1',
@@ -821,8 +1053,8 @@ export class PhotoListingsService {
           customLabelSku: sku,
           startPrice: price.toFixed(2),
           startPriceNum: price,
-          quantity: '1',
-          quantityNum: 1,
+          quantity: String(quantity),
+          quantityNum: quantity,
           itemPhotoUrl: urls.join('|'),
           shippingProfileName: shippingProfile,
           returnProfileName: 'BL Auto Return policy 1',
@@ -846,6 +1078,67 @@ export class PhotoListingsService {
       return { productId: product.id, listingId: listing.id };
     };
 
+    if (target) {
+      await this.rewrite(target, sheet!, {
+        product: {
+          title,
+          titleNormalized: title.toLowerCase(),
+          description,
+          categoryId: category.categoryId,
+          categoryName: category.categoryName,
+          conditionId,
+          conditionLabel,
+          mpn: item.partNumber,
+          mpnNormalized: item.partNumber!.toLowerCase().replace(/[\s-]/g, ''),
+          brand: item.brand,
+          brandNormalized: item.brand!.toLowerCase(),
+          partType: item.partName,
+          placement: item.position,
+          material: item.material,
+          features: item.features.join(', ') || null,
+          countryOfOrigin: item.countryOfOrigin,
+          oemPartNumber: oem,
+          weight: item.packedWeightKg,
+          fitmentData: fitment.length ? fitment : null,
+          fitmentRows: fitment.length ? fitment : null,
+          fitmentStatus: fitment.length ? 'validated' : null,
+          donorMake: item.vehicles[0]?.make ?? null,
+          donorModel: item.vehicles[0]?.model ?? null,
+        },
+        listing: {
+          title,
+          description,
+          categoryId: category.categoryId,
+          categoryName: category.categoryName,
+          conditionId,
+          conditionLabel,
+          cBrand: item.brand,
+          cType: item.partName,
+          cPlacement: item.position,
+          cMaterial: item.material,
+          cFeatures: item.features.join(', ') || null,
+          cManufacturerPartNumber: item.partNumber,
+          cOeOemPartNumber: oem,
+          countryOfOrigin: item.countryOfOrigin,
+          extractedMake: item.vehicles[0]?.make ?? null,
+          extractedModel: item.vehicles[0]?.model ?? null,
+        },
+        urls,
+        warnings: gaps,
+      });
+      return {
+        outcome: 'existing' as const,
+        reasons: [
+          'Updated from the sheet and photos',
+          ...(target.published ? ['Live on eBay: the eBay listing was not changed'] : []),
+          ...gaps,
+        ],
+        title,
+        productId: target.productId,
+        listingId: target.listingId ?? undefined,
+      };
+    }
+
     try {
       const ids = await this.db.transaction(save);
       this.syncPimSoon(ids.productId);
@@ -862,6 +1155,54 @@ export class PhotoListingsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Writes a sheet's enrichment over an existing listing. Nothing known is
+   * blanked; price and quantity change only when the sheet gives them; nothing
+   * is sent to eBay.
+   */
+  private async rewrite(
+    target: Target,
+    sheet: SheetRow,
+    next: {
+      product: Record<string, unknown>;
+      listing: Record<string, unknown>;
+      urls: string[];
+      warnings: string[];
+    },
+  ) {
+    const filled = (values: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(values).filter(([, v]) => v !== null && v !== undefined && v !== ''),
+      );
+    const current = target.images;
+    const images = (
+      target.ownImages || !current.length
+        ? [...new Set([...next.urls, ...current])]
+        : [...new Set([...current, ...next.urls])]
+    ).slice(0, 24);
+    await this.db.transaction(async (m) => {
+      await m.getRepository(CatalogProduct).update(target.productId, {
+        ...filled(next.product),
+        ...(images.length ? { imageUrls: images } : {}),
+        ...(sheet.price ? { price: sheet.price } : {}),
+        ...(sheet.quantity ? { quantity: sheet.quantity } : {}),
+        optimizationWarnings: next.warnings.map((message) => ({ message })),
+      } as never);
+      if (!target.listingId) return;
+      await m.getRepository(ListingRecord).update(target.listingId, {
+        ...filled(next.listing),
+        ...(images.length ? { itemPhotoUrl: images.join('|') } : {}),
+        ...(sheet.price
+          ? { startPrice: sheet.price.toFixed(2), startPriceNum: sheet.price }
+          : {}),
+        ...(sheet.quantity
+          ? { quantity: String(sheet.quantity), quantityNum: sheet.quantity }
+          : {}),
+      } as never);
+    });
+    this.syncPimSoon(target.productId);
   }
 
   // ─── Vehicles of listings made without them ──────────────────
@@ -1347,8 +1688,12 @@ export class PhotoListingsService {
           AND NOT EXISTS (SELECT 1 FROM photo_listing_jobs j
                            WHERE j.folder_id = f.id AND j.status <> 'held')`,
     );
+    const sheet = await this.db.query<Array<{ status: string; n: number }>>(
+      `SELECT status, count(*)::int AS n FROM photo_sheet_rows GROUP BY status`,
+    );
     const raw = await this.redis.get(HEARTBEAT_KEY);
     return {
+      sheet: Object.fromEntries(sheet.map((r) => [r.status, r.n])),
       jobs: Object.fromEntries(jobs.map((r) => [r.status, r.n])),
       items: Object.fromEntries(items.map((r) => [r.outcome, r.n])),
       unqueued,
@@ -1434,6 +1779,11 @@ export class PhotoListingsService {
     }
     if (dto.action === 'retry') {
       await this.db.query(
+        `UPDATE photo_sheet_rows SET status = 'queued', updated_at = now()
+          WHERE folder_ids @> ARRAY[$1::uuid] AND status = 'review'`,
+        [row.folder_id],
+      );
+      await this.db.query(
         `UPDATE photo_listing_jobs SET status = 'queued', added_at = now(), attempts = 0,
                 claim_token = NULL, error = NULL, ready_at = now(), updated_at = now() WHERE id = $1`,
         [row.job_id],
@@ -1459,6 +1809,20 @@ export class PhotoListingsService {
       confidence:
         stored.item.confidence === 'low' ? 'medium' : stored.item.confidence,
     };
+    // Its sheet row still counts, but what the person just typed wins.
+    const [sheet] = await this.db.query<SheetRowRecord[]>(
+      `SELECT id, sku, data FROM photo_sheet_rows
+        WHERE folder_ids @> ARRAY[$1::uuid] AND sku = $2 LIMIT 1`,
+      [row.folder_id, item.sku],
+    );
+    if (sheet) {
+      sheet.data = {
+        ...sheet.data,
+        ...(dto.partNumber?.trim() ? { partNumber: null } : {}),
+        ...(dto.brand?.trim() ? { brand: null } : {}),
+        ...(dto.partName?.trim() ? { partName: null } : {}),
+      };
+    }
     const result = await this.decide(
       {
         folder_id: row.folder_id,
@@ -1466,6 +1830,7 @@ export class PhotoListingsService {
         linked_part_number: number,
       },
       { item, market: stored.market },
+      sheet,
     );
     if (result.outcome === 'review') {
       throw new BadRequestException(result.reasons.join('. '));
@@ -1486,6 +1851,7 @@ export class PhotoListingsService {
         result.listingId ?? null,
       ],
     );
+    if (sheet) await this.closeSheetRow(sheet.id, 'done', result.reasons);
     return { outcome: result.outcome, reasons: result.reasons };
   }
 }

@@ -276,13 +276,27 @@ async function processFolder(job) {
         partNumbers: partNumbers.slice(0, 10),
         market,
       });
-    const knownOf = (rows) => rows.filter((row) => row.samePart).map((row) => row.sku);
+    // Items an uploaded sheet names are described again, listed or not; a sheet
+    // that names SKUs leaves the other items of the folder alone.
+    const sheet = job.sheet ?? [];
+    const bySku = sheet.length > 0 && sheet.every((row) => row.sku);
+    const named = new Set(sheet.map((row) => row.sku));
+    const knownOf = (rows) =>
+      rows
+        .filter((row) => row.samePart && !(sheet.length && (!bySku || named.has(row.sku))))
+        .map((row) => row.sku);
     const photosNow = () => wanted.map((p) => opened.get(p.id)).filter(Boolean);
     const writeJob = (extra) =>
       fs.writeFileSync(
         path.join(dir, 'job.json'),
         JSON.stringify(
-          { folderName: job.folderName, notes: job.notes, photos: photosNow(), ...extra },
+          {
+            folderName: job.folderName,
+            notes: job.notes,
+            sheet: job.sheet ?? [],
+            photos: photosNow(),
+            ...extra,
+          },
           null,
           1,
         ),
@@ -318,7 +332,10 @@ async function processFolder(job) {
       await open(wanted);
       const photos = photosNow();
       const { market, siblings, vehicles } = await ask(true);
-      const stickers = skus.map((sku) => ({ sku, alreadyListed: known.includes(sku) }));
+      const stickers = skus.map((sku) => ({
+        sku,
+        alreadyListed: known.includes(sku) || (bySku && !named.has(sku)),
+      }));
       writeJob({ stickers, vehicles, market, siblings });
       // Vehicles settled by eBay's list: nothing is left to look up on the web.
       const tools = vehicles.length ? 'Read' : 'Read,WebSearch';

@@ -20,6 +20,7 @@ import type { Response } from 'express';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PipelineService } from './pipeline.service.js';
+import { SHEET_UPLOADED } from '../photo-listings/sheet.js';
 import type { CreateSingleListingDto } from './pipeline.service.js';
 import type { PipelineImportMode } from './pipeline.service.js';
 import {
@@ -260,6 +261,13 @@ export class PipelineController {
       vertical,
       (importModeRaw?.trim() || 'legacy_gridx') as PipelineImportMode,
     );
+    // Its SKUs with photos in Image Drive are enriched from sheet and photos.
+    this.events.emit(SHEET_UPLOADED, {
+      jobId: job.id,
+      filename: file.originalname,
+      buffer: file.buffer,
+      vertical,
+    });
 
     return { job };
   }
