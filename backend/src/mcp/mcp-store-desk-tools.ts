@@ -296,7 +296,7 @@ export function storeDeskTools(host: ActionHost): ToolDefinition[] {
       name: 'list_store_workspaces',
       title: 'Stores of a workspace',
       description:
-        'The connected eBay stores of one workspace (auto-parts, fashion or business-industrial) with their live listing count and orders to send, and what this account may do there (may: view, listings, buyers, ship, answer, refund, promotions, money). Gives the storeId for the other store tools. Stores whose eBay login expired are named under disconnected.',
+        'The connected eBay stores of one workspace (auto-parts, fashion or business-industrial) with what waits in each today, from Omni Core’s own records: orders late, due today and still to send, cancellation requests, changes eBay refused, things eBay never confirmed, live listing count, and when the store was last read from eBay. Also what this account may do there (may: view, listings, buyers, ship, answer, refund, promotions, money). Gives the storeId for the other store tools. Stores whose eBay login expired are named under disconnected.',
       schema: (perms) =>
         object(
           { workspace: workspaceKind(perms), workspaceId: workspaceProp },
@@ -307,7 +307,7 @@ export function storeDeskTools(host: ActionHost): ToolDefinition[] {
         sanitize(
           await host.get(
             ctx,
-            `/store-workspace/${args.workspace as string}/stores`,
+            `/store-workspace/${args.workspace as string}/attention`,
             { organizationId: await host.workspaceFor(args, ctx) },
           ),
         ),
@@ -688,6 +688,138 @@ export function storeDeskTools(host: ActionHost): ToolDefinition[] {
             ...(whole
               ? [
                   'Every listing of the store is reduced, also ones added during the sale.',
+                ]
+              : []),
+          ],
+        });
+      },
+    },
+    {
+      name: 'create_store_discount',
+      title: 'Create volume pricing, an order discount or a coupon',
+      write: 'action',
+      description:
+        'Prepares one of three eBay promotions for the user to approve. kind=volume: percentFor2, percentFor3, percentFor4 (off when a buyer takes 2, 3, 4 or more of the same item; later steps optional, never lower than earlier ones). kind=order: percentOff or amountOff when a buyer buys minQuantity items or spends minAmount. kind=coupon: couponCode (4 to 15 capital letters and digits) with percentOff or amountOff, optional minAmount and maxDiscount; privateCoupon hides the code from the listings. For chosen listings (itemIds, up to 500) or the whole store. In fashion stores, listings a percentage would take under their MergeKart price are left out, and for a whole-store promotion the number is shown on the approval page.',
+      schema: (perms) =>
+        object(
+          {
+            ...common(perms),
+            kind: { type: 'string', enum: ['volume', 'order', 'coupon'] },
+            name: {
+              type: 'string',
+              maxLength: 90,
+              description: 'Buyers see it.',
+            },
+            endDate: {
+              type: 'string',
+              maxLength: 40,
+              description: 'When it ends, ISO 8601 with time.',
+            },
+            percentFor2: { type: 'integer', minimum: 1, maximum: 80 },
+            percentFor3: { type: 'integer', minimum: 1, maximum: 80 },
+            percentFor4: { type: 'integer', minimum: 1, maximum: 80 },
+            percentOff: { type: 'integer', minimum: 1, maximum: 80 },
+            amountOff: { type: 'number', minimum: 1 },
+            minQuantity: { type: 'integer', minimum: 1, maximum: 100 },
+            minAmount: { type: 'number', minimum: 1 },
+            maxDiscount: { type: 'number', minimum: 1 },
+            couponCode: { type: 'string', maxLength: 15 },
+            privateCoupon: { type: 'boolean' },
+            itemIds: itemsProp(500, 'eBay item numbers'),
+            wholeStore: { type: 'boolean' },
+          },
+          [...need, 'kind', 'name', 'endDate'],
+        ),
+      available: any,
+      run: (args, ctx) => {
+        const ids = (args.itemIds as string[] | undefined) ?? [];
+        const whole = args.wholeStore === true;
+        if (whole ? ids.length : !ids.length)
+          throw new ToolArgumentError(
+            'Give itemIds, or wholeStore=true, not both.',
+          );
+        const kind = args.kind as 'volume' | 'order' | 'coupon';
+        const tiers = [args.percentFor2, args.percentFor3, args.percentFor4]
+          .map((percentOff, i) => ({ quantity: i + 2, percentOff }))
+          .filter((t) => t.percentOff != null);
+        if (kind === 'volume' && !tiers.length)
+          throw new ToolArgumentError('Give percentFor2 at least.');
+        const largest =
+          kind === 'volume'
+            ? Math.max(...tiers.map((t) => t.percentOff as number))
+            : ((args.percentOff as number | undefined) ?? 0);
+        const label = {
+          volume: 'Volume pricing',
+          order: 'Order discount',
+          coupon:
+            `Coupon ${(args.couponCode as string | undefined) ?? ''}`.trim(),
+        }[kind];
+        return prepare(host, ctx, args, 'promotions', {
+          title: (store) =>
+            `${label} on ${whole ? 'every listing' : `${ids.length} listing${ids.length === 1 ? '' : 's'}`} of ${store}`,
+          action: 'Create a promotion',
+          calls: [
+            {
+              path: `${base(args)}/promotions/discounts`,
+              body: {
+                kind,
+                name: args.name,
+                endDate: args.endDate,
+                ...(kind === 'volume' ? { tiers } : {}),
+                ...(kind !== 'volume'
+                  ? {
+                      percentOff: args.percentOff,
+                      amountOff: args.amountOff,
+                      minAmount: args.minAmount,
+                    }
+                  : {}),
+                ...(kind === 'order' ? { minQuantity: args.minQuantity } : {}),
+                ...(kind === 'coupon'
+                  ? {
+                      couponCode: args.couponCode,
+                      privateCoupon: args.privateCoupon === true,
+                      maxDiscount: args.maxDiscount,
+                    }
+                  : {}),
+                ...(whole ? { wholeStore: true } : { itemIds: ids }),
+                confirmLarge: true,
+              },
+              what: `${label} "${args.name as string}"`,
+            },
+          ],
+          details: {
+            kind: label,
+            name: args.name,
+            until: args.endDate,
+            ...(kind === 'volume'
+              ? {
+                  steps: tiers
+                    .map(
+                      (t) => `${t.percentOff as number}% off for ${t.quantity}`,
+                    )
+                    .join(', '),
+                }
+              : {
+                  saving:
+                    args.percentOff != null
+                      ? `${args.percentOff as number}%`
+                      : args.amountOff,
+                  ...(args.minQuantity != null
+                    ? { fromItems: args.minQuantity }
+                    : {}),
+                  ...(args.minAmount != null
+                    ? { fromAmount: args.minAmount }
+                    : {}),
+                }),
+            listings: whole ? 'every listing of the store' : ids.length,
+          },
+          warnings: [
+            ...(largest > LARGE_DISCOUNT
+              ? [`${largest}% is a large discount.`]
+              : []),
+            ...(whole
+              ? [
+                  'It applies to every listing of the store, also ones added later. In a fashion store a whole-store promotion cannot leave out listings it takes under their MergeKart price.',
                 ]
               : []),
           ],

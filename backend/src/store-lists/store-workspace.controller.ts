@@ -31,6 +31,7 @@ import {
   CampaignListingsDto,
   CampaignStateDto,
   CreateCampaignDto,
+  CreateDiscountDto,
   CreateSaleDto,
   DeskLogQueryDto,
   DeskPageQueryDto,
@@ -158,6 +159,42 @@ export class StoreWorkspaceController {
       this.lists.stores(user, scope.organizationId),
     );
     return { ...found, vertical, may };
+  }
+
+  /**
+   * Every store of the workspace with what waits in it: late orders, orders
+   * due today, cancellation requests, refused changes. Omni's own data only.
+   */
+  @Get('attention')
+  async attention(
+    @CurrentUser() user: User,
+    @Param('workspace') workspace: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    const vertical = this.vertical(workspace);
+    const may = await this.access.capabilities(user, vertical);
+    if (!may.view) await this.access.assert(user, 'view', vertical);
+    const found = await inStoreVertical(vertical, () =>
+      this.lists.stores(user, scope.organizationId),
+    );
+    const waiting = await this.healthService.attention(
+      found.stores.map((s) => s.storeId),
+      may.buyers,
+    );
+    return {
+      vertical,
+      may,
+      disconnected: found.disconnected,
+      stores: found.stores.map((s) => ({
+        storeId: s.storeId,
+        storeName: s.storeName,
+        marketplaceId: s.marketplaceId,
+        canEdit: s.canEdit,
+        onEbay: s.onEbay,
+        toSend: may.buyers ? s.toSend : 0,
+        ...waiting.get(s.storeId),
+      })),
+    };
   }
 
   @Get(':storeId/limits')
@@ -630,24 +667,60 @@ export class StoreWorkspaceController {
     );
   }
 
+  @Post(':storeId/promotions/discounts')
+  createDiscount(
+    @CurrentUser() user: User,
+    @Param('workspace') workspace: string,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body() dto: CreateDiscountDto,
+  ) {
+    return this.go(user, workspace, 'promotions', () =>
+      this.marketing.createDiscount(user, storeId, dto),
+    );
+  }
+
+  @Get(':storeId/promotions/discounts/:promotionId')
+  discount(
+    @CurrentUser() user: User,
+    @Param('workspace') workspace: string,
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('promotionId', promotionPipe) promotionId: string,
+    @Query() scope: StoreListScopeDto,
+  ) {
+    return this.go(user, workspace, 'view', () =>
+      this.marketing.discount(user, scope.organizationId, storeId, promotionId),
+    );
+  }
+
+  /** Volume pricing, order discounts and coupons: pause, resume or end. */
   @Post(':storeId/promotions/:promotionId/:to')
   pausePromotion(
     @CurrentUser() user: User,
     @Param('workspace') workspace: string,
     @Param('storeId', ParseUUIDPipe) storeId: string,
     @Param('promotionId', promotionPipe) promotionId: string,
-    @Param('to', new ParseEnumPipe({ pause: 'pause', resume: 'resume' }))
-    to: 'pause' | 'resume',
+    @Param(
+      'to',
+      new ParseEnumPipe({ pause: 'pause', resume: 'resume', end: 'end' }),
+    )
+    to: 'pause' | 'resume' | 'end',
     @Body() scope: StoreListScopeDto,
   ) {
     return this.go(user, workspace, 'promotions', () =>
-      this.marketing.pausePromotion(
-        user,
-        scope.organizationId,
-        storeId,
-        promotionId,
-        to === 'resume',
-      ),
+      to === 'end'
+        ? this.marketing.endDiscount(
+            user,
+            scope.organizationId,
+            storeId,
+            promotionId,
+          )
+        : this.marketing.pausePromotion(
+            user,
+            scope.organizationId,
+            storeId,
+            promotionId,
+            to === 'resume',
+          ),
     );
   }
 

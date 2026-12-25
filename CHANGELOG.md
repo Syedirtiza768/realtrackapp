@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25 — Volume pricing, order discounts and coupons; every store at a glance (not deployed)
+
+- **New:** Sales & ads creates **volume pricing** (2, 3, 4 or more of an item), **order discounts** (buy or spend this much, save on the order) and **coupons**, for chosen listings or the whole store, and ends them. Before, these could only be paused. `POST /api/store-workspace/:workspace/:storeId/promotions/discounts`.
+- **New:** the store page of every workspace opens with **what waits in each store**: orders late, due today and still to send, cancellation requests, changes eBay refused, and how old the copy of the store is. It uses Omni's own records, so it costs no eBay call; a store's health score is read on request. `GET /api/store-workspace/:workspace/attention`.
+- **Rule:** for a fashion store, a promotion on the whole store says how many listings it would take under their MergeKart price before it is confirmed (eBay cannot leave listings out of a whole-store promotion). On chosen listings they are left out, as for sales.
+- **Fix:** listing titles kept with their XML escapes (`Men&apos;s`) are shown as written in "Live on eBay", health findings and promotion lists. The stored titles are unchanged (KNOWN_ISSUES R41).
+- MCP: `create_store_discount`; `list_store_workspaces` now returns what waits in each store.
+
 ## 2026-12-25 — Edit many published listings in the table (not deployed)
 
 - **New:** Published Listings has **Edit in table**: change title, price and quantity of many listings, paste from Excel, or fill in one change for ticked rows, then review and save to eBay. Each row shows its result; **Edit history** keeps who changed what. API: `POST /api/published-listings/table-edits`, `GET …/history`, `GET …/batches/:batchId`. See `docs/product/published-listings-table.md`.

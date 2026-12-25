@@ -11,6 +11,7 @@ import {
   listingKey,
   StorePhotosService,
 } from '../channels/ebay/store-photos.service.js';
+import { plainTitle } from '../channels/ebay/ebay-trading-desk.util.js';
 import { EbayTradingQuotaService } from '../integrations/ebay/services/ebay-trading-quota.service.js';
 import { listingMarketplaceId } from '../published-listings/listing-site.util.js';
 import { PublishedListingsSyncService } from '../published-listings/services/published-listings-sync.service.js';
@@ -235,7 +236,10 @@ export class StoreLiveService {
     ]);
     return {
       store,
-      items,
+      // Shown without the XML escapes some titles are kept with (KNOWN_ISSUES R41).
+      items: items.map((i) =>
+        typeof i.title === 'string' ? { ...i, title: plainTitle(i.title) } : i,
+      ),
       total: count[0].n,
       pageSize: LIVE_PAGE_SIZE,
       syncedAt: sync[0]?.at ?? null,

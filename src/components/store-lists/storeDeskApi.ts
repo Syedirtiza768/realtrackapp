@@ -43,7 +43,7 @@ export type AwaitingFeedback = { itemId: string; itemTitle: string | null; buyer
 
 export type Promotion = {
   id: string; name: string; type: string; status: string; startDate: string | null; endDate: string | null;
-  couponCode: string | null; canEnd: boolean; canPause: boolean;
+  couponCode: string | null; isSale: boolean; canEnd: boolean; canPause: boolean;
 };
 export type PromotionsPage = Read & {
   items: Promotion[]; total: number; offset: number;
@@ -53,6 +53,24 @@ export type SaleDetails = Read & {
   id: string; name: string; status: string; startDate: string; endDate: string; wholeStore: boolean;
   discounts: Array<{ percentOff: number | null; amountOff: Amount | null; listings: number }>;
   listings: DeskListing[]; listingCount: number;
+};
+export type DiscountKind = 'volume' | 'order' | 'coupon';
+export type DiscountDraft = {
+  kind: DiscountKind; name: string; endDate: string; itemIds?: string[]; wholeStore?: boolean; confirmLarge?: boolean;
+  tiers?: Array<{ quantity: number; percentOff: number }>;
+  percentOff?: number; amountOff?: number; minQuantity?: number; minAmount?: number; maxDiscount?: number;
+  couponCode?: string; privateCoupon?: boolean;
+};
+export type DiscountDetails = Read & {
+  id: string; name: string; type: string; status: string; startDate: string; endDate: string;
+  couponCode: string | null; privateCoupon: boolean; sameItemOnly: boolean; wholeStore: boolean;
+  rules: Array<{ minQuantity: number | null; minAmount: Amount | null; percentOff: number | null; amountOff: Amount | null; maxDiscount: Amount | null }>;
+  listings: DeskListing[]; listingCount: number;
+};
+/** What waits in one store, counted from Omni's own data (no eBay call). */
+export type StoreWaiting = {
+  storeId: string; storeName: string; marketplaceId: string; canEdit: boolean; onEbay: number | null; toSend?: number;
+  late?: number; dueToday?: number; cancelRequests?: number; failedChanges?: number; uncertain?: number; readAt?: string | null;
 };
 export type Campaign = {
   id: string; name: string; status: string; marketplaceId: string | null; startDate: string | null; endDate: string | null;
@@ -93,6 +111,11 @@ const get = <T>(storeId: string, path: string, org: string, extra?: Extra, signa
 const post = <T>(storeId: string, path: string, org: string, body: object = {}) =>
   fetchWithAuth<T>(`${deskApi()}/${storeId}/${path}`, { method: 'POST', body: JSON.stringify({ organizationId: org, ...body }) });
 const again = (refresh?: boolean) => (refresh ? 'yes' : undefined);
+
+/** Every store of the workspace in use, with what waits in each. */
+export const storesWaiting = (org: string, signal?: AbortSignal) =>
+  fetchWithAuth<{ stores: StoreWaiting[]; disconnected: Array<{ storeId: string; storeName: string }> }>(
+    `${deskApi()}/attention?${query(org)}`, { signal });
 
 export const storeDeskApi = {
   questions: (org: string, storeId: string, f: { status: string; days: number; page: number; refresh?: boolean }, signal?: AbortSignal) =>
@@ -137,6 +160,11 @@ export const storeDeskApi = {
   createSale: (org: string, storeId: string, body: { name: string; percentOff: number; startDate?: string; endDate: string; itemIds?: string[]; wholeStore?: boolean; confirmLarge?: boolean }) =>
     post<Done & { id: string | null }>(storeId, 'promotions/sales', org, body),
   endSale: (org: string, storeId: string, id: string) => post<Done>(storeId, `promotions/sales/${encodeURIComponent(id)}/end`, org),
+  createDiscount: (org: string, storeId: string, body: DiscountDraft) =>
+    post<Done & { id: string | null; leftOut: string[] }>(storeId, 'promotions/discounts', org, body),
+  discount: (org: string, storeId: string, id: string, signal?: AbortSignal) =>
+    get<DiscountDetails>(storeId, `promotions/discounts/${encodeURIComponent(id)}`, org, undefined, signal),
+  endDiscount: (org: string, storeId: string, id: string) => post<Done>(storeId, `promotions/${encodeURIComponent(id)}/end`, org),
   pausePromotion: (org: string, storeId: string, id: string, to: 'pause' | 'resume') =>
     post<Done>(storeId, `promotions/${encodeURIComponent(id)}/${to}`, org),
 

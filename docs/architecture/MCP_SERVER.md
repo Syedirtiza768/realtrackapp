@@ -243,6 +243,7 @@ Every write tool also needs the `omni.write` grant and `mcp.write`.
 `read_store_desk` (live listings, changes, orders, returns, questions, inbox, offers, watcher listings, feedback,
 promotions, campaigns, payouts, money entries, selling limit). Actions, each approved in the web app:
 `apply_store_health_action`, `answer_buyer_question`, `answer_best_offer`, `reply_to_feedback`, `create_store_sale`,
+`create_store_discount` (volume pricing, order discount, coupon),
 `send_offers_to_watchers`, `change_live_listings`. An approved plan (kind `store_desk`) is a list of calls to
 `/api/store-workspace/…` as the user; any other address is refused, a step is never sent twice (one interrupted
 mid-way is reported as "check on eBay"), and the page's own checks apply (rights, the fashion price floor, the log).

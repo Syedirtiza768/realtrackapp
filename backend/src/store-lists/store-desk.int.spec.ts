@@ -67,6 +67,7 @@ suite('Store workspace of every vertical with PostgreSQL', () => {
   const call = jest.fn();
   const ebay = {
     createMarkdownSale: jest.fn(),
+    createItemPromotion: jest.fn(),
     offerEligible: jest.fn(),
     sellingLimit: jest.fn(),
     funds: jest.fn(),
@@ -498,6 +499,76 @@ suite('Store workspace of every vertical with PostgreSQL', () => {
     );
     const log = await inFashion(() => buyers.log(user, org, id.fashion));
     expect(log[0]).toMatchObject({ action: 'message_buyer', status: 'done' });
+  });
+
+  it('shows what waits in every store without asking eBay', async () => {
+    const waiting = await health.attention([id.fashion, id.auto], true);
+    expect(waiting.get(id.fashion)).toMatchObject({
+      late: 1,
+      dueToday: 1,
+      cancelRequests: 0,
+      failedChanges: 0,
+      uncertain: 0,
+    });
+    expect(waiting.get(id.auto)).toMatchObject({ late: 0, dueToday: 0 });
+    // Order counts are not shown to someone who may not see buyers.
+    const hidden = await health.attention([id.fashion], false);
+    expect(hidden.get(id.fashion)).toMatchObject({ late: 0, dueToday: 0 });
+    expect(await health.attention([], true)).toEqual(new Map());
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('counts what a whole-store discount would take under the floor', async () => {
+    expect(await marketing.underFloorInStore(id.fashion, 0)).toBe(1);
+    expect(await marketing.underFloorInStore(id.fashion, 20)).toBe(2);
+    expect(await marketing.underFloorInStore(id.auto, 90)).toBe(0);
+    await expect(
+      inFashion(() =>
+        marketing.createDiscount(user, id.fashion, {
+          organizationId: org,
+          kind: 'volume',
+          name: 'Buy more',
+          endDate: days(30).toISOString(),
+          wholeStore: true,
+          tiers: [{ quantity: 2, percentOff: 20 }],
+        }),
+      ),
+    ).rejects.toThrow('2 listings would go under their MergeKart price');
+  });
+
+  it('creates an order discount with a banner photo that eBay hosts', async () => {
+    const order = {
+      organizationId: org,
+      kind: 'order' as const,
+      name: 'Buy 2, save 10%',
+      endDate: days(30).toISOString(),
+      itemIds: [item(2), item(3)],
+      minQuantity: 2,
+      percentOff: 10,
+    };
+    // The seeded photos are not on eBay's picture service.
+    await expect(
+      inFashion(() => marketing.createDiscount(user, id.fashion, order)),
+    ).rejects.toThrow('eBay needs a picture for this promotion');
+    await db.query(
+      `UPDATE ebay_published_listings SET image_urls = '["https://i.ebayimg.com/images/g/abc/s-l1600.jpg"]'::jsonb
+        WHERE store_id = $1 AND ebay_item_id = $2`,
+      [id.fashion, item(3)],
+    );
+    ebay.createItemPromotion.mockResolvedValue('1100@EBAY_US');
+    const out = await inFashion(() =>
+      marketing.createDiscount(user, id.fashion, order),
+    );
+    expect(out).toMatchObject({ id: '1100@EBAY_US', leftOut: [] });
+    const [, , sent] = ebay.createItemPromotion.mock.calls[0] as [
+      string,
+      string,
+      { promotionImageUrl: string; marketplaceId: string },
+    ];
+    expect(sent.promotionImageUrl).toBe(
+      'https://i.ebayimg.com/images/g/abc/s-l1600.jpg',
+    );
+    expect(sent.marketplaceId).toBe('EBAY_US');
   });
 
   it('shows the selling limit next to what is live', async () => {

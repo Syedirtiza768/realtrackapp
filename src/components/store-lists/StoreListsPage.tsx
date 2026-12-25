@@ -17,6 +17,7 @@ import { StoreDesigns } from './StoreDesigns';
 import PhotoTemplates, { PhotoPreviewPanel } from './PhotoTemplates';
 import StoreOrders from './StoreOrders';
 import StoreReturns from './StoreReturns';
+import StoresAttention from './StoresAttention';
 import StoreListsOverview from './StoreListsOverview';
 import StoreFilters, { LIST_ONLY_FILTERS, LIVE_FILTERS, PART_FILTERS, PART_SORTS } from './StoreFilters';
 import StoreFeedback from './StoreFeedback';
@@ -438,7 +439,12 @@ export default function StoreListsPage() {
                       ? <StoreListsOverview org={org} stores={stores} expired={expired} days={Math.min(365, Math.max(1, Number(params.get('days')) || 30))}
                           onDays={(d) => setParams({ view: 'overview', days: String(d) }, { replace: true })}
                           onOpen={(id, stage) => setParams(stage ? { store: id, stage } : { store: id })} />
-                      : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
+                      : (
+                        <>
+                          {org && <StoresAttention org={org} onlyWaiting onOpen={(id, view) => setParams(view ? { store: id, view } : { store: id })} />}
+                          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>
+                        </>
+                      )}
                   </>
                 )}
       {!store && !overview && expired.length > 0 && (

@@ -72,7 +72,7 @@ On Store lists: show only connected stores; keep all live listings up to date; m
 | Best offers; offers to watchers | **Built 2026-12-25** | Trading and Negotiation APIs | Works with today's login |
 | Feedback: read, reply, leave | **Built 2026-12-25** | Trading API | Works with today's login |
 | Sales (markdown): create, end. Promoted listings: campaigns, add listings, pause, end | **Built 2026-12-25** | Marketing API | Works with today's login |
-| Order discounts, coupons, volume pricing | Pause and resume **built**; creating them: Seller Hub for now | Marketing API | – |
+| Order discounts, coupons, volume pricing | **Built 2026-12-25**: create, read, pause, resume, end | Marketing API | Works with today's login |
 | Shipping, return and payment policies | Release A can apply them; create and edit in release D | Account API | Login has it |
 | Store categories, time away, storefront | Later | Stores API | Refused (403): **reconnect every store** with a new permission |
 | Traffic, seller level, service metrics | Release E | Analytics API | **Reconnect every store** with a new permission |
@@ -208,7 +208,13 @@ The five `store_workspace.*` keys are new. Defaults: orders view and manage for 
 ## Sales, promoted listings, money (built 2026-12-25)
 
 - **Sales:** eBay's markdown sales. New: 5 to 80% off chosen listings (500 at most, own listings only) or the whole store, at most 45 days, starting within minutes. More than 30%, or the whole store, asks again. A running sale is ended by moving its end to a few minutes from now (eBay does not allow deleting it); one that has not started is deleted.
-- **Order discounts, volume pricing, coupons:** listed; pause and resume. Created on eBay.
+- **Volume pricing, order discounts, coupons** (built 2026-12-25, second batch): created, read, paused, resumed and ended here. Their shape follows promotions these stores already run on eBay.
+  - Volume pricing: a percentage for 2, 3 and 4 or more of the same item, without a gap and never lower for more.
+  - Order discount: a percentage or an amount off the order when the buyer buys a number of items or spends an amount.
+  - Coupon: a code of 4 to 15 capital letters and digits, public (shown on the listings) or only for people given it; optional minimum spend and largest saving.
+  - eBay shows a banner for order discounts and coupons, so one of the listings' photos kept on eBay is sent with them; without one the request is refused with the reason.
+  - Ending: as for sales, a running one gets its end moved to a few minutes from now; one that has not started is deleted.
+- **Fashion price floor on promotions:** on chosen listings, those a percentage would take under their MergeKart price are left out. eBay cannot leave listings out of a whole-store promotion, so there the number of listings that would go under the floor is shown and has to be confirmed.
 - **Promoted listings:** campaigns with their rate; pause, resume, end. Listings are added only to fixed-rate campaigns paid per sale, or to a new one made here. An ad rate above 15% asks again.
 - **Money:** funds held, ready, on hold; payouts with what is in each; sales, refunds and fees. Reading only. The payout account shows its last four digits only.
 - **Selling limit:** eBay's monthly value and quantity limits next to what is live.
@@ -226,6 +232,15 @@ What eBay's rules and good selling practice say about the store now. It only adv
 - **Duplicates:** the same SKU live twice on the same eBay site. Because the copy can be behind eBay, a group is ended only when every listing in it was read from eBay within the last day; until then the action is "Check on eBay". The listing with the most sales, then the oldest, stays.
 - eBay gives these logins no report of policy violations, so each rule is checked here.
 
+## Every store at a glance (built 2026-12-25, second batch)
+
+The store page of each workspace opens with what waits in every store the user may open, most urgent first: orders past their send-by date, cancellation requests, orders due within 24 hours, things eBay never confirmed, changes eBay refused in the last day, other orders to send, and a note when the copy of the store is more than 8 days old. Each count opens the view that deals with it.
+
+- Counted from Omni's own tables (`orders`, `store_live_changes`, `store_order_actions`), so opening it costs no eBay call. Orders arrive through the one-minute order poll.
+- Order counts are left out for someone who may not see buyers.
+- "Check health" reads that store's health (which does ask eBay) and shows its score; nothing is read until it is asked for.
+- Fashion and B&I: this is the store list. Auto Parts: a strip above the store cards, shown only when something waits.
+
 ## API for every vertical (`/api/store-workspace/:workspace/…`, with `organizationId`)
 
 `workspace` is `auto-parts`, `fashion` or `business-industrial`. The live-listing, order and return routes are the ones listed above, at this address.
@@ -233,6 +248,7 @@ What eBay's rules and good selling practice say about the store now. It only adv
 | Method | Path | Capability |
 |---|---|---|
 | GET | `stores` (also returns `may`: what the user may do) | view |
+| GET | `attention`: every store with what waits in it | view (order counts only with buyers) |
 | GET | `:storeId/health?refresh=yes` | view |
 | POST | `:storeId/health/apply` `{ action }` | the action's own |
 | GET | `:storeId/limits` | view |
@@ -243,11 +259,11 @@ What eBay's rules and good selling practice say about the store now. It only adv
 | GET, POST | `:storeId/offers/watchers` | view; promotions |
 | GET | `:storeId/feedback?rating=&page=`, `feedback/awaiting` | buyers |
 | POST | `:storeId/feedback/reply`, `feedback/leave` | answer |
-| GET | `:storeId/promotions`, `promotions/sales/:id`, `ads` | view |
-| POST | `:storeId/promotions/sales`, `promotions/sales/:id/end`, `promotions/:id/pause\|resume`, `ads`, `ads/:id/state`, `ads/:id/listings` | promotions |
+| GET | `:storeId/promotions`, `promotions/sales/:id`, `promotions/discounts/:id`, `ads` | view |
+| POST | `:storeId/promotions/sales`, `promotions/sales/:id/end`, `promotions/discounts`, `promotions/:id/pause\|resume\|end`, `ads`, `ads/:id/state`, `ads/:id/listings` | promotions |
 | GET | `:storeId/money`, `money/entries?payoutId=&type=` | money |
 | GET | `:storeId/desk-log?kind=buyers\|promotions` | buyers; view |
 
 ## AI assistants (MCP)
 
-`list_store_workspaces`, `get_store_health`, `read_store_desk`, and, approved in the web app before anything is sent: `apply_store_health_action`, `answer_buyer_question`, `answer_best_offer`, `reply_to_feedback`, `create_store_sale`, `send_offers_to_watchers`, `change_live_listings`. They call the API above as the user. See [MCP_SERVER.md](../architecture/MCP_SERVER.md).
+`list_store_workspaces`, `get_store_health`, `read_store_desk`, and, approved in the web app before anything is sent: `apply_store_health_action`, `answer_buyer_question`, `answer_best_offer`, `reply_to_feedback`, `create_store_sale`, `create_store_discount`, `send_offers_to_watchers`, `change_live_listings`. They call the API above as the user. See [MCP_SERVER.md](../architecture/MCP_SERVER.md).

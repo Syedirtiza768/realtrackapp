@@ -117,6 +117,13 @@ describe('MCP store workspace tools', () => {
     const redis = new MemoryRedis();
     store = new McpActionStore(redis as unknown as Redis);
     answers = {
+      'GET /store-workspace/fashion/attention': () => ({
+        stores: [
+          { storeId: STORE, storeName: 'Fashion store', late: 1, dueToday: 0 },
+        ],
+        disconnected: [],
+        may,
+      }),
       'GET /store-workspace/fashion/stores': () => ({
         stores: [
           { storeId: STORE, storeName: 'Fashion store', canEdit: true },
@@ -181,9 +188,70 @@ describe('MCP store workspace tools', () => {
       'answer_best_offer',
       'reply_to_feedback',
       'create_store_sale',
+      'create_store_discount',
       'send_offers_to_watchers',
       'change_live_listings',
     ]);
+  });
+
+  it('lists a workspace’s stores with what waits in each', async () => {
+    const out = await run('list_store_workspaces', { workspace: 'fashion' });
+    expect(calls.at(-1)!.path).toBe('/store-workspace/fashion/attention');
+    expect(out.stores).toEqual([
+      expect.objectContaining({ storeName: 'Fashion store', late: 1 }),
+    ]);
+  });
+
+  it('prepares volume pricing from flat steps, and a coupon', async () => {
+    const volume = await run('create_store_discount', {
+      ...at,
+      kind: 'volume',
+      name: 'Buy more',
+      endDate: '2027-02-01T00:00:00Z',
+      itemIds: ['110000000001'],
+      percentFor2: 10,
+      percentFor3: 15,
+    });
+    expect(volume.preview).toMatchObject({
+      kind: 'Volume pricing',
+      steps: '10% off for 2, 15% off for 3',
+      listings: 1,
+    });
+    answers[`POST ${BASE}/promotions/discounts`] = {
+      result: 'Volume pricing created on eBay for 1 listing',
+    };
+    const done = await approveAndRun(volume.approvalId);
+    expect(done.status).toBe('done');
+    expect(calls.at(-1)!.body).toMatchObject({
+      kind: 'volume',
+      tiers: [
+        { quantity: 2, percentOff: 10 },
+        { quantity: 3, percentOff: 15 },
+      ],
+      itemIds: ['110000000001'],
+      confirmLarge: true,
+    });
+    const coupon = await run('create_store_discount', {
+      ...at,
+      kind: 'coupon',
+      name: 'Extra 5% off',
+      endDate: '2027-02-01T00:00:00Z',
+      wholeStore: true,
+      couponCode: 'WINTER5',
+      percentOff: 5,
+    });
+    expect((coupon.preview as { warnings: string[] }).warnings[0]).toContain(
+      'cannot leave out listings it takes under their MergeKart price',
+    );
+    await expect(
+      run('create_store_discount', {
+        ...at,
+        kind: 'volume',
+        name: 'Buy more',
+        endDate: '2027-02-01T00:00:00Z',
+        itemIds: ['110000000001'],
+      }),
+    ).rejects.toThrow('Give percentFor2 at least');
   });
 
   it('refuses a workspace the user cannot open', async () => {

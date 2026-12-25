@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { Badge, Empty, Notice, card, useLoad } from '../stock/stockUi';
+import { Empty, Notice, useLoad } from '../stock/stockUi';
 import LiveListings, { StoreActivity } from './LiveListings';
 import type { Chosen } from './LivePanels';
 import { LIVE_FILTERS } from './StoreFilters';
@@ -14,6 +14,7 @@ import StoreOffers from './StoreOffers';
 import StoreOrders from './StoreOrders';
 import StorePromotions, { PROMOTION_TOOLS, type PromotionHandoff } from './StorePromotions';
 import StoreReturns from './StoreReturns';
+import StoresAttention from './StoresAttention';
 import { marketplace, storeListApi, type StoreListStore } from './storeListApi';
 import { StoreMayProvider, WORKSPACE_LABEL, setWorkspace, storeSettingsPath, type StoreMay, type Workspace } from './storeWorkspace';
 
@@ -40,21 +41,6 @@ const VIEWS = [
 ] as const satisfies ReadonlyArray<readonly [string, string, keyof StoreMay]>;
 type View = (typeof VIEWS)[number][0];
 const FILTER_KEYS = [...LIVE_FILTERS.map((f) => f.key), 'sort'];
-
-function StoreCard({ store, onOpen }: { store: StoreListStore; onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen} className={`${card} flex w-full flex-col items-stretch gap-3 text-left hover:border-blue-400 focus-visible:outline-2 focus-visible:outline-blue-500`}>
-      <div>
-        <p className="truncate font-semibold text-slate-900 dark:text-slate-100">{store.storeName}</p>
-        <p className="text-xs text-slate-500">{marketplace(store.marketplaceId).label}{store.canEdit ? '' : ' · view only'}</p>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <Badge tone="green">{store.onEbay == null ? 'Counting…' : `${store.onEbay.toLocaleString()} live on eBay`}</Badge>
-        {!!store.toSend && <Badge tone="amber">{store.toSend} to send</Badge>}
-      </div>
-    </button>
-  );
-}
 
 function Workspace({ org, store, may, onChanged }: { org: string; store: StoreListStore; may: StoreMay; onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
@@ -138,7 +124,7 @@ export default function StoreWorkspacePage({ workspace }: { workspace: Exclude<W
           : !stores || !may || error ? null
             : !stores.length ? <Empty title={expired.length ? 'None of your stores is connected to eBay' : 'No stores for you yet'}>{expired.length ? 'Reconnect a store under Stores.' : 'Ask an admin to connect a store and give you access to it.'}</Empty>
               : store ? <StoreMayProvider may={may}><Workspace key={store.storeId} org={org} store={store} may={may} onChanged={reload} /></StoreMayProvider>
-                : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{stores.map((s) => <StoreCard key={s.storeId} store={s} onOpen={() => setParams({ store: s.storeId })} />)}</div>}
+                : <StoresAttention org={org} onOpen={(id, view) => setParams(view ? { store: id, view } : { store: id })} />}
       {!store && expired.length > 0 && (
         <p className="text-sm text-slate-500">
           Not shown because their eBay login has expired: {expired.map((s) => s.storeName).join(', ')}. <Link className="text-blue-700 underline dark:text-blue-300" to={storeSettingsPath(workspace)}>Reconnect under Stores</Link>

@@ -290,6 +290,116 @@ export class CreateSaleDto extends StoreListScopeDto {
   confirmLarge?: boolean;
 }
 
+export const DISCOUNT_KINDS = ['volume', 'order', 'coupon'] as const;
+export type DiscountKind = (typeof DISCOUNT_KINDS)[number];
+
+/** Volume pricing: buy this many of an item, get this much off. */
+export class VolumeTierDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(2)
+  @Max(4)
+  quantity!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(80)
+  percentOff!: number;
+}
+
+/**
+ * Volume pricing, an order discount or a coupon. Which fields count depends
+ * on `kind`; the service checks the combination.
+ */
+export class CreateDiscountDto extends StoreListScopeDto {
+  @IsIn(DISCOUNT_KINDS)
+  kind!: DiscountKind;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(90)
+  name!: string;
+
+  /** Leave out to start within minutes. */
+  @IsOptional()
+  @IsISO8601()
+  startDate?: string;
+
+  @IsISO8601()
+  endDate!: string;
+
+  /** volume: 1 to 3 steps, for 2, 3 and 4 or more of the same item. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(3)
+  @Type(() => VolumeTierDto)
+  tiers?: VolumeTierDto[];
+
+  /** order and coupon: percent off the order. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(80)
+  percentOff?: number;
+
+  /** order and coupon: money off the order, instead of a percentage. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  amountOff?: number;
+
+  /** order: the buyer has to buy at least this many items… */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  minQuantity?: number;
+
+  /** …or spend at least this much (order and coupon). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  minAmount?: number;
+
+  /** coupon: the most one order can save. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  maxDiscount?: number;
+
+  /** coupon: what the buyer types at checkout. */
+  @IsOptional()
+  @Matches(/^[A-Z0-9]{4,15}$/)
+  couponCode?: string;
+
+  /** coupon: shown on the listings (default) or only to people given the code. */
+  @IsOptional()
+  @IsBoolean()
+  privateCoupon?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @Matches(EBAY_ID, { each: true })
+  itemIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  wholeStore?: boolean;
+
+  /** Needed above 30% off, and for the whole store. */
+  @IsOptional()
+  @IsBoolean()
+  confirmLarge?: boolean;
+}
+
 export class AdsQueryDto extends StoreListScopeDto {
   @IsOptional()
   @IsIn(['RUNNING', 'PAUSED', 'ENDED', 'SCHEDULED', 'DRAFT'])
