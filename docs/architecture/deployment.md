@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## PIM selling price next to the supplier's list price (2026-12-24 11:48 UTC, main `a3ba9d65`) — current backend and frontend
+## Store workspace for every vertical; buyers, sales, money, store health (2026-12-25 13:05 UTC, PRs #191 and #192, main `1b4440ac`) — current backend and frontend
+
+- **Backend `storedesk-1b4440ac-20261225`** (healthy 13:05:36 UTC) = `sheetenrich-b5cf503a-20261225` image (PR #193, live 12:56 UTC the same day, another session) + 45 files: 9 new modules and 9 changed ones, with their maps and types. No migration.
+- **Three files were merged, not replaced.** The live `ebay-trading-api.service.js`, `mcp-action-runner.js` and `store-lists.service.js` differ from main (the Trading liveness pass and the same-part check are on main but not released). Only this change's lines were put into the live copies; the diff against live equals the diff of the change. The other 15 live files were identical to a build of main `2bcd236c`.
+- **Frontend `storedesk-1b4440ac-20261225`** (13:05:40 UTC) = live source + the `src` diff `1b4440ac b5cf503a` (PR #193, already live) + `2bcd236c 1b4440ac`. Against the frontend live before: 6 new chunks, the changed pages, and chunks that only differ by icons moved into shared chunks and import names. 215 files.
+- **Before the switch:** all 45 files checked in the staged image, the app module loads, the Compose configuration differs only in the image line, and the image booted against an empty database on a closed network (healthy, 47 `/api/store-workspace` routes, 401 without a login).
+- **Switch:** the publish queue was paused for 43 seconds; the files other sessions keep in the container were saved and put back.
+- **Checked live:** health 200; the new routes answer 401 without a login through nginx; no error line in the log; the 4 files of PR #193 and the 45 of this release are in the container; the order poll ran at 13:06 UTC; publish limit, assistant actions, one-minute order poll and the keys are still set.
+- **Permissions:** the five `store_workspace.*` permissions were created and given to the default roles of Fashion, B&I and `manager`. The customised roles (`super_admin`, `admin`, `staff`) are skipped by the sync. On the owner's word, `store_workspace.promotions.manage` and `store_workspace.money.view` were granted to `super_admin` and `admin` at 17:33 UTC (4 rows in `role_permissions`, one transaction). `staff` has none of the five, and the three `store_workspace.orders.*` permissions stay with the Fashion and B&I roles.
+- **Not checked:** the pages while signed in, and any real change on eBay from the new views (an answer to a buyer, an offer, a sale).
+- **A slip:** a read-only check script of this session from 06:16 UTC had stayed in the backend container as an idle process and held up the release of PR #193 for a few minutes, because the switch waits for one-off scripts. It was stopped by its process id. The image has no `ps`; look in `/proc` after a cancelled script.
+- **Release dir:** `/home/ubuntu/realtrackapp-storedesk-1b4440ac-20261225/` (`rollback.sh backend|frontend` → `sheetenrich-b5cf503a-20261225`). Next builds go FROM it. Local sources: `F:\apps\.sw-rel` (`ov` = backend overlay, `fe` = live frontend source).
+
+## PIM selling price next to the supplier's list price (2026-12-24 11:48 UTC, main `a3ba9d65`) — superseded
 
 - **Backend `pimsell-a3ba9d65-20261224`** (healthy 11:48:28 UTC) = `pbguess-19d83275-20261224` image + 12 files (`pim.service`, `pim-ebay-export`, `mcp-tools.service`, the migration). The live files differed from the new build only by this change.
 - **Migration first:** `1795700000000-AddPimSellingPrice` was the only one pending and ran with the staged image (`migrate.sh`). Two nullable columns and one check; the previous backend works with them.

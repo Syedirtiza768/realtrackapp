@@ -4,7 +4,7 @@
 
 - New Drive photos no longer start enrichment by themselves; a sheet uploaded in the pipeline does, for the SKUs it names, and updates listings already made. Nothing is sent to eBay. Migration `1795800000000`.
 
-## 2026-12-25 — Volume pricing, order discounts and coupons; every store at a glance (not deployed)
+## 2026-12-25 — Volume pricing, order discounts and coupons; every store at a glance (live 2026-12-25 13:05 UTC)
 
 - **New:** Sales & ads creates **volume pricing** (2, 3, 4 or more of an item), **order discounts** (buy or spend this much, save on the order) and **coupons**, for chosen listings or the whole store, and ends them. Before, these could only be paused. `POST /api/store-workspace/:workspace/:storeId/promotions/discounts`.
 - **New:** the store page of every workspace opens with **what waits in each store**: orders late, due today and still to send, cancellation requests, changes eBay refused, and how old the copy of the store is. It uses Omni's own records, so it costs no eBay call; a store's health score is read on request. `GET /api/store-workspace/:workspace/attention`.
@@ -19,7 +19,7 @@
 - **Fix:** live edits use the site the listing is on (`listing_site`), not the store's. A listing set to quantity 0 shows as out of stock.
 - **Removed:** "Set price" and "Set quantity" from the Bulk box; they only worked for the few listings with an Inventory offer.
 
-## 2026-12-25 — One store workspace for every vertical; messages, offers, feedback, sales, money, store health (not deployed)
+## 2026-12-25 — One store workspace for every vertical; messages, offers, feedback, sales, money, store health (live 2026-12-25 13:05 UTC)
 
 - **New:** Fashion and Business & Industrial get the store workspace (`/fashion/store-workspace`, `/business-industrial/store-workspace`): live listings (edit, reprice, end, relist), orders (send, cancel, refund) and returns, as Auto Parts has. One API for all three: `/api/store-workspace/:workspace/…`. `/api/store-lists/…` is unchanged.
 - **New views in all three workspaces:** Messages (buyer questions, the eBay inbox, a message to an order's buyer), Offers (best offers; offers to buyers who watch a listing), Feedback (read, reply, leave), Sales & ads (markdown sales, promoted-listing campaigns), Money (payouts, funds, fees, the selling limit; reading only).
