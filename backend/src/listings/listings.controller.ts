@@ -185,6 +185,15 @@ export class ListingsController {
     return this.listingsService.getFacets(user);
   }
 
+  @Get(':id/unsent-changes')
+  @RequirePermissions('listings.view')
+  unsentChanges(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.listingsService.unsentChanges(id, user);
+  }
+
   @Get(':id')
   @RequirePermissions('listings.view')
   findOne(@Param('id') id: string, @CurrentUser() user: User) {

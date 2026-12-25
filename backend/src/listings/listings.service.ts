@@ -33,6 +33,11 @@ import { CatalogProduct } from '../catalog-import/entities/catalog-product.entit
 import { ListingActionLog } from '../integrations/ebay/entities/listing-action-log.entity.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { StoreAccessService } from '../channels/store-access.service.js';
+import {
+  findUnsentChanges,
+  type LiveListingRow,
+  type UnsentChange,
+} from './unsent-changes.util.js';
 import { User } from '../auth/entities/user.entity.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { listingVerticalFilter } from './utils/listing-vertical-filter.js';
@@ -360,6 +365,58 @@ export class ListingsService {
       catalogProduct = await productQb.getOne();
     }
     return { listing: record, catalogProduct };
+  }
+
+  /**
+   * Live eBay listings that have not received a later hand edit of this
+   * version: edited after the last publish, and title or price still differ.
+   * Saving does not send anything to eBay; this is what tells the user.
+   */
+  async unsentChanges(
+    id: string,
+    user: User,
+  ): Promise<{ changes: UnsentChange[] }> {
+    const record = await this.findAccessibleListing(id, user);
+    if (!record) {
+      throw new NotFoundException(`Listing ${id} not found`);
+    }
+    const storeIds = [...(await this.storeAccess.getAccessibleStoreIds(user))];
+    if (!record.customLabelSku || !storeIds.length) return { changes: [] };
+
+    const rows: LiveListingRow[] = await this.dataSource.query(
+      `SELECT s.id AS "storeId", s.store_name AS "storeName",
+              c.marketplace_id AS "marketplaceId", p.ebay_item_id AS "itemId",
+              p.title AS "title", p.price::text AS "price"
+         FROM catalog_products cp
+         JOIN ebay_listing_channels c
+           ON c.catalog_product_id = cp.id AND c.listing_status = 'published'
+         JOIN connected_ebay_accounts a ON a.id = c.ebay_account_id
+         JOIN stores s ON s.id = a.primary_store_id
+         JOIN ebay_published_listings p
+           ON p.ebay_account_id = c.ebay_account_id
+          AND p.ebay_item_id = c.listing_id
+          AND p.listing_status = 'active'
+        WHERE cp.sku = $1
+          AND cp.organization_id IS NOT DISTINCT FROM $2
+          AND s.id = ANY($3::uuid[])
+          AND EXISTS (
+                SELECT 1 FROM listing_revisions r
+                 WHERE r."listingId" = $4
+                   AND r."changeReason" = 'manual_edit'
+                   AND r."createdAt" > COALESCE(c.last_revised_at, c.published_at))
+        ORDER BY s.store_name`,
+      [record.customLabelSku, record.organizationId ?? null, storeIds, record.id],
+    );
+    return {
+      changes: findUnsentChanges(
+        {
+          title: record.title,
+          price: record.startPrice,
+          marketplace: record.marketplace,
+        },
+        rows,
+      ),
+    };
   }
 
   /* ── CRUD operations (Module 1) ─────────────────────────── */
