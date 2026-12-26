@@ -17,7 +17,7 @@ describeIt('StockSetupService.bootstrap (PostgreSQL integration)', () => {
     ({ ds, close } = await createStockTestDb());
     // Extra columns the backfill reads from existing product tables.
     await ds.query(`
-      ALTER TABLE catalog_products ADD COLUMN title text, ADD COLUMN vertical text, ADD COLUMN vertical_attributes jsonb DEFAULT '{}',
+      ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS title text, ADD COLUMN vertical text, ADD COLUMN vertical_attributes jsonb DEFAULT '{}',
         ADD COLUMN image_urls text[] DEFAULT '{}';
       ALTER TABLE listing_records ADD COLUMN title text, ADD COLUMN "itemPhotoUrl" text, ADD COLUMN "deletedAt" timestamptz,
         ADD COLUMN "updatedAt" timestamptz DEFAULT now(), ADD COLUMN status text DEFAULT 'draft';

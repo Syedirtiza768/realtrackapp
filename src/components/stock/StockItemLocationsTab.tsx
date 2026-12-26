@@ -6,13 +6,16 @@ import {
   stockApi,
   stockError,
   type ItemLocationRow,
+  type LocationState,
   type LocationImportRow,
   type LocationImportStructure,
   type RowsImportReport,
   type StructureImportReport,
 } from '../../lib/stockApi';
 import { chunk, rowsFromLocationCsv, structureFromJson } from '../../lib/locationImport';
+import { useLocations } from './StockItemDrawer';
 import { useStock } from './StockWorkspace';
+import WarehouseSheetDrawer from './WarehouseSheetDrawer';
 import { Badge, btn, card, Drawer, Empty, field, fmtDate, Notice, PrimaryButton, Section, Stat, td, th, useAction, useLoad } from './stockUi';
 
 const PAGE = 50;
@@ -25,15 +28,33 @@ const FILTERS: Array<[string, string]> = [
   ['needs_push', 'Changed here, not sent back to SellerPundit'],
 ];
 
+/** For workspaces with warehouse sheets, whose items Omni follows through its orders. */
+const SHEET_FILTERS: Array<[string, string]> = [
+  ['', 'In the warehouse now'],
+  ['in_stock', 'Free'],
+  ['reserved', 'Reserved for an order'],
+  ['check', 'In two places, one sold: check'],
+  ['sent', 'Sent'],
+  ['removed', 'Taken out: no longer on the sheet'],
+  ['unbinned', 'No box'],
+  ['edited', 'Changed in Omni Core'],
+];
+
+const STATES: Record<LocationState, [string, string]> = {
+  in_stock: ['Free', 'green'], reserved: ['Reserved', 'amber'], sent: ['Sent', 'slate'], removed: ['Taken out', 'slate'], check: ['Check', 'red'],
+};
+const SOURCES = { sellerpundit: 'SellerPundit', warehouse_sheet: 'Warehouse sheet', omni: 'Omni Core' };
+
 const where = (r: Pick<ItemLocationRow, 'warehouseCode' | 'locationCode'>) => `${r.warehouseCode}${r.locationCode ? ` / ${r.locationCode}` : ''}`;
 
 /**
  * Item locations: which warehouse and bin each SKU sits in. Imported from SellerPundit /
- * SalvageOS and editable here. Separate from stock quantities (Stock tab): changing a
+ * SalvageOS (Auto Parts) or from the warehouses' own sheets (Fashion), and editable here. Separate from stock quantities (Stock tab): changing a
  * location never changes on-hand stock or a listing quantity.
  */
 export default function StockItemLocationsTab() {
-  const { org, warehouses, can } = useStock();
+  const { org, warehouses, can, vertical } = useStock();
+  const sheets = vertical === 'fashion';
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get('q') ?? '');
   const filter = params.get('filter') ?? '';
@@ -70,12 +91,21 @@ export default function StockItemLocationsTab() {
 
   return (
     <div className="space-y-3">
+      {sheets ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="In the warehouses" value={s?.total?.toLocaleString() ?? '—'} hint={s?.toCheck ? `${s.toCheck.toLocaleString()} to check` : 'Items with a known place'} tone={s?.toCheck ? 'warn' : undefined} />
+          <Stat label="Reserved" value={s?.reserved?.toLocaleString() ?? '—'} hint="Sold, still to be sent" />
+          <Stat label="Sent" value={s?.sent?.toLocaleString() ?? '—'} hint="Taken out by Omni's orders" />
+          <Stat label="Last import" value={<span className="text-base">{s?.lastImportAt ? fmtDate(s.lastImportAt) : 'Never'}</span>} />
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Located SKUs" value={s?.total?.toLocaleString() ?? '—'} hint={s?.fromSellerPundit ? `${s.fromSellerPundit.toLocaleString()} from SellerPundit` : undefined} />
         <Stat label="No bin yet" value={s?.unbinned?.toLocaleString() ?? '—'} hint="Warehouse known, shelf or bin not set" />
         <Stat label="Changed here" value={s?.needsPush?.toLocaleString() ?? '—'} hint="Not sent back to SellerPundit yet" tone={s?.needsPush ? 'warn' : undefined} />
         <Stat label="Last import" value={<span className="text-base">{s?.lastImportAt ? fmtDate(s.lastImportAt) : 'Never'}</span>} />
       </div>
+      )}
 
       <div className={`${card} space-y-3`}>
         <div className="flex flex-col gap-2 lg:flex-row lg:items-end">
@@ -90,12 +120,12 @@ export default function StockItemLocationsTab() {
             <button type="button" className={`${btn} mt-1`} onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden /> Add location</button>
           ) : null}
           {can('stock.warehouses.manage') ? (
-            <PrimaryButton className="mt-1" onClick={() => setImporting(true)}><Upload className="h-4 w-4" aria-hidden /> Import from SellerPundit</PrimaryButton>
+            <PrimaryButton className="mt-1" onClick={() => setImporting(true)}><Upload className="h-4 w-4" aria-hidden /> {sheets ? 'Import a warehouse sheet' : 'Import from SellerPundit'}</PrimaryButton>
           ) : null}
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <select className={field} value={filter} onChange={(e) => setParam('filter', e.target.value)} aria-label="Location filter">
-            {FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {(sheets ? SHEET_FILTERS : FILTERS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select className={field} value={warehouseId} onChange={(e) => setParam('warehouseId', e.target.value)} aria-label="Warehouse">
             <option value="">All warehouses</option>
@@ -103,7 +133,7 @@ export default function StockItemLocationsTab() {
           </select>
           <select className={field} value={source} onChange={(e) => setParam('source', e.target.value)} aria-label="Source">
             <option value="">Any source</option>
-            <option value="sellerpundit">From SellerPundit / SalvageOS</option>
+            {sheets ? <option value="warehouse_sheet">From a warehouse sheet</option> : <option value="sellerpundit">From SellerPundit / SalvageOS</option>}
             <option value="omni">Added in Omni Core</option>
           </select>
         </div>
@@ -113,8 +143,9 @@ export default function StockItemLocationsTab() {
       {list.loading && !list.data ? (
         <p role="status" className="text-sm text-slate-500">Loading locations…</p>
       ) : rows.length === 0 ? (
-        <Empty title={s?.total ? 'No locations match' : 'No item locations yet'}>
-          {s?.total ? 'Change the search or filters.' : 'Import the SellerPundit location export, or add a location for a SKU by hand.'}
+        <Empty title={s?.total || s?.followed ? 'No locations match' : 'No item locations yet'}>
+          {s?.total || s?.followed ? (sheets && !filter ? 'It may have been sent: choose "Sent" above. Otherwise change the search or filters.' : 'Change the search or filters.')
+            : `Import ${sheets ? 'the stock sheet of a warehouse' : 'the SellerPundit location export'}, or add a location for a SKU by hand.`}
         </Empty>
       ) : (
         <>
@@ -123,9 +154,9 @@ export default function StockItemLocationsTab() {
               <thead className="border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className={th}>SKU</th>
-                  <th className={th}>Warehouse / bin</th>
-                  <th className={th}>Batch</th>
-                  <th className={`${th} text-right`}>Qty (source)</th>
+                  <th className={th}>Warehouse / {sheets ? 'box' : 'bin'}</th>
+                  {!sheets && <th className={th}>Batch</th>}
+                  <th className={`${th} text-right`}>{sheets ? 'Pieces' : 'Qty (source)'}</th>
                   <th className={th}>Status</th>
                   <th className={th}>Updated</th>
                 </tr>
@@ -140,11 +171,11 @@ export default function StockItemLocationsTab() {
                     </td>
                     <td className={td}>
                       <span className="font-medium">{r.warehouseCode}</span>
-                      <span className="text-slate-500"> {r.locationCode ? `/ ${r.locationCode}` : '/ no bin'}</span>
-                      <p className="text-xs text-slate-500">{r.warehouseName}</p>
+                      <span className="text-slate-500"> {r.locationCode ? `/ ${r.locationCode}` : sheets ? '/ no box' : '/ no bin'}</span>
+                      <p className="text-xs text-slate-500">{r.warehouseName}{r.alsoIn ? ` · also in ${r.alsoIn}` : ''}</p>
                     </td>
-                    <td className={td}>{r.batchNo ?? '—'}</td>
-                    <td className={`${td} text-right tabular-nums`}>{r.sourceQuantity ?? '—'}</td>
+                    {!sheets && <td className={td}>{r.batchNo ?? '—'}</td>}
+                    <td className={`${td} text-right tabular-nums`}>{r.onHand ?? r.sourceQuantity ?? '—'}</td>
                     <td className={td}><LocationBadges row={r} /></td>
                     <td className={`${td} whitespace-nowrap text-xs text-slate-500`}>{fmtDate(r.updatedAt)}{r.updatedByEmail ? <p>{r.updatedByEmail}</p> : null}</td>
                   </tr>
@@ -164,7 +195,7 @@ export default function StockItemLocationsTab() {
                   </div>
                   <div className="text-right text-sm">
                     <p className="font-semibold">{r.warehouseCode}</p>
-                    <p className="text-xs text-slate-500">{r.locationCode ?? 'no bin'}</p>
+                    <p className="text-xs text-slate-500">{r.locationCode ?? (sheets ? 'no box' : 'no bin')}</p>
                   </div>
                 </button>
               </li>
@@ -182,7 +213,8 @@ export default function StockItemLocationsTab() {
 
       {selected ? <LocationDrawer id={selected} onClose={() => setParam('loc', '')} onChanged={reload} /> : null}
       {adding ? <AddLocationDrawer warehouses={warehouses} onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); reload(); setParam('loc', id); }} /> : null}
-      {importing ? <ImportDrawer onClose={() => setImporting(false)} onImported={reload} /> : null}
+      {importing && sheets ? <WarehouseSheetDrawer onClose={() => setImporting(false)} onImported={reload} /> : null}
+      {importing && !sheets ? <ImportDrawer onClose={() => setImporting(false)} onImported={reload} /> : null}
     </div>
   );
 }
@@ -190,9 +222,10 @@ export default function StockItemLocationsTab() {
 function LocationBadges({ row }: { row: ItemLocationRow }) {
   return (
     <div className="flex flex-wrap gap-1">
-      <Badge tone={row.source === 'sellerpundit' ? 'blue' : 'slate'}>{row.source === 'sellerpundit' ? 'SellerPundit' : 'Omni Core'}</Badge>
+      {row.state ? <Badge tone={STATES[row.state][1]}>{STATES[row.state][0]}</Badge> : null}
+      {row.source !== 'warehouse_sheet' ? <Badge tone={row.source === 'sellerpundit' ? 'blue' : 'slate'}>{SOURCES[row.source]}</Badge> : null}
       {row.needsPush ? <Badge tone="amber">Changed here</Badge> : null}
-      {!row.locationId ? <Badge>No bin</Badge> : null}
+      {!row.locationId && row.source !== 'warehouse_sheet' ? <Badge>No bin</Badge> : null}
     </div>
   );
 }
@@ -201,8 +234,9 @@ function LocationBadges({ row }: { row: ItemLocationRow }) {
 function WhereFields({ warehouseId, locationId, onWarehouse, onLocation }: {
   warehouseId: string; locationId: string; onWarehouse: (id: string) => void; onLocation: (id: string) => void;
 }) {
-  const { org, warehouses } = useStock();
-  const bins = useLoad((signal) => (warehouseId ? stockApi.locations(org, warehouseId, false, signal) : Promise.resolve([])), [org, warehouseId]);
+  const { warehouses, vertical } = useStock();
+  const sheets = vertical === 'fashion';
+  const bins = useLocations(warehouseId);
   return (
     <>
       <label className="block text-sm">Warehouse
@@ -211,13 +245,13 @@ function WhereFields({ warehouseId, locationId, onWarehouse, onLocation }: {
           {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
         </select>
       </label>
-      <label className="block text-sm">Bin
+      <label className="block text-sm">{sheets ? 'Box' : 'Bin'}
         <select className={field} value={locationId} onChange={(e) => onLocation(e.target.value)} disabled={!warehouseId || bins.loading}>
-          <option value="">No bin (warehouse only)</option>
+          <option value="">{sheets ? 'No box' : 'No bin'} (warehouse only)</option>
           {(bins.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.code}{b.rack || b.shelf ? ` — rack ${b.rack ?? '?'}${b.shelf ? `, shelf ${b.shelf}` : ''}` : ''}</option>)}
         </select>
         {warehouseId && !bins.loading && !(bins.data ?? []).length ? (
-          <span className="mt-1 block text-xs text-slate-500">This warehouse has no bins yet. Add them under Warehouses &amp; channels.</span>
+          <span className="mt-1 block text-xs text-slate-500">This warehouse has no {sheets ? 'boxes' : 'bins'} yet. Add them under Warehouses &amp; channels.</span>
         ) : null}
       </label>
     </>
@@ -225,7 +259,7 @@ function WhereFields({ warehouseId, locationId, onWarehouse, onLocation }: {
 }
 
 function LocationDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { org, can } = useStock();
+  const { org, can, vertical } = useStock();
   const loc = useLoad((signal) => itemLocationsApi.get(org, id, signal), [org, id]);
   const history = useLoad((signal) => itemLocationsApi.history(org, id, signal), [org, id]);
   const [warehouseId, setWarehouseId] = useState('');
@@ -242,6 +276,10 @@ function LocationDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   }, [r]);
   const changed = !!r && (warehouseId !== r.warehouseId || (locationId || null) !== r.locationId || (batchNo.trim() || null) !== r.batchNo || !!note.trim());
 
+  async function backInStock() {
+    const updated = await action.run(() => itemLocationsApi.update(org, id, { backInStock: true }), 'Back in stock.');
+    if (updated) { loc.setData(updated); history.reload(); onChanged(); }
+  }
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!r) return;
@@ -265,18 +303,33 @@ function LocationDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
         <div className="space-y-4">
           <Section title="Where it is">
             <p className="text-lg font-semibold">{where(r)}</p>
-            <p className="text-sm text-slate-500">{r.warehouseName}{r.batchNo ? ` · batch ${r.batchNo}` : ''}{r.sourceQuantity !== null ? ` · ${r.sourceQuantity} in ${r.source === 'sellerpundit' ? 'SellerPundit' : 'source'}` : ''}</p>
+            <p className="text-sm text-slate-500">{r.warehouseName}{r.batchNo ? ` · batch ${r.batchNo}` : ''}{r.sourceQuantity !== null ? ` · ${r.state ? `${r.onHand} of ${r.sourceQuantity} there` : `${r.sourceQuantity} in ${r.source === 'sellerpundit' ? 'SellerPundit' : 'source'}`}` : ''}</p>
             <LocationBadges row={r} />
+            {r.state === 'check' ? <p className="text-xs text-amber-700 dark:text-amber-300">It is also in {r.alsoIn}, and one was sold. Orders don't say which place it leaves from: look which one is still there.</p> : null}
             {r.needsPush ? (
               <p className="text-xs text-amber-700 dark:text-amber-300">Changed in Omni Core on {fmtDate(r.editedInOmniAt)}. SellerPundit still has the old location until it is updated there; the next import keeps this change.</p>
             ) : null}
             {r.source === 'sellerpundit' ? <p className="text-xs text-slate-500">Last import {fmtDate(r.externalSyncedAt)} · SellerPundit mapping {r.externalId}</p> : null}
+            {r.source === 'warehouse_sheet' ? <p className="text-xs text-slate-500">Last seen on a warehouse sheet {fmtDate(r.externalSyncedAt)}</p> : null}
           </Section>
+          {r.orders?.length || (r.state && r.state !== 'in_stock') ? (
+            <Section title="Orders">
+              <ul className="space-y-1 text-sm">
+                {(r.orders ?? []).map((o) => <li key={o.orderId}><span className="font-mono">{o.orderId}</span> <span className="text-slate-500">· {o.store} · {(o.status ?? 'unknown').replace(/_/g, ' ')} · {fmtDate(o.orderedAt)}</span></li>)}
+              </ul>
+              {can('stock.move') && r.state !== 'in_stock' ? (
+                <>
+                  <button type="button" className={btn} disabled={action.busy} onClick={() => void backInStock()}>It is in the warehouse again</button>
+                  <p className="text-xs text-slate-500">For returns. The orders above then no longer count; a new sale does.</p>
+                </>
+              ) : null}
+            </Section>
+          ) : null}
           {can('stock.move') ? (
             <Section title="Move or edit">
               <form onSubmit={save} className="space-y-3">
                 <WhereFields warehouseId={warehouseId} locationId={locationId} onWarehouse={setWarehouseId} onLocation={setLocationId} />
-                <label className="block text-sm">Batch / box<input className={field} maxLength={80} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} /></label>
+                {vertical !== 'fashion' || r.batchNo ? <label className="block text-sm">Batch / box<input className={field} maxLength={80} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} /></label> : null}
                 <label className="block text-sm">Note for the history (optional)<input className={field} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. moved during shelf re-count" /></label>
                 <Notice error={action.error} message={action.message} />
                 <PrimaryButton type="submit" disabled={action.busy || !changed || !warehouseId}>{action.busy ? 'Saving…' : 'Save location'}</PrimaryButton>
@@ -291,7 +344,7 @@ function LocationDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
               {(history.data ?? []).map((e) => (
                 <li key={e.id} className="border-l-2 border-slate-200 pl-3 text-sm dark:border-slate-700">
                   <p className="font-medium">
-                    {e.eventType === 'imported' ? 'Imported from SellerPundit' : e.eventType === 'created' ? 'Added' : e.eventType === 'moved' ? 'Moved' : 'Edited'}
+                    {e.eventType === 'imported' ? `Imported from ${e.source === 'warehouse_sheet' ? 'a warehouse sheet' : 'SellerPundit'}` : e.eventType === 'created' ? 'Added' : e.eventType === 'moved' ? 'Moved' : 'Edited'}
                     {e.fromWarehouseCode && (e.fromWarehouseCode !== e.toWarehouseCode || e.fromLocationCode !== e.toLocationCode)
                       ? `: ${e.fromWarehouseCode}${e.fromLocationCode ? ` / ${e.fromLocationCode}` : ''} → ${e.toWarehouseCode}${e.toLocationCode ? ` / ${e.toLocationCode}` : ''}`
                       : e.toWarehouseCode ? `: ${e.toWarehouseCode}${e.toLocationCode ? ` / ${e.toLocationCode}` : ''}` : ''}
@@ -310,7 +363,8 @@ function LocationDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
 }
 
 function AddLocationDrawer({ warehouses, onClose, onCreated }: { warehouses: Array<{ id: string; isDefault: boolean }>; onClose: () => void; onCreated: (id: string) => void }) {
-  const { org } = useStock();
+  const { org, vertical } = useStock();
+  const [quantity, setQuantity] = useState('1');
   const [sku, setSku] = useState('');
   const [parentSku, setParentSku] = useState('');
   const [title, setTitle] = useState('');
@@ -323,6 +377,7 @@ function AddLocationDrawer({ warehouses, onClose, onCreated }: { warehouses: Arr
     const created = await action.run(() => itemLocationsApi.create(org, {
       sku: sku.trim(), parentSku: parentSku.trim() || undefined, title: title.trim() || undefined, warehouseId,
       locationId: locationId || null, batchNo: batchNo.trim() || null,
+      ...(vertical === 'fashion' ? { quantity: Number(quantity) } : {}),
     }));
     if (created) onCreated(created.id);
   }
@@ -333,7 +388,8 @@ function AddLocationDrawer({ warehouses, onClose, onCreated }: { warehouses: Arr
         <label className="block text-sm">Part number / parent SKU (optional)<input className={field} maxLength={160} value={parentSku} onChange={(e) => setParentSku(e.target.value)} /></label>
         <label className="block text-sm">Title (optional)<input className={field} maxLength={500} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
         <WhereFields warehouseId={warehouseId} locationId={locationId} onWarehouse={setWarehouseId} onLocation={setLocationId} />
-        <label className="block text-sm">Batch / box (optional)<input className={field} maxLength={80} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} /></label>
+        {vertical !== 'fashion' ? <label className="block text-sm">Batch / box (optional)<input className={field} maxLength={80} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} /></label> : null}
+        {vertical === 'fashion' ? <label className="block text-sm">Pieces<input className={field} type="number" min={1} max={100000} required value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label> : null}
         <Notice error={action.error} />
         <PrimaryButton type="submit" disabled={action.busy || !sku.trim() || !warehouseId}>{action.busy ? 'Saving…' : 'Add location'}</PrimaryButton>
       </form>

@@ -180,14 +180,16 @@ function cellText(value: unknown): string {
   return String(value);
 }
 
-async function sheetsOf(file: File): Promise<Sheets> {
+/** Every tab of an Excel or CSV file as text. Also reads warehouse sheets. */
+export async function tablesOf(file: File): Promise<Sheets> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.csv')) return [{ name: 'Parts', rows: parseCsv(await file.text()) }];
   if (!lower.endsWith('.xlsx')) throw new Error('Choose an Excel (.xlsx) or CSV file.');
   const { default: ExcelJS } = await import('exceljs');
   const book = new ExcelJS.Workbook();
   try {
-    await book.xlsx.load(await file.arrayBuffer());
+    // Only the cells matter, and tables written by some programs stop the reader.
+    await book.xlsx.load(await file.arrayBuffer(), { ignoreNodes: ['tableParts'] });
   } catch {
     throw new Error('This Excel file could not be read. Save it again as .xlsx and retry.');
   }
@@ -209,7 +211,7 @@ export type ReadFile = {
 };
 
 export async function readFile(file: File): Promise<ReadFile> {
-  const sheets = await sheetsOf(file);
+  const sheets = await tablesOf(file);
   const headers = (t: Table) => (t[0] ?? []).map(plain);
   const vehicles = sheets.find((s) => plain(s.name) === 'newvehicles');
   const parts = sheets.find((s) => {

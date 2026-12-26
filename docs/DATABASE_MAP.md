@@ -531,7 +531,7 @@ Sixteen new tables plus two `order_items` columns. They are listed in [architect
 
 ## Item location tables (2026-12-19)
 
-`item_locations` (where each SKU sits: warehouse + optional bin, SellerPundit / SalvageOS import or set in Omni Core) and `item_location_events` (history), plus `external_source` / `external_id` on `warehouses` and `warehouse_locations`. Migration `1793900000000-CreateItemLocations`. Not part of the stock ledger: no quantity is derived from them (`source_quantity` is a snapshot of the source's number). Details: [architecture/WAREHOUSE_INVENTORY.md §10a](architecture/WAREHOUSE_INVENTORY.md#10a-item-locations-2026-12-19).
+`item_locations` (where each SKU sits: warehouse + optional bin; SellerPundit / SalvageOS import, a warehouse's own sheet, or set in Omni Core; `sales_from` and `sku_key` since `1796100000000`) and `item_location_events` (history), plus `external_source` / `external_id` on `warehouses` and `warehouse_locations`. Migration `1793900000000-CreateItemLocations`. Not part of the stock ledger: no quantity is derived from them (`source_quantity` is a snapshot of the source's number). Details: [architecture/WAREHOUSE_INVENTORY.md §10a](architecture/WAREHOUSE_INVENTORY.md#10a-item-locations-2026-12-19).
 
 ## Fashion batch publish tables (2026-11-09)
 

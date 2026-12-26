@@ -7,7 +7,7 @@ import {
 } from 'typeorm';
 
 /** Where a location row came from. `omni` = created in Omni Core. */
-export type ItemLocationSource = 'omni' | 'sellerpundit';
+export type ItemLocationSource = 'omni' | 'sellerpundit' | 'warehouse_sheet';
 
 /**
  * Where one SKU physically sits: a warehouse and, optionally, a bin.
@@ -47,6 +47,12 @@ export class ItemLocation {
   /** Changed in Omni Core and not yet sent back to the source system. */
   @Column({ name: 'needs_push', type: 'boolean', default: false })
   needsPush!: boolean;
+  /**
+   * Only orders from this moment on are taken off `sourceQuantity` (null = all).
+   * The table also has a generated `sku_key` (see warehouse-sheet.util.ts).
+   */
+  @Column({ name: 'sales_from', type: 'timestamptz', nullable: true })
+  salesFrom!: Date | null;
   @Column({ type: 'text', nullable: true }) note!: string | null;
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;

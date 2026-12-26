@@ -4,6 +4,8 @@
 
 Item locations record **where each part sits**: warehouse, and optionally rack / shelf / bin and a batch or box number. They are separate from stock quantities: importing or moving a location never changes on-hand stock, a catalogue quantity or an eBay listing.
 
+Fashion warehouses use their own sheets instead: [WAREHOUSE_SHEETS_IMPORT.md](WAREHOUSE_SHEETS_IMPORT.md).
+
 ## What SellerPundit and SalvageOS are
 
 SalvageOS is SellerPundit's warehouse and fulfilment side: its PartsBazar360 API (spec PDF from the vendor) uses the same host as SellerPundit, `https://marketplaces.sellerpundit.com`. SalvageOS is the stock source of truth; its order / webhook API carries only `sku` and `stock`, never a location. Locations live in SellerPundit's **Storage Manager** (`app.sellerpundit.com/storage-manager`, `/warehouse-inventory`):
@@ -50,5 +52,5 @@ See [../architecture/API_CONTRACTS.md](../architecture/API_CONTRACTS.md#item-loc
 ## Not done yet
 
 - Scheduled pull from SellerPundit / SalvageOS by API, and pushing `needs_push` rows back, once API access is granted.
-- Locations on order lines and pick lists.
+- Locations on pick lists. (On the store workspace's orders since 2026-12-26.)
 - Data quality seen in the export: a SKU literally `#REF!` (a spreadsheet error upstream), some titles with broken characters (`2011�2015`).

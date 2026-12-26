@@ -42,7 +42,7 @@ const REASONS: Array<[string, string]> = [
 
 export function useLocations(warehouseId: string) {
   const { org } = useStock();
-  return useLoad((signal) => (warehouseId ? stockApi.locations(org, warehouseId, false, signal) : Promise.resolve([])), [org, warehouseId]);
+  return useLoad((signal) => (warehouseId ? stockApi.locations(org, warehouseId, false, signal).then((l) => [...l].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))) : Promise.resolve([])), [org, warehouseId]);
 }
 
 export default function StockItemDrawer({ itemId, onClose, onChanged }: { itemId: string; onClose: () => void; onChanged?: () => void }) {

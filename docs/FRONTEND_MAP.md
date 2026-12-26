@@ -410,6 +410,8 @@ export default defineConfig({
 
 `src/components/stock/` contains `StockWorkspace` and one file per tab: Overview, Items (+ `StockItemDrawer`), Orders, Procurement, Documents, Warehouses, Movements and SetupPanel. It also contains `stockUi.tsx`, which holds the shared primitives and the `useLoad`/`useAction` hooks. The API client is `src/lib/stockApi.ts`. Since 2026-12-19 `StockItemLocationsTab` (`?tab=locations`) shows where each SKU sits, with move/edit, history, add, and the SellerPundit import drawer; `src/lib/locationImport.ts` parses the export CSV/JSON in the browser and `itemLocationsApi` (in `stockApi.ts`) calls `/api/stock/item-locations`. `PimStockPage` shows each match's item locations. Routes are listed in [frontend/ROUTES_AND_SCREENS.md](frontend/ROUTES_AND_SCREENS.md#warehouse-stock-routes-2026-10-05).
 
+Since 2026-12-26 the Item locations tab imports warehouse sheets in Fashion (`WarehouseSheetDrawer.tsx`, reader `src/lib/warehouseSheet.ts`) and SellerPundit exports elsewhere. `store-lists/StoreOrders.tsx` shows warehouse and box per order line.
+
 ## Fashion batch publish UI (2026-11-09)
 
 `src/components/fashion/batch/`: `FashionBatchPublishModal` (opened by the Fashion-only

@@ -5,7 +5,8 @@ import { useStoreMay } from './storeWorkspace';
 import {
   Badge, Drawer, Empty, Notice, PrimaryButton, Section, Thumb, btn, card, field, fmtDate, fmtDay, fmtMoney, td, th, useAction, useLoad,
 } from '../stock/stockUi';
-import { stockError } from '../../lib/stockApi';
+import { itemLocationsApi, stockError, type ItemLocationRow } from '../../lib/stockApi';
+import { useAuth } from '../auth/AuthContext';
 import { Pager } from './LiveListings';
 import { marketplace, type StoreListStore } from './storeListApi';
 import { printSlips } from './packingSlip';
@@ -17,6 +18,14 @@ import {
 type Base = { org: string; store: StoreListStore };
 const orders = (n: number) => `${n} order${n === 1 ? '' : 's'}`;
 const link = 'text-blue-700 hover:underline dark:text-blue-300';
+
+type Places = Record<string, ItemLocationRow[]>;
+/** Where a line's item is: "PREBBIZ, BOX-21". Only people who may see stock get it. */
+function Place({ sku, places }: { sku: string | null; places: Places | null }) {
+  const at = (sku && places?.[sku.trim().split(/\s+/).join(' ').toUpperCase()]) || [];
+  if (!at.length) return null;
+  return <span className="mt-0.5 block text-xs font-medium text-slate-700 dark:text-slate-200">{at.map((p) => `${p.warehouseCode}${p.locationCode ? `, ${p.locationCode}` : ''}`).join(' or ')}</span>;
+}
 
 /** What was sent to eBay for this order or return, by whom, and the answer. */
 export function ActionLog({ log }: { log: LogEntry[] }) {
@@ -275,7 +284,7 @@ function CancelRequest({ org, store, request, onDone }: Base & { request: { id: 
   );
 }
 
-function OrderPanel({ org, store, order, onClose, onChanged }: Base & { order: StoreOrder; onClose: () => void; onChanged: () => void }) {
+function OrderPanel({ org, store, order, places, onClose, onChanged }: Base & { order: StoreOrder; places: Places | null; onClose: () => void; onChanged: () => void }) {
   const may = useStoreMay();
   const { data, error, loading, reload } = useLoad((signal) => storeOrdersApi.details(org, store.storeId, order.id, signal), [org, store.storeId, order.id]);
   const [message, setMessage] = useState('');
@@ -319,6 +328,7 @@ function OrderPanel({ org, store, order, onClose, onChanged }: Base & { order: S
                 <div className="min-w-0 flex-1">
                   {l.itemId ? <a className={`font-medium ${link}`} href={`https://${site.site}/itm/${l.itemId}`} target="_blank" rel="noreferrer">{l.title}</a> : <p className="font-medium">{l.title}</p>}
                   <p className="text-slate-500">{l.quantity} × {l.sku && `SKU ${l.sku} · `}{fmtMoney(l.price, o.currency)}</p>
+                  <Place sku={l.sku} places={places} />
                 </div>
               </li>
             ))}
@@ -388,6 +398,9 @@ export default function StoreOrders({ org, store, onChanged }: Base & { /** Some
   }, { replace: true });
 
   const items = data?.items ?? [];
+  const { permissions } = useAuth();
+  const skus = permissions.includes('stock.view') ? [...new Set(items.flatMap((o) => o.lines.map((l) => l.sku ?? '')).filter(Boolean))].sort().join(',') : '';
+  const places = useLoad((signal) => (skus ? itemLocationsApi.bySku(org, skus.split(','), signal).then((r) => r.locations) : Promise.resolve(null)), [org, skus]);
   const canShip = store.canEdit && may.ship && view === 'to_ship';
   const chosen = items.filter((o) => selected.has(o.id));
   const all = items.length > 0 && items.every((o) => selected.has(o.id));
@@ -449,6 +462,7 @@ export default function StoreOrders({ org, store, onChanged }: Base & { /** Some
                         <div className="min-w-0 max-w-md">
                           <p className="line-clamp-2">{o.lines[0]?.title ?? '—'}</p>
                           <p className="text-xs text-slate-500">{o.lines[0] && `${o.lines[0].quantity} × ${o.lines[0].sku ?? 'no SKU'}`}{o.lines.length > 1 && ` · and ${o.lines.length - 1} more`}</p>
+                          <Place sku={o.lines[0]?.sku ?? null} places={places.data} />
                         </div>
                       </div>
                     </td>
@@ -468,7 +482,7 @@ export default function StoreOrders({ org, store, onChanged }: Base & { /** Some
         </div>
       )}
       {data && <Pager offset={offset} pageSize={data.pageSize} total={data.total} onChange={setOffset} />}
-      {open && <OrderPanel org={org} store={store} order={open} onClose={() => setOpen(null)} onChanged={changed} />}
+      {open && <OrderPanel org={org} store={store} order={open} places={places.data} onClose={() => setOpen(null)} onChanged={changed} />}
       {shipping && <ShipPanel org={org} store={store} items={shipping} onClose={() => { setShipping(null); setSelected(new Set()); }} onDone={changed} />}
     </div>
   );

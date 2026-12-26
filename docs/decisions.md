@@ -4,6 +4,14 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-26 — Warehouse sheets: "reserved" and "sent" are worked out from orders, not stored (not live yet)
+
+**Decision:** an imported sheet gives warehouse, box and pieces. Whether an item is free, reserved or sent is calculated from Omni's orders each time it is read; there is no job or event that changes it.
+**Why:** cancellations, late refunds and re-imports then need no repair code, and nothing can run twice. The sheets keep listing sold items (224 of PrebBiz's), so a stored count from the sheet would be wrong from the first day.
+**No stock ledger and no listing quantity:** same reason as for the SellerPundit locations (2026-12-19). A wrong box must never end a listing.
+**Two places, one sold:** shown as "check" instead of guessing. It concerns 2 items today.
+**Order tabs are not read at all.** They hold buyers' names and addresses, and Omni has the same orders from eBay.
+
 ## 2026-12-26: Date Added and Date Published are separate catalog filters
 
 Date Added stays on `listing_records.importedAt`. Date Published filters `publishedAt` (`publishedFrom`/`publishedTo` on `/api/listings/search` and `/facets`); it was added rather than changing what Date Added means. CSV export applies neither.

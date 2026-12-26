@@ -1,5 +1,14 @@
 # Testing
 
+## Warehouse sheets (2026-12-26)
+
+- `node --test src/lib/warehouseSheet.test.mjs` (Node 22.18+): 5 pass; layouts, odd headings, and order/return tabs giving no rows.
+- `STOCK_IT_DATABASE_URL=… npx jest src/stock`: 46 pass, 1 skipped, 1 fails (`order-stock.flow.int.spec.ts`, "pushes absolute quantities when enabled"; it fails the same on unchanged main). New: `warehouse-sheet.util.spec.ts`, `warehouse-sheet.int.spec.ts`. The migration is run, reverted and run again there. `src/rbac src/pim-ops src/mcp`: 61 pass. `src/store-lists/store-list-enrich` with `PIM_IT_DATABASE_URL`: 35 pass.
+- PostgreSQL 16 with every migration, the 23,393 Fashion SKUs, 422 order lines (SKU, status and date only) and the six real sheets: imported twice, the second time without a change. Under 1 s per sheet.
+- Browser, real backend cut off from the internet: a broken file, the KBS and PrebBiz sheets, check, import, filters, "in the warehouse again", moving to another box, the box on orders, phone width.
+- **Not tested:** production, and a sheet newer than 12 December.
+- One of the six files (the UAE eBay list) has invalid XML names that the Excel reader refuses. Saving it again in Excel or Google Sheets solves it; the page says so.
+
 ## Inbox and reply drafts (2026-12-26)
 
 - `npx jest src/store-lists/reply-draft`: 28 pass, needs nothing. `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 306 pass on PostgreSQL 16 with every migration, 12 of them new (`store-inbox.int.spec.ts`: all stores in one list, one store failing, drafts off by default, the facts given and the names left out, one draft for two requests, person topics without a call to Claude, sent text kept). eBay and Claude are stand-ins.

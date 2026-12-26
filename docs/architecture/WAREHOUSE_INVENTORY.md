@@ -230,6 +230,18 @@ Rules (`ItemLocationsService`, `backend/src/stock/item-locations.service.ts`):
 
 Measured on a local copy (2026-12-19): the full export (148,276 rows) imports in ~25 s; a repeat import reports every row unchanged.
 
+## 10b. Warehouse sheets (2026-12-26)
+
+The Fashion warehouses keep Google Sheets, not a stock system. `source = 'warehouse_sheet'` puts their rows into the same `item_locations` table. Operator guide: [../operations/WAREHOUSE_SHEETS_IMPORT.md](../operations/WAREHOUSE_SHEETS_IMPORT.md). Built, not live.
+
+- **Import** (`POST /api/stock/item-locations/import/sheet`): one sheet, one warehouse, one transaction, up to 20,000 rows; `dryRun` defaults to true and rolls back. Boxes become `warehouse_locations` with code `BOX-…`. `external_id` = `<warehouse id>:<sku key>`, so a repeat updates the same row even when the SKU is spelled differently. The first of two rows for one SKU counts, the other is reported.
+- **SKU match:** `item_locations.sku_key` (generated: upper case, every run of other characters → `-`), then without the `-SU` / `-SA` ending. The dash stays: `AV1-018` and `AV10-18` are different items.
+- **State is worked out when read** (`LOCATION_STATE_SQL` in `backend/src/stock/warehouse-sheet.util.ts`) from `orders` + `order_items` of the workspace's stores: `in_stock`, `reserved`, `sent`, `check`, `removed`. No job, event or stored status, so nothing can run twice or be missed. Rows with a quantity take part (sheet rows, and rows added by hand with a quantity); SellerPundit rows never do (`state` is null).
+- `sales_from`: orders before it do not count for the row. Set by an import of a sheet without sold items, and by "It is in the warehouse again" (`backInStock: true`).
+- `ANALYZE item_locations` runs inside the import. Without it the state query took 12 s right after a first import of 5,354 rows; with it the whole import takes under 1 s.
+- **Nothing else moves:** no stock ledger, reservation, listing quantity or eBay call.
+- Measured on PostgreSQL 16 with every migration: list, search and summary 0.05-0.11 s with 16,170 sheet rows; 0.14-0.32 s in a workspace with 148,276 SellerPundit rows and 20,000 orders.
+
 ## 11. Not done yet / follow-ups
 
 - FIFO costing (weighted average only); landed cost; multi-currency PO valuation.
@@ -238,5 +250,6 @@ Measured on a local copy (2026-12-19): the full export (148,276 rows) imports in
 - Shopify/Amazon/Walmart quantity adapters.
 - Returns workflow beyond manual receive into a `returns` bin.
 - Item locations: sync with SellerPundit / SalvageOS by API (pull on a schedule; push rows with `needs_push`), once API access exists. The only SellerPundit write routes seen are `/warehouse-sku-mapping/sku/move` and its bulk CSV.
-- Item locations on orders and pick lists.
+- Item locations on pick lists. (On the orders of the store workspace since 2026-12-26, §10b.)
+- Warehouse sheets: handing orders to the warehouses' sheets and bringing tracking numbers back (Fashion release 4).
 - Dropping the legacy tables `inventory_ledger`, `inventory_events`, `inventory_movements` and `store_inventory_allocations`. They are no longer written by new code. `/api/inventory/:id/adjust` still writes the old ledger.
