@@ -1,6 +1,6 @@
 # Automatic messages to buyers (Fashion)
 
-**Status (2026-12-26):** built and tested on a local database, not merged, not deployed. No message has been sent on real eBay. · **Page:** `/fashion/store-workspace`, view "Automatic messages" · **API:** `/api/store-workspace/fashion/:storeId/auto-messages` · Part of [store-workspace.md](store-workspace.md).
+**Status (2026-12-26):** live 2026-12-26 17:09 UTC, every store off (PR #199, images `automsg-95d33092-20261226`). No message has been sent on real eBay. · **Page:** `/fashion/store-workspace`, view "Automatic messages" · **API:** `/api/store-workspace/fashion/:storeId/auto-messages` · Part of [store-workspace.md](store-workspace.md).
 
 Release 1 of the Fashion requirements from the call of 2026-12-26. It replaces the timed order messages of 3Dsellers, and adds the garment's measurements. Fashion only: measurements and parcel dates exist only there.
 
@@ -51,7 +51,7 @@ A role customised in Permissions must be given the new key by hand.
 
 ## Before the first store is switched on
 
-1. Confirm on one real delivered order that `GetOrders` returns `ActualDeliveryTime` and the `TransactionID` the feedback page needs. Both follow eBay's documentation only so far.
+1. Confirm on one real delivered order that `GetOrders` returns `ActualDeliveryTime` and the `TransactionID` the feedback page needs. Seen on 2026-12-26 after the release: among the first 30 orders read, 5 had a delivery date (each later than its shipped date) and all 30 a sale number. Still to do: open the feedback link of one of them.
 2. Check on production that the sold SKUs are found in the Fashion catalogue of the store's workspace.
 3. Have the wording approved. The five suggested messages are neutral drafts, not the 3Dsellers texts.
 4. Run a store on **Test run** for a day and read "Sent and waiting".

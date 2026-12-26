@@ -1,11 +1,11 @@
 # Changelog
 
-## 2026-12-26: automatic messages to buyers of Fashion stores (not deployed)
+## 2026-12-26: automatic messages to buyers of Fashion stores (live 2026-12-26 17:09 UTC, every store off)
 
 - **New:** the Fashion store workspace has **Automatic messages**: messages after an order is placed, shipped or delivered, with a delay and placeholders, per store. Off by default; a test run writes down what would be sent without sending. `docs/product/auto-messages.md`.
 - **New:** the garment's measurements can go to the buyer by themselves. Orders whose measurements are incomplete wait in a list where they are filled in; they are saved on the catalogue item.
 - **New:** tracking number, carrier, shipped and delivered dates of Fashion orders are read from eBay. Omni's own order status and stock do not change.
-- New permission `store_workspace.messages.automate`; migration `1795900000000` (three tables, three columns). Not tried on real eBay (KNOWN_ISSUES R44).
+- New permission `store_workspace.messages.automate`; migration `1795900000000` (three tables, three columns). No message sent on real eBay yet (KNOWN_ISSUES R44); tracking, delivery dates and sale numbers do arrive from real orders.
 
 ## 2026-12-26: Salvage OS products carry their eBay policies (live 2026-12-26 11:16 UTC)
 
