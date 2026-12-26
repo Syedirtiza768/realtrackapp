@@ -1,6 +1,6 @@
 # Automatic messages to buyers (Fashion)
 
-**Status (2026-12-26):** live 2026-12-26 17:09 UTC, every store off (PR #199, images `automsg-95d33092-20261226`). No message has been sent on real eBay. · **Page:** `/fashion/store-workspace`, view "Automatic messages" · **API:** `/api/store-workspace/fashion/:storeId/auto-messages` · Part of [store-workspace.md](store-workspace.md).
+**Status (2026-12-26):** live 2026-12-26 17:09 UTC (PR #199, images `automsg-95d33092-20261226`). The Fashion Story is on **Test run** since 2026-12-26 17:23 UTC; every other store is off. No message has been sent on real eBay. · **Page:** `/fashion/store-workspace`, view "Automatic messages" · **API:** `/api/store-workspace/fashion/:storeId/auto-messages` · Part of [store-workspace.md](store-workspace.md).
 
 Release 1 of the Fashion requirements from the call of 2026-12-26. It replaces the timed order messages of 3Dsellers, and adds the garment's measurements. Fashion only: measurements and parcel dates exist only there.
 
@@ -51,10 +51,10 @@ A role customised in Permissions must be given the new key by hand.
 
 ## Before the first store is switched on
 
-1. Confirm on one real delivered order that `GetOrders` returns `ActualDeliveryTime` and the `TransactionID` the feedback page needs. Seen on 2026-12-26 after the release: among the first 30 orders read, 5 had a delivery date (each later than its shipped date) and all 30 a sale number. Still to do: open the feedback link of one of them.
-2. Check on production that the sold SKUs are found in the Fashion catalogue of the store's workspace.
+1. Confirm on one real delivered order that `GetOrders` returns `ActualDeliveryTime` and the `TransactionID` the feedback page needs. Done 2026-12-26: 148 delivery dates on the three stores, none before the shipped date, and three orders compared with eBay's own answer to the second. Still to do: open the feedback link of one of them, signed in as its buyer.
+2. Check on production that the sold SKUs are found in the Fashion catalogue of the store's workspace. Done for The Fashion Story: 52 of 52 lines sold in 45 days. Most have no usable measurements: of 41 lines, 31 have none, 6 have no sure unit, 4 are ready, so most Measurements messages wait for a person.
 3. Have the wording approved. The five suggested messages are neutral drafts, not the 3Dsellers texts.
-4. Run a store on **Test run** for a day and read "Sent and waiting".
+4. Run a store on **Test run** for a day and read "Sent and waiting". Running on The Fashion Story. It was started in the database, not on the page (`super_admin` and `admin` do not have the key on production yet), with the five suggested messages and orders from the three days before included.
 5. Switch the same messages off in 3Dsellers for that store, then switch it on.
 
 To stop everything at once: `STORE_AUTO_MESSAGES=0` (messages), `STORE_PARCELS=0` (parcel reads).
