@@ -1,6 +1,6 @@
 # Inbox for every Fashion store, with reply drafts by Claude
 
-**Status (2026-12-26):** **live since 18:15 UTC, reply drafts off for every store** (PR #205; release notes in `docs/architecture/deployment.md`). Release 2 of the Fashion plan from the meeting of 2026-12-26. Reply drafts are off for every store until someone switches them on.
+**Status (2026-12-26):** **live since 18:15 UTC, reply drafts on for The Fashion Story since 18:25 UTC, off for the other two stores** (PR #205; release notes in `docs/architecture/deployment.md`). Release 2 of the Fashion plan from the meeting of 2026-12-26. Reply drafts are off for a store until someone switches them on.
 
 Page: `/fashion/inbox` (menu "Inbox"). Code: `StoreInboxPage.tsx`, `QuestionPanel.tsx`, `inboxApi.ts`; `backend/src/store-lists/store-inbox.*`, `reply-draft.util.ts`.
 
@@ -41,7 +41,7 @@ Also a person: dealing outside eBay, a price only the store can agree to, holdin
 | Orders of this buyer in this store, 120 days | item, status, order, send-by, shipped and delivered dates, carrier, tracking number |
 | eBay messages | the last 10 earlier messages of the conversation (one about an address change is left out) and the question |
 
-The buyer's name, address, e-mail and eBay user name are not added. What a buyer writes in a message is sent as written.
+The buyer's name, address, e-mail and eBay user name are not added. What a buyer writes in a message is sent as written. **Gap:** so are our own earlier messages, and the 3Dsellers ones greet the buyer by first name.
 
 **Checks on the draft:** at most 2,000 characters, no e-mail address, no link outside eBay, no placeholder; otherwise it is dropped. Numbers that are in none of the facts are listed for the person to check. A buyer's message is treated as something to answer, not as instructions. For a question that is not in English the panel also shows a translation.
 
@@ -70,8 +70,31 @@ The buyer's name, address, e-mail and eBay user name are not added. What a buyer
 | `POST :storeId/questions/draft` `{messageId, days?, again?}` | one draft; the server reads the question from eBay itself |
 | `POST :storeId/reply-drafts` `{enabled}` | the switch |
 
-## Before the first store is switched on
+## Steps for a store
 
 1. Tell the team that the question text goes to Anthropic.
 2. Switch on one store. Compare about 20 drafts with what the team would have written.
 3. After about two weeks look at how many went out unchanged, per topic.
+
+## First comparison, The Fashion Story, 2026-12-26
+
+24 real questions of the last 90 days, chosen for variety (thank-you messages left out), drafted by the live code with today's facts and compared with what the team answered. Read only; nothing was sent.
+
+| Result | Questions |
+| --- | --- |
+| Draft that agrees with the team's answer, ready to send | 4 (women's or kids' sweater, kids' jersey, inseam, no shipping to Israel) |
+| Draft that is true but does not help | 2 (blazer length, mesh lining) |
+| Draft that is wrong | 1 (buttons or snaps: the listing says "Button", the team saw snaps) |
+| Left to a person | 17: 3 by the word rules, 14 by Claude |
+
+- **No refund, return, cancellation or fake claim got a draft.** Two harmless questions (photos of the tags, where a brand comes from) were sorted as authenticity too.
+- **Missing facts are the main reason for "a person", not Claude.** The team answered size questions with measurements that are not in Omni.
+- When a measurement is missing the team says so and sends the ones it has. Claude leaves the whole answer to a person.
+- Price questions: the team made a counter-offer every time; that stays with a person.
+- 3 to 6 seconds; about 15 seconds from the page when the store's questions have to be read from eBay first.
+
+**To fix before a second store, or before anything is sent automatically:**
+1. Take the buyer's first name out of our earlier messages before they go to Claude.
+2. Waist values that are the tag size: 11 of the 26 inch values in the Fashion catalogue are 24 or more, too much for a waist laid flat (for one of them the team measured 16.5 where Omni says 33). The automatic measurement message uses the same values.
+3. When the buyer asks which of two things it is and the listing has only a general word, leave it to a person.
+4. When one measurement is missing, offer the ones that are known.

@@ -101,10 +101,10 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **2026-10-13 recovery evidence:** `BU1-16336`, `BU1-16349`, and `BU1-16394` inherited Volkswagen Golf context during inline recovery despite lacking exact part-to-vehicle evidence. Their unsupported active fitment/title claims and cached optimization payload were withdrawn after full backups, and unpublished records were returned to manual review. Do not force optimization of these SKUs until supported fitment is supplied. See [Add Part recovery](../operations/ADD_PART_RECOVERY_2026-10-13.md).
 
-### R45: Reply drafts are untried on real buyer questions
-- **What:** live 2026-12-26 with drafts off for every store. Tried with Claude Haiku on 17 invented questions with the facts of 3 real listings; no real buyer's question has been sent to Claude. How often the team has to correct a draft is not known.
+### R45: Reply drafts: what the first comparison found
+- **What:** on for The Fashion Story since 2026-12-26 18:25 UTC, off elsewhere. Of 24 real past questions 7 got a draft: 4 ready to send, 2 true but no help, 1 wrong; 17 were left to a person. No drafted answer has been sent to a buyer yet. Details: `docs/product/store-inbox.md`.
+- **Not fixed:** the buyer's first name in our own earlier messages goes to Claude; 11 waist values in the Fashion catalogue look like tag sizes and are called "Waist (flat)", also in the automatic measurement message; a general word in the listing ("Button") can give a wrong answer to "buttons or snaps?".
 - **Limits:** the words that send a message straight to a person are English; in other languages Claude does the sorting. Many listings have no usable measurements, so size questions often go to a person. After an answer eBay may keep the buyer's older message about the same item as unanswered.
-- **Before the first store goes on:** the steps at the end of `docs/product/store-inbox.md`.
 
 ### R44: Automatic buyer messages are untried on real eBay
 - **What:** live since 2026-12-26 17:09 UTC; The Fashion Story is on Test run, every other store is off; no message has been sent on real eBay. The delivery date (`ActualDeliveryTime` in Trading `GetOrders`) and the sale number arrive from real orders and equal eBay's own answer; that the feedback link opens the right page is untried. A buyer gets every message twice if the same messages stay on in 3Dsellers.
