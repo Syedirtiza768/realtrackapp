@@ -30,7 +30,11 @@ Every auto part that goes through the pipeline (Studio) is sent to Salvage OS
   account, or copies it there.
 - Matching ignores case, extra spaces and the ` - (ID: 123)` Omni Core adds to
   some names. The name sent is the one from the list.
-- A name that is not in the list is left out and logged as a warning, because
+- "Salvage Auto Parts payment Policy" is not in the list, so
+  "BL Auto Payment Policy 1" is sent for it (owner, 2026-12-26; `SUBSTITUTES` in
+  `salvageos-payload.ts`). The catalogue keeps the original name, which Omni Core
+  publishes to eBay with.
+- Any other name that is not in the list is left out and logged as a warning, because
   Salvage OS rejects the whole product over an unknown name. A policy that is not
   sent keeps its earlier value there.
 - If the list cannot be read, nothing is sent and the next run tries again.
