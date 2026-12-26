@@ -2301,3 +2301,13 @@ applied. Re-applying the current override requires
 - Backend: 5 compiled files under `dist/src/listings`. Frontend: the live source (`F:\apps\.inbox-rel\fe1`) plus the PR's `src` diff (`F:\apps\.dp-rel\fe`).
 - Server folder `/home/ubuntu/realtrackapp-datepub-ac444432-20261226/`; `rollback.sh backend` and `rollback.sh frontend` return to `inbox`.
 - Checked after the switch: backend healthy, site 200, new strings served. The filter has not been clicked through in a signed-in browser.
+
+## 2026-12-26 19:05 UTC: item locations and the Fashion warehouse sheets (PR #211)
+
+- Images `whsheets-bd7b4697-20261227`, backend (healthy 19:05:41) and frontend (19:05:59), built FROM `datepub-ac444432-20261226`.
+- Migrations on boot: `1793900000000` (item locations, from 2026-12-19) and `1796100000000`. They ran after later ones without trouble: TypeORM picks pending migrations by name. Tested first on a database that already had all migrations of the old image.
+- Backend: 11 compiled files (`stock/item-locations.*`, `stock/warehouse-sheet.util`, 2 DTOs, 3 entity files, `stock.module`, 2 migrations). **Left out on purpose:** the PIM Stock Lookup part of `08fef6dc` (`pim.service.js`), `same-part.util` / `store-lists.service`, the Trading liveness pass (PR #58), which are on main and still not live.
+- Frontend: the live source (`F:\apps\.dp-rel\fe`) plus 9 files under `src/components/stock`, `src/components/store-lists` and `src/lib` (`F:\apps\.wh-rel\fe`).
+- Import at 19:06 UTC: 16,170 items in 5 Fashion warehouses, see [../operations/WAREHOUSE_SHEETS_IMPORT.md](../operations/WAREHOUSE_SHEETS_IMPORT.md#imported-on-production).
+- Checked live, signed in as a Fashion Admin, reading only: the Item locations tab, the box on a store's order, the inbox with drafts on for The Fashion Story only. No error in the backend log.
+- Server folder `/home/ubuntu/realtrackapp-whsheets-bd7b4697-20261227/`: `before.sql` (warehouse tables before the import), `import.cjs` + `rows.json` (SKU, box, quantity only), `rollback.sh backend|frontend` (returns to `datepub`; the new tables can stay). Next builds go FROM these images.
