@@ -2270,6 +2270,14 @@ Primemotive image while keeping the additive export permission migration
 applied. Re-applying the current override requires
 `PRIMEMOTIVE_SALES_WEBHOOK_SECRET` to remain in production `.env`.
 
+## 2026-12-26 18:00 UTC: publish to every ready auto parts store (PR #204)
+
+- Images `pubstores-8cfe5070-20261226`, backend and frontend. No migration.
+- Backend = `salvswap-e201370a` + 8 compiled files of the eBay multi-store controller, DTO and service (the three live `.js` files matched a build of main `99df37bf`).
+- Frontend = the live `automsg` source + the `src` diff of PR #204 (the unpatched source rebuilt all 216 live file names).
+- Server dir `/home/ubuntu/realtrackapp-pubstores-8cfe5070-20261226/`; `rollback.sh backend|frontend` returns to `salvswap` / `automsg`.
+- Checked after the switch: health 200, site 200, `publish-bulk` without a login 401, no backend errors. Not checked signed in; no real publish yet.
+
 ## 2026-12-22 17:28 UTC: AU/UK/DE versions and listing text on Claude Haiku 5.5 (PR #185)
 
 - Live backend and frontend: `haiku-69e2d118-20261222`, built as overlays on `listsite-6d6b83ca-20261222` (41 backend files; frontend = live source plus two files). No migration.

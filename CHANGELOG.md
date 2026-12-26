@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-26: publish to every ready auto parts store at once (not deployed)
+## 2026-12-26: publish to every ready auto parts store at once (live 2026-12-26 18:01 UTC)
 
 - "Select all" in the Publish dialog no longer fails past 10 stores: `publish-bulk` and `listings/check` accept up to 50 (`MAX_PUBLISH_STORES`).
 - The dialog lists auto parts stores only and shows each store's country and currency.
