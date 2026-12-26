@@ -1,6 +1,6 @@
 # New orders on the warehouse sheets, tracking back to eBay (Fashion)
 
-**Status (2026-12-27):** built and tested, **not live yet**. Release 4 of the Fashion plan from the meeting of 2026-12-26. Off for every warehouse until someone connects its sheet and switches it on.
+**Status (2026-12-26):** **live since 19:47 UTC, every warehouse off, no sheet connected** (PR #213; release notes in `docs/architecture/deployment.md`). Release 4 of the Fashion plan from the meeting of 2026-12-26. Off for every warehouse until someone connects its sheet and switches it on.
 
 Page: `/fashion/warehouse-orders` (menu "Warehouse orders"). Code: `StoreWarehouseOrdersPage.tsx`, `warehouseOrdersApi.ts`; `backend/src/store-lists/warehouse-orders.*`, `google-sheets.client.ts`; migration `1796200000000`.
 
@@ -81,4 +81,4 @@ Name, address and phone come from eBay at the moment of writing and go only to t
 
 ## Checked
 
-See `docs/operations/TESTING.md`. The tracking reader was tried on the real PrebBiz sheet, counting only: 248 of 248 numbers read without a doubt, 12 rows recognised as refused. **Not tested:** real Google, real eBay, production.
+See `docs/operations/TESTING.md`. The tracking reader was tried on the real PrebBiz sheet, counting only: 248 of 248 numbers read without a doubt, 12 rows recognised as refused. **Not tested:** real Google Sheets and real eBay. On production only the empty page was opened.
