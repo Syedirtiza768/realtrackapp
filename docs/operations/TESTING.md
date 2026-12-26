@@ -1,5 +1,13 @@
 # Testing
 
+## Orders on the warehouse sheets (2026-12-27)
+
+- `npx jest src/store-lists/warehouse-orders.util`: 19 pass, needs nothing. `PIM_IT_DATABASE_URL=… npx jest src/store-lists/warehouse-orders.int`: 13 pass on PostgreSQL 16 with every migration; Google and eBay are stand-ins. Covers: off by default, each order written once also with two runs at a time and after a lost answer, a test run that writes nothing, rows typed by hand, unclear warehouses, tracking only after a yes, a refusal by eBay not repeated, automatic mode, cancelled orders, a broken sheet not stopping the others, rights. Use a database of its own: sheets left switched on in it make "does nothing until a sheet is switched on" fail.
+- Migration `1796200000000` run, reverted and run again.
+- Browser, real backend cut off from the internet, invented orders, stand-ins for Google and eBay: an Excel file refused, a sheet connected and switched on, five orders written or left to a person, a warehouse chosen by hand, a parcel of two items confirmed, a shortened number, a refusal by the warehouse, phone width.
+- Real PrebBiz and KBS files, counts only: 248 of 248 tracking numbers read without a doubt; both order tabs have every needed heading.
+- **Not tested:** real Google Sheets, real eBay, production.
+
 ## Warehouse sheets (2026-12-26)
 
 - `node --test src/lib/warehouseSheet.test.mjs` (Node 22.18+): 5 pass; layouts, odd headings, and order/return tabs giving no rows.

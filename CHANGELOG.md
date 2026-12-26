@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27: new Fashion orders on the warehouse sheets, tracking back to eBay (not live yet)
+
+- **New:** `/fashion/warehouse-orders`. Each new order is added to the Google Sheet of the warehouse that has the item, with its box number. The tracking number typed there comes back to the page; a person confirms it and Omni marks the order as sent on eBay. `docs/product/warehouse-orders.md`.
+- Off for every warehouse until its sheet is connected and switched on; a test run only reads and compares. Sending tracking without asking is a separate switch, off by default.
+- Orders without a clear warehouse, refused by the warehouse, or cancelled after the hand-over wait for a person.
+- Omni sends no message to a warehouse; the page has a text to paste, without buyer details.
+- Migration `1796200000000`: tables `warehouse_order_sheets`, `warehouse_order_lines`. New setting `WAREHOUSE_ORDERS=0` (stops the job). No new permission.
+
 ## 2026-12-26: item locations from the warehouses' own sheets, Fashion (live 2026-12-26 19:05 UTC)
 
 - **New:** Fashion → Stock → Item locations imports a warehouse's Excel or CSV sheet: SKU, box and pieces, with a check before anything is saved. Tabs with orders or returns are never read. `docs/operations/WAREHOUSE_SHEETS_IMPORT.md`.

@@ -20,7 +20,7 @@ export interface DriveItem {
   createdTime?: string;
 }
 
-interface ServiceAccountKey {
+export interface ServiceAccountKey {
   client_email: string;
   private_key: string;
 }
@@ -62,6 +62,47 @@ export function parseServiceAccountKey(raw: string): ServiceAccountKey | null {
 
 const base64url = (value: object) =>
   Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** Signs in as the service account for one scope. Valid for about an hour. */
+export async function serviceAccountToken(
+  key: ServiceAccountKey,
+  scope: string,
+): Promise<{ value: string; expiresAt: number }> {
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${base64url({ alg: 'RS256', typ: 'JWT' })}.${base64url({
+    iss: key.client_email,
+    scope,
+    aud: TOKEN_URL,
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  const signature = createSign('RSA-SHA256')
+    .update(unsigned)
+    .sign(key.private_key, 'base64url');
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: `${unsigned}.${signature}`,
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new GoogleDriveError(
+      res.status,
+      `Google sign-in failed: ${googleErrorMessage(await res.text())}`,
+      res.status >= 500,
+    );
+  }
+  const data = (await res.json()) as {
+    access_token: string;
+    expires_in: number;
+  };
+  return {
+    value: data.access_token,
+    expiresAt: Date.now() + (data.expires_in - 120) * 1000,
+  };
+}
 
 /** Read-only Google Drive access as a service account. */
 @Injectable()
@@ -165,45 +206,12 @@ export class GoogleDriveClient {
     if (!key) {
       throw new GoogleDriveError(0, 'Google Drive is not set up', false);
     }
-    const now = Math.floor(Date.now() / 1000);
-    const unsigned = `${base64url({ alg: 'RS256', typ: 'JWT' })}.${base64url({
-      iss: key.client_email,
-      scope: SCOPE,
-      aud: TOKEN_URL,
-      iat: now,
-      exp: now + 3600,
-    })}`;
-    const signature = createSign('RSA-SHA256')
-      .update(unsigned)
-      .sign(key.private_key, 'base64url');
-    const res = await fetch(TOKEN_URL, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion: `${unsigned}.${signature}`,
-      }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new GoogleDriveError(
-        res.status,
-        `Google sign-in failed: ${googleErrorMessage(await res.text())}`,
-        res.status >= 500,
-      );
-    }
-    const data = (await res.json()) as {
-      access_token: string;
-      expires_in: number;
-    };
-    this.token = {
-      value: data.access_token,
-      expiresAt: Date.now() + (data.expires_in - 120) * 1000,
-    };
+    this.token = await serviceAccountToken(key, SCOPE);
     return this.token.value;
   }
 }
 
-function googleErrorMessage(body: string): string {
+export function googleErrorMessage(body: string): string {
   try {
     const parsed = JSON.parse(body) as {
       error?: { message?: string } | string;

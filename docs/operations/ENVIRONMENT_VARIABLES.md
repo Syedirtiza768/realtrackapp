@@ -60,6 +60,7 @@ authentication. This is not a secret or an environment override.
 | Variable | Default | Meaning |
 |---|---|---|
 | `STORE_AUTO_MESSAGES` | on | `0` stops all automatic messages to buyers; nothing is planned or sent |
+| `WAREHOUSE_ORDERS` | on | `0` stops the job that fills the warehouses' Google Sheets and reads tracking. Sheets are off until connected on the page |
 | `STORE_PARCELS` | on | `0` stops reading tracking and delivery dates of Fashion orders |
 
 ## PIM daily catalogue sync (2026-12-19)

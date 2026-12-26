@@ -244,6 +244,8 @@ The store page of each workspace opens with what waits in every store the user m
 
 Fashion also has one inbox for all its stores, with reply drafts by Claude: [store-inbox.md](store-inbox.md) (live 2026-12-26 18:15 UTC, drafts off).
 
+Fashion orders can also go to the warehouses' own Google Sheets, with tracking read back: [warehouse-orders.md](warehouse-orders.md) (not live yet).
+
 ## API for every vertical (`/api/store-workspace/:workspace/…`, with `organizationId`)
 
 `workspace` is `auto-parts`, `fashion` or `business-industrial`. The live-listing, order and return routes are the ones listed above, at this address.

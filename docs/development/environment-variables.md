@@ -318,5 +318,6 @@ RECON_VERIFY_EMAIL and RECON_VERIFY_PASSWORD are operational environment variabl
 | Var | Default | Purpose |
 |-----|---------|---------|
 | `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` | empty | Service account key: the JSON file, or that file in base64. Secret; server only. |
+| `WAREHOUSE_ORDERS` | on | `0` stops the order sheets job (`docs/product/warehouse-orders.md`). It uses the service account key above, with the Google Sheets API switched on in that project. |
 | `GOOGLE_DRIVE_SYNC_FOLDER_ID` | empty | The Drive folder to copy from, shared with the service account as Viewer. The sync is off unless both are set. |
 | `PHOTO_LISTINGS_WORKER_TOKEN` | empty | Key of the PC that enriches photo folders, 32 characters or more. Its routes are closed while empty. Secret. |

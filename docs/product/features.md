@@ -206,6 +206,10 @@ Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Part
 
 Buyer questions of all Fashion stores in one list, the longest waiting first. Claude drafts an answer from the listing, measurements, shipping terms and order; a person checks and sends it. Returns, refunds, cancellations, address changes, authenticity and complaints always go to a person. Off per store until switched on. Rules: [store-inbox.md](store-inbox.md).
 
+## Orders on the warehouse sheets (Fashion, not live yet)
+
+Each new order is added to the Google Sheet of the warehouse that has the item, with its box. The tracking number the warehouse types there is confirmed by a person and sent to eBay. Orders without a clear warehouse wait for a person. Off per warehouse until switched on. Rules: [warehouse-orders.md](warehouse-orders.md).
+
 ## Automatic messages to Fashion buyers (live 2026-12-26 17:09 UTC, every store off)
 
 Each Fashion store can send its buyers messages by itself after an order is placed, shipped or delivered, including the garment's measurements. Off by default, with a test run that sends nothing, a list of orders whose measurements are missing, and a history of what was sent. Rules: [auto-messages.md](auto-messages.md).
