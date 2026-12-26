@@ -201,7 +201,7 @@ Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM
 
 Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Parts Search (buyer prices, stock, fitment). It collects the vehicle and part, and hands buyers who are ready to order, want a price or delivery quote, need sourcing, or ask for a person to a WATI sales agent with a summary. If it cannot answer within 3 minutes, a person gets the chat. Any WATI account can be connected from `/whatsapp` (no deploy); each goes off → test numbers → everyone. See [WATI_ASSISTANT.md](../architecture/WATI_ASSISTANT.md).
 
-## Inbox for every Fashion store, with reply drafts (built 2026-12-26, not live)
+## Inbox for every Fashion store, with reply drafts (live 2026-12-26 18:15 UTC, drafts off)
 
 Buyer questions of all Fashion stores in one list, the longest waiting first. Claude drafts an answer from the listing, measurements, shipping terms and order; a person checks and sends it. Returns, refunds, cancellations, address changes, authenticity and complaints always go to a person. Off per store until switched on. Rules: [store-inbox.md](store-inbox.md).
 

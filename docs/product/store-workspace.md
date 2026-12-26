@@ -242,7 +242,7 @@ The store page of each workspace opens with what waits in every store the user m
 - "Check health" reads that store's health (which does ask eBay) and shows its score; nothing is read until it is asked for.
 - Fashion and B&I: this is the store list. Auto Parts: a strip above the store cards, shown only when something waits.
 
-Fashion also has one inbox for all its stores, with reply drafts by Claude: [store-inbox.md](store-inbox.md) (built 2026-12-26, not live).
+Fashion also has one inbox for all its stores, with reply drafts by Claude: [store-inbox.md](store-inbox.md) (live 2026-12-26 18:15 UTC, drafts off).
 
 ## API for every vertical (`/api/store-workspace/:workspace/…`, with `organizationId`)
 

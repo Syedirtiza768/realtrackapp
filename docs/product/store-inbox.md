@@ -1,6 +1,6 @@
 # Inbox for every Fashion store, with reply drafts by Claude
 
-**Status (2026-12-26):** built and tested, **not live**. Release 2 of the Fashion plan from the meeting of 2026-12-26. Reply drafts are off for every store until someone switches them on.
+**Status (2026-12-26):** **live since 18:15 UTC, reply drafts off for every store** (PR #205; release notes in `docs/architecture/deployment.md`). Release 2 of the Fashion plan from the meeting of 2026-12-26. Reply drafts are off for every store until someone switches them on.
 
 Page: `/fashion/inbox` (menu "Inbox"). Code: `StoreInboxPage.tsx`, `QuestionPanel.tsx`, `inboxApi.ts`; `backend/src/store-lists/store-inbox.*`, `reply-draft.util.ts`.
 

@@ -6,7 +6,7 @@
 - `GET /api/listings/search` and `/search/facets` accept `publishedFrom` (inclusive) and `publishedTo` (exclusive), ISO-8601, against `listing_records.publishedAt`. CSV export does not apply them.
 - The filter chips now read "Added: …" and "Published: …".
 
-## 2026-12-26: one inbox for every Fashion store, with reply drafts by Claude (not live yet)
+## 2026-12-26: one inbox for every Fashion store, with reply drafts by Claude (live 2026-12-26 18:15 UTC, drafts off for every store)
 
 - **New:** `/fashion/inbox` lists the buyer questions of every Fashion store, the longest waiting first, with a store dropdown, earlier messages, the buyer's order, and questions that were already answered in eBay's own messages marked as such. `docs/product/store-inbox.md`.
 - **New:** Claude drafts an answer from the listing, measurements, shipping terms and order status. A person checks and sends it. Off per store until switched on. Returns, refunds, cancellations, address changes, authenticity and complaints never get a draft.

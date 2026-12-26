@@ -2284,3 +2284,13 @@ applied. Re-applying the current override requires
 - `mcp/mcp-store-list-tools.js` on the server had a warning text that main does not; the change was merged into the live file, so that text is kept.
 - `ANTHROPIC_API_KEY` in the server `.env` was replaced. Previous file: `.env.bak-anthropic-20261222`.
 - Rollback: `/home/ubuntu/realtrackapp-haiku-69e2d118-20261222/rollback.sh backend|frontend`. To return to the old key, restore the `.env` backup line before the backend rollback.
+
+## 2026-12-26 18:15 UTC: one inbox for every Fashion store, reply drafts off (PR #205)
+
+- Images `inbox-cb2f84a8-20261226`, backend (healthy 18:15:08) and frontend (18:15:14). Migration `1796000000000` ran on boot.
+- Backend = `pubstores-8cfe5070` + 9 compiled files (the 4 changed ones matched a build of main `8cfe5070` in the live image). Frontend = the live `pubstores` source + the `src` diff of PR #205; the unpatched source rebuilt all 216 live files with the same content.
+- Test start first, on an empty database and a closed network: healthy, `reply_drafts` defaults to false, the 4 new routes answer 401 without a login.
+- Checked live, signed in as a Fashion Admin, reading only: the inbox read all 10 connected Fashion stores (10 questions waiting), a question opened, no draft button, "Reply drafts by Claude: off for every store". No drafts row, no store with drafts on, The Fashion Story still on Test run, order poll every minute, no error in the log.
+- **Not checked:** a draft for a real question and an answer sent from this page.
+- Permissions: `store_workspace.messages.automate` (needed to switch drafts) is still missing on the customised `super_admin` and `admin` roles.
+- Server dir `/home/ubuntu/realtrackapp-inbox-cb2f84a8-20261226/`; `rollback.sh backend|frontend` returns to `pubstores` (the new table and column can stay). Next builds go FROM these images. Local frontend source: `F:\apps\.inbox-rel\fe1`.
