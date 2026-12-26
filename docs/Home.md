@@ -99,6 +99,7 @@ treat the older one as a historical snapshot rather than current truth:
 - [[product/store-lists|Store lists]] (2026-12-21): the parts each eBay store's team picked from PIM; [[product/store-lists-design|design and remaining releases]]
 - [[product/store-workspace|Store workspace]] (live since 2026-12-21 11:39 UTC): manage a store's eBay listings and photo templates; what Seller Hub is still needed for
 - [[product/auto-messages|Automatic messages]] (live 2026-12-26 17:09 UTC, every store off): timed messages to buyers of Fashion stores, with measurements
+- [[product/store-inbox|Inbox for every Fashion store]] (built 2026-12-26, not live): buyer questions of all stores in one list, with reply drafts by Claude
 - [[product/published-listings-table|Published Listings: edit in the table]] (built 2026-12-25, not deployed)
 - [[audits/2026-12-25-vertical-parity-seller-hub-audit|Vertical parity and Seller Hub coverage audit]] (2026-12-25, built, not deployed): what each vertical could do, what the stores' eBay logins allow, what was built, what still needs eBay or the owner
 - [[product/store-designs|Listing design per store]] (live since 2026-12-21): the page buyers see under "Item description", and how older layouts are taken out

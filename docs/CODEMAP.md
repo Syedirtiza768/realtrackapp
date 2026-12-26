@@ -372,6 +372,7 @@ docker/
 - Product rules: `docs/product/store-lists.md`
 - Store workspace: `StoreFilters`, `LiveListings`, `LivePanels`, `PhotoTemplates` in the same folder; rules in `docs/product/store-workspace.md`
 - Automatic buyer messages: `StoreAutoMessages`, `autoMessagesApi`; backend `store-auto-messages.*`, `store-parcels.service.ts`, `auto-message.util.ts` in `backend/src/store-lists`
+- Inbox for every Fashion store and reply drafts: `StoreInboxPage`, `QuestionPanel`, `inboxApi`; backend `store-inbox.*`, `reply-draft.util.ts` in `backend/src/store-lists`
 - Every vertical (2026-12-25): `StoreWorkspacePage`, `StoreHealth`, `StoreMessages`, `StoreOffers`, `StoreFeedback`, `StorePromotions`, `StoreMoney`, `DeskUi`, `storeDeskApi`, `storeWorkspace` in the same folder; backend `store-workspace.controller.ts`, `store-vertical.scope.ts`, `store-buyers.service.ts`, `store-marketing.service.ts`, `store-health.service.ts` in `backend/src/store-lists/`
 
 ### Virtual stores (2026-12-15)

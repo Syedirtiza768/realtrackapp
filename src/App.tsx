@@ -52,6 +52,7 @@ const FitmentPage = lazy(() => import('./components/fitment/FitmentPage'));
 const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'));
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
 const StoreListsPage = lazy(() => import('./components/store-lists/StoreListsPage'));
+const StoreInboxPage = lazy(() => import('./components/store-lists/StoreInboxPage'));
 const StoreWorkspacePage = lazy(() => import('./components/store-lists/StoreWorkspacePage'));
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
@@ -314,6 +315,8 @@ function App() {
                     {/* Batch tracking: a Studio run followed to the end across every later run, plus publish to other stores. */}
                     <Route path="publish-studio/runs/:id/track" element={<ProtectedRoute permissions={['fashion.listings.view']} loginPath="/fashion/login"><FashionStudioTrackPage /></ProtectedRoute>} />
                     <Route path="stores" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><FashionStoresPage /></ProtectedRoute>} />
+                    {/* Buyer questions of every Fashion store in one list (docs/product/store-inbox.md). */}
+                    <Route path="inbox" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreInboxPage /></ProtectedRoute>} />
                     {/* Live listings, orders, returns, messages, offers, feedback, sales and payouts of each store (docs/product/store-workspace.md). */}
                     <Route path="store-workspace" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreWorkspacePage workspace="fashion" /></ProtectedRoute>} />
                     <Route path="users" element={<ProtectedRoute permissions={['fashion.users.manage']} loginPath="/fashion/login"><FashionUsersPage /></ProtectedRoute>} />
