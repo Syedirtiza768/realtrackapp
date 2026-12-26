@@ -2311,3 +2311,12 @@ applied. Re-applying the current override requires
 - Import at 19:06 UTC: 16,170 items in 5 Fashion warehouses, see [../operations/WAREHOUSE_SHEETS_IMPORT.md](../operations/WAREHOUSE_SHEETS_IMPORT.md#imported-on-production).
 - Checked live, signed in as a Fashion Admin, reading only: the Item locations tab, the box on a store's order, the inbox with drafts on for The Fashion Story only. No error in the backend log.
 - Server folder `/home/ubuntu/realtrackapp-whsheets-bd7b4697-20261227/`: `before.sql` (warehouse tables before the import), `import.cjs` + `rows.json` (SKU, box, quantity only), `rollback.sh backend|frontend` (returns to `datepub`; the new tables can stay). Next builds go FROM these images.
+
+## 2026-12-26 19:47 UTC: new Fashion orders on the warehouse sheets, every warehouse off (PR #213)
+
+- Images `whorders-27e27ee2-20261227`, backend (healthy 19:47:03) and frontend (19:47:19), built FROM `whsheets-bd7b4697-20261227`.
+- Migration on boot: `1796200000000` (two new tables; no existing table changed). Tested first on a database that already had all migrations of the old image.
+- Backend: 8 compiled files (`store-lists/warehouse-orders.*`, `google-sheets.client`, `store-lists.module`, `image-drive-sync/google-drive.client`, the migration). **Still left out on purpose:** the PIM Stock Lookup part (`pim.service.js`), `same-part.util` / `store-lists.service`, the Trading liveness pass (PR #58).
+- Frontend: the live source (`F:\apps\.wh-rel\fe`) plus 4 files (`F:\apps\.wo-rel\fe`).
+- Checked live, signed in as a Fashion Admin, reading only: the page opens, 0 sheets and 0 orders, 3 stores; the inbox opens. No error in the backend log. The photo sync (same Google sign-in code) ran at 19:50 UTC without an error.
+- Server folder `/home/ubuntu/realtrackapp-whorders-27e27ee2-20261227/`: `rollback.sh backend|frontend` returns to `whsheets`; the new tables can stay. Next builds go FROM these images.

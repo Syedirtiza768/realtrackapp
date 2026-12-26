@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-27: new Fashion orders on the warehouse sheets, tracking back to eBay (not live yet)
+## 2026-12-27: new Fashion orders on the warehouse sheets, tracking back to eBay (live 2026-12-26 19:47 UTC, every warehouse off)
 
 - **New:** `/fashion/warehouse-orders`. Each new order is added to the Google Sheet of the warehouse that has the item, with its box number. The tracking number typed there comes back to the page; a person confirms it and Omni marks the order as sent on eBay. `docs/product/warehouse-orders.md`.
 - Off for every warehouse until its sheet is connected and switched on; a test run only reads and compares. Sending tracking without asking is a separate switch, off by default.
