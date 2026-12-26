@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  IsBoolean,
   ArrayMinSize,
   IsArray,
   IsIn,
@@ -10,6 +11,10 @@ import {
   Matches,
   ValidateNested,
 } from 'class-validator';
+
+/** Stores one publish or pre-publish check may target. Was 10 until 2026-12-26,
+ *  which rejected "Select all" once a workspace had more stores than that. */
+export const MAX_PUBLISH_STORES = 50;
 
 export class EbayOAuthStartDto {
   /** Omni Core workspace (internal). Omit to use the user's default workspace. */
@@ -105,15 +110,21 @@ export class EbayBulkPublishJobDto {
 
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_PUBLISH_STORES)
   @IsUUID(undefined, { each: true })
   storeIds!: string[];
+
+  /** Leave out stores where the listing's part is already live, instead of
+   *  updating the live listing there. */
+  @IsOptional()
+  @IsBoolean()
+  skipLive?: boolean;
 
   /** Optional policy selection for each destination store. */
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_PUBLISH_STORES)
   @ValidateNested({ each: true })
   @Type(() => EbayBulkPublishStorePolicyDto)
   storePolicies?: EbayBulkPublishStorePolicyDto[];
@@ -147,7 +158,7 @@ export class EbayListingCheckDto {
 
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_PUBLISH_STORES)
   @IsUUID(undefined, { each: true })
   storeIds!: string[];
 

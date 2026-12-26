@@ -536,6 +536,7 @@ export default function CatalogManager() {
       listingIds: params.listingIds,
       listingNames,
       stores: params.stores,
+      skipLive: params.skipLive,
       profiles: params.profiles,
     });
   }, [displayItems]);

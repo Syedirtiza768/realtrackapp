@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: publish to every ready auto parts store at once (not deployed)
+
+- "Select all" in the Publish dialog no longer fails past 10 stores: `publish-bulk` and `listings/check` accept up to 50 (`MAX_PUBLISH_STORES`).
+- The dialog lists auto parts stores only and shows each store's country and currency.
+- With more than one store ticked, "Skip stores where the part is already live" (on by default, off when the dialog opens to push changes) sends `skipLive: true`. Those targets are saved as `skipped` with the existing eBay item id. It reads Omni's publish records and the listing mirror, so a listing made elsewhere since the last mirror sync is not seen.
+
 ## 2026-12-26: Salvage OS sync swaps one payment policy name (live 2026-12-26 17:48 UTC)
 
 - **Rule (owner):** a product with "Salvage Auto Parts payment Policy" goes to Salvage OS with "BL Auto Payment Policy 1", because Blackline has no policy of the first name. The catalogue is unchanged. See `docs/architecture/SALVAGEOS_PRODUCT_SYNC.md`.

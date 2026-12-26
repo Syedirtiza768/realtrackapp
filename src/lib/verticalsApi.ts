@@ -5,6 +5,8 @@ export type ProductVertical = 'automotive' | 'business_industrial' | 'fashion';
 export interface VerticalConfig {
   enabledVerticals: ProductVertical[];
   defaultVertical: ProductVertical;
+  /** Set on a store that belongs to one vertical. */
+  ownerVertical?: ProductVertical;
   workflows: Record<string, Record<string, unknown>>;
 }
 

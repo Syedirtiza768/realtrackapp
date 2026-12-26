@@ -191,6 +191,90 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     );
   });
 
+  function withLive(
+    setupResult: ReturnType<typeof setup>,
+    channels: Record<string, unknown>[],
+    mirrored: Record<string, unknown>[],
+  ) {
+    (setupResult.channelRepo as any).find = jest.fn().mockResolvedValue(channels);
+    (setupResult.targetRepo as any).manager = {
+      query: jest.fn().mockResolvedValue(mirrored),
+    };
+    setupResult.publishResolver.resolve = jest.fn(async (id: string) => ({
+      snapshot: { catalogProductId: `catalog-${id}`, sku: `sku-${id}` },
+    })) as any;
+  }
+
+  const bulk = (service: EbayMultiStoreListingService, skipLive?: boolean) =>
+    service.createBulkPublishJob({
+      organizationId: 'org-1',
+      requestedByUserId: 'user-1',
+      listingIds: ['listing-1'],
+      storeIds: ['store-1', 'store-2'],
+      skipLive,
+    });
+
+  it('leaves out a store where the part is already live when skipLive is set', async () => {
+    const ctx = setup();
+    withLive(
+      ctx,
+      [
+        {
+          ebayAccountId: 'account-1',
+          marketplaceId: 'EBAY_US',
+          catalogProductId: 'catalog-listing-1',
+          listingId: '111',
+        },
+      ],
+      [],
+    );
+
+    await bulk(ctx.service, true);
+
+    expect(ctx.targetRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ebayAccountId: 'account-1',
+        status: 'skipped',
+        resultPayload: expect.objectContaining({
+          duplicateExistingListingId: '111',
+        }),
+      }),
+    );
+    expect(ctx.publishQueue.addBulk.mock.calls[0][0]).toHaveLength(1);
+  });
+
+  it('does not treat a listing on another eBay site as already live', async () => {
+    const ctx = setup();
+    withLive(ctx, [], [
+      { ebayAccountId: 'account-1', sku: 'sku-listing-1', itemId: '222', site: 'AU', currency: 'AUD' },
+      { ebayAccountId: 'account-2', sku: 'sku-listing-1', itemId: '333', site: null, currency: 'USD' },
+    ]);
+
+    await bulk(ctx.service, true);
+
+    expect(ctx.publishQueue.addBulk.mock.calls[0][0]).toHaveLength(1);
+    expect(ctx.targetRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ebayAccountId: 'account-1', status: 'pending' }),
+    );
+    expect(ctx.targetRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ebayAccountId: 'account-2', status: 'skipped' }),
+    );
+  });
+
+  it('closes the job at once when every target is already live', async () => {
+    const ctx = setup();
+    withLive(ctx, [], [
+      { ebayAccountId: 'account-1', sku: 'sku-listing-1', itemId: '1', site: 'US', currency: 'USD' },
+      { ebayAccountId: 'account-2', sku: 'sku-listing-1', itemId: '2', site: 'US', currency: 'USD' },
+    ]);
+    (ctx.jobRepo as any).update = jest.fn().mockResolvedValue({});
+
+    const result = await bulk(ctx.service, true);
+
+    expect(result.job.status).toBe('completed');
+    expect(ctx.publishQueue.addBulk).toHaveBeenCalledWith([]);
+  });
+
   it('rejects a disabled marketplace before creating or queuing a target', async () => {
     const { service, targetRepo, publishQueue } = setup();
     await expect(

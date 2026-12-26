@@ -74,6 +74,7 @@ export function createDurableBulkPublishJob(
   idempotencyKey: string,
   organizationId: string,
   policies?: PublishPolicyNames,
+  skipLive?: boolean,
 ): Promise<DurableBulkPublishJob> {
   return authPost('/api/ebay/listings/publish-bulk', {
     listingIds,
@@ -81,6 +82,7 @@ export function createDurableBulkPublishJob(
     idempotencyKey,
     organizationId,
     ...policies,
+    ...(skipLive ? { skipLive } : {}),
   });
 }
 

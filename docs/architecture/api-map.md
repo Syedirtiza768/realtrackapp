@@ -230,3 +230,5 @@ Changed: `POST /api/ebay/listings/publish` and `publish-bulk`, `/api/channels/eb
 ## PIM Seller Hub export (2026-12-15)
 
 `GET /api/pim/products/export-ebay.zip` (`pim.view`): a zip of eBay Seller Hub upload CSVs plus a report and a README, for the PIM filters or `ids`. Options: `country`, `location`, `shippingProfile`, `returnProfile`, `paymentProfile`, `fitment`, `skipProblems`, `zeroQtyAsOne`. Throttle: 6 a minute. Details: [docs/product/pim.md](../product/pim.md#export-for-ebay-seller-hub-2026-12-15).
+
+Changed 2026-12-26: `POST /api/ebay/listings/publish-bulk` and `/check` take up to 50 `storeIds` (was 10). `publish-bulk` accepts `skipLive`: stores where the part is already live get a `skipped` target and nothing is sent to them.
