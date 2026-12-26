@@ -299,6 +299,8 @@ export interface EbayOrder {
   fulfillmentStartInstructions?: Array<{
     shippingStep?: {
       shipTo?: Record<string, unknown>;
+      /** Orders through eBay's shipping centre: has to be on the label. */
+      shipToReferenceId?: string;
       shippingCarrierCode?: string;
       shippingServiceCode?: string;
     };

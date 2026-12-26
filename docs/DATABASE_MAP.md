@@ -612,6 +612,8 @@ Automatic messages (migration `1795900000000`, live 2026-12-26): `store_message_
 
 Reply drafts (migration `1796000000000`, live 2026-12-26): `store_reply_drafts` (per question: topic, whether a person is needed and why, the draft, numbers to check, what was sent, when and by whom; never the buyer's own text) and `store_message_settings.reply_drafts` (per store, default false).
 
+Orders on the warehouse sheets (migration `1796200000000`, not live yet): `warehouse_order_sheets` (one per warehouse: Google Sheet, tab, mode off/test/on, automatic tracking, since when, last error) and `warehouse_order_lines` (one per order line: warehouse, status, box, sheet row, tracking, carrier, reason, who sent it; no buyer data).
+
 ## Virtual store tables (2026-12-15)
 
 > **Unused since 2026-12-21** (store lists release 6). No code reads or writes them, and all four are empty on production. They are dropped in a later migration, so that rolling back the release stays possible.

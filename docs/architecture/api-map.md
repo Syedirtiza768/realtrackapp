@@ -222,6 +222,8 @@ Automatic messages, Fashion only (live 2026-12-26 17:09 UTC, every store off), u
 
 Inbox for every Fashion store (live 2026-12-26 18:15 UTC, drafts off), under `/api/store-workspace/fashion`: `GET inbox` (questions of every store, draft switches), `GET :storeId/conversation` (what was written before), `POST :storeId/questions/draft` (one draft by Claude; sends nothing), `POST :storeId/reply-drafts` (switch per store). Answers are still sent with `POST :storeId/questions/answer`. Rules: `docs/product/store-inbox.md`.
 
+Orders on the warehouse sheets, Fashion only (built 2026-12-27, not live yet), under `/api/store-workspace/fashion/warehouse-orders`: `GET` (order lines, sheets, warehouses, rights), `POST sheets/check` (reads a sheet's tabs and headings), `POST sheets` (connect, mode off/test/on, automatic tracking), `POST lines/:id/warehouse` (choose, or without `warehouseId` "a person takes care of it"), `POST told`, `POST tracking` (confirms a parcel and sends it to eBay). Other workspaces get 404. Rules: `docs/product/warehouse-orders.md`.
+
 ## Virtual stores (2026-12-15; superseded by store lists)
 
 > **Removed 2026-12-21** with store lists release 6. `/api/virtual-stores` answers 404. The store access checks named below stay, in `StoreAccessService`.

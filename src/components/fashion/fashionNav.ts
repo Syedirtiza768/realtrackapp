@@ -18,6 +18,7 @@ import {
   TrendingUp,
   Bot,
   Briefcase,
+  Truck,
 } from 'lucide-react';
 import type { VerticalNavItem } from '../layout/VerticalWorkspaceShell';
 
@@ -49,6 +50,8 @@ export const FASHION_NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: ShieldCheck, label: 'Compliance review', path: '/fashion/compliance-review', permission: 'fashion.authenticity.review' },
   // Buyer questions of every store in one list, with reply drafts by Claude.
   { icon: MessageCircle, label: 'Inbox', path: '/fashion/inbox', permission: 'fashion.stores.view' },
+  // New orders on the warehouses' Google Sheets, tracking back to eBay.
+  { icon: Truck, label: 'Warehouse orders', path: '/fashion/warehouse-orders', permission: 'fashion.stores.view' },
   // Everything after a listing is live: orders, returns, buyers, sales, payouts.
   { icon: Briefcase, label: 'Store workspace', path: '/fashion/store-workspace', permission: 'fashion.stores.view' },
   { icon: Store, label: 'Stores', path: '/fashion/stores', permission: 'fashion.stores.view' },

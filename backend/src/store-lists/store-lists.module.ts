@@ -8,7 +8,9 @@ import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
+import { StockModule } from '../stock/stock.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { GoogleSheetsClient } from './google-sheets.client.js';
 import { StoreAutoMessagesController } from './store-auto-messages.controller.js';
 import { StoreAutoMessagesService } from './store-auto-messages.service.js';
 import { StoreBuyersService } from './store-buyers.service.js';
@@ -41,6 +43,8 @@ import { StoreTableEditsController } from './store-table-edits.controller.js';
 import { StoreTableEditsService } from './store-table-edits.service.js';
 import { StoreWorkspaceAccess } from './store-vertical.scope.js';
 import { StoreWorkspaceController } from './store-workspace.controller.js';
+import { WarehouseOrdersController } from './warehouse-orders.controller.js';
+import { WarehouseOrdersService } from './warehouse-orders.service.js';
 
 @Module({
   imports: [
@@ -56,6 +60,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     PimOperationsModule,
     PublishedListingsModule,
     SchedulerModule,
+    StockModule,
     StorageModule,
   ],
   controllers: [
@@ -64,6 +69,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     StoreListsController,
     StoreOrdersController,
     StoreTableEditsController,
+    WarehouseOrdersController,
     StoreWorkspaceController,
   ],
   providers: [
@@ -90,6 +96,8 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     StoreAutoMessagesService,
     StoreParcelsService,
     StoreInboxService,
+    GoogleSheetsClient,
+    WarehouseOrdersService,
   ],
   exports: [
     StoreListsService,

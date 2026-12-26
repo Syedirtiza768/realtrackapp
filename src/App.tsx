@@ -53,6 +53,7 @@ const CatalogManager = lazy(() => import('./components/catalog/CatalogManager'))
 const PimCatalogPage = lazy(() => import('./components/catalog/pim/PimCatalogPage'));
 const StoreListsPage = lazy(() => import('./components/store-lists/StoreListsPage'));
 const StoreInboxPage = lazy(() => import('./components/store-lists/StoreInboxPage'));
+const StoreWarehouseOrdersPage = lazy(() => import('./components/store-lists/StoreWarehouseOrdersPage'));
 const StoreWorkspacePage = lazy(() => import('./components/store-lists/StoreWorkspacePage'));
 const PimStockPage = lazy(() => import('./components/catalog/pim/PimStockPage'));
 const CatalogImportDashboard = lazy(() => import('./components/catalog-import/CatalogImportDashboard'));
@@ -317,6 +318,8 @@ function App() {
                     <Route path="stores" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><FashionStoresPage /></ProtectedRoute>} />
                     {/* Buyer questions of every Fashion store in one list (docs/product/store-inbox.md). */}
                     <Route path="inbox" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreInboxPage /></ProtectedRoute>} />
+                    {/* New orders on the warehouses' Google Sheets, tracking back to eBay (docs/product/warehouse-orders.md). */}
+                    <Route path="warehouse-orders" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreWarehouseOrdersPage /></ProtectedRoute>} />
                     {/* Live listings, orders, returns, messages, offers, feedback, sales and payouts of each store (docs/product/store-workspace.md). */}
                     <Route path="store-workspace" element={<ProtectedRoute permissions={['fashion.stores.view']} loginPath="/fashion/login"><StoreWorkspacePage workspace="fashion" /></ProtectedRoute>} />
                     <Route path="users" element={<ProtectedRoute permissions={['fashion.users.manage']} loginPath="/fashion/login"><FashionUsersPage /></ProtectedRoute>} />
