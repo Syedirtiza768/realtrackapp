@@ -601,7 +601,7 @@ Every vertical, and the buyer, sales and money views (built 2026-12-25, not depl
 
 Automatic messages (live 2026-12-26 17:09 UTC, every store off), in `backend/src/store-lists/`: `StoreAutoMessagesService` (every minute under the scheduler lock: plans what is due, claims each row, sends with `AddMemberMessageAAQToPartner`), `StoreParcelsService` (every 2 minutes: tracking and delivery of Fashion orders), `auto-message.util.ts` (placeholders, forbidden text, measurements), `StoreAutoMessagesController`. Rules: `docs/product/auto-messages.md`.
 
-Inbox for every Fashion store (built 2026-12-26, not live), in `backend/src/store-lists/`: `StoreInboxService` (merges `StoreBuyersService.allQuestions` of every store, marks questions already replied to in the eBay inbox, writes drafts with `AnthropicService`), `reply-draft.util.ts` (topics that need a person, what Claude is told, checks on the draft), `StoreInboxController`. `ebay-trading-desk.util.ts` gained `parseInboxQuestions`, `parseConversation` and `parseListingFacts`.
+Inbox for every Fashion store (live 2026-12-26 18:15 UTC, drafts off), in `backend/src/store-lists/`: `StoreInboxService` (merges `StoreBuyersService.allQuestions` of every store, marks questions already replied to in the eBay inbox, writes drafts with `AnthropicService`), `reply-draft.util.ts` (topics that need a person, what Claude is told, checks on the draft), `StoreInboxController`. `ebay-trading-desk.util.ts` gained `parseInboxQuestions`, `parseConversation` and `parseListingFacts`.
 
 `StoreListOverviewService` (`GET /api/store-lists/overview`) counts activity from `store_list_events`, publish jobs, `store_live_changes`, `store_order_actions` and orders in one query.
 

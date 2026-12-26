@@ -8,7 +8,7 @@ Running log of non-obvious decisions, workarounds, and their reasons. Newest fir
 
 Date Added stays on `listing_records.importedAt`. Date Published filters `publishedAt` (`publishedFrom`/`publishedTo` on `/api/listings/search` and `/facets`); it was added rather than changing what Date Added means. CSV export applies neither.
 
-## 2026-12-26 — Reply drafts: the server decides who answers, not the model (not live yet)
+## 2026-12-26 — Reply drafts: the server decides who answers, not the model (live 2026-12-26 18:15 UTC, drafts off)
 
 **Decision:** returns, refunds, cancellations, address changes, authenticity and complaints go to a person by rule. Clear words decide before Claude is asked; if Claude names such a topic later, the server drops its text. A draft only fills the answer box.
 **Why:** a wrong promise about money or authenticity costs more than a slow answer, and a prompt alone is no guarantee.
