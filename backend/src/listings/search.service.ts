@@ -1293,6 +1293,16 @@ export class SearchService {
           });
         }
       }
+      if (dto.publishedFrom) {
+        fb.andWhere(`r."publishedAt" >= :facetPublishedFrom::timestamptz`, {
+          facetPublishedFrom: dto.publishedFrom,
+        });
+      }
+      if (dto.publishedTo) {
+        fb.andWhere(`r."publishedAt" < :facetPublishedTo::timestamptz`, {
+          facetPublishedTo: dto.publishedTo,
+        });
+      }
       const stockArr = splitFilter(dto.stockLevel);
       if (excludeDimension !== 'stockLevel' && stockArr.length) {
         const clauses: string[] = [];
@@ -1696,6 +1706,17 @@ export class SearchService {
     if (dto.importedTo?.trim()) {
       qb.andWhere(`r."importedAt" < :importedTo::timestamptz`, {
         importedTo: dto.importedTo.trim(),
+      });
+    }
+
+    if (dto.publishedFrom) {
+      qb.andWhere(`r."publishedAt" >= :publishedFrom::timestamptz`, {
+        publishedFrom: dto.publishedFrom,
+      });
+    }
+    if (dto.publishedTo) {
+      qb.andWhere(`r."publishedAt" < :publishedTo::timestamptz`, {
+        publishedTo: dto.publishedTo,
       });
     }
 

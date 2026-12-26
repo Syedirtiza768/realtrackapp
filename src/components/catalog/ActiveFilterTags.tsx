@@ -198,27 +198,27 @@ export default function ActiveFilterTags({ filters, searchQuery, onChange, onCle
     });
   }
 
-  if (filters.dateAddedPreset === 'custom' && (filters.dateAddedFrom || filters.dateAddedTo)) {
+  const dateTags = [
+    { key: 'dateAdded', name: 'Added', preset: 'dateAddedPreset', from: 'dateAddedFrom', to: 'dateAddedTo' },
+    { key: 'datePublished', name: 'Published', preset: 'datePublishedPreset', from: 'datePublishedFrom', to: 'datePublishedTo' },
+  ] as const;
+  const presetLabels = {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    last_7: 'Last 7 days',
+    last_30: 'Last 30 days',
+    last_90: 'Last 90 days',
+  } as const;
+  for (const d of dateTags) {
+    const preset = filters[d.preset];
+    const from = filters[d.from];
+    const to = filters[d.to];
+    if (preset === 'all' || (preset === 'custom' && !from && !to)) continue;
+    const value = preset === 'custom' ? `${from || '…'} – ${to || '…'}` : presetLabels[preset];
     tags.push({
-      key: 'dateAdded',
-      label: `Date: ${filters.dateAddedFrom || '…'} – ${filters.dateAddedTo || '…'}`,
-      onRemove: () => onChange((prev) => ({ ...prev, dateAddedPreset: 'all', dateAddedFrom: '', dateAddedTo: '' })),
-    });
-  } else if (filters.dateAddedPreset !== 'all' && filters.dateAddedPreset !== 'custom') {
-    const presetLabel =
-      filters.dateAddedPreset === 'today'
-        ? 'Today'
-        : filters.dateAddedPreset === 'yesterday'
-          ? 'Yesterday'
-          : filters.dateAddedPreset === 'last_7'
-            ? 'Last 7 days'
-            : filters.dateAddedPreset === 'last_30'
-              ? 'Last 30 days'
-              : 'Last 90 days';
-    tags.push({
-      key: 'dateAdded',
-      label: 'Date: ' + presetLabel,
-      onRemove: () => onChange((prev) => ({ ...prev, dateAddedPreset: 'all' })),
+      key: d.key,
+      label: `${d.name}: ${value}`,
+      onRemove: () => onChange((prev) => ({ ...prev, [d.preset]: 'all', [d.from]: '', [d.to]: '' })),
     });
   }
 

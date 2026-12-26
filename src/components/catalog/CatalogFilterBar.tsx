@@ -131,6 +131,59 @@ const DATE_OPTIONS: { value: DateAddedPreset; label: string }[] = [
   { value: 'custom', label: 'Custom Range' },
 ];
 
+function DateFilterDropdown({
+  label,
+  preset,
+  from,
+  to,
+  onPreset,
+  onFrom,
+  onTo,
+}: {
+  label: string;
+  preset: DateAddedPreset;
+  from: string;
+  to: string;
+  onPreset: (value: DateAddedPreset) => void;
+  onFrom: (value: string) => void;
+  onTo: (value: string) => void;
+}) {
+  const summary =
+    preset === 'custom'
+      ? from || to
+        ? `${from || '…'} – ${to || '…'}`
+        : 'Custom Range'
+      : DATE_OPTIONS.find((o) => o.value === preset)?.label ?? 'All time';
+
+  return (
+    <FilterDropdown label={label} summary={summary}>
+      {DATE_OPTIONS.map((opt) => (
+        <CheckboxOption
+          key={opt.value}
+          checked={preset === opt.value}
+          label={opt.label}
+          onToggle={() => onPreset(opt.value)}
+        />
+      ))}
+      {preset === 'custom' && (
+        <div className="border-t border-slate-200 dark:border-slate-700 px-3 py-2 space-y-2">
+          {([['From', from, onFrom], ['To', to, onTo]] as const).map(([side, value, set]) => (
+            <label key={side} className="block text-[10px] text-slate-500 dark:text-slate-400">
+              <span className="block mb-0.5">{side}</span>
+              <input
+                type="date"
+                value={value}
+                onChange={(e) => set(e.target.value)}
+                className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-700 dark:text-slate-200"
+              />
+            </label>
+          ))}
+        </div>
+      )}
+    </FilterDropdown>
+  );
+}
+
 export default function CatalogFilterBar({
   facets,
   filters,
@@ -180,13 +233,6 @@ export default function CatalogFilterBar({
       : filters.catalogStatuses.length === 1
         ? STATUS_OPTIONS.find((o) => o.value === filters.catalogStatuses[0])?.label ?? 'Selected'
         : `${filters.catalogStatuses.length} selected`;
-
-  const dateSummary =
-    filters.dateAddedPreset === 'custom'
-      ? (filters.dateAddedFrom || filters.dateAddedTo)
-        ? `${filters.dateAddedFrom || '…'} – ${filters.dateAddedTo || '…'}`
-        : 'Custom Range'
-      : DATE_OPTIONS.find((o) => o.value === filters.dateAddedPreset)?.label ?? 'All time';
 
   const toggleInList = <T extends string>(list: T[], value: T): T[] =>
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -300,38 +346,25 @@ export default function CatalogFilterBar({
         ))}
       </FilterDropdown>
 
-      <FilterDropdown label="Date Added" summary={dateSummary}>
-        {DATE_OPTIONS.map((opt) => (
-          <CheckboxOption
-            key={opt.value}
-            checked={filters.dateAddedPreset === opt.value}
-            label={opt.label}
-            onToggle={() => onChange((prev) => ({ ...prev, dateAddedPreset: opt.value }))}
-          />
-        ))}
-        {filters.dateAddedPreset === 'custom' && (
-          <div className="border-t border-slate-200 dark:border-slate-700 px-3 py-2 space-y-2">
-            <div>
-              <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">From</label>
-              <input
-                type="date"
-                value={filters.dateAddedFrom}
-                onChange={(e) => onChange((prev) => ({ ...prev, dateAddedFrom: e.target.value }))}
-                className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-700 dark:text-slate-200"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">To</label>
-              <input
-                type="date"
-                value={filters.dateAddedTo}
-                onChange={(e) => onChange((prev) => ({ ...prev, dateAddedTo: e.target.value }))}
-                className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-700 dark:text-slate-200"
-              />
-            </div>
-          </div>
-        )}
-      </FilterDropdown>
+      <DateFilterDropdown
+        label="Date Added"
+        preset={filters.dateAddedPreset}
+        from={filters.dateAddedFrom}
+        to={filters.dateAddedTo}
+        onPreset={(v) => onChange((prev) => ({ ...prev, dateAddedPreset: v }))}
+        onFrom={(v) => onChange((prev) => ({ ...prev, dateAddedFrom: v }))}
+        onTo={(v) => onChange((prev) => ({ ...prev, dateAddedTo: v }))}
+      />
+
+      <DateFilterDropdown
+        label="Date Published"
+        preset={filters.datePublishedPreset}
+        from={filters.datePublishedFrom}
+        to={filters.datePublishedTo}
+        onPreset={(v) => onChange((prev) => ({ ...prev, datePublishedPreset: v }))}
+        onFrom={(v) => onChange((prev) => ({ ...prev, datePublishedFrom: v }))}
+        onTo={(v) => onChange((prev) => ({ ...prev, datePublishedTo: v }))}
+      />
 
       <button
         type="button"
