@@ -67,6 +67,22 @@ function targetPolicyOverrides(target: Partial<PublishTargetInput>): Record<stri
   ) as Record<string, string>;
 }
 
+const liveKey = (accountId: string, marketplaceId: string, productId: string) =>
+  `${accountId}|${marketplaceId}|${productId}`;
+
+/** Currency of an eBay site, for mirror rows that do not record their site. */
+function siteCurrency(site: string): string {
+  return site === 'GB'
+    ? 'GBP'
+    : site === 'AU'
+      ? 'AUD'
+      : site === 'CA'
+        ? 'CAD'
+        : site === 'US'
+          ? 'USD'
+          : 'EUR';
+}
+
 /** One store's result from `checkListingForStores`. */
 export type ListingStoreCheck = {
   storeId: string;
@@ -355,6 +371,7 @@ export class EbayMultiStoreListingService {
     policyOverridesByStore?: Record<string, Pick<PublishTargetInput, 'requestedFulfillmentPolicyName' | 'requestedPaymentPolicyName' | 'requestedReturnPolicyName'>>;
     marketplaceByStore?: Record<string, string>;
     idempotencyKey?: string;
+    skipLive?: boolean;
   }): Promise<{
     job: EbayListingJob;
     targetCount: number;
@@ -460,7 +477,30 @@ export class EbayMultiStoreListingService {
       );
     }
 
-    const requestedTargets = resolvedProducts.length * accounts.length;
+    const planned = resolvedProducts.flatMap((product) =>
+      accounts.map((account) => ({
+        product,
+        account,
+        marketplaceId: this.accountMarketplace(
+          account,
+          input.marketplaceByStore,
+        ),
+      })),
+    );
+    const live = input.skipLive
+      ? await this.findLiveListings(planned)
+      : new Map<string, string>();
+    const liveItemId = (row: (typeof planned)[number]) =>
+      live.get(
+        liveKey(
+          row.account.id,
+          row.marketplaceId,
+          row.product.catalogProductId,
+        ),
+      );
+    const toSend = planned.filter((row) => !liveItemId(row));
+
+    const requestedTargets = toSend.length;
     const dailyLimit = this.dailyTargetLimit();
     const dailyUsed = await this.countTodayTargets(input.organizationId);
     if (dailyUsed + requestedTargets > dailyLimit) {
@@ -469,20 +509,17 @@ export class EbayMultiStoreListingService {
       );
     }
 
-    const nativeAccounts = accounts.filter(
-      (account) => account.connectionSource === 'native_oauth',
-    );
     await this.assertTradingCapacity(
       await this.countTradingTargets(
-        resolvedProducts.flatMap((product) =>
-          nativeAccounts.map((account) => ({
+        toSend
+          .filter((row) => row.account.connectionSource === 'native_oauth')
+          .map(({ product, account, marketplaceId }) => ({
             ebayAccountId: account.id,
-            marketplaceId: this.accountMarketplace(account, input.marketplaceByStore),
+            marketplaceId,
             catalogProductId: product.catalogProductId,
             sku: product.sku,
             vertical: product.vertical,
           })),
-        ),
       ),
     );
 
@@ -495,30 +532,47 @@ export class EbayMultiStoreListingService {
         idempotencyKey: input.idempotencyKey ?? null,
       }),
     );
-    const targets = resolvedProducts.flatMap((product) =>
-      accounts.map((account) => {
-        const storePolicyOverrides = targetPolicyOverrides(
-          input.policyOverridesByStore?.[account.primaryStoreId] ?? input.policyOverrides ?? {},
-        );
-        return this.targetRepo.create({
-          listingJobId: savedJob.id,
-          catalogProductId: product.catalogProductId,
-          ebayAccountId: account.id,
-          vertical: product.vertical,
-          marketplaceId: this.accountMarketplace(account, input.marketplaceByStore),
-          status: 'pending',
-          resultPayload: {
-            sourceListingId: product.sourceListingId,
-            ...(Object.keys(storePolicyOverrides).length
-              ? { policyOverrides: storePolicyOverrides }
-              : {}),
-          },
-        });
-      }),
-    );
+    const targets = planned.map((row) => {
+      const { product, account, marketplaceId } = row;
+      const storePolicyOverrides = targetPolicyOverrides(
+        input.policyOverridesByStore?.[account.primaryStoreId] ??
+          input.policyOverrides ??
+          {},
+      );
+      const existingListingId = liveItemId(row);
+      return this.targetRepo.create({
+        listingJobId: savedJob.id,
+        catalogProductId: product.catalogProductId,
+        ebayAccountId: account.id,
+        vertical: product.vertical,
+        marketplaceId,
+        status: existingListingId ? 'skipped' : 'pending',
+        resultPayload: {
+          sourceListingId: product.sourceListingId,
+          ...(Object.keys(storePolicyOverrides).length
+            ? { policyOverrides: storePolicyOverrides }
+            : {}),
+          // The same fields the worker writes for a listing eBay reports as
+          // already published, so progress counts the store as live.
+          ...(existingListingId
+            ? {
+                listingId: existingListingId,
+                duplicateExistingListingId: existingListingId,
+                warnings: ['Skipped: this part is already live on this store.'],
+              }
+            : {}),
+        },
+      });
+    });
     const savedTargets = await this.targetRepo.save(targets, { chunk: 500 });
+    const queued = savedTargets.filter((target) => target.status !== 'skipped');
+    // No worker will run for an all-skipped job, so close it here.
+    if (!queued.length) {
+      savedJob.status = 'completed';
+      await this.jobRepo.update(savedJob.id, { status: 'completed' });
+    }
     await this.publishQueue.addBulk(
-      savedTargets.map((target) => ({
+      queued.map((target) => ({
         name: 'publish-target',
         data: { targetId: target.id },
         opts: {
@@ -534,9 +588,85 @@ export class EbayMultiStoreListingService {
       job: savedJob,
       targetCount: savedTargets.length,
       dailyLimit,
-      dailyUsed: dailyUsed + savedTargets.length,
+      dailyUsed: dailyUsed + queued.length,
       skipped,
     };
+  }
+
+  /**
+   * Which planned targets already have a live listing, keyed by `liveKey`,
+   * with its eBay item id. Reads Omni's own publish records and the listing
+   * mirror, so a listing made elsewhere since the last mirror sync is missed.
+   * A listing on another eBay site does not count.
+   */
+  private async findLiveListings(
+    planned: Array<{
+      account: ConnectedEbayAccount;
+      marketplaceId: string;
+      product: { catalogProductId: string; sku: string | null };
+    }>,
+  ): Promise<Map<string, string>> {
+    const accountIds = [...new Set(planned.map((row) => row.account.id))];
+    const productIds = [
+      ...new Set(planned.map((row) => row.product.catalogProductId)),
+    ];
+    const skus = [
+      ...new Set(
+        planned.flatMap((row) => (row.product.sku ? [row.product.sku] : [])),
+      ),
+    ];
+
+    const channels = await this.channelRepo.find({
+      where: {
+        ebayAccountId: In(accountIds),
+        catalogProductId: In(productIds),
+        listingStatus: 'published',
+      },
+    });
+    const mirrored: Array<{
+      ebayAccountId: string;
+      sku: string;
+      itemId: string;
+      site: string | null;
+      currency: string | null;
+    }> = skus.length
+      ? await this.targetRepo.manager.query(
+          `SELECT ebay_account_id AS "ebayAccountId", sku, ebay_item_id AS "itemId",
+                  listing_site AS site, currency
+             FROM ebay_published_listings
+            WHERE ebay_account_id = ANY($1::uuid[])
+              AND sku = ANY($2::text[])
+              AND listing_status = 'active'`,
+          [accountIds, skus],
+        )
+      : [];
+
+    const live = new Map<string, string>();
+    for (const { account, marketplaceId, product } of planned) {
+      const key = liveKey(account.id, marketplaceId, product.catalogProductId);
+      const channel = channels.find(
+        (row) =>
+          row.ebayAccountId === account.id &&
+          row.marketplaceId === marketplaceId &&
+          row.catalogProductId === product.catalogProductId &&
+          row.listingId,
+      );
+      const site = marketplaceId.replace(/^EBAY_(MOTORS_)?/, '');
+      const listing = channel
+        ? null
+        : mirrored.find(
+            (row) =>
+              row.ebayAccountId === account.id &&
+              row.sku === product.sku &&
+              (row.site
+                ? row.site === site ||
+                  (site === 'US' && row.site === 'eBayMotors')
+                : row.currency === siteCurrency(site)),
+          );
+      const itemId = channel?.listingId ?? listing?.itemId;
+      if (itemId) live.set(key, itemId);
+    }
+    return live;
   }
 
   /** Resolve catalog browse id (listing or catalog) to a catalog_products FK id. */

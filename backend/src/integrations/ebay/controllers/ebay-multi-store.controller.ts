@@ -125,6 +125,7 @@ export class EbayMultiStoreController {
         ),
       ),
       idempotencyKey: dto.idempotencyKey,
+      skipLive: dto.skipLive,
     });
     return {
       jobId: result.job.id,

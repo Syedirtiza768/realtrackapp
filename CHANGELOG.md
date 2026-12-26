@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: publish to every ready auto parts store at once (not deployed)
+
+- "Select all" in the Publish dialog no longer fails past 10 stores: `publish-bulk` and `listings/check` accept up to 50 (`MAX_PUBLISH_STORES`).
+- The dialog lists auto parts stores only and shows each store's country and currency.
+- With more than one store ticked, "Skip stores where the part is already live" (on by default, off when the dialog opens to push changes) sends `skipLive: true`. Those targets are saved as `skipped` with the existing eBay item id. It reads Omni's publish records and the listing mirror, so a listing made elsewhere since the last mirror sync is not seen.
+
 ## 2026-12-26: automatic messages to buyers of Fashion stores (live 2026-12-26 17:09 UTC, every store off)
 
 - **New:** the Fashion store workspace has **Automatic messages**: messages after an order is placed, shipped or delivered, with a delay and placeholders, per store. Off by default; a test run writes down what would be sent without sending. `docs/product/auto-messages.md`.

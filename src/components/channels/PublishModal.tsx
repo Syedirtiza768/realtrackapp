@@ -53,6 +53,7 @@ export interface PublishStartParams {
   listingNames?: Record<string, string>;
   stores: Store[];
   profiles: ProfileSelection;
+  skipLive: boolean;
 }
 
 interface SingleProps {
@@ -102,6 +103,29 @@ function validateForPartsBazar(listing: SearchItem): string[] {
 function versionCurrency(marketplace: string | null | undefined): string {
   const key = (marketplace ?? '').toUpperCase().replace(/^EBAY_(MOTORS_)?/, '');
   return key === 'AU' ? 'AUD' : key === 'DE' ? 'EUR' : key === 'GB' || key === 'UK' ? 'GBP' : 'USD';
+}
+
+/** This dialog publishes auto parts; fashion and B&I stores have their own. */
+function sellsAutoParts(store: Store): boolean {
+  const owner = store.verticalConfig?.ownerVertical ?? store.verticalConfig?.defaultVertical;
+  return !owner || owner === 'automotive';
+}
+
+const COUNTRY: Record<string, string> = {
+  US: 'United States · USD',
+  GB: 'United Kingdom · GBP',
+  DE: 'Germany · EUR',
+  AU: 'Australia · AUD',
+  CA: 'Canada · CAD',
+  FR: 'France · EUR',
+  IT: 'Italy · EUR',
+  ES: 'Spain · EUR',
+};
+
+/** Where a store's listings go, shown so a wrong setting is seen first. */
+function storeCountry(store: Store): string {
+  const id = store.marketplaceLabel || store.ebayMarketplaceId || '';
+  return COUNTRY[id.replace(/^EBAY_(MOTORS_)?/, '')] ?? (id || 'No marketplace set');
 }
 
 /** bulk-publish errors are "<listingId>@<channel>: <message>"; keep the message. */
@@ -169,6 +193,7 @@ export default function PublishModal(props: Props) {
     const eligible = stores.filter(
       (store) =>
         store.status === 'active' &&
+        sellsAutoParts(store) &&
         store.publishable !== false &&
         !!storeOrganizationIds[store.id],
     );
@@ -185,7 +210,9 @@ export default function PublishModal(props: Props) {
   const unavailableStores = useMemo(
     () =>
       stores
-        .filter((store) => store.status === 'active' && store.publishable === false)
+        .filter(
+          (store) => store.status === 'active' && sellsAutoParts(store) && store.publishable === false,
+        )
         .sort((a, b) => a.storeName.localeCompare(b.storeName)),
     [stores],
   );
@@ -220,6 +247,8 @@ export default function PublishModal(props: Props) {
   const [profiles, setProfiles] = useState<ProfileSelection>(EMPTY_PROFILE_SELECTION);
   const [profileStoreId, setProfileStoreId] = useState<string>('');
   const [checking, setChecking] = useState(false);
+  // A dialog opened with stores ticked is pushing changes to live listings.
+  const [skipLive, setSkipLive] = useState(true);
   const [checkResults, setCheckResults] = useState<ListingStoreCheck[] | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
@@ -235,6 +264,7 @@ export default function PublishModal(props: Props) {
       setProfileStoreId('');
       setCheckResults(null);
       setCheckError(null);
+      setSkipLive(!initialStoresKey);
     }
   }, [open, organizationId, initialStoresKey]);
 
@@ -417,8 +447,10 @@ export default function PublishModal(props: Props) {
       // Bulk keeps each listing's own policies (the dialog says so); only a
       // single listing sends the profiles chosen here.
       profiles: mode === 'single' ? profiles : EMPTY_PROFILE_SELECTION,
+      // With one store, publishing a live part updates it, as before.
+      skipLive: skipLive && selectedStores.length > 1,
     });
-  }, [selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, profiles, organizationId, storeOrganizationIds, onPublishStart]);
+  }, [selected, pbSelected, pbBusy, totalSelected, partsBazarStores, activeStores, mode, listing, listingIds, profiles, organizationId, storeOrganizationIds, onPublishStart, skipLive]);
 
   if (!open) return null;
 
@@ -602,7 +634,7 @@ export default function PublishModal(props: Props) {
                       onClick={selectAll}
                       className="text-[10px] text-blue-400 hover:text-blue-300"
                     >
-                      Select all
+                      Select all ({activeStores.length})
                     </button>
                     <span className="text-slate-600 dark:text-slate-700">|</span>
                     <button
@@ -656,6 +688,9 @@ export default function PublishModal(props: Props) {
                             {orgNames.get(storeOrganizationIds[store.id]) ?? 'Other workspace'}
                           </span>
                         )}
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                          {storeCountry(store)}
+                        </span>
                         {store.externalStoreId && (
                           <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
                             {store.externalStoreId}
@@ -672,6 +707,23 @@ export default function PublishModal(props: Props) {
                   </div>
                 );
               })}
+
+              {selected.size > 1 && (
+                <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={skipLive}
+                    onChange={(e) => setSkipLive(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Skip stores where the part is already live
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      Untick to update the live listings too.
+                    </span>
+                  </span>
+                </label>
+              )}
 
               {/* Stores that exist but cannot be published to right now */}
               {unavailableStores.length > 0 && (

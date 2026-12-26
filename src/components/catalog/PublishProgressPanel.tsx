@@ -71,6 +71,8 @@ export interface PublishJob {
   /** Shipping / return / payment profile names chosen in the dialog;
    *  empty names keep each listing's stored policies. */
   profiles: ProfileSelection;
+  /** Leave stores where the part is already live untouched. */
+  skipLive?: boolean;
 }
 
 interface Props {
@@ -168,7 +170,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
             requestedFulfillmentPolicyName: job.profiles.shippingProfileName || undefined,
             requestedReturnPolicyName: job.profiles.returnProfileName || undefined,
             requestedPaymentPolicyName: job.profiles.paymentProfileName || undefined,
-          });
+          }, job.skipLive);
           submissions.push({
             orgId,
             jobId: submitted.jobId,
