@@ -1,6 +1,5 @@
 # Changelog
 
-## 2026-12-26: Date Published filter in the Auto Parts catalog (live 2026-12-26 18:36 UTC)
 ## 2026-12-26: item locations from the warehouses' own sheets, Fashion (not live yet)
 
 - **New:** Fashion → Stock → Item locations imports a warehouse's Excel or CSV sheet: SKU, box and pieces, with a check before anything is saved. Tabs with orders or returns are never read. `docs/operations/WAREHOUSE_SHEETS_IMPORT.md`.
@@ -10,7 +9,7 @@
 - Migration `1796100000000`: `item_locations.sales_from`, generated `sku_key` with an index. `POST /api/stock/item-locations/import/sheet`. No new permission.
 - This also brings the Item locations tab itself live for the first time (built 2026-12-19).
 
-## 2026-12-26: Date Published filter in the Auto Parts catalog (not live yet)
+## 2026-12-26: Date Published filter in the Auto Parts catalog (live 2026-12-26 18:36 UTC)
 
 - **New:** a "Date Published" filter next to "Date Added", with the same options (Today, Yesterday, last 7/30/90 days, custom range). "Date Added" still means the day the item entered Omni, so parts published today but added earlier only show under "Date Published".
 - `GET /api/listings/search` and `/search/facets` accept `publishedFrom` (inclusive) and `publishedTo` (exclusive), ISO-8601, against `listing_records.publishedAt`. CSV export does not apply them.
