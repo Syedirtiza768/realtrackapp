@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-26: Salvage OS sync swaps one payment policy name (not deployed)
+## 2026-12-26: Salvage OS sync swaps one payment policy name (live 2026-12-26 17:48 UTC)
 
 - **Rule (owner):** a product with "Salvage Auto Parts payment Policy" goes to Salvage OS with "BL Auto Payment Policy 1", because Blackline has no policy of the first name. The catalogue is unchanged. See `docs/architecture/SALVAGEOS_PRODUCT_SYNC.md`.
 
