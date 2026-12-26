@@ -3,6 +3,7 @@ import {
   BarChart3,
   ClipboardCheck,
   History,
+  MessageCircle,
   PackagePlus,
   Settings,
   ShieldAlert,
@@ -46,6 +47,8 @@ export const FASHION_NAV: Array<VerticalNavItem & { permission: string }> = [
   { icon: Sparkles, label: 'Publish Studio', path: '/fashion/publish-studio', permission: 'fashion.listings.view' },
   { icon: Rocket, label: 'Publish batches', path: '/fashion/batches', permission: 'fashion.listings.view' },
   { icon: ShieldCheck, label: 'Compliance review', path: '/fashion/compliance-review', permission: 'fashion.authenticity.review' },
+  // Buyer questions of every store in one list, with reply drafts by Claude.
+  { icon: MessageCircle, label: 'Inbox', path: '/fashion/inbox', permission: 'fashion.stores.view' },
   // Everything after a listing is live: orders, returns, buyers, sales, payouts.
   { icon: Briefcase, label: 'Store workspace', path: '/fashion/store-workspace', permission: 'fashion.stores.view' },
   { icon: Store, label: 'Stores', path: '/fashion/stores', permission: 'fashion.stores.view' },

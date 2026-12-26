@@ -331,6 +331,169 @@ export function inboxText(
   });
 }
 
+// ─── Which question an inbox message is, and what was written before ───
+
+export type InboxQuestion = {
+  /** The number the same message has in GetMemberMessages. */
+  questionId: string;
+  messageId: string;
+  /** Someone answered it on eBay, even where eBay still lists it as unanswered. */
+  replied: boolean;
+};
+
+/** The inbox messages that are buyer questions, with both their numbers. */
+export function parseInboxQuestions(xml: string): InboxQuestion[] {
+  return blocks(xml, 'Message').flatMap((m) => {
+    const messageId = tag(m, 'MessageID');
+    const questionId = tag(m, 'ExternalMessageID');
+    return messageId && questionId
+      ? [{ messageId, questionId, replied: bool(tag(m, 'Replied')) }]
+      : [];
+  });
+}
+
+export type ConversationPart = { from: 'us' | 'buyer'; text: string };
+
+/**
+ * What was written before an inbox message, oldest first. eBay sends it inside
+ * the message's page, newest first, each part under "Your previous message" or
+ * the other member's name.
+ */
+export function parseConversation(xml: string): ConversationPart[] {
+  const [message] = blocks(xml, 'Message');
+  const html = message ? (tag(message, 'Text') ?? '') : '';
+  const plain = (s: string) =>
+    xmlDecode(
+      xmlDecode(s.replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^>]+>/g, ' ')),
+    )
+      .replace(/[ \t\r\u00a0]+/g, ' ')
+      .replace(/ ?\n ?/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  return html
+    .split(/(?=<[^>]*\sid=["']MessageHistory\d+["'])/)
+    .flatMap((part): ConversationPart[] => {
+      const written =
+        /<div[^>]*\sid=["']UserInputtedText\d+["'][^>]*>([\s\S]*?)<\/div>/.exec(
+          part,
+        );
+      const text = written ? plain(written[1]) : '';
+      if (!text) return [];
+      const ours = /Your previous message/i.test(part.slice(0, written!.index));
+      return [{ from: ours ? 'us' : 'buyer', text }];
+    })
+    .reverse();
+}
+
+// ─── What a listing says (GetItem) ───
+
+export function listingFactsRequest(itemId: string): string {
+  return [
+    `  <ItemID>${xmlEscape(itemId)}</ItemID>`,
+    '  <DetailLevel>ReturnAll</DetailLevel>',
+    '  <IncludeItemSpecifics>true</IncludeItemSpecifics>',
+  ].join('\n');
+}
+
+export type ShippingChoice = {
+  service: string;
+  cost: string;
+  /** eBay's estimate after the parcel is handed over, in business days. */
+  days: string | null;
+  to?: string[];
+};
+export type ListingFacts = {
+  title: string;
+  sku: string | null;
+  state: string;
+  price: string | null;
+  available: number | null;
+  acceptsOffers: boolean;
+  condition: string | null;
+  conditionNote: string | null;
+  specifics: Record<string, string>;
+  shipsWithinBusinessDays: number | null;
+  shipsFrom: string | null;
+  shippingInCountry: ShippingChoice[];
+  shippingAbroad: ShippingChoice[];
+  notShippedTo: string[];
+  description: string | null;
+};
+
+/** What a buyer could read on the listing, without the page around it. */
+export function parseListingFacts(xml: string): ListingFacts | null {
+  const [item] = blocks(xml, 'Item');
+  const title = item ? words(item, 'Title') : null;
+  if (!item || !title) return null;
+  const cash = (x: string, name: string) => {
+    const m = money(x, name);
+    return m ? `${m.value.toFixed(2)} ${m.currency}` : null;
+  };
+  const choices = (name: string): ShippingChoice[] =>
+    blocks(item, name).map((s) => {
+      const min = int(tag(s, 'ShippingTimeMin'));
+      const max = int(tag(s, 'ShippingTimeMax'));
+      const to = blocks(s, 'ShipToLocation').map(xmlDecode);
+      const free =
+        tag(s, 'FreeShipping') === 'true' ||
+        money(s, 'ShippingServiceCost')?.value === 0;
+      return {
+        service: (tag(s, 'ShippingService') ?? '')
+          .replace(/^US_/, '')
+          .replaceAll('_', ' '),
+        cost: free ? 'free' : (cash(s, 'ShippingServiceCost') ?? 'not known'),
+        days: min != null && max != null ? `${min} to ${max}` : null,
+        ...(to.length ? { to } : {}),
+      };
+    });
+  const [status] = blocks(item, 'SellingStatus');
+  const quantity = int(tag(item, 'Quantity'));
+  const sold = status ? int(tag(status, 'QuantitySold')) : null;
+  const [offers] = blocks(item, 'BestOfferDetails');
+  const specifics = blocks(
+    blocks(item, 'ItemSpecifics')[0] ?? '',
+    'NameValueList',
+  )
+    .map(
+      (n) =>
+        [
+          words(n, 'Name') ?? '',
+          blocks(n, 'Value')
+            .map((v) => xmlDecode(xmlDecode(v)))
+            .join(', '),
+        ] as const,
+    )
+    .filter(([name, v]) => name && v);
+  const description = (tag(item, 'Description') ?? '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  const [details] = blocks(item, 'ShippingDetails');
+  return {
+    title,
+    sku: tag(item, 'SKU'),
+    state: (status && tag(status, 'ListingStatus')) ?? 'not known',
+    price: status ? cash(status, 'CurrentPrice') : null,
+    available: quantity == null ? null : Math.max(0, quantity - (sold ?? 0)),
+    acceptsOffers: Boolean(
+      offers && tag(offers, 'BestOfferEnabled') === 'true',
+    ),
+    condition: tag(item, 'ConditionDisplayName'),
+    conditionNote: words(item, 'ConditionDescription'),
+    specifics: Object.fromEntries(specifics),
+    shipsWithinBusinessDays: int(tag(item, 'DispatchTimeMax')),
+    shipsFrom: words(item, 'Location'),
+    shippingInCountry: choices('ShippingServiceOptions'),
+    shippingAbroad: choices('InternationalShippingServiceOption'),
+    notShippedTo: blocks(details ?? '', 'ExcludeShipToLocation').map(xmlDecode),
+    description:
+      xmlDecode(xmlDecode(description))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 4000) || null,
+  };
+}
+
 export function markInboxRequest(messageIds: string[], read: boolean): string {
   return [
     '  <MessageIDs>',

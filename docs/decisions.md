@@ -4,6 +4,14 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-26 — Reply drafts: the server decides who answers, not the model (not live yet)
+
+**Decision:** returns, refunds, cancellations, address changes, authenticity and complaints go to a person by rule. Clear words decide before Claude is asked; if Claude names such a topic later, the server drops its text. A draft only fills the answer box.
+**Why:** a wrong promise about money or authenticity costs more than a slow answer, and a prompt alone is no guarantee.
+**The question is read from eBay by the server**, not taken from the page, so nobody can have a draft written for a text the buyer never sent.
+**Unknown means a person.** In the first trial Claude told a buyer to "message us and we will check" when a measurement was missing; the rule is now no draft and a note on what to look up.
+**Drafts are kept next to what was sent** to decide later, from numbers, which topics could be answered automatically.
+
 ## 2026-12-26 — Automatic buyer messages are planned when due, not in advance (live 2026-12-26, every store off)
 
 **Decision:** every minute one query finds orders whose message is due now and writes one row per order and message; the row is claimed before eBay is called. There is no queue of future messages.

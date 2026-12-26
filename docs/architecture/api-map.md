@@ -220,6 +220,8 @@ Every vertical (built 2026-12-25, not deployed): `/api/store-workspace/:workspac
 
 Automatic messages, Fashion only (live 2026-12-26 17:09 UTC, every store off), under `/api/store-workspace/fashion/:storeId/auto-messages`: `GET` (mode, messages, counts, next to go out), `GET list`, `POST mode`, `POST rules`, `POST rules/suggested`, `GET rules/copyable`, `POST rules/copy`, `POST rules/:id/remove`, `POST preview`, `GET|POST measurements`, `POST :id/skip|retry`. Other workspaces get 404. Permissions: `docs/product/auto-messages.md`.
 
+Inbox for every Fashion store (built 2026-12-26, not live), under `/api/store-workspace/fashion`: `GET inbox` (questions of every store, draft switches), `GET :storeId/conversation` (what was written before), `POST :storeId/questions/draft` (one draft by Claude; sends nothing), `POST :storeId/reply-drafts` (switch per store). Answers are still sent with `POST :storeId/questions/answer`. Rules: `docs/product/store-inbox.md`.
+
 ## Virtual stores (2026-12-15; superseded by store lists)
 
 > **Removed 2026-12-21** with store lists release 6. `/api/virtual-stores` answers 404. The store access checks named below stay, in `StoreAccessService`.

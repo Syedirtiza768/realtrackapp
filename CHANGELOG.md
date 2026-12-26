@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: one inbox for every Fashion store, with reply drafts by Claude (not live yet)
+
+- **New:** `/fashion/inbox` lists the buyer questions of every Fashion store, the longest waiting first, with a store dropdown, earlier messages, the buyer's order, and questions that were already answered in eBay's own messages marked as such. `docs/product/store-inbox.md`.
+- **New:** Claude drafts an answer from the listing, measurements, shipping terms and order status. A person checks and sends it. Off per store until switched on. Returns, refunds, cancellations, address changes, authenticity and complaints never get a draft.
+- The question panel of the store's Messages view also shows the earlier messages (Fashion).
+- Migration `1796000000000`: table `store_reply_drafts`, column `store_message_settings.reply_drafts`. No new permission or setting.
+
 ## 2026-12-26: publish to every ready auto parts store at once (not deployed)
 
 - "Select all" in the Publish dialog no longer fails past 10 stores: `publish-bulk` and `listings/check` accept up to 50 (`MAX_PUBLISH_STORES`).

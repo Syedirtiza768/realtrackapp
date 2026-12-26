@@ -184,7 +184,7 @@ docker compose logs -f postgres redis
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `ANTHROPIC_API_KEY` | For Publish Studio | Claude key. The model is pinned in code to `claude-haiku-5-5`, effort `medium`. Compose maps `${ANTHROPIC_API_KEY:-}` into the backend; without it the Studio refuses to start runs |
+| `ANTHROPIC_API_KEY` | For Publish Studio | Claude key. The model is pinned in code to `claude-haiku-5-5`, effort `medium`. Compose maps `${ANTHROPIC_API_KEY:-}` into the backend; without it the Studio refuses to start runs and the Fashion inbox writes no reply drafts |
 | `FASHION_STUDIO_WEB_SEARCH` | No | `on` (default) or `off`: web search during enrichment |
 
 Deploying the Studio: backend image with migration `1792200000000-FashionPublishStudio` (additive),

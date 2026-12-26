@@ -746,7 +746,7 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'Set up automatic messages to buyers',
     'store_workspace',
     [...ADMIN_UP, ...FASHION_MANAGER_UP],
-    'Fashion: write the messages buyers get after an order, and switch them on or off for a store.',
+    'Fashion: write the messages buyers get after an order, and switch them and the reply drafts by Claude on or off for a store.',
   ),
 
   // ── Business & Industrial vertical ──
