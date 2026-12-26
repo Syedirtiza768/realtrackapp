@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-26: Salvage OS products carry their eBay policies (not deployed)
+## 2026-12-26: Salvage OS products carry their eBay policies (live 2026-12-26 11:16 UTC)
 
 - **New:** the Salvage OS sync sends `shipping_policy`, `return_policy` and `payment_policy` with each product, using the Blackline policy names from the new `GET /irtza/seller-profiles`. A name Blackline does not have is left out and logged. See `docs/architecture/SALVAGEOS_PRODUCT_SYNC.md`.
 
