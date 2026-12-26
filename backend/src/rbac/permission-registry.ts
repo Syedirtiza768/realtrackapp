@@ -741,6 +741,14 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
     'Every workspace: eBay payouts, funds on hold, fees and refunds of the stores the user may open.',
   ),
 
+  p(
+    'store_workspace.messages.automate',
+    'Set up automatic messages to buyers',
+    'store_workspace',
+    [...ADMIN_UP, ...FASHION_MANAGER_UP],
+    'Fashion: write the messages buyers get after an order, and switch them on or off for a store.',
+  ),
+
   // ── Business & Industrial vertical ──
   p(
     'business_industrial.access',

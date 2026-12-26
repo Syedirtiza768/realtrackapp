@@ -4,6 +4,13 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-26 — Automatic buyer messages are planned when due, not in advance (not live yet)
+
+**Decision:** every minute one query finds orders whose message is due now and writes one row per order and message; the row is claimed before eBay is called. There is no queue of future messages.
+**Why:** an order can be cancelled or a message changed between the sale and the send; a job queued days ahead would go out stale. The unique row also makes a second send impossible after a restart.
+**No answer from eBay** ends as "not certain" and is never repeated by itself: a missing message is better than a double one.
+**Parcel facts** are written straight to the order. `recordShipment` was not used because its event moves stock.
+
 ## 2026-12-25 — One store workspace for every vertical, opened by the vertical's own rights (not live yet)
 
 **Found:** after a listing went live, only Auto Parts could manage it. The three Fashion stores had 26,755 live listings and 400 orders in 90 days with no screen for them. Every store's login could already reach eBay's messages, offers, feedback, promotions and payouts; none was used.

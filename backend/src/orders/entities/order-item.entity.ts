@@ -49,6 +49,15 @@ export class OrderItem {
   })
   externalListingId!: string | null;
 
+  /** eBay's sale number of the line; its feedback page is opened with it. */
+  @Column({
+    name: 'transaction_id',
+    type: 'varchar',
+    length: 30,
+    nullable: true,
+  })
+  transactionId!: string | null;
+
   @Column({ type: 'varchar', length: 100, nullable: true })
   sku!: string | null;
 

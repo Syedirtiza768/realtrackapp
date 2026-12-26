@@ -14,6 +14,10 @@
 - **Not tested:** creating or ending any of these on real eBay.
 - One slip while checking: a title comparison query I ran on production had no time limit and ran for two minutes before I cancelled it. Read-only, nothing changed; later checks use `SET LOCAL statement_timeout`.
 
+## Automatic messages (2026-12-26)
+
+`auto-message.util.spec.ts` needs nothing. `store-auto-messages.int.spec.ts` needs a disposable PostgreSQL with the migrations applied (`PIM_IT_DATABASE_URL`) and covers: off by default, new orders only, once per order with three runs at the same moment, cancelled and refunded orders, test run, unanswered and refused sends, a cut-off send, measurements, store separation, parcel reads and the call reserve. eBay is a stand-in.
+
 ## Store workspace for every vertical, buyers, sales, money, health (2026-12-25)
 
 - `npx jest src/store-lists/store-health src/store-lists/store-desk src/store-lists/store-vertical src/channels/ebay/ebay-trading-desk src/mcp/mcp-store-desk`: 82 pass (18 health, 29 services and routes, 11 scope and permissions, 13 eBay formats, 11 MCP). They cover: one vertical's users kept out of another's stores, each action checked against the user's rights, the Auto Parts store filter unchanged byte for byte, two requests at the same moment kept apart, lists read once and kept, reading paused when few eBay calls are left, the fashion price floor on sales and offers, duplicates never ended before eBay confirmed them, a click acting on the store as it is now, an MCP step never sent twice.

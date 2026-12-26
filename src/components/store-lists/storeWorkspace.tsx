@@ -14,6 +14,7 @@ export type StoreMay = {
   refund: boolean;
   promotions: boolean;
   money: boolean;
+  automate: boolean;
 };
 
 export const WORKSPACE_LABEL: Record<Workspace, string> = {
@@ -66,5 +67,6 @@ export function useStoreMay(): StoreMay {
     refund: auto && has('orders.refund'),
     promotions: auto && has('store_workspace.promotions.manage'),
     money: auto && has('store_workspace.money.view'),
+    automate: false, // Fashion only
   };
 }

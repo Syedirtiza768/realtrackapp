@@ -55,6 +55,13 @@ adds `listings.publish`, `channels.publish`, and `ebay.publish` to every role,
 and active users receive all-store access. Deactivated users remain blocked by
 authentication. This is not a secret or an environment override.
 
+## Automatic buyer messages (2026-12-26)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `STORE_AUTO_MESSAGES` | on | `0` stops all automatic messages to buyers; nothing is planned or sent |
+| `STORE_PARCELS` | on | `0` stops reading tracking and delivery dates of Fashion orders |
+
 ## PIM daily catalogue sync (2026-12-19)
 
 | Variable | Default | Meaning |

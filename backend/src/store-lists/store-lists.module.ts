@@ -8,6 +8,8 @@ import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.m
 import { OrdersModule } from '../orders/orders.module.js';
 import { PublishedListingsModule } from '../published-listings/published-listings.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { StoreAutoMessagesController } from './store-auto-messages.controller.js';
+import { StoreAutoMessagesService } from './store-auto-messages.service.js';
 import { StoreBuyersService } from './store-buyers.service.js';
 import { StoreHealthService } from './store-health.service.js';
 import { StoreListDesignsService } from './store-list-designs.service.js';
@@ -29,6 +31,7 @@ import { STORE_LIVE_QUEUE, StoreLiveService } from './store-live.service.js';
 import { StoreOrderActionsService } from './store-order-actions.service.js';
 import { StoreOrdersController } from './store-orders.controller.js';
 import { StoreOrdersService } from './store-orders.service.js';
+import { StoreParcelsService } from './store-parcels.service.js';
 import { StorePhotoTemplatesService } from './store-photo-templates.service.js';
 import { StoreReturnsService } from './store-returns.service.js';
 import { StoreTableEditsController } from './store-table-edits.controller.js';
@@ -52,6 +55,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     StorageModule,
   ],
   controllers: [
+    StoreAutoMessagesController,
     StoreListsController,
     StoreOrdersController,
     StoreTableEditsController,
@@ -78,6 +82,8 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     StoreBuyersService,
     StoreMarketingService,
     StoreHealthService,
+    StoreAutoMessagesService,
+    StoreParcelsService,
   ],
   exports: [
     StoreListsService,

@@ -166,6 +166,13 @@ export class Order {
   @Column({ name: 'delivered_at', type: 'timestamptz', nullable: true })
   deliveredAt!: Date | null;
 
+  /** When Omni last asked eBay for the parcel, and whether it arrived (StoreParcelsService). */
+  @Column({ name: 'shipment_checked_at', type: 'timestamptz', nullable: true })
+  shipmentCheckedAt!: Date | null;
+
+  @Column({ name: 'delivery_checked_at', type: 'timestamptz', nullable: true })
+  deliveryCheckedAt!: Date | null;
+
   // ─── Financials ───
 
   @Column({ type: 'numeric', precision: 10, scale: 2, default: 0 })
