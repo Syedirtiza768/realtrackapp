@@ -2294,3 +2294,10 @@ applied. Re-applying the current override requires
 - **Not checked:** a draft for a real question and an answer sent from this page.
 - Permissions: `store_workspace.messages.automate` (needed to switch drafts) is still missing on the customised `super_admin` and `admin` roles.
 - Server dir `/home/ubuntu/realtrackapp-inbox-cb2f84a8-20261226/`; `rollback.sh backend|frontend` returns to `pubstores` (the new table and column can stay). Next builds go FROM these images. Local frontend source: `F:\apps\.inbox-rel\fe1`.
+
+## 2026-12-26 18:36 UTC: Date Published filter (PR #207)
+
+- Images `datepub-ac444432-20261226` (backend and frontend), built FROM `inbox-cb2f84a8-20261226`. No migration, no config change.
+- Backend: 5 compiled files under `dist/src/listings`. Frontend: the live source (`F:\apps\.inbox-rel\fe1`) plus the PR's `src` diff (`F:\apps\.dp-rel\fe`).
+- Server folder `/home/ubuntu/realtrackapp-datepub-ac444432-20261226/`; `rollback.sh backend` and `rollback.sh frontend` return to `inbox`.
+- Checked after the switch: backend healthy, site 200, new strings served. The filter has not been clicked through in a signed-in browser.
