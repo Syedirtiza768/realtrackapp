@@ -49,6 +49,7 @@ export const STORE_CAPABILITIES = [
   'refund',
   'promotions',
   'money',
+  'automate',
 ] as const;
 export type StoreCapability = (typeof STORE_CAPABILITIES)[number];
 
@@ -71,6 +72,7 @@ export const STORE_WORKSPACE_PERMISSIONS: Record<
     refund: ['pim.claim', 'orders.refund'],
     promotions: ['pim.claim', 'store_workspace.promotions.manage'],
     money: ['pim.claim', 'store_workspace.money.view'],
+    automate: ['pim.claim', 'store_workspace.messages.automate'],
   },
   fashion: {
     view: ['fashion.access', 'fashion.stores.view'],
@@ -81,6 +83,7 @@ export const STORE_WORKSPACE_PERMISSIONS: Record<
     refund: ['fashion.access', 'store_workspace.orders.refund'],
     promotions: ['fashion.access', 'store_workspace.promotions.manage'],
     money: ['fashion.access', 'store_workspace.money.view'],
+    automate: ['fashion.access', 'store_workspace.messages.automate'],
   },
   business_industrial: {
     view: ['business_industrial.access', 'business_industrial.stores.view'],
@@ -94,6 +97,10 @@ export const STORE_WORKSPACE_PERMISSIONS: Record<
       'store_workspace.promotions.manage',
     ],
     money: ['business_industrial.access', 'store_workspace.money.view'],
+    automate: [
+      'business_industrial.access',
+      'store_workspace.messages.automate',
+    ],
   },
 };
 
@@ -115,6 +122,7 @@ const REFUSAL: Record<StoreCapability, string> = {
   refund: 'give money back to a buyer',
   promotions: 'run sales and offers',
   money: 'see payouts',
+  automate: 'change automatic messages',
 };
 
 @Injectable()

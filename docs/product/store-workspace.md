@@ -191,6 +191,7 @@ Auto Parts, Fashion and Business & Industrial have the same views for everything
 | Give money back | + `orders.refund` | + `store_workspace.orders.refund` | + `store_workspace.orders.refund` |
 | Sales, promoted listings, offers to watchers | + `store_workspace.promotions.manage` | the same | the same |
 | Payouts and fees | + `store_workspace.money.view` | the same | the same |
+| Automatic messages (Fashion only) | not available | + `store_workspace.messages.automate` | not available |
 
 The five `store_workspace.*` keys are new. Defaults: orders view and manage for every Fashion and B&I role, refund for their managers and admins; promotions for managers and admins of every workspace; money for admins and managers. They are added to roles at start-up; a role customised in Permissions keeps its own list and must be given them by hand. Fashion and B&I roles still hold no `orders.*` key, so `/api/orders` stays closed to them. All changes also need `operate` access to the store.
 

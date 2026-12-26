@@ -201,6 +201,10 @@ Auto Parts → **Product Info (PIM)** holds the product master loaded from a PIM
 
 Customers on the WATI WhatsApp number are answered by Claude Haiku 5.5 from Parts Search (buyer prices, stock, fitment). It collects the vehicle and part, and hands buyers who are ready to order, want a price or delivery quote, need sourcing, or ask for a person to a WATI sales agent with a summary. If it cannot answer within 3 minutes, a person gets the chat. Any WATI account can be connected from `/whatsapp` (no deploy); each goes off → test numbers → everyone. See [WATI_ASSISTANT.md](../architecture/WATI_ASSISTANT.md).
 
+## Automatic messages to Fashion buyers (built 2026-12-26, not deployed)
+
+Each Fashion store can send its buyers messages by itself after an order is placed, shipped or delivered, including the garment's measurements. Off by default, with a test run that sends nothing, a list of orders whose measurements are missing, and a history of what was sent. Rules: [auto-messages.md](auto-messages.md).
+
 ## Store workspace in every vertical, with buyers, sales, money and health (built 2026-12-25, not deployed)
 
 Auto Parts, Fashion and Business & Industrial each open a connected eBay store and work in the same views: **Health** (what eBay's rules and good practice say about the store, with one-click fixes), **Live on eBay**, **Orders**, **Returns**, **Messages** (buyer questions, inbox), **Offers** (best offers, offers to watchers), **Feedback**, **Sales & ads** (markdown sales, promoted listings), **Money** (payouts, fees, selling limit) and **Changes**. Fashion and B&I reach it under "Store workspace"; Auto Parts under Store lists. The store page opens with what waits in each store today. Sales & ads also creates volume pricing, order discounts and coupons. A fashion listing is never taken under its MergeKart price. Details: [store-workspace.md](store-workspace.md).

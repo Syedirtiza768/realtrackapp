@@ -608,6 +608,8 @@ Store workspace (live since 2026-12-21 11:39 UTC): `store_photo_templates`, `sto
 
 Store workspace, orders and returns (migration `1795200000000`, live since 2026-12-21 13:32 UTC): `store_order_actions` (each shipment, cancellation, refund and answer sent from the store page; `status` running, done, failed or unknown; one running per store and subject) and `orders.ship_by` (the date eBay wants the parcel sent).
 
+Automatic messages (migration `1795900000000`, not deployed): `store_message_settings` (one row per store: off, test or on, and since when), `store_message_rules` (event, delay, text; removed ones keep `archived_at`), `store_messages` (one row per order and rule, unique; status queued, waiting, sending, sent, failed, unknown, skipped or test). `orders.shipment_checked_at`, `orders.delivery_checked_at` and `order_items.transaction_id` (eBay's sale number) belong to the parcel reads.
+
 ## Virtual store tables (2026-12-15)
 
 > **Unused since 2026-12-21** (store lists release 6). No code reads or writes them, and all four are empty on production. They are dropped in a later migration, so that rolling back the release stays possible.

@@ -599,6 +599,8 @@ Store workspace, orders and returns (live since 2026-12-21 13:32 UTC): `StoreOrd
 
 Every vertical, and the buyer, sales and money views (built 2026-12-25, not deployed): `StoreWorkspaceController` (`/api/store-workspace/:workspace/…`, workspace = `auto-parts`, `fashion`, `business-industrial`) runs the services above inside `inStoreVertical` (`store-vertical.scope.ts`), so `StoreListsService.resolveStore` finds only that vertical's stores; outside a scope it still means auto parts. `StoreWorkspaceAccess` holds what each capability needs per vertical (`STORE_WORKSPACE_PERMISSIONS`). `StoreBuyersService` (questions, inbox, best offers, feedback; Trading calls built and read in `channels/ebay/ebay-trading-desk.util.ts` through `EbayTradingApiService.call`), `StoreMarketingService` (sales, promoted listings, offers to watchers, payouts, selling limit; `channels/ebay/ebay-seller-desk-api.service.ts`), `StoreHealthService` (findings, score, one-click actions). All log to `store_order_actions`. Rules: `docs/product/store-workspace.md`.
 
+Automatic messages (built 2026-12-26, not deployed), in `backend/src/store-lists/`: `StoreAutoMessagesService` (every minute under the scheduler lock: plans what is due, claims each row, sends with `AddMemberMessageAAQToPartner`), `StoreParcelsService` (every 2 minutes: tracking and delivery of Fashion orders), `auto-message.util.ts` (placeholders, forbidden text, measurements), `StoreAutoMessagesController`. Rules: `docs/product/auto-messages.md`.
+
 `StoreListOverviewService` (`GET /api/store-lists/overview`) counts activity from `store_list_events`, publish jobs, `store_live_changes`, `store_order_actions` and orders in one query.
 
 ## Virtual stores module (2026-12-15)

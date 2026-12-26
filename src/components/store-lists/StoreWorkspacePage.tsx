@@ -6,6 +6,7 @@ import { Empty, Notice, useLoad } from '../stock/stockUi';
 import LiveListings, { StoreActivity } from './LiveListings';
 import type { Chosen } from './LivePanels';
 import { LIVE_FILTERS } from './StoreFilters';
+import StoreAutoMessages from './StoreAutoMessages';
 import StoreFeedback from './StoreFeedback';
 import StoreHealth from './StoreHealth';
 import StoreMessages from './StoreMessages';
@@ -16,7 +17,7 @@ import StorePromotions, { PROMOTION_TOOLS, type PromotionHandoff } from './Store
 import StoreReturns from './StoreReturns';
 import StoresAttention from './StoresAttention';
 import { marketplace, storeListApi, type StoreListStore } from './storeListApi';
-import { StoreMayProvider, WORKSPACE_LABEL, setWorkspace, storeSettingsPath, type StoreMay, type Workspace } from './storeWorkspace';
+import { StoreMayProvider, WORKSPACE_LABEL, currentWorkspace, setWorkspace, storeSettingsPath, type StoreMay, type Workspace } from './storeWorkspace';
 
 /**
  * The store workspace of Fashion and Business & Industrial: everything a team
@@ -36,6 +37,7 @@ const VIEWS = [
   ['live', 'Live on eBay', 'view'],
   ['orders', 'Orders', 'buyers'],
   ['returns', 'Returns', 'buyers'],
+  ['automatic', 'Automatic messages', 'buyers'],
   ...DESK_VIEWS,
   ['activity', 'Changes', 'view'],
 ] as const satisfies ReadonlyArray<readonly [string, string, keyof StoreMay]>;
@@ -45,7 +47,8 @@ const FILTER_KEYS = [...LIVE_FILTERS.map((f) => f.key), 'sort'];
 function Workspace({ org, store, may, onChanged }: { org: string; store: StoreListStore; may: StoreMay; onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
   const [handoff, setHandoff] = useState<PromotionHandoff>(null);
-  const views = VIEWS.filter(([, , needs]) => may[needs]);
+  // Measurements and parcel dates, which these messages need, exist only for Fashion.
+  const views = VIEWS.filter(([v, , needs]) => may[needs] && (v !== 'automatic' || currentWorkspace() === 'fashion'));
   const view: View = views.find(([v]) => v === params.get('view'))?.[0] ?? views[0]?.[0] ?? 'health';
   const address = params.toString();
   const filters = useMemo(() => {
@@ -79,6 +82,7 @@ function Workspace({ org, store, may, onChanged }: { org: string; store: StoreLi
         : view === 'orders' ? <StoreOrders org={org} store={store} onChanged={onChanged} />
         : view === 'returns' ? <StoreReturns org={org} store={store} />
         : view === 'messages' ? <StoreMessages org={org} store={store} />
+        : view === 'automatic' ? <StoreAutoMessages org={org} store={store} />
         : view === 'offers' ? <StoreOffers org={org} store={store} />
         : view === 'feedback' ? <StoreFeedback org={org} store={store} />
         : view === 'sales' ? <StorePromotions org={org} store={store} handoff={handoff} onHandled={() => setHandoff(null)} />

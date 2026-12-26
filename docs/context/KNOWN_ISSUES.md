@@ -101,6 +101,10 @@ in manual review; do not force-retry them until title selection is fixed.
 
 **2026-10-13 recovery evidence:** `BU1-16336`, `BU1-16349`, and `BU1-16394` inherited Volkswagen Golf context during inline recovery despite lacking exact part-to-vehicle evidence. Their unsupported active fitment/title claims and cached optimization payload were withdrawn after full backups, and unpublished records were returned to manual review. Do not force optimization of these SKUs until supported fitment is supplied. See [Add Part recovery](../operations/ADD_PART_RECOVERY_2026-10-13.md).
 
+### R44: Automatic buyer messages are untried on real eBay
+- **What:** built 2026-12-26, not deployed. The delivery date (`ActualDeliveryTime` in Trading `GetOrders`) and the sale number in the feedback link follow eBay's documentation only. A buyer gets every message twice if the same messages stay on in 3Dsellers.
+- **Before the first store goes on:** the five steps at the end of `docs/product/auto-messages.md`.
+
 ### R43: Store workspace of 2026-12-25 is untried on real eBay
 - **What:** the workspace for every vertical, its Messages, Offers, Feedback, Sales & ads and Money views and Store health passed unit tests, the database-backed suites on PostgreSQL (507 tests) and a start of the whole backend, and every new query was run read-only on production. No change has been made on real eBay from any of the new views, and the format of each change request follows eBay's documentation only.
 - **After release:** one real answer to a buyer, one offer answer and one small sale per vertical, on listings the owner picks.

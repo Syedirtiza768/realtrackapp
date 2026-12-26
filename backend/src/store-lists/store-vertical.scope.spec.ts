@@ -118,6 +118,12 @@ describe('Store workspace permissions', () => {
     expect(roles('store_workspace.money.view')).not.toContain(
       'fashion_operator',
     );
+    expect(roles('store_workspace.messages.automate')).toContain(
+      'fashion_manager',
+    );
+    expect(roles('store_workspace.messages.automate')).not.toContain(
+      'fashion_operator',
+    );
   });
 
   const access = (keys: string[]) =>
@@ -142,6 +148,7 @@ describe('Store workspace permissions', () => {
       refund: false,
       promotions: false,
       money: false,
+      automate: false,
     });
     // The same keys open nothing in the other workspaces.
     const elsewhere = await operator.capabilities(user, 'automotive');
