@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-/** Sources an import can come from. Only SellerPundit / SalvageOS for now. */
+/** Sources of the two SellerPundit / SalvageOS routes. Warehouse sheets have their own (warehouse-sheet.dto.ts). */
 export const LOCATION_IMPORT_SOURCES = ['sellerpundit'] as const;
 export type LocationImportSource = (typeof LOCATION_IMPORT_SOURCES)[number];
 
@@ -26,9 +26,26 @@ export class ItemLocationsQueryDto {
   @IsOptional() @IsString() @MaxLength(160) q?: string;
   @IsOptional() @IsUUID() warehouseId?: string;
   @IsOptional() @IsUUID() locationId?: string;
-  /** `unbinned` = no bin set; `needs_push` = changed in Omni, not sent back yet. */
-  @IsOptional() @IsIn(['unbinned', 'needs_push', 'edited']) filter?: string;
-  @IsOptional() @IsIn(['omni', 'sellerpundit']) source?: string;
+  /**
+   * `unbinned` = no bin set; `needs_push` = changed in Omni, not sent back yet;
+   * the rest are states of items whose quantity Omni follows. Items that were sent
+   * or taken out only show with their own filter.
+   */
+  @IsOptional()
+  @IsIn([
+    'unbinned',
+    'needs_push',
+    'edited',
+    'in_stock',
+    'reserved',
+    'sent',
+    'check',
+    'removed',
+  ])
+  filter?: string;
+  @IsOptional()
+  @IsIn(['omni', 'sellerpundit', 'warehouse_sheet'])
+  source?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
 }
@@ -46,6 +63,13 @@ export class CreateItemLocationDto {
   @IsUUID() warehouseId!: string;
   @IsOptional() @IsUUID() locationId?: string | null;
   @IsOptional() @IsString() @MaxLength(80) batchNo?: string | null;
+  /** Pieces. With it Omni follows the item: reserved when sold, out when sent. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  quantity?: number;
   @IsOptional() @IsString() @MaxLength(2000) note?: string;
 }
 
@@ -55,6 +79,8 @@ export class UpdateItemLocationDto {
   @IsOptional() @IsUUID() locationId?: string | null;
   @IsOptional() @IsString() @MaxLength(80) batchNo?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) note?: string | null;
+  /** It is (back) in the warehouse: orders up to now no longer count against it. */
+  @IsOptional() @IsBoolean() backInStock?: boolean;
 }
 
 /* ── Import ─────────────────────────────────────────────────────── */

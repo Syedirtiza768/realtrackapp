@@ -398,7 +398,7 @@ Migration `1791100000000-CreateWarehouseInventory` (additive). The design is in 
 |---|---|
 | `warehouses` | `UNIQUE(organization_id, code)`; one `is_default` per org (partial unique); `ebay_merchant_location_key`; `legacy_fashion_warehouse_id` |
 | `warehouse_locations` | Bins; `UNIQUE(warehouse_id, code)`; type storage/receiving/staging/returns/quarantine; `external_source`/`external_id` (2026-12-19, SellerPundit rack/shelf/bin, `UNIQUE(warehouse_id, external_source, external_id)`) |
-| `item_locations` | (2026-12-19) Where each SKU sits: `sku`, `parent_sku`, `warehouse_id`, `location_id` (nullable), `batch_no`, `source_quantity` (snapshot), `source`, `external_id` (`UNIQUE(organization_id, source, external_id)`), `edited_in_omni_at`, `needs_push`. Not part of the stock ledger. Migration `1793900000000-CreateItemLocations` |
+| `item_locations` | (2026-12-19; `sales_from`, generated `sku_key` and source `warehouse_sheet` added 2026-12-26 by `1796100000000-WarehouseSheets`) Where each SKU sits: `sku`, `parent_sku`, `warehouse_id`, `location_id` (nullable), `batch_no`, `source_quantity` (snapshot), `source`, `external_id` (`UNIQUE(organization_id, source, external_id)`), `edited_in_omni_at`, `needs_push`. Not part of the stock ledger. Migration `1793900000000-CreateItemLocations` |
 | `item_location_events` | (2026-12-19) Append-only history of item location changes |
 | `suppliers` | `UNIQUE(organization_id, code)`; `supports_dropship`, `default_lead_time_days` |
 | `inventory_items` | SKU master; `UNIQUE(organization_id, sku)`; nullable FKs to `catalog_products`, `listing_records`, `product_variants`; `tracking_mode`, `sourcing_mode`, weighted-average `unit_cost` |

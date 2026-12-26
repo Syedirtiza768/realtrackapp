@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { ItemLocationsService } from './item-locations.service.js';
 import { StockAccessService, StockScope } from './stock-access.service.js';
 import { CreateItemLocations1793900000000 } from '../migrations/1793900000000-CreateItemLocations.js';
+import { WarehouseSheets1796100000000 } from '../migrations/1796100000000-WarehouseSheets.js';
 import { createStockTestDb, STOCK_IT_URL } from './testing/stock-test-db.js';
 import type { ImportLocationRowDto } from './dto/item-locations.dto.js';
 
@@ -71,10 +72,14 @@ describeIt('ItemLocationsService (PostgreSQL integration)', () => {
   it('migration reverts and re-applies cleanly', async () => {
     const qr = ds.createQueryRunner();
     const m = new CreateItemLocations1793900000000();
+    const sheets = new WarehouseSheets1796100000000();
     await qr.startTransaction();
+    await sheets.down(qr);
     await m.down(qr);
     await m.up(qr);
     await m.up(qr); // IF NOT EXISTS everywhere
+    await sheets.up(qr);
+    await sheets.up(qr);
     await qr.commitTransaction();
     await qr.release();
     const [{ n }] = await ds.query(

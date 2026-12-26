@@ -335,6 +335,7 @@ docker/
 - Frontend: `src/components/stock/StockWorkspace.tsx`, `src/lib/stockApi.ts`
 - Design: `docs/architecture/WAREHOUSE_INVENTORY.md`
 - Item locations (2026-12-19): `backend/src/stock/item-locations.service.ts`, `src/components/stock/StockItemLocationsTab.tsx`, `src/lib/locationImport.ts` (CSV/JSON parsing in the browser)
+- Warehouse sheets (2026-12-26): `backend/src/stock/warehouse-sheet.util.ts` (SKU and box rules, state from orders), `importSheet` in `item-locations.service.ts`, `src/lib/warehouseSheet.ts`, `src/components/stock/WarehouseSheetDrawer.tsx`
 
 ### Fashion batch publish (2026-11-09)
 

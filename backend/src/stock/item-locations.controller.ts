@@ -21,6 +21,7 @@ import {
   ItemLocationsQueryDto,
   UpdateItemLocationDto,
 } from './dto/item-locations.dto.js';
+import { ImportWarehouseSheetDto } from './dto/warehouse-sheet.dto.js';
 import { ItemLocationsService } from './item-locations.service.js';
 import { StockAccessService } from './stock-access.service.js';
 
@@ -135,5 +136,16 @@ export class ItemLocationsController {
     @Query('organizationId') org?: string,
   ) {
     return this.locations.importRows(await this.access.scope(user, org), dto);
+  }
+
+  /** A warehouse's own stock sheet, read in the browser and sent whole. */
+  @Post('import/sheet')
+  @RequirePermissions('stock.view', 'stock.warehouses.manage')
+  async importSheet(
+    @CurrentUser() user: User,
+    @Body() dto: ImportWarehouseSheetDto,
+    @Query('organizationId') org?: string,
+  ) {
+    return this.locations.importSheet(await this.access.scope(user, org), dto);
   }
 }
