@@ -1,13 +1,14 @@
 # Changelog
 
-## 2026-12-26: item locations from the warehouses' own sheets, Fashion (not live yet)
+## 2026-12-26: item locations from the warehouses' own sheets, Fashion (live 2026-12-26 19:05 UTC)
 
 - **New:** Fashion → Stock → Item locations imports a warehouse's Excel or CSV sheet: SKU, box and pieces, with a check before anything is saved. Tabs with orders or returns are never read. `docs/operations/WAREHOUSE_SHEETS_IMPORT.md`.
 - **New:** an item is shown as reserved when it sells and as sent when it ships, from Omni's orders. A returned item can be put back. Nothing changes on eBay or in stock quantities.
 - **New:** the orders of a store show the warehouse and box of each item to people with `stock.view`.
 - Excel files that contain a table can now also be read in the store list import.
 - Migration `1796100000000`: `item_locations.sales_from`, generated `sku_key` with an index. `POST /api/stock/item-locations/import/sheet`. No new permission.
-- This also brings the Item locations tab itself live for the first time (built 2026-12-19).
+- This also brought the Item locations tab itself live for the first time (built 2026-12-19), for every workspace.
+- Imported on production at 19:06 UTC: 16,170 items in 5 Fashion warehouses. Numbers: `docs/operations/WAREHOUSE_SHEETS_IMPORT.md`.
 
 ## 2026-12-26: Date Published filter in the Auto Parts catalog (live 2026-12-26 18:36 UTC)
 

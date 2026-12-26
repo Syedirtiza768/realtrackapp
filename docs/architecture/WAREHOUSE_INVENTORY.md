@@ -232,7 +232,7 @@ Measured on a local copy (2026-12-19): the full export (148,276 rows) imports in
 
 ## 10b. Warehouse sheets (2026-12-26)
 
-The Fashion warehouses keep Google Sheets, not a stock system. `source = 'warehouse_sheet'` puts their rows into the same `item_locations` table. Operator guide: [../operations/WAREHOUSE_SHEETS_IMPORT.md](../operations/WAREHOUSE_SHEETS_IMPORT.md). Built, not live.
+The Fashion warehouses keep Google Sheets, not a stock system. `source = 'warehouse_sheet'` puts their rows into the same `item_locations` table. Operator guide: [../operations/WAREHOUSE_SHEETS_IMPORT.md](../operations/WAREHOUSE_SHEETS_IMPORT.md). Live since 2026-12-26 19:05 UTC.
 
 - **Import** (`POST /api/stock/item-locations/import/sheet`): one sheet, one warehouse, one transaction, up to 20,000 rows; `dryRun` defaults to true and rolls back. Boxes become `warehouse_locations` with code `BOX-…`. `external_id` = `<warehouse id>:<sku key>`, so a repeat updates the same row even when the SKU is spelled differently. The first of two rows for one SKU counts, the other is reported.
 - **SKU match:** `item_locations.sku_key` (generated: upper case, every run of other characters → `-`), then without the `-SU` / `-SA` ending. The dash stays: `AV1-018` and `AV10-18` are different items.
