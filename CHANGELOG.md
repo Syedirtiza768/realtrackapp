@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-26: Date Published filter in the Auto Parts catalog (not live yet)
+## 2026-12-26: Date Published filter in the Auto Parts catalog (live 2026-12-26 18:36 UTC)
 
 - **New:** a "Date Published" filter next to "Date Added", with the same options (Today, Yesterday, last 7/30/90 days, custom range). "Date Added" still means the day the item entered Omni, so parts published today but added earlier only show under "Date Published".
 - `GET /api/listings/search` and `/search/facets` accept `publishedFrom` (inclusive) and `publishedTo` (exclusive), ISO-8601, against `listing_records.publishedAt`. CSV export does not apply them.
