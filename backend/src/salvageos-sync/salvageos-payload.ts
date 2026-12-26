@@ -74,6 +74,15 @@ const text = (value: unknown): string =>
     ? String(value).trim()
     : '';
 
+/** Owner's choice of 2026-12-26: what to send for a name Salvage OS lacks. */
+const SUBSTITUTES: Partial<
+  Record<SalvageosPolicyField, Record<string, string>>
+> = {
+  payment_policy: {
+    'salvage auto parts payment policy': 'BL Auto Payment Policy 1',
+  },
+};
+
 /** Omni Core stores some names as "Name - (ID: 123)"; eBay's name has no ID. */
 const policyKey = (name: string): string =>
   name
@@ -98,9 +107,10 @@ export function matchPolicies(
   for (const [field, column] of POLICIES) {
     const wanted = text(row[column]);
     if (!wanted) continue;
-    const name = policies[field].find(
-      (listed) => policyKey(listed) === policyKey(wanted),
-    );
+    const listed = (name: string | undefined) =>
+      name && policies[field].find((n) => policyKey(n) === policyKey(name));
+    const name =
+      listed(wanted) || listed(SUBSTITUTES[field]?.[policyKey(wanted)]);
     if (name) matched[field] = name;
     else unknown.push(`${field} "${wanted}"`);
   }

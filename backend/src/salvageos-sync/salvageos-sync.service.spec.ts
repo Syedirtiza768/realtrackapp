@@ -40,7 +40,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   specifics: { Colour: ['Black', 'Grey'], Brand: 'old' },
   shipping_profile: 'BLAP shipping policy 3 KG - (ID: 318507418021)',
   return_profile: 'bl auto return  policy 1',
-  payment_profile: 'Salvage Auto Parts payment Policy',
+  payment_profile: 'eBay Managed Payments (247702261025)',
   source_updated_at: '2026-12-23 10:00:00+00',
   status: null,
   payload_hash: null,
@@ -118,7 +118,7 @@ describe('Salvage OS product sync', () => {
         shipping_policy: 'BLAP shipping policy 3 KG',
         return_policy: 'BL Auto Return policy 1',
       },
-      unknown: ['payment_policy "Salvage Auto Parts payment Policy"'],
+      unknown: ['payment_policy "eBay Managed Payments (247702261025)"'],
     });
     // The number in brackets is part of eBay's own name here.
     expect(
@@ -131,6 +131,22 @@ describe('Salvage OS product sync', () => {
       matched: { shipping_policy: 'Local Pickup (267658409019)' },
       unknown: [],
     });
+  });
+
+  it('sends the chosen substitute for a policy Salvage OS lacks', () => {
+    const product = row({
+      payment_profile: 'Salvage Auto Parts payment Policy - (ID: 123)',
+    }) as unknown as SalvageosSourceRow;
+    expect(matchPolicies(product, POLICIES)).toMatchObject({
+      matched: { payment_policy: 'BL Auto Payment Policy 1' },
+      unknown: [],
+    });
+    // Its own name wins once Salvage OS lists it.
+    const own = 'Salvage Auto Parts payment Policy';
+    expect(
+      matchPolicies(product, { ...POLICIES, payment_policy: [own] }).matched
+        .payment_policy,
+    ).toBe(own);
   });
 
   it('sends the policy names with the product', async () => {
