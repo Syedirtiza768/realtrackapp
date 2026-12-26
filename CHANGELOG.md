@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Date Published filter in the Auto Parts catalog (not live yet)
+
+- **New:** a "Date Published" filter next to "Date Added", with the same options (Today, Yesterday, last 7/30/90 days, custom range). "Date Added" still means the day the item entered Omni, so parts published today but added earlier only show under "Date Published".
+- `GET /api/listings/search` and `/search/facets` accept `publishedFrom` (inclusive) and `publishedTo` (exclusive), ISO-8601, against `listing_records.publishedAt`. CSV export does not apply them.
+- The filter chips now read "Added: …" and "Published: …".
+
 ## 2026-12-26: one inbox for every Fashion store, with reply drafts by Claude (not live yet)
 
 - **New:** `/fashion/inbox` lists the buyer questions of every Fashion store, the longest waiting first, with a store dropdown, earlier messages, the buyer's order, and questions that were already answered in eBay's own messages marked as such. `docs/product/store-inbox.md`.

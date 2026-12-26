@@ -35,6 +35,8 @@ export interface SearchQuery {
   shippingProfiles?: string;
   importedFrom?: string;
   importedTo?: string;
+  publishedFrom?: string;
+  publishedTo?: string;
   filterMode?: 'and' | 'or';
   /** '1' = server collapses marketplace/SKU siblings into one row per SKU. */
   groupBySku?: string;
@@ -308,6 +310,9 @@ export interface ActiveFilters {
   dateAddedPreset: DateAddedPreset;
   dateAddedFrom: string;    // YYYY-MM-DD, used when preset is 'custom'
   dateAddedTo: string;      // YYYY-MM-DD, used when preset is 'custom'
+  datePublishedPreset: DateAddedPreset;
+  datePublishedFrom: string; // YYYY-MM-DD, used when preset is 'custom'
+  datePublishedTo: string;   // YYYY-MM-DD, used when preset is 'custom'
   catalogStatuses: CatalogListingStatus[];
 }
 
@@ -337,6 +342,9 @@ export const EMPTY_FILTERS: ActiveFilters = {
   dateAddedPreset: 'all',
   dateAddedFrom: '',
   dateAddedTo: '',
+  datePublishedPreset: 'all',
+  datePublishedFrom: '',
+  datePublishedTo: '',
   catalogStatuses: [],
 };
 
@@ -395,7 +403,22 @@ export function datePresetToQuery(preset: DateAddedPreset): { importedFrom?: str
   };
 }
 
+/** Turn a date filter (preset or custom YYYY-MM-DD pair) into ISO bounds. */
+function dateFilterRange(
+  preset: DateAddedPreset,
+  customFrom: string,
+  customTo: string,
+): { from?: string; to?: string } {
+  if (preset !== 'custom') return datePresetToRange(preset);
+  return {
+    from: customFrom ? dateStrToIso(customFrom) : undefined,
+    to: customTo ? dateStrToIsoEnd(customTo) : undefined,
+  };
+}
+
 export function filtersToQuery(f: ActiveFilters): Partial<SearchQuery> {
+  const added = dateFilterRange(f.dateAddedPreset, f.dateAddedFrom, f.dateAddedTo);
+  const published = dateFilterRange(f.datePublishedPreset, f.datePublishedFrom, f.datePublishedTo);
   return {
     brands: f.brands.length ? f.brands.join(',') : undefined,
     categories: f.categories.length ? f.categories.join(',') : undefined,
@@ -417,12 +440,10 @@ export function filtersToQuery(f: ActiveFilters): Partial<SearchQuery> {
     stockLevel: f.stockLevels.length ? f.stockLevels.join(',') : undefined,
     shippingProfiles: f.shippingProfiles.length ? f.shippingProfiles.join(',') : undefined,
     catalogStatus: f.catalogStatuses.length ? f.catalogStatuses.join(',') : undefined,
-    ...(f.dateAddedPreset === 'custom'
-      ? {
-          importedFrom: f.dateAddedFrom ? dateStrToIso(f.dateAddedFrom) : undefined,
-          importedTo: f.dateAddedTo ? dateStrToIsoEnd(f.dateAddedTo) : undefined,
-        }
-      : datePresetToQuery(f.dateAddedPreset)),
+    importedFrom: added.from,
+    importedTo: added.to,
+    publishedFrom: published.from,
+    publishedTo: published.to,
   };
 }
 
@@ -449,6 +470,8 @@ export function countActiveFilters(f: ActiveFilters): number {
   count += f.shippingProfiles.length;
   if (f.dateAddedPreset === 'custom' && (f.dateAddedFrom || f.dateAddedTo)) count++;
   else if (f.dateAddedPreset !== 'all' && f.dateAddedPreset !== 'custom') count++;
+  if (f.datePublishedPreset === 'custom' && (f.datePublishedFrom || f.datePublishedTo)) count++;
+  else if (f.datePublishedPreset !== 'all' && f.datePublishedPreset !== 'custom') count++;
   count += f.catalogStatuses.length;
   return count;
 }

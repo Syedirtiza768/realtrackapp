@@ -4,6 +4,7 @@
  * ---------------------------------------------------------- */
 
 import {
+  IsISO8601,
   IsOptional,
   IsInt,
   IsString,
@@ -185,6 +186,15 @@ export class SearchQueryDto {
   @IsOptional()
   @IsString()
   importedTo?: string;
+
+  /** Published-at range (ISO-8601). `from` is inclusive, `to` exclusive. */
+  @IsOptional()
+  @IsISO8601()
+  publishedFrom?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  publishedTo?: string;
 
   /* -- Filter logic --------------------------------------- */
   @IsOptional()

@@ -35,6 +35,18 @@ describe('SearchQueryDto', () => {
     expect(await errorsFor({ missingPhotos: '0' })).toEqual(['missingPhotos']);
   });
 
+  it('accepts an ISO published-date range and rejects other text', async () => {
+    expect(
+      await errorsFor({
+        publishedFrom: '2026-12-25T19:00:00.000Z',
+        publishedTo: '2026-12-26T19:00:00.000Z',
+      }),
+    ).toEqual([]);
+    expect(await errorsFor({ publishedFrom: 'today' })).toEqual([
+      'publishedFrom',
+    ]);
+  });
+
   it('still validates sort against its allow-list', async () => {
     expect(await errorsFor({ sort: 'price_asc' })).toEqual([]);
     expect(await errorsFor({ sort: 'not_a_sort' })).toEqual(['sort']);
