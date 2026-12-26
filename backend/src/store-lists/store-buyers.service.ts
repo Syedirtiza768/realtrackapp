@@ -16,19 +16,27 @@ import {
   inboxText,
   inboxTextRequest,
   leaveFeedbackRequest,
+  listingFactsRequest,
   markInboxRequest,
   memberMessagesRequest,
   messageToBuyerRequest,
   offerAnswerResult,
   parseAwaitingFeedback,
   parseBestOffers,
+  parseConversation,
   parseFeedback,
   parseInbox,
+  parseInboxQuestions,
+  parseListingFacts,
   parseMemberMessages,
   replyToFeedbackRequest,
   replyToQuestionRequest,
   respondToOfferRequest,
   TradingRefusal,
+  type BuyerQuestion,
+  type ConversationPart,
+  type InboxQuestion,
+  type ListingFacts,
   type OfferAnswer,
 } from '../channels/ebay/ebay-trading-desk.util.js';
 import { EbayTradingQuotaService } from '../integrations/ebay/services/ebay-trading-quota.service.js';
@@ -51,6 +59,8 @@ const CACHE_MS = 2 * 60_000;
 export const DESK_READ_RESERVE = 500;
 /** …answers to buyers go on until this few are left. */
 export const DESK_ANSWER_RESERVE = 50;
+/** Pages of 100 read at most for one store's questions, or its inbox. */
+const QUESTION_PAGES = 6;
 
 /**
  * Buyer questions, the eBay inbox, best offers and feedback of one store,
@@ -226,6 +236,113 @@ export class StoreBuyersService {
     );
   }
 
+  /**
+   * Every question of the period, not one page of it: eBay sends the oldest
+   * first, so page 1 alone would leave out the newest.
+   */
+  async allQuestions(
+    user: User,
+    storeId: string,
+    query: Omit<QuestionsQueryDto, 'page'>,
+  ): Promise<{ items: BuyerQuestion[]; more: boolean; readAt: string }> {
+    const first = await this.questions(user, storeId, { ...query, page: 1 });
+    const last = Math.min(first.pages, QUESTION_PAGES);
+    const rest = await Promise.all(
+      Array.from({ length: Math.max(0, last - 1) }, (_, i) =>
+        // From the end, so that a cut-off list misses the oldest.
+        this.questions(user, storeId, { ...query, page: first.pages - i }),
+      ),
+    );
+    const seen = new Map(
+      [first, ...rest].flatMap((p) => p.items).map((q) => [q.messageId, q]),
+    );
+    return {
+      items: [...seen.values()],
+      more: first.pages > QUESTION_PAGES,
+      readAt: first.readAt,
+    };
+  }
+
+  /** The number each question has in the eBay inbox, and whether it was replied to there. */
+  async inboxQuestions(
+    user: User,
+    org: string,
+    storeId: string,
+    days: number,
+    refresh = false,
+  ): Promise<InboxQuestion[]> {
+    const store = await this.actions.store(user, org, storeId, 'view');
+    const found = await this.read(
+      `${storeId}:inboxquestions:${days}`,
+      refresh,
+      async () => {
+        const to = new Date();
+        const from = new Date(to.getTime() - days * 24 * 3600_000);
+        const items: InboxQuestion[] = [];
+        // eBay gives no total for the inbox: a full page means there is more.
+        for (let page = 1; page <= QUESTION_PAGES; page++) {
+          const xml = await this.ask(
+            store,
+            'GetMyMessages',
+            inboxRequest({ from, to, page }),
+          );
+          items.push(...parseInboxQuestions(xml));
+          if (parseInbox(xml).length < 100) break;
+        }
+        return { items };
+      },
+    );
+    return found.items;
+  }
+
+  /** What was written before a question; reading it does not mark it as read. */
+  async conversation(
+    user: User,
+    org: string,
+    storeId: string,
+    questionId: string,
+    days: number,
+  ): Promise<ConversationPart[]> {
+    const known = await this.inboxQuestions(user, org, storeId, days);
+    const match = known.find((m) => m.questionId === questionId);
+    if (!match) return [];
+    const store = await this.actions.store(user, org, storeId, 'view');
+    const found = await this.read(
+      `${storeId}:conversation:${match.messageId}`,
+      false,
+      async () => ({
+        items: parseConversation(
+          await this.ask(
+            store,
+            'GetMyMessages',
+            inboxTextRequest([match.messageId]),
+          ),
+        ),
+      }),
+    );
+    return found.items;
+  }
+
+  /** What the listing says right now; null when eBay no longer has it. */
+  async listingFacts(
+    user: User,
+    org: string,
+    storeId: string,
+    itemId: string,
+  ): Promise<ListingFacts | null> {
+    const store = await this.actions.store(user, org, storeId, 'view');
+    const found = await this.read(
+      `${storeId}:listing:${itemId}`,
+      false,
+      async () => ({
+        facts: parseListingFacts(
+          await this.ask(store, 'GetItem', listingFactsRequest(itemId)),
+        ),
+      }),
+    );
+    return found.facts;
+  }
+
   async answerQuestion(user: User, storeId: string, dto: AnswerQuestionDto) {
     const store = await this.actions.store(
       user,
@@ -258,6 +375,21 @@ export class StoreBuyersService {
       'Answer sent to the buyer',
     );
     this.forget(storeId, 'questions');
+    this.forget(storeId, 'inboxquestions');
+    // Next to the draft it began as, if there was one. The answer is out, so
+    // a failure here must not look like a failed answer.
+    await this.db
+      .query(
+        `UPDATE store_reply_drafts SET sent_body = $3, sent_at = now(), sent_by = $4
+          WHERE id = (SELECT id FROM store_reply_drafts WHERE store_id = $1 AND message_id = $2
+                       ORDER BY created_at DESC LIMIT 1) AND sent_at IS NULL`,
+        [storeId, dto.messageId, dto.body.trim(), user.id],
+      )
+      .catch((err: Error) =>
+        this.logger.warn(
+          `Answer to ${dto.messageId} not kept next to its draft: ${err.message}`,
+        ),
+      );
     return out;
   }
 

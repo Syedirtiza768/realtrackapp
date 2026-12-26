@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { PimOperationsModule } from '../catalog-import/pim/pim.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
+import { AnthropicModule } from '../common/anthropic/anthropic.module.js';
 import { SchedulerModule } from '../common/scheduler/scheduler.module.js';
 import { EbayIntegrationsModule } from '../integrations/ebay/ebay-integrations.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
@@ -12,6 +13,8 @@ import { StoreAutoMessagesController } from './store-auto-messages.controller.js
 import { StoreAutoMessagesService } from './store-auto-messages.service.js';
 import { StoreBuyersService } from './store-buyers.service.js';
 import { StoreHealthService } from './store-health.service.js';
+import { StoreInboxController } from './store-inbox.controller.js';
+import { StoreInboxService } from './store-inbox.service.js';
 import { StoreListDesignsService } from './store-list-designs.service.js';
 import { StoreListEnrichService } from './store-list-enrich.service.js';
 import { StoreListPricesProcessor } from './store-list-prices.processor.js';
@@ -45,6 +48,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
       { name: STORE_LIST_PRICE_QUEUE },
       { name: STORE_LIVE_QUEUE },
     ),
+    AnthropicModule,
     AuthModule,
     ChannelsModule,
     EbayIntegrationsModule,
@@ -56,6 +60,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
   ],
   controllers: [
     StoreAutoMessagesController,
+    StoreInboxController,
     StoreListsController,
     StoreOrdersController,
     StoreTableEditsController,
@@ -84,6 +89,7 @@ import { StoreWorkspaceController } from './store-workspace.controller.js';
     StoreHealthService,
     StoreAutoMessagesService,
     StoreParcelsService,
+    StoreInboxService,
   ],
   exports: [
     StoreListsService,

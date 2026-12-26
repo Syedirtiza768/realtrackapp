@@ -33,7 +33,7 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
-export function ItemLink({ store, itemId, children }: { store: StoreListStore; itemId: string | null; children: ReactNode }) {
+export function ItemLink({ store, itemId, children }: { store: Pick<StoreListStore, 'marketplaceId'>; itemId: string | null; children: ReactNode }) {
   if (!itemId) return <>{children}</>;
   return <a className="text-blue-700 hover:underline dark:text-blue-300" href={`https://${marketplace(store.marketplaceId).site}/itm/${itemId}`} target="_blank" rel="noreferrer">{children}</a>;
 }

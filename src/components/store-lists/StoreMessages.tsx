@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Mail, MessageCircle } from 'lucide-react';
-import { Badge, Drawer, Empty, Notice, PrimaryButton, btn, card, fmtDate, td, th, useAction, useLoad } from '../stock/stockUi';
-import { Choice, DeskLog, ItemLink, NotAllowed, ReadLine, ReplyBox, type DeskProps } from './DeskUi';
+import { Badge, Drawer, Empty, Notice, btn, card, fmtDate, td, th, useLoad } from '../stock/stockUi';
+import { Choice, DeskLog, ItemLink, NotAllowed, ReadLine, type DeskProps } from './DeskUi';
+import QuestionPanel from './QuestionPanel';
 import { storeDeskApi, type BuyerQuestion, type InboxMessage } from './storeDeskApi';
 import { useStoreMay } from './storeWorkspace';
 
@@ -12,46 +13,6 @@ import { useStoreMay } from './storeWorkspace';
 const STATUS = [['waiting', 'Waiting for us'], ['answered', 'Answered'], ['all', 'All']] as const;
 const DAYS = [['7', '7 days'], ['30', '30 days'], ['90', '90 days']] as const;
 type Status = (typeof STATUS)[number][0];
-
-function QuestionPanel({ org, store, q, canAnswer, onClose, onSent }: DeskProps & { q: BuyerQuestion; canAnswer: boolean; onClose: () => void; onSent: (message: string) => void }) {
-  const [body, setBody] = useState('');
-  const [showOnListing, setShowOnListing] = useState(false);
-  const action = useAction();
-  const text = body.trim();
-  async function send() {
-    if (text.length < 2 || action.busy) return;
-    if (showOnListing && !window.confirm('Show this answer on the listing, where every buyer can read it?')) return;
-    const out = await action.run(() => storeDeskApi.answerQuestion(org, store.storeId, {
-      messageId: q.messageId, buyer: q.buyer, itemId: q.itemId ?? undefined, body: text, showOnListing,
-    }));
-    if (out) onSent(`${out.result}: ${q.buyer}`);
-  }
-  return (
-    <Drawer title={`Question from ${q.buyer}`} subtitle={q.itemTitle ? <ItemLink store={store} itemId={q.itemId}>{q.itemTitle}</ItemLink> : store.storeName} onClose={onClose}>
-      <div className="space-y-4">
-        <div className={`${card} space-y-2`}>
-          <p className="text-xs text-slate-500">{fmtDate(q.askedAt)}{q.questionType && q.questionType !== 'General' ? ` · about ${q.questionType.toLowerCase()}` : ''}</p>
-          <p className="whitespace-pre-wrap break-words text-sm">{q.body}</p>
-          {q.pictures.length > 0 && (
-            <ul className="flex flex-wrap gap-2">
-              {q.pictures.map((url) => <li key={url}><a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Sent by the buyer" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-20 rounded-md border border-slate-200 object-cover dark:border-slate-700" /></a></li>)}
-            </ul>
-          )}
-        </div>
-        {q.answers.map((a, i) => <div key={i} className={`${card} border-emerald-200 dark:border-emerald-900`}><p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Our answer</p><p className="mt-1 whitespace-pre-wrap break-words text-sm">{a}</p></div>)}
-        {q.status === 'Answered' && !q.answers.length && <p className="text-sm text-slate-500">eBay marks this as answered. It does not send the earlier answer along; another one can still be sent.</p>}
-        {canAnswer ? (
-          <>
-            <ReplyBox storeId={store.storeId} kind="message" label="Your answer" value={body} onChange={setBody} max={2000} onSend={() => void send()} />
-            {q.itemId && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={showOnListing} onChange={(e) => setShowOnListing(e.target.checked)} /> <span>Also show on the listing<span className="block text-xs text-slate-500">Useful when many buyers ask the same thing. Leave it off for anything personal.</span></span></label>}
-            <Notice error={action.error} />
-            <PrimaryButton disabled={action.busy || text.length < 2} onClick={() => void send()}>{action.busy ? 'Sending…' : `Send to ${q.buyer}`}</PrimaryButton>
-          </>
-        ) : <p className="text-sm text-slate-500">Your account can read questions but not answer them.</p>}
-      </div>
-    </Drawer>
-  );
-}
 
 function Questions({ org, store, canAnswer, onSent, tick }: DeskProps & { canAnswer: boolean; onSent: (message: string) => void; tick: number }) {
   const [status, setStatus] = useState<Status>('waiting');
@@ -100,7 +61,7 @@ function Questions({ org, store, canAnswer, onSent, tick }: DeskProps & { canAns
           <button type="button" className={btn} disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       )}
-      {open && <QuestionPanel org={org} store={store} q={open} canAnswer={canAnswer} onClose={() => setOpen(null)} onSent={(m) => { setOpen(null); onSent(m); }} />}
+      {open && <QuestionPanel org={org} store={store} q={open} days={Number(days)} canAnswer={canAnswer} onClose={() => setOpen(null)} onSent={(m) => { setOpen(null); onSent(m); }} />}
     </div>
   );
 }

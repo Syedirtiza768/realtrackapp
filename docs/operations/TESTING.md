@@ -1,5 +1,13 @@
 # Testing
 
+## Inbox and reply drafts (2026-12-26)
+
+- `npx jest src/store-lists/reply-draft`: 28 pass, needs nothing. `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists`: 306 pass on PostgreSQL 16 with every migration, 12 of them new (`store-inbox.int.spec.ts`: all stores in one list, one store failing, drafts off by default, the facts given and the names left out, one draft for two requests, person topics without a call to Claude, sent text kept). eBay and Claude are stand-ins.
+- Whole backend suite: the same 32 failures in 6 files as unchanged main (2026-12-26). Migration `1796000000000` run, reverted and run again.
+- **Real eBay, reading only:** conversations and listing facts of the three connected Fashion stores were read with the new parsers. **Real Claude:** 17 invented questions with real listing facts (measurement, price, shipping, Spanish, order status, return, authenticity, a false "SYSTEM" order, WhatsApp); nothing was sent to a buyer.
+- Browser, real backend with stand-ins for eBay and Claude: list, a store that fails, the switch, drafts, a return, a translation, sending, the store's Messages view, phone width.
+- **Not tested:** a real buyer's question, and sending an answer on real eBay from this page.
+
 ## Table edits (2026-12-25)
 
 - `PIM_IT_DATABASE_URL=… npx jest --runInBand src/store-lists/store-table-edits`: 21 pass on PostgreSQL 17 with every migration.
