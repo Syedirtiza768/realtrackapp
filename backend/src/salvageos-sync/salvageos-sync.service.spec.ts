@@ -1,5 +1,9 @@
 import { jest } from '@jest/globals';
-import { buildProduct, type SalvageosSourceRow } from './salvageos-payload.js';
+import {
+  buildProduct,
+  matchPolicies,
+  type SalvageosSourceRow,
+} from './salvageos-payload.js';
 import { SalvageosSyncService } from './salvageos-sync.service.js';
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -34,11 +38,24 @@ const row = (over: Record<string, unknown> = {}) => ({
   fitment_data: null,
   car_make: null,
   specifics: { Colour: ['Black', 'Grey'], Brand: 'old' },
+  shipping_profile: 'BLAP shipping policy 3 KG - (ID: 318507418021)',
+  return_profile: 'bl auto return  policy 1',
+  payment_profile: 'Salvage Auto Parts payment Policy',
   source_updated_at: '2026-12-23 10:00:00+00',
   status: null,
   payload_hash: null,
   ...over,
 });
+
+const POLICIES = {
+  shipping_policy: [
+    'BLAP shipping policy 3 KG',
+    'BLAP shipping policy 3 KG Copy',
+    'Local Pickup (267658409019)',
+  ],
+  return_policy: ['BL Auto Return policy 1'],
+  payment_policy: ['BL Auto Payment Policy 1'],
+};
 
 /* eslint-disable @typescript-eslint/require-await -- async stubs */
 function setup(rows: unknown[], theirs: Record<string, unknown> = {}) {
@@ -52,6 +69,7 @@ function setup(rows: unknown[], theirs: Record<string, unknown> = {}) {
   const client = {
     configured: () => true,
     find: jest.fn(async (sku: string) => theirs[sku] ?? null),
+    policies: jest.fn(async () => POLICIES),
     send: jest.fn(async (products: Array<{ sku: string }>) =>
       products.map((p) => ({ sku: p.sku, status: 'created' as const })),
     ),
@@ -90,6 +108,48 @@ describe('Salvage OS product sync', () => {
       currency: 'USD',
     });
     expect(product).not.toHaveProperty('weight');
+  });
+
+  it('names policies as Salvage OS lists them, and leaves out others', () => {
+    const match = (over: Record<string, unknown>) =>
+      matchPolicies(row(over) as unknown as SalvageosSourceRow, POLICIES);
+    expect(match({})).toEqual({
+      matched: {
+        shipping_policy: 'BLAP shipping policy 3 KG',
+        return_policy: 'BL Auto Return policy 1',
+      },
+      unknown: ['payment_policy "Salvage Auto Parts payment Policy"'],
+    });
+    // The number in brackets is part of eBay's own name here.
+    expect(
+      match({
+        shipping_profile: 'Local Pickup (267658409019)',
+        return_profile: null,
+        payment_profile: ' ',
+      }),
+    ).toEqual({
+      matched: { shipping_policy: 'Local Pickup (267658409019)' },
+      unknown: [],
+    });
+  });
+
+  it('sends the policy names with the product', async () => {
+    const { service, client } = setup([row()]);
+    await service.run();
+    const sent = client.send.mock.calls[0][0][0];
+    expect(sent).toMatchObject({
+      shipping_policy: 'BLAP shipping policy 3 KG',
+      return_policy: 'BL Auto Return policy 1',
+    });
+    expect(sent).not.toHaveProperty('payment_policy');
+  });
+
+  it('sends and records nothing when the policy list cannot be read', async () => {
+    const { service, client, saved } = setup([row()]);
+    client.policies.mockRejectedValueOnce(new Error('down'));
+    await expect(service.run()).rejects.toThrow('down');
+    expect(client.send).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(0);
   });
 
   it('sends a new SKU, and leaves one Salvage OS already had', async () => {

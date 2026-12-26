@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26: Salvage OS products carry their eBay policies (not deployed)
+
+- **New:** the Salvage OS sync sends `shipping_policy`, `return_policy` and `payment_policy` with each product, using the Blackline policy names from the new `GET /irtza/seller-profiles`. A name Blackline does not have is left out and logged. See `docs/architecture/SALVAGEOS_PRODUCT_SYNC.md`.
+
 ## 2026-12-25: the listing page says when a saved edit is not on eBay (live 2026-12-25 17:58 UTC)
 
 - **New:** saving a listing sends nothing to eBay. The auto parts listing page now shows **Saved, but not on eBay yet** when a version was edited by hand after its last publish and its title or price differs from a live listing, and **Publish changes** opens the publish dialog with those stores ticked. `GET /api/listings/:id/unsent-changes`.

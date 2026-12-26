@@ -19,6 +19,29 @@ Every auto part that goes through the pipeline (Studio) is sent to Salvage OS
 - A rejected product is retried only after it changes. A failed request records
   nothing, so the next run takes the same products again.
 
+## Shipping, return and payment policies
+
+- Each product carries `shipping_policy`, `return_policy` and `payment_policy`,
+  taken from the catalogue's `shipping_profile`, `return_profile` and
+  `payment_profile`.
+- The names come from `GET /irtza/seller-profiles`, read once per run: the
+  policies of the reference (Blackline) accounts on eBay Motors US. When a draft
+  is pushed to eBay, Salvage OS finds the policy by this name on the destination
+  account, or copies it there.
+- Matching ignores case, extra spaces and the ` - (ID: 123)` Omni Core adds to
+  some names. The name sent is the one from the list.
+- A name that is not in the list is left out and logged as a warning, because
+  Salvage OS rejects the whole product over an unknown name. A policy that is not
+  sent keeps its earlier value there.
+- If the list cannot be read, nothing is sent and the next run tries again.
+- Products sent before this change get their policies only when they change. To
+  send them all again (this also overwrites their title, price and quantity in
+  Salvage OS):
+
+```sql
+UPDATE salvageos_sync SET source_updated_at = 'epoch' WHERE status = 'sent';
+```
+
 ## State
 
 Table `salvageos_sync`: `sku`, `status` (`sent`, `exists`, `skipped`, `error`),

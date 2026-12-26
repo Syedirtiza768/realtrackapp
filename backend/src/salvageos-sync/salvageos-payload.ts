@@ -27,7 +27,24 @@ export interface SalvageosSourceRow {
   fitment_data: unknown;
   car_make: string | null;
   specifics: Record<string, unknown> | null;
+  shipping_profile: string | null;
+  return_profile: string | null;
+  payment_profile: string | null;
 }
+
+export type SalvageosPolicyField =
+  | 'shipping_policy'
+  | 'return_policy'
+  | 'payment_policy';
+
+/** The policy names Salvage OS accepts, per product field. */
+export type SalvageosPolicies = Record<SalvageosPolicyField, string[]>;
+
+const POLICIES: Array<[SalvageosPolicyField, keyof SalvageosSourceRow]> = [
+  ['shipping_policy', 'shipping_profile'],
+  ['return_policy', 'return_profile'],
+  ['payment_policy', 'payment_profile'],
+];
 
 /** The body of one product for POST /irtza/products. Empty fields are left out. */
 export type SalvageosProduct = { sku: string } & Record<string, unknown>;
@@ -56,6 +73,39 @@ const text = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number'
     ? String(value).trim()
     : '';
+
+/** Omni Core stores some names as "Name - (ID: 123)"; eBay's name has no ID. */
+const policyKey = (name: string): string =>
+  name
+    .replace(/\s*-\s*\(ID:\s*\d+\)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/**
+ * The product's policies under the names Salvage OS lists. It rejects the whole
+ * product over a name it does not list, so such a name is reported, not sent.
+ */
+export function matchPolicies(
+  row: SalvageosSourceRow,
+  policies: SalvageosPolicies,
+): {
+  matched: Partial<Record<SalvageosPolicyField, string>>;
+  unknown: string[];
+} {
+  const matched: Partial<Record<SalvageosPolicyField, string>> = {};
+  const unknown: string[] = [];
+  for (const [field, column] of POLICIES) {
+    const wanted = text(row[column]);
+    if (!wanted) continue;
+    const name = policies[field].find(
+      (listed) => policyKey(listed) === policyKey(wanted),
+    );
+    if (name) matched[field] = name;
+    else unknown.push(`${field} "${wanted}"`);
+  }
+  return { matched, unknown };
+}
 
 /** Fitment rows are stored with either "Make" or "make" style keys. */
 function vehicles(rows: unknown): Array<Record<string, string>> {

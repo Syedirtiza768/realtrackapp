@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { SalvageosProduct } from './salvageos-payload.js';
+import type {
+  SalvageosPolicies,
+  SalvageosProduct,
+} from './salvageos-payload.js';
 
 export interface SalvageosResult {
   sku: string;
@@ -41,6 +44,29 @@ export class SalvageosClient {
     // Any other 404 means the address is wrong, not that the SKU is new.
     if (status === 404 && body.message === 'Product not found') return null;
     throw new Error(`Salvage OS answered ${status} looking up a SKU`);
+  }
+
+  /** The policy names a product may carry: those of the reference (Blackline) accounts. */
+  async policies(): Promise<SalvageosPolicies> {
+    const { status, body } = await this.request(
+      'GET',
+      '/irtza/seller-profiles',
+    );
+    const data = body.data as Record<string, unknown> | undefined;
+    const names = (key: string): string[] => {
+      const list = data?.[key];
+      if (status !== 200 || !Array.isArray(list)) {
+        throw new Error(`Salvage OS answered ${status} listing ${key}`);
+      }
+      return (list as Array<{ name?: unknown }>)
+        .map((policy) => policy?.name)
+        .filter((n): n is string => typeof n === 'string' && n.trim() !== '');
+    };
+    return {
+      shipping_policy: names('shipping_policies'),
+      return_policy: names('return_policies'),
+      payment_policy: names('payment_policies'),
+    };
   }
 
   async send(products: SalvageosProduct[]): Promise<SalvageosResult[]> {

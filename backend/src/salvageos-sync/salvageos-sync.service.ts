@@ -8,6 +8,7 @@ import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.ser
 import { pimImageBase } from '../pim/pim-sources.js';
 import {
   buildProduct,
+  matchPolicies,
   type SalvageosProduct,
   type SalvageosSourceRow,
 } from './salvageos-payload.js';
@@ -56,7 +57,8 @@ const CANDIDATES_SQL = `
          c.placement, c.material, c.features, c.country_of_origin, c.oem_part_number,
          c.price, c.quantity, c.condition_id, c.condition_label, c.category_id,
          c.category_name, c.image_urls, c.weight, c.donor_make, c.fitment_rows,
-         c.fitment_data, p.car_make, p.specifics,
+         c.fitment_data, c.shipping_profile, c.return_profile, c.payment_profile,
+         p.car_make, p.specifics,
          date_trunc('milliseconds', c."updatedAt")::text AS source_updated_at,
          s.status, s.payload_hash
     FROM c
@@ -119,6 +121,11 @@ export class SalvageosSyncService {
       since,
       limit,
     ]);
+    if (!rows.length) return result;
+    // If the list cannot be read, the run stops here and the next one retries:
+    // products sent without their policies would not be sent again.
+    const policies = await this.client.policies();
+    const unknownPolicies = new Set<string>();
     const imageBase = pimImageBase();
     let batch: Array<{
       row: Candidate;
@@ -153,7 +160,8 @@ export class SalvageosSyncService {
     };
 
     for (const row of rows) {
-      const product = buildProduct(row, imageBase);
+      const { matched, unknown } = matchPolicies(row, policies);
+      const product = { ...buildProduct(row, imageBase), ...matched };
       const hash = createHash('sha1')
         .update(JSON.stringify(product))
         .digest('hex');
@@ -171,10 +179,16 @@ export class SalvageosSyncService {
           continue;
         }
       }
+      unknown.forEach((name) => unknownPolicies.add(name));
       batch.push({ row, product, hash });
       if (batch.length >= BATCH) await flush();
     }
     await flush();
+    if (unknownPolicies.size) {
+      this.logger.warn(
+        `Salvage OS does not list these policies, so they were left out: ${[...unknownPolicies].join(', ')}`,
+      );
+    }
     return result;
   }
 
