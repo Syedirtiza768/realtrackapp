@@ -441,7 +441,7 @@ model's description HTML is sanitised to a small tag list before it is stored.
 ## Store workspace in every vertical (2026-12-25, not deployed)
 
 - New keys: `store_workspace.orders.view` and `store_workspace.orders.manage` (every Fashion and B&I role), `store_workspace.orders.refund` (their managers and admins), `store_workspace.promotions.manage` (managers and admins of every workspace), `store_workspace.money.view` (admins and managers). `syncFromRegistry` adds them at start-up; a role with `isCustomized` is skipped and must be given them in Permissions.
-- `store_workspace.messages.automate` (2026-12-26, not deployed): write and switch automatic buyer messages of a Fashion store. Default: Fashion managers and admins, `admin`, `super_admin`; customised roles need it by hand.
+- `store_workspace.messages.automate` (live 2026-12-26): write and switch automatic buyer messages of a Fashion store. Default: Fashion managers and admins, `admin`, `super_admin`; customised roles need it by hand.
 - `/api/store-workspace/:workspace/…` lets in anyone with at least one workspace key; each route then checks the capability for that workspace (`STORE_WORKSPACE_PERMISSIONS` in `backend/src/store-lists/store-vertical.scope.ts`) and runs inside the workspace's scope, so only that vertical's stores can be opened. Store access (`view` / `operate`) is checked as before.
 - Fashion and B&I roles still hold no `orders.*` key: `/api/orders` is not scoped by workspace and stays closed to them.
 - Auto Parts routes and keys are unchanged.

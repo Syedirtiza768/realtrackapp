@@ -4,7 +4,7 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
-## 2026-12-26 — Automatic buyer messages are planned when due, not in advance (not live yet)
+## 2026-12-26 — Automatic buyer messages are planned when due, not in advance (live 2026-12-26, every store off)
 
 **Decision:** every minute one query finds orders whose message is due now and writes one row per order and message; the row is claimed before eBay is called. There is no queue of future messages.
 **Why:** an order can be cancelled or a message changed between the sale and the send; a job queued days ahead would go out stale. The unique row also makes a second send impossible after a restart.
