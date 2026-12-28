@@ -770,6 +770,7 @@ for 30 days.
 | GET | `/api/image-drive/stats` | Get stats (totalFolders, totalFiles, totalSizeBytes) | image_drive.view |
 | GET | `/api/image-drive/google-sync` | Google Drive sync: set-up state, last run, totals ([rules](IMAGE_DRIVE_GOOGLE_SYNC.md)) | image_drive.view |
 | POST | `/api/image-drive/google-sync/run` | Start a sync run now; `{ started: false }` if one is running or the sync is off | image_drive.upload |
+| GET | `/api/image-drive/google-sync/summary` | `from`, `to` (ISO, `to` excluded), `tz`: photos the sync copied in that time, by day and shift, with the folder ids and catalogue / waiting-for-sheet counts ([rules](IMAGE_DRIVE_GOOGLE_SYNC.md#sync-date-filter-and-summary)) |
 | GET | `/api/photo-listings/summary`, `/items`, `/failed` | Listings made from photo folders ([rules](PHOTO_LISTINGS.md)) | image_drive.view |
 | POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | Queue older folders, retry, decide an item under review | listings.create |
 | POST | `/api/photo-listings/worker/*` | The PC worker's queue; `Authorization: Bearer <PHOTO_LISTINGS_WORKER_TOKEN>`, no JWT | worker key |

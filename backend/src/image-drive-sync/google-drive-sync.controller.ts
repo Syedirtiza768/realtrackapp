@@ -1,7 +1,18 @@
-import { Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import { GoogleDriveSyncService } from './google-drive-sync.service.js';
+import {
+  summaryRange,
+  SyncSummaryQueryDto,
+} from './google-drive-sync.summary.js';
 
 @ApiTags('Image Drive')
 @Controller('image-drive/google-sync')
@@ -13,6 +24,12 @@ export class GoogleDriveSyncController {
   @ApiOperation({ summary: 'Google Drive sync status and last run' })
   status() {
     return this.sync.status();
+  }
+
+  @Get('summary')
+  @ApiOperation({ summary: 'Photos synced between two times' })
+  summary(@Query() query: SyncSummaryQueryDto) {
+    return this.sync.summary(summaryRange(query));
   }
 
   @Post('run')

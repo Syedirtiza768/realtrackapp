@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Image Drive: sync date filter and production summary
+
+- `/auto-parts/image-drive` can be filtered by the date photos were synced from
+  Google Drive, with counts of photos, part folders, catalogue matches and folders
+  waiting for a sheet. New `GET /api/image-drive/google-sync/summary`. No migration.
+
 ## 2026-12-27: new Fashion orders on the warehouse sheets, tracking back to eBay (live 2026-12-26 19:47 UTC, every warehouse off)
 
 - **New:** `/fashion/warehouse-orders`. Each new order is added to the Google Sheet of the warehouse that has the item, with its box number. The tracking number typed there comes back to the page; a person confirms it and Omni marks the order as sent on eBay. `docs/product/warehouse-orders.md`.
