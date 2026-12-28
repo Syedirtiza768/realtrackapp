@@ -53,6 +53,22 @@ backend copies new photos from there into Image Drive, as if someone had used
 - API: `GET /api/image-drive/google-sync` and `POST /api/image-drive/google-sync/run`.
 - Page: a status line under the Image Drive header, hidden until the sync is set up.
 
+## Sync date filter and summary
+
+The Image Drive page filters by **sync date**, the time a photo reached Image
+Drive (`google_drive_sync_files.updated_at` of `imported` rows), in the viewer's
+time zone (owner, 2026-12-28; not the studio's day folder).
+
+- Presets All, Today, Yesterday, Last 7 days, or From and To (both days included).
+- The folder list then shows only folders that got a synced photo in that time.
+  Opening one shows all its photos.
+- Summary: photos synced, part folders, in / not in the catalogue (folder number
+  against `catalog_products.mpn`), waiting for a sheet (`photo_listing_jobs`
+  status `held`), and a table by day and shift.
+- Not counted: photos uploaded straight into Image Drive, photos that were already
+  there (`existing`), and photos since deleted.
+- The first backlog was copied from 2026-12-21, so those days count it too.
+
 ## Set up
 
 1. In a Google Cloud project, enable the Google Drive API, create a service account

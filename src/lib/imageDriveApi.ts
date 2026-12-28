@@ -401,3 +401,26 @@ export async function startGoogleDriveSync(): Promise<{ started: boolean }> {
 export async function getDriveStats(): Promise<DriveStats> {
   return fetchWithAuth<DriveStats>(`${API}/image-drive/stats`);
 }
+
+// ─── Google Drive sync summary ───────────────────────────────
+
+export interface GoogleDriveSyncSummary {
+  photos: number;
+  parts: number;
+  inCatalogue: number;
+  notInCatalogue: number;
+  waitingForSheet: number;
+  byDay: Array<{ day: string; shift: string | null; photos: number; parts: number }>;
+  folderIds: string[];
+}
+
+export async function getGoogleDriveSyncSummary(range: {
+  from: string;
+  to: string;
+}): Promise<GoogleDriveSyncSummary> {
+  const query = new URLSearchParams({
+    ...range,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  return fetchWithAuth<GoogleDriveSyncSummary>(`${API}/image-drive/google-sync/summary?${query}`);
+}

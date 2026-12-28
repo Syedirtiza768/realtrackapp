@@ -36,6 +36,7 @@ import {
   bulkDeleteFiles,
   searchDrive,
   getDriveStats,
+  getGoogleDriveSyncSummary,
   type DriveFolderEntry,
   type DriveFileEntry,
 } from '../../lib/imageDriveApi';
@@ -47,6 +48,8 @@ import {
 } from '../../lib/imageDriveUpload';
 import { getPhotoListingsSummary } from '../../lib/photoListingsApi';
 import GoogleDriveSyncBar from './GoogleDriveSyncBar';
+import SyncDateSummary from './SyncDateSummary';
+import { rangeInstants, type SyncDateRange } from './syncDateRange';
 import OptimizedImage from '../ui/OptimizedImage';
 import ImageZoom from '../ui/ImageZoom';
 import { toProxyUrl } from '../../lib/imageUrl';
@@ -108,7 +111,18 @@ export default function ImageDrivePage() {
     enabled: isSearching && debouncedSearchQuery.trim().length >= 2,
   });
 
-  const sortedFolders = [...folders].sort((a, b) => {
+  const [syncRange, setSyncRange] = useState<SyncDateRange | null>(null);
+  const { data: syncSummary, error: syncSummaryError } = useQuery({
+    queryKey: ['image-drive-sync-summary', syncRange],
+    queryFn: () => getGoogleDriveSyncSummary(rangeInstants(syncRange!)),
+    enabled: syncRange !== null,
+    refetchInterval: 60_000,
+  });
+  // With a sync date picked, only the folders that got photos then are listed.
+  const syncedIds = syncRange && syncSummary ? new Set(syncSummary.folderIds) : null;
+  const shownFolders = syncRange ? folders.filter((f) => syncedIds?.has(f.id)) : folders;
+
+  const sortedFolders = [...shownFolders].sort((a, b) => {
     if (sortBy === 'name') return a.name.localeCompare(b.name);
     if (sortBy === 'date') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     return b.totalSizeBytes - a.totalSizeBytes;
@@ -274,6 +288,15 @@ export default function ImageDrivePage() {
 
       <GoogleDriveSyncBar />
 
+      {currentFolderId === null && !isSearching && (
+        <SyncDateSummary
+          range={syncRange}
+          onChange={setSyncRange}
+          summary={syncSummary}
+          error={syncSummaryError ? syncSummaryError.message : null}
+        />
+      )}
+
       {/* Breadcrumbs + view toggle */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-2 dark:border-slate-700 dark:bg-slate-800">
         <nav className="flex items-center gap-1 text-sm">
@@ -344,8 +367,9 @@ export default function ImageDrivePage() {
         {currentFolderId === null && !isSearching && (
           <FolderGrid
             folders={sortedFolders}
-            loading={foldersLoading}
+            loading={foldersLoading || (syncRange !== null && !syncSummary && !syncSummaryError)}
             viewMode={viewMode}
+            emptyHint={syncRange ? 'No photos were synced in these dates' : undefined}
             onOpen={navigateToFolder}
             onDelete={(id) => {
               if (!window.confirm('Delete this folder and all its files? This cannot be undone.')) return;
@@ -561,8 +585,11 @@ function FolderGrid({
   onOpen,
   onDelete,
   onUpdate,
+  emptyHint,
 }: {
   folders: DriveFolderEntry[];
+  /** Replaces the empty-drive message when a filter left nothing to show. */
+  emptyHint?: string;
   loading: boolean;
   viewMode: ViewMode;
   onOpen: (folder: DriveFolderEntry) => void;
@@ -585,8 +612,8 @@ function FolderGrid({
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-400">
         <FolderPlus className="mb-4 h-12 w-12" />
-        <p className="text-lg font-medium">No folders yet</p>
-        <p className="text-sm">Create a folder or drag files here to get started</p>
+        <p className="text-lg font-medium">{emptyHint ?? 'No folders yet'}</p>
+        {!emptyHint && <p className="text-sm">Create a folder or drag files here to get started</p>}
       </div>
     );
   }

@@ -17,6 +17,13 @@ import {
 } from './entities/google-drive-sync-file.entity.js';
 import { planSync, type PlannedPhoto } from './google-drive-sync.plan.js';
 import {
+  SUMMARY_BY_DAY_SQL,
+  SUMMARY_FOLDERS_SQL,
+  type GoogleDriveSyncSummary,
+  type SyncDayRow,
+  type SyncSummaryRange,
+} from './google-drive-sync.summary.js';
+import {
   DRIVE_FOLDER_MIME,
   GoogleDriveClient,
   GoogleDriveError,
@@ -148,6 +155,33 @@ export class GoogleDriveSyncService {
         Date.now() - Date.parse(lastRun.updatedAt) < STALE_RUN_MS,
       lastRun,
       totals,
+    };
+  }
+
+  /** What the sync copied between two times, by day and shift. */
+  async summary({
+    from,
+    to,
+    tz,
+  }: SyncSummaryRange): Promise<GoogleDriveSyncSummary> {
+    const rows = await this.files.query<SyncDayRow[]>(SUMMARY_BY_DAY_SQL, [
+      from,
+      to,
+      tz,
+    ]);
+    const folders = await this.files.query<
+      Array<{ id: string; inCatalogue: boolean; waitingForSheet: boolean }>
+    >(SUMMARY_FOLDERS_SQL, [from, to]);
+    const total = rows.find((row) => row.day === null);
+    const inCatalogue = folders.filter((f) => f.inCatalogue).length;
+    return {
+      photos: total?.photos ?? 0,
+      parts: total?.parts ?? 0,
+      inCatalogue,
+      notInCatalogue: folders.length - inCatalogue,
+      waitingForSheet: folders.filter((f) => f.waitingForSheet).length,
+      byDay: rows.filter((row) => row.day !== null),
+      folderIds: folders.map((f) => f.id),
     };
   }
 

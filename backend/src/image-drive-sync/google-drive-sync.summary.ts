@@ -1,0 +1,98 @@
+import { BadRequestException } from '@nestjs/common';
+import { IsISO8601, IsOptional, IsString, MaxLength } from 'class-validator';
+
+/** The sync times to sum up: `from` included, `to` excluded. */
+export class SyncSummaryQueryDto {
+  @IsISO8601()
+  from!: string;
+
+  @IsISO8601()
+  to!: string;
+
+  /** IANA time zone the days are counted in, the viewer's own. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tz?: string;
+}
+
+export interface SyncSummaryRange {
+  from: Date;
+  to: Date;
+  tz: string;
+}
+
+export interface SyncDayRow {
+  day: string;
+  shift: string | null;
+  photos: number;
+  parts: number;
+}
+
+export interface GoogleDriveSyncSummary {
+  photos: number;
+  /** Part folders that got at least one photo. */
+  parts: number;
+  inCatalogue: number;
+  notInCatalogue: number;
+  /** Folders no uploaded sheet has named yet. */
+  waitingForSheet: number;
+  byDay: SyncDayRow[];
+  folderIds: string[];
+}
+
+export function summaryRange(query: SyncSummaryQueryDto): SyncSummaryRange {
+  const from = new Date(query.from);
+  const to = new Date(query.to);
+  if (!(from < to)) {
+    throw new BadRequestException('"from" must be before "to"');
+  }
+  const tz = query.tz || 'UTC';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+  } catch {
+    throw new BadRequestException(`Unknown time zone "${tz}"`);
+  }
+  return { from, to, tz };
+}
+
+/** Photos the sync itself copied in the range; `$1` from, `$2` to. */
+const SYNCED = `
+  SELECT s.updated_at, s.drive_path, a.folder_id
+    FROM google_drive_sync_files s
+    JOIN image_drive_assets a ON a.id = s.asset_id AND a.deleted_at IS NULL
+   WHERE s.status = 'imported' AND s.updated_at >= $1 AND s.updated_at < $2`;
+
+/**
+ * One row per sync day and studio shift (`$3` is the time zone), and one with
+ * `day` null holding the totals: a part photographed on two days counts once.
+ */
+export const SUMMARY_BY_DAY_SQL = `
+  WITH synced AS (${SYNCED}), rows AS (
+    SELECT to_char(updated_at AT TIME ZONE $3, 'YYYY-MM-DD') AS day,
+           substring(split_part(drive_path, '/', 2) from '(?i)^.*shift.*$') AS shift,
+           folder_id
+      FROM synced
+  )
+  SELECT day, shift, count(*)::int AS photos, count(DISTINCT folder_id)::int AS parts
+    FROM rows
+   GROUP BY GROUPING SETS ((day, shift), ())
+   ORDER BY day DESC NULLS FIRST, shift`;
+
+/** The folders behind those photos, matched to the catalogue by part number. */
+export const SUMMARY_FOLDERS_SQL = `
+  WITH synced AS (${SYNCED}), folders AS (
+    SELECT f.id,
+           lower(regexp_replace(coalesce(f.linked_part_number, f.name), '[^A-Za-z0-9]', '', 'g')) AS key
+      FROM image_drive_folders f
+     WHERE f.id IN (SELECT folder_id FROM synced)
+  ), listed AS (
+    SELECT DISTINCT lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')) AS key
+      FROM catalog_products p
+     WHERE p.mpn IS NOT NULL
+  )
+  SELECT fo.id, (l.key IS NOT NULL) AS "inCatalogue",
+         coalesce(j.status = 'held', false) AS "waitingForSheet"
+    FROM folders fo
+    LEFT JOIN listed l ON l.key = fo.key
+    LEFT JOIN photo_listing_jobs j ON j.folder_id = fo.id`;
