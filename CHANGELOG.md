@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Image Drive: sync date filter and production summary
+## 2026-12-28: Image Drive sync date filter and production summary (PR #215, live 2026-12-28 23:46 UTC)
 
 - `/auto-parts/image-drive` can be filtered by the date photos were synced from
   Google Drive, with counts of photos, part folders, catalogue matches and folders
