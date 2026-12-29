@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-29: publishing again updates live listings (not deployed)
+## 2026-12-29: publishing again updates live listings (live 2026-12-29 11:04 UTC)
 
 - **Fixed:** with two or more stores ticked, "Skip stores where the part is already live" was on by default, so publishing again after an edit sent nothing to eBay. Live listings are now updated by default; leaving them unchanged is opt-in.
 - A live listing that was not published from Omni Core is left alone (it could be created a second time) and says so.

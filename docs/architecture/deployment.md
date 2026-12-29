@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Store workspace for every vertical; buyers, sales, money, store health (2026-12-25 13:05 UTC, PRs #191 and #192, main `1b4440ac`) — current backend and frontend
+## Publishing again updates live listings (2026-12-29 11:04 UTC, PR #217, main `af490b9e`) — current backend and frontend
+
+Images `republish-af490b9e-20261229` = `imgdates-a0fdc361-20261229` + one compiled backend service file and a rebuilt frontend. No migration. Only the image lines of the Compose config changed. Release directory `/home/ubuntu/realtrackapp-republish-af490b9e-20261229/`; `rollback.sh backend|frontend` returns to `imgdates`. Checked: backend healthy, API and site answer 200, no backend errors in the first minute. Not yet tried on a real eBay listing.
+
+## Store workspace for every vertical; buyers, sales, money, store health (2026-12-25 13:05 UTC, PRs #191 and #192, main `1b4440ac`) — superseded
 
 - **Backend `storedesk-1b4440ac-20261225`** (healthy 13:05:36 UTC) = `sheetenrich-b5cf503a-20261225` image (PR #193, live 12:56 UTC the same day, another session) + 45 files: 9 new modules and 9 changed ones, with their maps and types. No migration.
 - **Three files were merged, not replaced.** The live `ebay-trading-api.service.js`, `mcp-action-runner.js` and `store-lists.service.js` differ from main (the Trading liveness pass and the same-part check are on main but not released). Only this change's lines were put into the live copies; the diff against live equals the diff of the change. The other 15 live files were identical to a build of main `2bcd236c`.
