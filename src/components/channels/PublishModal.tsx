@@ -247,8 +247,8 @@ export default function PublishModal(props: Props) {
   const [profiles, setProfiles] = useState<ProfileSelection>(EMPTY_PROFILE_SELECTION);
   const [profileStoreId, setProfileStoreId] = useState<string>('');
   const [checking, setChecking] = useState(false);
-  // A dialog opened with stores ticked is pushing changes to live listings.
-  const [skipLive, setSkipLive] = useState(true);
+  // Publishing again sends the changes to live listings; skipping is opt-in.
+  const [skipLive, setSkipLive] = useState(false);
   const [checkResults, setCheckResults] = useState<ListingStoreCheck[] | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
@@ -264,7 +264,7 @@ export default function PublishModal(props: Props) {
       setProfileStoreId('');
       setCheckResults(null);
       setCheckError(null);
-      setSkipLive(!initialStoresKey);
+      setSkipLive(false);
     }
   }, [open, organizationId, initialStoresKey]);
 
@@ -717,9 +717,9 @@ export default function PublishModal(props: Props) {
                     className="mt-0.5"
                   />
                   <span>
-                    Skip stores where the part is already live
+                    Leave listings that are already live unchanged
                     <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                      Untick to update the live listings too.
+                      Unticked, live listings are updated with your changes.
                     </span>
                   </span>
                 </label>

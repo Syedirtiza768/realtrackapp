@@ -487,17 +487,36 @@ export class EbayMultiStoreListingService {
         ),
       })),
     );
-    const live = input.skipLive
-      ? await this.findLiveListings(planned)
-      : new Map<string, string>();
-    const liveItemId = (row: (typeof planned)[number]) =>
-      live.get(
+    const live = await this.findLiveListings(planned);
+    // Without skipLive a live listing is updated in place. The publish path
+    // can only do that through Omni's own channel record: a listing known only
+    // from the eBay mirror would be created a second time, so it is left alone.
+    // Fashion publishes through the Inventory API, which finds its offer by SKU.
+    const liveSkip = (row: (typeof planned)[number]) => {
+      const found = live.get(
         liveKey(
           row.account.id,
           row.marketplaceId,
           row.product.catalogProductId,
         ),
       );
+      if (!found) return undefined;
+      if (input.skipLive) {
+        return {
+          itemId: found.itemId,
+          warning: 'Skipped: this part is already live on this store.',
+        };
+      }
+      if (found.updatable || row.product.vertical === 'fashion') {
+        return undefined;
+      }
+      return {
+        itemId: found.itemId,
+        warning:
+          'Not updated: this live listing was not published from Omni Core. Change it in Published Listings.',
+      };
+    };
+    const liveItemId = (row: (typeof planned)[number]) => liveSkip(row)?.itemId;
     const toSend = planned.filter((row) => !liveItemId(row));
 
     const requestedTargets = toSend.length;
@@ -558,7 +577,7 @@ export class EbayMultiStoreListingService {
             ? {
                 listingId: existingListingId,
                 duplicateExistingListingId: existingListingId,
-                warnings: ['Skipped: this part is already live on this store.'],
+                warnings: [liveSkip(row)!.warning],
               }
             : {}),
         },
@@ -595,7 +614,8 @@ export class EbayMultiStoreListingService {
 
   /**
    * Which planned targets already have a live listing, keyed by `liveKey`,
-   * with its eBay item id. Reads Omni's own publish records and the listing
+   * with its eBay item id and whether Omni holds the channel record needed to
+   * update it. Reads Omni's own publish records and the listing
    * mirror, so a listing made elsewhere since the last mirror sync is missed.
    * A listing on another eBay site does not count.
    */
@@ -605,7 +625,7 @@ export class EbayMultiStoreListingService {
       marketplaceId: string;
       product: { catalogProductId: string; sku: string | null };
     }>,
-  ): Promise<Map<string, string>> {
+  ): Promise<Map<string, { itemId: string; updatable: boolean }>> {
     const accountIds = [...new Set(planned.map((row) => row.account.id))];
     const productIds = [
       ...new Set(planned.map((row) => row.product.catalogProductId)),
@@ -641,7 +661,7 @@ export class EbayMultiStoreListingService {
         )
       : [];
 
-    const live = new Map<string, string>();
+    const live = new Map<string, { itemId: string; updatable: boolean }>();
     for (const { account, marketplaceId, product } of planned) {
       const key = liveKey(account.id, marketplaceId, product.catalogProductId);
       const channel = channels.find(
@@ -664,7 +684,7 @@ export class EbayMultiStoreListingService {
                 : row.currency === siteCurrency(site)),
           );
       const itemId = channel?.listingId ?? listing?.itemId;
-      if (itemId) live.set(key, itemId);
+      if (itemId) live.set(key, { itemId, updatable: Boolean(channel) });
     }
     return live;
   }

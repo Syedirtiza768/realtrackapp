@@ -32,6 +32,7 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     };
     const targetRepo = {
       create: jest.fn((value) => value),
+      manager: { query: jest.fn().mockResolvedValue([]) },
       save: jest.fn(async (values) =>
         values.map((value: Record<string, unknown>, index: number) => ({
           ...value,
@@ -89,6 +90,7 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     };
     const channelRepo = {
       createQueryBuilder: jest.fn(() => channelQueryBuilder(tradingOnlyChannels)),
+      find: jest.fn().mockResolvedValue([]),
     };
     const service = new EbayMultiStoreListingService(
       jobRepo as any,
@@ -258,6 +260,39 @@ describe('EbayMultiStoreListingService bulk publish', () => {
     );
     expect(ctx.targetRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({ ebayAccountId: 'account-2', status: 'skipped' }),
+    );
+  });
+
+  it('updates a live listing Omni published, and leaves a mirror-only one alone', async () => {
+    const ctx = setup();
+    withLive(
+      ctx,
+      [
+        {
+          ebayAccountId: 'account-1',
+          marketplaceId: 'EBAY_US',
+          catalogProductId: 'catalog-listing-1',
+          listingId: '111',
+        },
+      ],
+      [{ ebayAccountId: 'account-2', sku: 'sku-listing-1', itemId: '333', site: 'US', currency: 'USD' }],
+    );
+
+    await bulk(ctx.service);
+
+    expect(ctx.publishQueue.addBulk.mock.calls[0][0]).toHaveLength(1);
+    expect(ctx.targetRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ebayAccountId: 'account-1', status: 'pending' }),
+    );
+    expect(ctx.targetRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ebayAccountId: 'account-2',
+        status: 'skipped',
+        resultPayload: expect.objectContaining({
+          duplicateExistingListingId: '333',
+          warnings: [expect.stringContaining('not published from Omni Core')],
+        }),
+      }),
     );
   });
 
