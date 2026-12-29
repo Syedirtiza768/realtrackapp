@@ -1313,3 +1313,7 @@ The FEBEST list is in AED and is what the supplier charges. Writing our USD pric
 ## 2026-12-25: a sheet, not an upload, starts photo enrichment
 
 Owner decision. The pipeline upload keeps its own run; the photo pass follows it and lets filled sheet cells win. Live eBay listings are not revised. See [PHOTO_LISTINGS](architecture/PHOTO_LISTINGS.md#sheets).
+
+## 2026-12-29: publishing again updates the live listing
+
+The owner expects a change made in Omni Core to reach eBay when it is published again. The publish dialog's skip-live choice is therefore off by default. A listing known only from the eBay mirror (no `ebay_listing_channels` record) is still skipped, because the Trading publish path would create a duplicate.

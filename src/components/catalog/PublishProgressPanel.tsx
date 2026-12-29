@@ -54,6 +54,8 @@ export interface ListingProgress {
   status: ListingPublishStatus;
   successStores: number;
   failedStores: number;
+  /** Stores counted as published where the live listing was not touched. */
+  unchangedStores?: number;
   error?: string;
   storeResults?: PublishResult[];
 }
@@ -247,6 +249,9 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
               status,
               successStores,
               failedStores,
+              unchangedStores: rows.filter(
+                (row) => row.status === 'skipped' && isLiveTarget(row),
+              ).length,
               error:
                 storeResults.find((result) => !result.success)?.error ??
                 skip?.reason ??
@@ -367,6 +372,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
   const unit = 'listing';
   const pct = total > 0 ? (completed / total) * 100 : 0;
 
+  const unchanged = listingProgress.reduce((sum, l) => sum + (l.unchangedStores ?? 0), 0);
   const allSuccess =
     overallStatus === 'complete' && failed === 0 && partial === 0 && unknown === 0;
   const allFailed =
@@ -438,7 +444,7 @@ export default function PublishProgressPanel({ job, onDismiss }: Props) {
               ? pollIssue
                 ? `${completed} of ${total} ${unit}${total !== 1 ? 's' : ''} processed · ${pollIssue}`
                 : `${completed} of ${total} ${unit}${total !== 1 ? 's' : ''} processed`
-              : `${success} published${partial > 0 ? `, ${partial} partial` : ''}${failed > 0 ? `, ${failed} failed` : ''}${unknown > 0 ? `, ${unknown} not confirmed` : ''}`}
+              : `${success} published${partial > 0 ? `, ${partial} partial` : ''}${failed > 0 ? `, ${failed} failed` : ''}${unknown > 0 ? `, ${unknown} not confirmed` : ''}${unchanged > 0 ? ` · ${unchanged} live listing${unchanged !== 1 ? 's' : ''} not changed` : ''}`}
           </p>
         </div>
 

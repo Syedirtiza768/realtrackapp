@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29: publishing again updates live listings (not deployed)
+
+- **Fixed:** with two or more stores ticked, "Skip stores where the part is already live" was on by default, so publishing again after an edit sent nothing to eBay. Live listings are now updated by default; leaving them unchanged is opt-in.
+- A live listing that was not published from Omni Core is left alone (it could be created a second time) and says so.
+- The progress panel shows how many live listings were not changed.
+
 ## 2026-12-28: Image Drive sync date filter and production summary (PR #215, live 2026-12-28 23:46 UTC)
 
 - `/auto-parts/image-drive` can be filtered by the date photos were synced from
