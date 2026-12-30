@@ -1,6 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Faster Listings, Image Drive search fix, JIT off (2026-12-30 15:16 UTC, PRs #226 and #227, main `199bed8b`) — current backend
+## Image Drive opens without freezing (2026-12-30 16:41 UTC, PR #229, main `43b9d93c`) — current backend and frontend
+
+Images `imgdrive-43b9d93c-20261230`. Backend = `searchfix-199bed8b-20261230` + `storage/image-drive.service`. Frontend = the live source + `ImageDrivePage.tsx`. No migration. Only the image lines of the Compose config changed.
+
+- **Frontend source:** the rebuild of the live source matched all 223 live files byte for byte first. A build of `main` does not match: `ExportTemplatesModal`, `PimCatalogPage`, `PimStockPage`, `pimApi`, `AddToStoreListDrawer` and `storeListApi` hold changes that are on main but not live (item locations, PIM date-added filter, one part number per store, store choice in the export dialog). They stay out of this release.
+- **Before the switch:** old and new backend gave the same stats, folder list and search on production data, read-only; the new website was served from a private container.
+- **Switch:** backend healthy by 16:41:53 UTC, publish queue paused for 42 seconds. The website went live at 16:41:58, was put back at about 16:42:43 because the release script looked for the wrong `index-*.js` (the build has two), and went live again at 16:43:32 with a check that compares the served page with the build. The new website itself had answered correctly.
+- **Not checked:** the page while signed in.
+- **Release directory:** `/home/ubuntu/realtrackapp-imgdrive-43b9d93c-20261230/`; `rollback.sh backend|frontend` returns to `searchfix-199bed8b-20261230` / `drivesheet2-6b0b5347-20261230`. Build the next images FROM these. `web.sh` holds the corrected website check.
+
+## Faster Listings, Image Drive search fix, JIT off (2026-12-30 15:16 UTC, PRs #226 and #227, main `199bed8b`) — superseded
 
 Backend image `searchfix-199bed8b-20261230` = `pageload-65a47f75-20261230` + `listings/search.service` and `storage/image-drive.service`. No migration. Only the image line of the Compose config changed; the frontend stays `drivesheet2-6b0b5347-20261230`.
 
@@ -22,7 +32,7 @@ Backend image `pageload-65a47f75-20261230` = `skuguard-26d777e8-20261230` + the 
 - **Not checked:** the pages while signed in.
 - **Release directory:** `/home/ubuntu/realtrackapp-pageload-65a47f75-20261230/`; `rollback.sh backend` returns to `skuguard-26d777e8-20261230`. Build the next backend FROM this image.
 
-## Pipeline sheet covers every filtered folder (2026-12-30 09:22 UTC, PR #221, main `0b4b0c4c`) — current frontend, backend superseded
+## Pipeline sheet covers every filtered folder (2026-12-30 09:22 UTC, PR #221, main `0b4b0c4c`) — superseded
 
 Images `drivesheet2-6b0b5347-20261230` = `drivesheet-3b8eddbb-20261230` + two compiled backend files and a rebuilt frontend. No migration. Release directory `/home/ubuntu/realtrackapp-drivesheet2-6b0b5347-20261230/`; `rollback.sh backend|frontend` returns to `drivesheet`.
 
