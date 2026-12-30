@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Pipeline sheet covers every filtered folder (2026-12-30 09:22 UTC, PR #221, main `0b4b0c4c`) — current backend and frontend
+## Faster Fashion catalogue and insights (2026-12-30 14:54 UTC, PR #225, commit `65a47f75`) — current backend
+
+Backend image `pageload-65a47f75-20261230` = `skuguard-26d777e8-20261230` + the compiled files of this change. Only the image line of the Compose config changed; the frontend stays `drivesheet2-6b0b5347-20261230`.
+
+- **Migrations:** `1796400000000` and `1796500000000` ran on start. Their indexes already existed (added by hand the same day), so they only recorded themselves.
+- **Before the switch:** old and new image compared on production data, read-only: same catalogue results apart from the order of tied categories.
+- **Switch:** 14:54:04 to healthy by 14:54:48 UTC, publish queue paused for 54 seconds, files other sessions keep in the container saved and put back.
+- **Checked live:** health 200, no error line in the log, order poll ran at 14:55:06 UTC.
+- **Not checked:** the pages while signed in.
+- **Release directory:** `/home/ubuntu/realtrackapp-pageload-65a47f75-20261230/`; `rollback.sh backend` returns to `skuguard-26d777e8-20261230`. Build the next backend FROM this image.
+
+## Pipeline sheet covers every filtered folder (2026-12-30 09:22 UTC, PR #221, main `0b4b0c4c`) — current frontend, backend superseded
 
 Images `drivesheet2-6b0b5347-20261230` = `drivesheet-3b8eddbb-20261230` + two compiled backend files and a rebuilt frontend. No migration. Release directory `/home/ubuntu/realtrackapp-drivesheet2-6b0b5347-20261230/`; `rollback.sh backend|frontend` returns to `drivesheet`.
 

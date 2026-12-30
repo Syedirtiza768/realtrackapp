@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: faster Fashion catalogue, Fashion insights and hourly overview
+## 2026-12-30: faster Fashion catalogue, Fashion insights and hourly overview (live 14:54 UTC)
 
 - **Fixed:** the Fashion catalogue read a large JSON value for every row on each load (15-27 s from disk). Migration `1796500000000-PageLoadIndexes` adds partial indexes for it and for the intake batch list, and the catalogue now excludes its few hidden rows instead of checking every row.
 - **Fixed:** the hourly all-verticals snapshot made about 530,000 single-page reads (about 3 minutes with the disk at its limit) after `random_page_cost` was lowered on 2026-12-30; the same migration adds a covering index.
