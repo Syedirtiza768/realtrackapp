@@ -697,7 +697,8 @@ export class ImageDriveService {
 
     const total = await qb.getCount();
     const assets = await qb
-      .orderBy('a.created_at', 'DESC')
+      // Property name, not column: with a join, skip/take throws on a column name.
+      .orderBy('a.createdAt', 'DESC')
       .skip(offset)
       .take(limit)
       .getMany();
