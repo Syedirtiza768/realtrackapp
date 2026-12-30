@@ -10,7 +10,7 @@ const folder = (
   partNumber: string,
   stickerSkus: string[] = [],
   catalogueSkus: string[] = [],
-) => ({ name: partNumber, partNumber, stickerSkus, catalogueSkus });
+) => ({ name: partNumber, partNumber, stickerSkus, catalogueSkus, status: 'Processed' });
 
 const folders = [
   folder('8J0609721E', ['BU1-1', 'BU1-2'], ['BU1-9']),
@@ -36,7 +36,7 @@ describe('Image Drive pipeline sheet', () => {
     expect(parseSheet(buildDriveSheet(folders, new Set())).map((r) => r.partNumber)).toContain(
       '0012345678',
     );
-    expect(rows[4].at(-1)).toBe('Yes: uploading updates it');
+    expect(rows[4].slice(-2)).toEqual(['Yes: uploading updates it', 'Processed']);
   });
 
   it('refuses rows nobody filled in, and leaves other sheets alone', () => {

@@ -57,6 +57,7 @@ import {
   type PhotoItem,
   type PhotoVehicle,
 } from './photo-listings.rules.js';
+import { ImageDriveService } from '../storage/image-drive.service.js';
 import { buildDriveSheet, driveSheetRows, type DriveSheetFolder } from './pipeline-sheet.js';
 import type { PipelineSheetQueryDto } from './dto/photo-listings.dto.js';
 import { SET_PRODUCTION_DAYS } from './production-days.js';
@@ -363,29 +364,38 @@ export class PhotoListingsService {
 
   // ─── Pipeline sheet ──────────────────────────────────────────
 
-  /**
-   * The folders the Image Drive page is showing that still need a sheet: never
-   * worked on, or with an item under review.
-   */
+  /** Every folder the Image Drive page's search or sync dates match. */
   async pipelineSheet(filter: PipelineSheetQueryDto): Promise<Buffer> {
-    const search = (filter.q ?? '').trim().toLowerCase().replace(/[\\%_]/g, '\\$&');
+    // Matched as the page's search matches: it ignores spaces and dashes, and
+    // finds folders by their photos.
+    const search = filter.q?.trim()
+      ? ImageDriveService.normalizePartNumber(filter.q)
+      : null;
     const folders = await this.db.query<DriveSheetFolder[]>(
       `WITH folders AS (
-         SELECT f.id, f.name, coalesce(nullif(f.linked_part_number, ''), f.name) AS "partNumber",
-                ${FOLDER_KEY} AS key
+         SELECT f.id, f.name,
+                CASE WHEN coalesce(nullif(f.linked_part_number, ''), f.name) ~ '[0-9]'
+                     THEN coalesce(nullif(f.linked_part_number, ''), f.name) ELSE '' END AS "partNumber",
+                ${FOLDER_KEY} AS key,
+                CASE
+                  WHEN f.file_count = 0 THEN 'No photos'
+                  WHEN EXISTS (SELECT 1 FROM photo_listing_jobs j
+                                 JOIN photo_listing_items i ON i.job_id = j.id
+                                WHERE j.folder_id = f.id AND i.outcome = 'review') THEN 'Waiting for review'
+                  ELSE coalesce((SELECT CASE j.status WHEN 'done' THEN 'Processed'
+                                              WHEN 'failed' THEN 'Failed'
+                                              WHEN 'queued' THEN 'Queued'
+                                              WHEN 'claimed' THEN 'Queued' END
+                                   FROM photo_listing_jobs j WHERE j.folder_id = f.id), 'Not processed')
+                END AS status
            FROM image_drive_folders f
-          WHERE f.file_count > 0 AND coalesce(nullif(f.linked_part_number, ''), f.name) ~ '[0-9]'
-            AND ($1 = '' OR lower(f.name) LIKE '%' || $1 || '%'
-                 OR lower(f.linked_part_number) LIKE '%' || $1 || '%')
+          WHERE ($1::text IS NULL OR (f.file_count > 0 AND (
+                    f.name_normalized LIKE '%' || $1 || '%'
+                 OR f.linked_part_number_normalized LIKE '%' || $1 || '%')))
             AND ($2::timestamptz IS NULL OR f.id IN (
                   SELECT a.folder_id FROM google_drive_sync_files s
                     JOIN image_drive_assets a ON a.id = s.asset_id AND a.deleted_at IS NULL
                    WHERE s.status = 'imported' AND s.updated_at >= $2 AND s.updated_at < $3))
-            AND (NOT EXISTS (SELECT 1 FROM photo_listing_jobs j
-                              WHERE j.folder_id = f.id AND j.status IN ('queued', 'claimed', 'done'))
-                 OR EXISTS (SELECT 1 FROM photo_listing_jobs j
-                              JOIN photo_listing_items i ON i.job_id = j.id
-                             WHERE j.folder_id = f.id AND i.outcome = 'review'))
        ), catalogue AS (
          SELECT ${PRODUCT_NUMBER} AS key, array_agg(DISTINCT p.sku) AS skus
            FROM catalog_products p
@@ -397,12 +407,12 @@ export class PhotoListingsService {
           WHERE i.sku <> '' AND i.outcome <> 'dismissed'
           GROUP BY 1
        )
-       SELECT fo.name, fo."partNumber",
+       SELECT fo.name, fo."partNumber", fo.status,
               coalesce(s.skus, '{}') AS "stickerSkus",
               coalesce(c.skus, '{}') AS "catalogueSkus"
          FROM folders fo
          LEFT JOIN stickers s ON s.folder_id = fo.id
-         LEFT JOIN catalogue c ON c.key = fo.key
+         LEFT JOIN catalogue c ON c.key = fo.key AND fo."partNumber" <> ''
         ORDER BY fo.name`,
       [search, filter.from ?? null, filter.to ?? null],
     );
