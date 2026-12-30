@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased: faster Listings search and filters
+## 2026-12-30: faster Listings search and filters (live 15:16 UTC)
 
 - **Fixed:** the Listings filter panel sent 16 queries that each read the whole table. One query now returns the same lists and counts. Simultaneous requests used up the database's shared memory on 2026-12-30 and one failed; that load is gone.
 - **Fixed:** text search unpacked the stored search data of every listing. It now goes through the existing search index, with the same rows and order.
 - **Changed:** the 30-second filter cache is shared by users with the same access, and paging or sorting no longer recomputes it. Values with equal counts are listed alphabetically.
 
-## Unreleased: Image Drive search error
+## 2026-12-30: Image Drive search error (live 15:16 UTC)
 
 - **Fixed:** `GET /api/image-drive/search` answered HTTP 500 for every search. It sorted by the database column name (`created_at`), which TypeORM rejects when a query has a join and paging; it now sorts by the property name (`createdAt`).
 

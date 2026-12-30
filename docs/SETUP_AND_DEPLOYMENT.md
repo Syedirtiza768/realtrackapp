@@ -521,7 +521,10 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 ALTER SYSTEM SET random_page_cost = 1.1;
 ALTER SYSTEM SET effective_io_concurrency = 200;
 ALTER SYSTEM SET log_min_duration_statement = '500ms';
+ALTER SYSTEM SET jit = off;
 SELECT pg_reload_conf();
 ```
+
+`jit` is off since 2026-12-30 (15:15 UTC on production): compiling took longer than it saved, for example 689 of 743 ms for one orders query. Undo with `ALTER SYSTEM RESET jit; SELECT pg_reload_conf();` (no restart).
 
 A change to the Postgres command line recreates the container (a brief database outage). Use `up -d --no-deps postgres` with only the two base compose files; on the production server a bare `up` would roll the backend back to an old image.

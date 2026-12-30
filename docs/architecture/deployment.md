@@ -1,6 +1,17 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Faster Fashion catalogue and insights (2026-12-30 14:54 UTC, PR #225, commit `65a47f75`) — current backend
+## Faster Listings, Image Drive search fix, JIT off (2026-12-30 15:16 UTC, PRs #226 and #227, main `199bed8b`) — current backend
+
+Backend image `searchfix-199bed8b-20261230` = `pageload-65a47f75-20261230` + `listings/search.service` and `storage/image-drive.service`. No migration. Only the image line of the Compose config changed; the frontend stays `drivesheet2-6b0b5347-20261230`.
+
+- **Database setting:** `jit = off` since 15:15 UTC (`ALTER SYSTEM` + reload, no restart). See `docs/SETUP_AND_DEPLOYMENT.md`.
+- **Before the switch:** old and new image compared on production data, read-only: same listings, facets equal apart from the order of tied values; Image Drive search failed on the old image and works on the new one.
+- **Switch:** 15:16:19 to healthy by 15:16:57 UTC, publish queue paused for 44 seconds, files other sessions keep in the container saved and put back.
+- **Checked live:** health 200, no error line in the log, order poll ran.
+- **Not checked:** the pages while signed in.
+- **Release directory:** `/home/ubuntu/realtrackapp-searchfix-199bed8b-20261230/`; `rollback.sh backend` returns to `pageload-65a47f75-20261230`. Build the next backend FROM this image.
+
+## Faster Fashion catalogue and insights (2026-12-30 14:54 UTC, PR #225, commit `65a47f75`) — superseded
 
 Backend image `pageload-65a47f75-20261230` = `skuguard-26d777e8-20261230` + the compiled files of this change. Only the image line of the Compose config changed; the frontend stays `drivesheet2-6b0b5347-20261230`.
 
