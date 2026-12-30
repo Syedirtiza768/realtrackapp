@@ -17,6 +17,8 @@ import fs from 'fs';
 import path from 'path';
 import XLSX from 'xlsx';
 import OpenAI from 'openai';
+import { amount, readUploadWorkbook } from './lib/read-upload.mjs';
+import { parseWeightKg, rowShippingPolicy, weightColumn } from './lib/row-shipping-policy.mjs';
 
 // ── Config ──
 const INPUT = process.env.PIPELINE_INPUT_FILE;
@@ -37,6 +39,7 @@ const CONFIG = {
   defaultQuantity: 1,
   marketplace: process.env.PIPELINE_TARGET_MARKETPLACE || 'US',
   shippingProfile: process.env.PIPELINE_SHIPPING_PROFILE || '',
+  shippingByKg: JSON.parse(process.env.PIPELINE_SHIPPING_BY_KG || '[]'),
   returnProfile: process.env.PIPELINE_RETURN_PROFILE || '',
   paymentProfile: process.env.PIPELINE_PAYMENT_PROFILE || '',
   storeId: process.env.PIPELINE_STORE_ID || '',
@@ -622,7 +625,7 @@ async function main() {
   // SheetJS still returns hidden row cell values; operators who "deleted" rows
   // via hide or filter-hide leave them in the file and we must not import them.
   console.log(`Reading input: ${INPUT}`);
-  const wb = XLSX.readFile(INPUT, { cellStyles: true });
+  const wb = readUploadWorkbook(XLSX, INPUT);
   const sheetName = wb.SheetNames.find((n) => !/instruction/i.test(n)) || wb.SheetNames[0];
   const ws = wb.Sheets[sheetName];
   const allRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -724,6 +727,7 @@ async function main() {
     );
   }
 
+  const isDriveSheet = headers.includes('Drive Folder');
   const iPartNum = resolveCol('partnumber', ['part']);
   const iPrice = resolveCol('price');
   const iQty = resolveCol('quantity');
@@ -731,7 +735,7 @@ async function main() {
   const iDesc = resolveCol('description');
   const iImages = resolveCol('imageurls', ['image']);
   const iSku = resolveCol('sku');
-  const iWeight = resolveCol('weightmajor', ['weight']);
+  const iWeight = headersCorrupted ? GRIDX_POSITIONAL.weightmajor : weightColumn(headers);
 
   console.log(`Column indices: PartNum=${iPartNum} Price=${iPrice} Qty=${iQty} Make=${iMake} Desc=${iDesc} Images=${iImages} SKU=${iSku}`);
 
@@ -755,10 +759,12 @@ async function main() {
     if (!partNumber) continue;
 
     const rawDesc = clean(row[iDesc]);
-    const price = parseFloat(clean(row[iPrice])) || 0;
+    const price = amount(row[iPrice]);
     const quantity = parseInt(clean(row[iQty])) || CONFIG.defaultQuantity;
     const make = clean(row[iMake]) || vehicleInfo.make || '';
-    const sku = cleanSku(row[iSku]) || '';
+    // Stickers are upper case; a SKU typed in an Image Drive sheet may not be.
+    const typedSku = cleanSku(row[iSku]) || '';
+    const sku = isDriveSheet ? typedSku.toUpperCase() : typedSku;
     const imageUrls = clean(row[iImages])
       .split(/[\n|]/)
       .map((u) => u.trim())
@@ -789,6 +795,9 @@ async function main() {
   }
 
   console.log(`Parsed ${parts.length} parts from input`);
+  console.log(
+    `Shipping policy by weight: ${CONFIG.shippingByKg.length ? parts.filter((p) => parseWeightKg(p.weight)).length : 0} rows, the upload's own policy: the rest`,
+  );
   progress('enrichment', { processed: 0, total: parts.length });
 
   // Determine the donor make. The sheet's "Vehicle Make" column is
@@ -1043,7 +1052,10 @@ async function main() {
     set('Returns within option', 'Days_30');
     set('Refund option', 'MoneyBack');
     set('Return shipping cost paid by', 'Buyer');
-    set('Shipping profile name', CONFIG.shippingProfile);
+    set(
+      'Shipping profile name',
+      rowShippingPolicy(p.weight, CONFIG.shippingByKg, CONFIG.shippingProfile),
+    );
     set('Return profile name', CONFIG.returnProfile);
     set('Payment profile name', CONFIG.paymentProfile);
     set('C:Brand', p.make);

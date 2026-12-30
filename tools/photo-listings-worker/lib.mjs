@@ -49,6 +49,26 @@ export function photoSeries(names) {
   return Math.max(1, ...copies.values());
 }
 
+const BATCH_GAP_MS = 6 * 3_600_000;
+
+/**
+ * Photos of a folder by when they were added. A part number that comes in again
+ * months later lands in the same folder, so each batch is a unit of its own with
+ * its own sticker.
+ */
+export function photoBatches(photos) {
+  const sorted = [...photos].sort((a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt));
+  const batches = [];
+  let last = -Infinity;
+  for (const photo of sorted) {
+    const at = Date.parse(photo.addedAt);
+    if (at - last > BATCH_GAP_MS) batches.push([]);
+    batches.at(-1).push(photo);
+    last = at;
+  }
+  return batches;
+}
+
 /** Barcodes that can be a part number: not a SKU, not a long serial. */
 export function numbersFromCodes(photos) {
   const found = new Set();

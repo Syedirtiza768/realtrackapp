@@ -477,3 +477,9 @@ Child tables reference `pim_products` with `ON DELETE CASCADE`. Trigger `trg_pim
 ## photo_sheet_rows (2026-12-25, migration 1795800000000)
 
 Rows of sheets uploaded in the pipeline: `pipeline_job_id`, `row_no`, `sku`, `part_key`, `data` (the parsed row), `folder_ids` (Image Drive), `status` (waiting, queued, done, review), `reasons`, `before` (listing as it was at upload).
+
+## photo_folder_stickers (2026-12-30, migration 1796600000000)
+
+SKUs read from the stickers of Image Drive folders on hold: `folder_id` (PK, cascades with the folder), `skus` text[], `read_through` (newest photo read), `claimed_at`, `attempts`. Reading makes no `photo_listing_items` row.
+
+Migration `1796600100000-PhotoFolderDrafts` adds what fills the pipeline sheet: `facts` (from the photos), `drafts` (the rows, with the eBay listings found), `drafted_at`, `wanted_at` (a sheet was asked for), `wanted` (photos asked for and not read yet), `read_ids` (photos read), `issued` (cells as downloaded, by SKU), `exported` (when, by SKU), `error`; and `photo_sheet_rows.finish` (Sonnet's answer, so a retried job or the same row uploaded again does not pay again) with index `idx_photo_sheet_rows_job`.

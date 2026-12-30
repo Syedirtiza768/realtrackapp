@@ -10,6 +10,7 @@ import {
   ScrollText,
   Cpu,
   Eye,
+  Gauge,
   ShoppingBag,
   ShoppingCart,
   HardDrive,
@@ -146,6 +147,7 @@ const NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { icon: HardDrive, label: "Image Drive", path: "/image-drive", permission: "image_drive.view", moduleKey: "image-drive" },
+      { icon: Gauge, label: "eBay quota", path: "/ebay-quota", permission: "ebay.view", moduleKey: "ebay-quota" },
       { icon: Eye, label: "eBay Preview", path: "/preview", permission: "listings.view", moduleKey: "preview" },
     ],
   },

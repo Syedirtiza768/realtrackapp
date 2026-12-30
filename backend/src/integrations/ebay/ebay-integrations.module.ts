@@ -41,6 +41,8 @@ import { CatalogPublishResolverService } from './services/catalog-publish-resolv
 import { ListingActionLogWriterService } from './services/listing-action-log-writer.service.js';
 import { EbayMultiStoreListingService } from './services/ebay-multi-store-listing.service.js';
 import { EbayTradingQuotaService } from './services/ebay-trading-quota.service.js';
+import { EbayQuotaService } from './services/ebay-quota.service.js';
+import { EbayQuotaController } from './controllers/ebay-quota.controller.js';
 import { EbayPolicySyncService } from './services/ebay-policy-sync.service.js';
 import { EbaySellAccountApiService } from './services/ebay-sell-account-api.service.js';
 import { EbayListingPublishProcessor } from './processors/ebay-listing-publish.processor.js';
@@ -109,6 +111,7 @@ import { StorePriceRuleService } from './services/store-price-rule.service.js';
     BusinessIndustrialEbayController,
     SellerpunditEbayController,
     EbayPlatformNotificationsController,
+    EbayQuotaController,
   ],
   providers: [
     EbayIntegrationsRedisConnection,
@@ -130,6 +133,7 @@ import { StorePriceRuleService } from './services/store-price-rule.service.js';
     ListingActionLogWriterService,
     EbayMultiStoreListingService,
     EbayTradingQuotaService,
+    EbayQuotaService,
     EbayPolicySyncService,
     EbaySellAccountApiService,
     EbayListingPublishProcessor,

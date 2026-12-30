@@ -95,3 +95,32 @@ export function pickNearestWeightBandPolicy<T extends WeightBandPolicy>(
     heaviestKg: heaviest.bandKg,
   };
 }
+
+/** Heaviest whole kg in the table of an upload; anything heavier uses its last entry. */
+export const POLICY_TABLE_MAX_KG = 200;
+
+/**
+ * The store's shipping policy for every whole kg from 1 up, for sheet rows that
+ * state a weight (owner, 2026-12-30). Entry 0 is 1 kg. The policy chosen for the
+ * upload decides the family when its name carries a weight, else the house one.
+ * A weight above every band gets a name the store does not have, so publishing
+ * stops with "heavier than this account's heaviest shipping band" instead of
+ * using a cheaper policy. Empty when the store has no policies by weight.
+ */
+export function policyNamesByKg(
+  chosenName: string | null | undefined,
+  policies: WeightBandPolicy[],
+): string[] {
+  const chosen = chosenName ?? '';
+  const match = RANGE_KG.exec(chosen) ?? SINGLE_KG.exec(chosen);
+  const family =
+    (match && chosen.slice(0, match.index).trim()) || 'BLAP shipping policy';
+  const names: string[] = [];
+  for (let kg = 1; kg <= POLICY_TABLE_MAX_KG; kg++) {
+    const wanted = `${family} ${kg} KG`;
+    const pick = pickNearestWeightBandPolicy(wanted, policies);
+    if (!pick) return [];
+    names.push(pick.kind === 'band' ? pick.policy.name : wanted);
+  }
+  return names;
+}

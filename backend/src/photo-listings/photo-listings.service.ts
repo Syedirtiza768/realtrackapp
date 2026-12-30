@@ -47,6 +47,8 @@ import {
   partKey,
   readinessGaps,
   samePart,
+  sellerSpecifics,
+  shippingCost,
   shippingProfileFor,
   sisterMakes,
   titleNames,
@@ -57,14 +59,30 @@ import {
   type PhotoItem,
   type PhotoVehicle,
 } from './photo-listings.rules.js';
-import { ImageDriveService } from '../storage/image-drive.service.js';
-import { buildDriveSheet, driveSheetRows, type DriveSheetFolder } from './pipeline-sheet.js';
-import type { PipelineSheetQueryDto } from './dto/photo-listings.dto.js';
+import { pimImageBase } from '../pim/pim-sources.js';
+import {
+  FOLDER_SHOWN,
+  FolderStickersService,
+  type SheetFilter,
+  IN_DAYS,
+  UNREAD_IN_DAYS,
+  shownParams,
+} from './folder-stickers.service.js';
+import {
+  buildDriveSheet,
+  driveSheetRows,
+  issuedKey,
+  onlyDays,
+  type DriveSheetFolder,
+  type SheetProduct,
+} from './pipeline-sheet.js';
 import { SET_PRODUCTION_DAYS } from './production-days.js';
 import {
+  cut,
   SHEET_UPLOADED,
   numberKey,
   parseSheet,
+  samePartCells,
   withSheet,
   type SheetRow,
   type SheetUploaded,
@@ -87,13 +105,13 @@ const SOURCE = 'photo-listings';
 const PAGE_SIZE = 50;
 const MARKET = 'US';
 
-const CONDITIONS = {
+export const CONDITIONS = {
   used: ['3000', 'Used'],
   new: ['1500', 'New other (see details)'],
   for_parts: ['7000', 'For parts or not working'],
 } as const;
 
-type Outcome = 'created' | 'existing' | 'review' | 'dismissed';
+export type Outcome = 'created' | 'existing' | 'review' | 'dismissed';
 
 /** A folder's part number as `numberKey` writes one. */
 const FOLDER_KEY = `lower(regexp_replace(coalesce(f.linked_part_number, f.name), '[^A-Za-z0-9]', '', 'g'))`;
@@ -158,7 +176,7 @@ interface ExistingRow {
   published: boolean;
 }
 
-interface Stored {
+export interface Stored {
   item: PhotoItem;
   market: MarketListing[];
   /** The search for vehicles of a listing that was made without any. */
@@ -204,6 +222,7 @@ export class PhotoListingsService {
     private readonly mvl: EbayMvlService,
     private readonly categories: EnterpriseListingIntelligenceService,
     private readonly pim: PimService,
+    private readonly folders: FolderStickersService,
   ) {}
 
   // ─── Queue ───────────────────────────────────────────────────
@@ -229,11 +248,12 @@ export class PhotoListingsService {
                     (SELECT nullif(lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')), '')
                        FROM catalog_products p WHERE p.sku = s.sku LIMIT 1)) = folder.key
               AND NOT (s.folder_ids @> ARRAY[folder.id])
-           RETURNING s.id
+           RETURNING s.id, s.status
          )
          SELECT 1 FROM photo_sheet_rows s, folder
-          WHERE s.folder_ids @> ARRAY[folder.id] OR s.part_key = folder.key
-         UNION ALL SELECT 1 FROM linked
+          WHERE s.status IN ('waiting', 'queued')
+            AND (s.folder_ids @> ARRAY[folder.id] OR s.part_key = folder.key)
+         UNION ALL SELECT 1 FROM linked WHERE status = 'queued'
           LIMIT 1`,
         [event.folderId],
       );
@@ -274,12 +294,14 @@ export class PhotoListingsService {
     try {
       const rows = parseSheet(event.buffer);
       if (!rows.length) return;
+      const kept = await this.finishedBefore(rows);
       const input = JSON.stringify(
         rows.map((row) => ({
           row_no: row.rowNo,
           sku: row.sku,
           part_key: numberKey(row.partNumber) || null,
           data: row,
+          finish: kept.get(row.sku ?? '')?.(row) ?? null,
         })),
       );
       const queued = await this.db.transaction(async (m) => {
@@ -291,20 +313,28 @@ export class PhotoListingsService {
                OR (n.sku IS NULL AND s.sku IS NULL AND s.part_key = n.part_key)`,
           [input],
         );
-        // By the sticker read earlier, else by the folder's part number: the
-        // sheet's, or the catalogue's for the SKU.
+        // By the folder a downloaded sheet names, else by the sticker read
+        // earlier, else by the folder's part number: the sheet's, or the
+        // catalogue's for the SKU.
         await m.query(
           `WITH folders AS MATERIALIZED (
              SELECT f.id, ${FOLDER_KEY} AS key FROM image_drive_folders f WHERE f.file_count > 0
            ), n AS (
              SELECT * FROM jsonb_to_recordset($1::jsonb)
-               AS n(row_no int, sku text, part_key text, data jsonb)
+               AS n(row_no int, sku text, part_key text, data jsonb, finish jsonb)
            ), found AS (
              SELECT n.*,
                     coalesce(
-                      nullif(ARRAY(SELECT DISTINCT j.folder_id FROM photo_listing_items i
+                      nullif(ARRAY(SELECT f.id FROM image_drive_folders f
+                                    WHERE f.name = ANY(string_to_array(n.data->>'folder', ' | ')) AND f.file_count > 0
+                                      AND f.id IN (SELECT folder_id FROM photo_folder_stickers
+                                                    WHERE issued <> '{}')), '{}'),
+                      nullif(ARRAY(SELECT j.folder_id FROM photo_listing_items i
                                      JOIN photo_listing_jobs j ON j.id = i.job_id
-                                    WHERE i.sku = n.sku), '{}'),
+                                    WHERE i.sku = n.sku
+                                   UNION
+                                   SELECT s.folder_id FROM photo_folder_stickers s
+                                    WHERE s.skus @> ARRAY[n.sku]), '{}'),
                       ARRAY(SELECT fo.id FROM folders fo
                              WHERE fo.key = coalesce(n.part_key,
                                      (SELECT nullif(lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')), '')
@@ -313,8 +343,8 @@ export class PhotoListingsService {
                FROM n
            )
            INSERT INTO photo_sheet_rows
-             (pipeline_job_id, filename, row_no, sku, part_key, data, folder_ids, status, before)
-           SELECT $2, $3, f.row_no, f.sku, f.part_key, f.data, f.folder_ids,
+             (pipeline_job_id, filename, row_no, sku, part_key, data, finish, folder_ids, status, before)
+           SELECT $2, $3, f.row_no, f.sku, f.part_key, f.data, nullif(f.finish, 'null'), f.folder_ids,
                   CASE WHEN cardinality(f.folder_ids) > 0 THEN 'queued' ELSE 'waiting' END,
                   (SELECT jsonb_build_object(
                             'product', to_jsonb(p) - 'searchVector' - 'search_text',
@@ -352,6 +382,23 @@ export class PhotoListingsService {
     }
   }
 
+  /**
+   * Answers already paid for: a row uploaded again with the same facts about the
+   * part is not asked about again. Price, quantity and photos may change.
+   */
+  private async finishedBefore(rows: SheetRow[]) {
+    const old = await this.db.query<Array<{ sku: string; data: SheetRow; finish: unknown }>>(
+      `SELECT sku, data, finish FROM photo_sheet_rows WHERE finish IS NOT NULL AND sku = ANY($1)`,
+      [rows.map((row) => row.sku).filter(Boolean)],
+    );
+    return new Map(
+      old.map(({ sku, data, finish }) => [
+        sku,
+        (row: SheetRow) => (samePartCells(data.cells, row.cells) ? finish : null),
+      ]),
+    );
+  }
+
   /** Open sheet rows of these folders, newest first. */
   private sheetRows(folderIds: string[]) {
     return this.db.query<Array<SheetRowRecord & { folder_ids: string[] }>>(
@@ -364,14 +411,10 @@ export class PhotoListingsService {
 
   // ─── Pipeline sheet ──────────────────────────────────────────
 
-  /** Every folder the Image Drive page's search or sync dates match. */
-  async pipelineSheet(filter: PipelineSheetQueryDto): Promise<Buffer> {
-    // Matched as the page's search matches: it ignores spaces and dashes, and
-    // finds folders by their photos.
-    const search = filter.q?.trim()
-      ? ImageDriveService.normalizePartNumber(filter.q)
-      : null;
-    const folders = await this.db.query<DriveSheetFolder[]>(
+  /** Every folder the Image Drive page's search or sync dates match, as far as it is known. */
+  /** Items found in the photos of those days, and only these photos. */
+  async pipelineSheet(filter: SheetFilter): Promise<Buffer> {
+    const found = await this.db.query<Array<DriveSheetFolder & { dayPhotos: string[] }>>(
       `WITH folders AS (
          SELECT f.id, f.name,
                 CASE WHEN coalesce(nullif(f.linked_part_number, ''), f.name) ~ '[0-9]'
@@ -387,41 +430,72 @@ export class PhotoListingsService {
                                               WHEN 'queued' THEN 'Queued'
                                               WHEN 'claimed' THEN 'Queued' END
                                    FROM photo_listing_jobs j WHERE j.folder_id = f.id), 'Not processed')
-                END AS status
+                END AS status,
+                ${UNREAD_IN_DAYS} AS unread,
+                ARRAY(SELECT a.id FROM image_drive_assets a
+                       WHERE a.folder_id = f.id AND a.deleted_at IS NULL AND ${IN_DAYS}) AS "dayPhotos"
            FROM image_drive_folders f
-          WHERE ($1::text IS NULL OR (f.file_count > 0 AND (
-                    f.name_normalized LIKE '%' || $1 || '%'
-                 OR f.linked_part_number_normalized LIKE '%' || $1 || '%')))
-            AND ($2::timestamptz IS NULL OR f.id IN (
-                  SELECT a.folder_id FROM google_drive_sync_files s
-                    JOIN image_drive_assets a ON a.id = s.asset_id AND a.deleted_at IS NULL
-                   WHERE s.status = 'imported' AND s.updated_at >= $2 AND s.updated_at < $3))
+          WHERE ${FOLDER_SHOWN}
        ), catalogue AS (
          SELECT ${PRODUCT_NUMBER} AS key, array_agg(DISTINCT p.sku) AS skus
            FROM catalog_products p
           WHERE p.sku <> '' AND p.mpn <> '' AND coalesce(p.vertical, 'automotive') = 'automotive'
           GROUP BY 1
-       ), stickers AS (
-         SELECT j.folder_id, array_agg(DISTINCT i.sku) AS skus
+       ), items AS (
+         SELECT j.folder_id, jsonb_agg(i.data -> 'item' ORDER BY i.updated_at DESC) AS items
            FROM photo_listing_items i JOIN photo_listing_jobs j ON j.id = i.job_id
           WHERE i.sku <> '' AND i.outcome <> 'dismissed'
           GROUP BY 1
        )
-       SELECT fo.name, fo."partNumber", fo.status,
-              coalesce(s.skus, '{}') AS "stickerSkus",
-              coalesce(c.skus, '{}') AS "catalogueSkus"
+       SELECT fo.id, fo.name, fo."partNumber", fo.status, fo.unread, fo."dayPhotos",
+              -- Read by the PC, which keeps no photo with a SKU.
+              CASE WHEN d.facts = '[]' THEN d.skus ELSE '{}' END AS "stickerSkus",
+              coalesce(c.skus, '{}') AS "catalogueSkus",
+              coalesce(it.items, '[]') AS items,
+              coalesce(d.facts, '[]') AS facts,
+              (SELECT coalesce(jsonb_agg(one - 'market'), '[]')
+                 FROM jsonb_array_elements(d.drafts) one) AS drafts
          FROM folders fo
-         LEFT JOIN stickers s ON s.folder_id = fo.id
+         LEFT JOIN photo_folder_stickers d ON d.folder_id = fo.id
+         LEFT JOIN items it ON it.folder_id = fo.id
          LEFT JOIN catalogue c ON c.key = fo.key AND fo."partNumber" <> ''
         ORDER BY fo.name`,
-      [search, filter.from ?? null, filter.to ?? null],
+      shownParams(filter),
     );
-    const listed = await this.db.query<Array<{ sku: string }>>(
-      `SELECT DISTINCT "customLabelSku" AS sku FROM listing_records
-        WHERE "deletedAt" IS NULL AND "customLabelSku" = ANY($1)`,
-      [driveSheetRows(folders).map((row) => row.sku).filter(Boolean)],
+    const folders = found.map(({ dayPhotos, ...folder }) => onlyDays(folder, dayPhotos));
+    const skus = [...new Set(folders.flatMap((f) => f.stickerSkus))];
+    const products = await this.db.query<SheetProduct[]>(
+      `SELECT p.sku, p.title, p.mpn, p.oem_part_number AS oem, p.price::float AS price,
+              p.quantity, p.category_id AS "categoryId", p.category_name AS "categoryName",
+              EXISTS (SELECT 1 FROM listing_records l
+                       WHERE l."customLabelSku" = p.sku AND l."deletedAt" IS NULL) AS listed
+         FROM catalog_products p WHERE p.sku = ANY($1)`,
+      [skus],
     );
-    return buildDriveSheet(folders, new Set(listed.map((row) => row.sku)));
+    const photos = await this.db.query<Array<{ id: string; s3_key: string }>>(
+      `SELECT id, s3_key FROM image_drive_assets WHERE folder_id = ANY($1) AND deleted_at IS NULL`,
+      [folders.map((f) => f.id)],
+    );
+    // Through the app, so that the person checking the sheet can open them.
+    const base = pimImageBase();
+    const rows = driveSheetRows(
+      folders,
+      new Map(products.map((p) => [p.sku, p])),
+      new Map(
+        photos.map((p) => [p.id, base + p.s3_key.split('/').map(encodeURIComponent).join('/')]),
+      ),
+      await this.folders.lastUsed(skus),
+    );
+    await this.folders.issued(
+      rows.flatMap(({ folderIds, cells, machine }) =>
+        folderIds.map((folderId) => ({
+          folderId,
+          key: issuedKey(cells.SKU, cells['Part Number']),
+          cells: machine as Record<string, string>,
+        })),
+      ),
+    );
+    return buildDriveSheet(rows);
   }
 
   /** Queue the folders on hold and every part folder never looked at. */
@@ -658,7 +732,7 @@ export class PhotoListingsService {
    * own titles agree on, else the car the number itself names, as rows of
    * eBay's vehicle list.
    */
-  private async vehiclesFor(
+  async vehiclesFor(
     numbers: Array<string | null>,
     market: MarketListing[],
     /** Also for parts that cars share, where the list may be incomplete. */
@@ -724,23 +798,40 @@ export class PhotoListingsService {
   }
 
   /** eBay's daily allowance starts at 08:00 UTC. */
-  private marketDayKey(): string {
+  marketDayKey(): string {
     const start = new Date(Date.now() - 8 * 3_600_000);
     return `photo-listings:market:${start.toISOString().slice(0, 10)}`;
   }
 
+  /** eBay searches this feature has left today. */
+  async canSearch(): Promise<boolean> {
+    return (Number(await this.redis.get(this.marketDayKey())) || 0) < MARKET_SEARCHES_PER_DAY;
+  }
+
   /** Up to 25 used and new parts by other sellers; empty when eBay is not to be asked. */
-  private async searchEbay(query: string): Promise<MarketListing[]> {
+  async searchEbay(query: string): Promise<MarketListing[]> {
+    return (await this.lookUp(query)).listings;
+  }
+
+  /**
+   * Everything one search tells about a number: prices with shipping, titles,
+   * descriptions, categories and the item specifics the sellers filled in.
+   */
+  async lookUp(
+    query: string,
+  ): Promise<{ listings: MarketListing[]; specifics: Record<string, string> }> {
+    const nothing = { listings: [], specifics: {} };
     const day = this.marketDayKey();
     const used = await this.redis.incr(day);
     if (used === 1) await this.redis.expire(day, 172_800);
-    if (used > MARKET_SEARCHES_PER_DAY) return [];
+    if (used > MARKET_SEARCHES_PER_DAY) return nothing;
     try {
       const result = await this.browse.search({
         q: query,
         categoryIds: '6028',
         limit: 40,
         marketplaceId: 'EBAY_US',
+        fieldgroups: 'EXTENDED,ASPECT_REFINEMENTS',
         retryOnRateLimit: false,
       });
       const items = result.itemSummaries ?? [];
@@ -750,7 +841,7 @@ export class PhotoListingsService {
         [items.map((i) => legacy(i.itemId))],
       );
       const ownIds = new Set(own.map((o) => o.id));
-      return items
+      const listings = items
         .filter(
           (i) => !ownIds.has(legacy(i.itemId)) && i.price?.currency === 'USD',
         )
@@ -763,12 +854,15 @@ export class PhotoListingsService {
           seller: i.seller?.username ?? '',
           categoryId: i.categories?.[0]?.categoryId ?? null,
           categoryName: i.categories?.[0]?.categoryName ?? null,
+          shipping: shippingCost(i.shippingOptions),
+          description: cut(i.shortDescription?.replace(/\s+/g, ' ').trim(), 400),
         }));
+      return { listings, specifics: sellerSpecifics(result.refinement) };
     } catch (err) {
       this.logger.warn(
         `eBay search for ${query} failed: ${(err as Error).message}`,
       );
-      return [];
+      return nothing;
     }
   }
 
@@ -841,7 +935,7 @@ export class PhotoListingsService {
     return { outcomes };
   }
 
-  private async closeSheetRow(id: string, status: string, reasons: string[]) {
+  async closeSheetRow(id: string, status: string, reasons: string[]) {
     await this.db.query(
       `UPDATE photo_sheet_rows SET status = $2, reasons = $3::jsonb, updated_at = now() WHERE id = $1`,
       [id, status, JSON.stringify(reasons)],
@@ -958,7 +1052,7 @@ export class PhotoListingsService {
   }
 
   /** URLs of this folder's photos in the given order; unknown ids are dropped. */
-  private async photoUrls(folderId: string, ids: string[]): Promise<string[]> {
+  async photoUrls(folderId: string, ids: string[]): Promise<string[]> {
     const rows = await this.db.query<Array<{ id: string; s3_key: string }>>(
       `SELECT id, s3_key FROM image_drive_assets
         WHERE folder_id = $1 AND id = ANY($2) AND deleted_at IS NULL`,
@@ -1048,7 +1142,10 @@ export class PhotoListingsService {
       .filter(Boolean)
       .join(', ');
     const teamId = await this.studioTeam();
-    const shippingProfile = shippingProfileFor(item.packedWeightKg);
+    const shippingProfile = shippingProfileFor(
+      item.packedWeightKg,
+      sheet?.weightKg ? 1 : undefined,
+    );
     const [{ row: sourceRow }] = await this.db.query<Array<{ row: number }>>(
       `SELECT nextval('photo_listing_row_seq')::int AS row`,
     );
@@ -1588,7 +1685,7 @@ export class PhotoListingsService {
   }
 
   /** Models of these makes with the years eBay's vehicle list has them. */
-  private async modelYears(
+  async modelYears(
     makes: string[],
   ): Promise<Record<string, Record<string, string>>> {
     const rows = await this.db.query<
@@ -1611,7 +1708,7 @@ export class PhotoListingsService {
    * Rows eBay's vehicle list knows, and the vehicles with the ones it knows
    * first, cut to the years it knows.
    */
-  private async checkVehicles(vehicles: PhotoVehicle[]): Promise<{
+  async checkVehicles(vehicles: PhotoVehicle[]): Promise<{
     accepted: Record<string, unknown>[];
     vehicles: PhotoVehicle[];
     /** How many of the vehicles, from the first, the list knows. */
@@ -1691,7 +1788,7 @@ export class PhotoListingsService {
     return { ...guess, sure: false };
   }
 
-  private async record(
+  async record(
     jobId: string,
     stored: Stored,
     result: {
@@ -1721,7 +1818,7 @@ export class PhotoListingsService {
   }
 
   /** New listings show in PIM within a minute instead of after the nightly sync. */
-  private syncPimSoon(productId: string): void {
+  syncPimSoon(productId: string): void {
     this.pimPending.add(productId);
     if (this.pimTimer) return;
     this.pimTimer = setTimeout(() => {

@@ -64,6 +64,20 @@ export class LookupDto extends ClaimedDto {
   market?: boolean;
 }
 
+/** SKUs seen on the stickers in these photos; none is an answer too. */
+export class StickersReadDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
+  photoIds!: string[];
+
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  skus!: string[];
+}
+
 export class FailDto extends ClaimedDto {
   @IsString()
   @MaxLength(1000)
@@ -263,17 +277,18 @@ export class ResolveDto {
 }
 
 /** What the Image Drive page is showing: its search and its sync dates. */
+export const ONE_OR_TWO_DAYS = 'Choose one or two sync dates for the pipeline sheet.';
+
 export class PipelineSheetQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @IsOptional()
-  @IsISO8601()
-  from?: string;
+  /** One or two sync days, the end not included. */
+  @IsISO8601({}, { message: ONE_OR_TWO_DAYS })
+  from!: string;
 
-  @IsOptional()
-  @IsISO8601()
-  to?: string;
+  @IsISO8601({}, { message: ONE_OR_TWO_DAYS })
+  to!: string;
 }

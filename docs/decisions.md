@@ -1325,3 +1325,25 @@ The owner asked for no duplicate SKUs. Catalogue products and active listing rec
 ## 2026-12-30: Postgres memory and planner settings on the 4 GB server
 
 `shared_buffers` is 768 MB for a 17 GB database; the server has 2 vCPU and 3.7 GB, so a larger instance is the next step, not a larger cache. Three settings are **not** in the compose file: they were set with `ALTER SYSTEM` (stored in the data volume), so changing the command line would have forced another container recreate. A new database volume needs them again, see SETUP_AND_DEPLOYMENT.
+
+## 2026-12-30: the sheet's Weight Major picks each row's shipping policy
+
+Owner request. `policyNamesByKg` lists the upload store's policy for every whole kg (the family chosen for the upload first, else `BLAP shipping policy`), the pipeline script picks the row's (`scripts/lib/row-shipping-policy.mjs`). Names come from the store's synced eBay policies, so 31 kg becomes "35 KG". A weight above every band keeps its own name and publishing stops, as decided 2026-12-20. `Weight Major` is read as kg; `Weight Minor` is ignored because its unit is not known and the sheets leave it blank. A store without policies by weight keeps the upload's policy on every row.
+
+## 2026-12-30: stickers are read while a folder is on hold
+
+Since 2026-12-25 photos start no enrichment, and that also stopped the reading of stickers: 240 of 276 folders in one sheet had no sticker SKU although it was in the photos. Reading is now separate from enrichment, with its own table, because rows in `photo_listing_items` mean "processed" to reviews, the sheet status and the upload matching. Photos added more than six hours apart are read as separate units: 72 of those 276 folders hold several, and shown all photos at once Claude stopped at the older unit's sticker. Catalogue SKUs are no longer filled in: uploading the sheet would have overwritten the listing of another unit. See `docs/architecture/PHOTO_LISTINGS.md`.
+
+## 2026-12-30: the pipeline sheet is filled on the server, and finished there after the upload
+
+Owner request: the download holds everything photos, AI and eBay can tell, a person checks it, and the upload becomes a complete listing. This replaces, for sheets, the 2026-12-21 choice to run enrichment only on the PC.
+
+- **Models** are the owner's choice: Haiku 5.5 medium for the download, Sonnet 5.6 medium for the upload (an exception to Haiku-only). No automatic fallback to another model; a refused row goes the old way.
+- **Price** in the sheet is eBay's, also below the $93.99 house price, because a person sees every price before it is used. Flows without a person keep the house price as the lowest.
+- **One Browse search per number** carries prices, descriptions, categories and item specifics.
+- **Fitment** prefers a note over a guess: vehicles Claude is not sure of are listed as "May also fit", not written.
+- **eBay quota** has its own page; the owner did not want it on Image Drive or the pipeline.
+
+## 2026-12-30: pipeline sheets cover one or two sync dates, and no photo or row is paid for twice
+
+Owner's rule. Reading by "photos newer than the last one read" could not do this: reading one day would have marked older unread photos as read, so read photos are kept by id. Only the current day is prepared by itself (evening runs), not the backlog. Rows a person uploaded come back as that person wrote them, because the next upload would otherwise undo their corrections. A repeated SKU is refused only for the Image Drive sheet; other upload formats keep their behaviour.

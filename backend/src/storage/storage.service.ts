@@ -412,7 +412,7 @@ export class StorageService implements OnModuleDestroy {
 
     const mirrorOne = async (i: number): Promise<void> => {
       const raw = urls[i];
-      const u = raw?.trim();
+      const u = raw && this.withoutAppRoute(raw.trim());
       if (!u) {
         out[i] = { url: '', s3Key: null };
         return;
@@ -614,6 +614,18 @@ export class StorageService implements OnModuleDestroy {
     } catch {
       return path; // A bare percent sign: it was never encoded.
     }
+  }
+
+  /** Our own photo behind the app's image route is that photo, not a remote one. */
+  private withoutAppRoute(url: string): string {
+    const route = '/api/storage/serve/';
+    const at = url.indexOf(route);
+    if (at < 0) return url;
+    const app = this.config.get<string>('FRONTEND_BASE_URL', '') || 'https://app.omnicoreholding.com';
+    return url.slice(0, at).toLowerCase() === app.replace(/\/+$/, '').toLowerCase()
+      ? // With a bare space, of a folder such as "1359 2719", it is no web address.
+        this.getCdnUrl(StorageService.decodeKey(url.slice(at + route.length))).replace(/\s/g, '%20')
+      : url;
   }
 
   private tryKeyFromOurUrl(url: string): string | null {

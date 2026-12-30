@@ -35,6 +35,19 @@ describe('parseSheet', () => {
     expect(rows[1]).toMatchObject({ price: null, quantity: null, vehicles: [] });
   });
 
+  it('reads the weight and puts it over the estimate', () => {
+    const [heavy, blank] = parseSheet(
+      book([
+        ['Part Number', 'SKU', 'Weight Major', 'Weight Minor'],
+        ['4F0857511AA', 'BU1-17425', 5.7, ''],
+        ['8R0827280', 'BU1-17426', '', 900],
+      ]),
+    );
+    const item = { packedWeightKg: 3 } as PhotoItem;
+    expect(withSheet(item, heavy).packedWeightKg).toBe(5.7);
+    expect(withSheet(item, blank).packedWeightKg).toBe(3);
+  });
+
   it('puts filled cells over what the photos said', () => {
     const item = { partNumber: 'X', brand: 'BMW', vehicles: [], condition: 'used' } as unknown as PhotoItem;
     expect(withSheet(item, rows[0])).toMatchObject({ partNumber: '4F0857511AA', brand: 'BMW' });

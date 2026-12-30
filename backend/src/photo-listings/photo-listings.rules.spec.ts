@@ -371,6 +371,7 @@ describe('photo listing rules', () => {
     expect(shippingProfileFor(1.2)).toBe('BLAP shipping policy 3 KG');
     expect(shippingProfileFor(6.1)).toBe('BLAP shipping policy 7 KG');
     expect(shippingProfileFor(null)).toBe('BLAP shipping policy 3 KG');
+    expect(shippingProfileFor(2, 1)).toBe('BLAP shipping policy 2 KG');
   });
 
   it('says why something cannot become a listing', () => {

@@ -4,6 +4,7 @@ The photos listed in `job.json` show one or more used car parts. Each part carri
 
 Open `job.json`, then open the photos and find the sticker. Stop as soon as you have read every sticker clearly; most folders have one.
 
+- `items` in `job.json`, when given, is how many parts we expect. Keep looking until you have that many SKUs or have seen every photo.
 - Copy the SKU exactly. If a digit is not clearly readable in any photo, leave that SKU out.
 - Two different SKUs mean two items. List both.
 - `partNumber` is the number under the SKU on the same sticker, or `null`.

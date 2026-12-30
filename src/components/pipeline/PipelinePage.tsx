@@ -451,7 +451,8 @@ const BulkUploadCard = forwardRef<BulkUploadHandle, { onJobCreated: (jobId: stri
           {selectedStore && (
             <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/40">
               <p className="mb-3 text-xs font-medium text-slate-600 dark:text-slate-300">
-                Business profiles (required) — applied to every listing in this upload unless a row already specifies different values
+                Business profiles (required) — applied to every listing in this upload unless a row already specifies different values.
+                A row with a Weight Major (kg) gets this store&apos;s shipping policy for that weight instead.
               </p>
               <ProfileSelectors
                 profiles={storeProfiles}

@@ -12,6 +12,11 @@ import { ConfigService } from '@nestjs/config';
  * so the pin lives here and is not configurable.
  */
 export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
+/**
+ * The one exception (operator, 2026-12-30): rows of a sheet uploaded in the
+ * pipeline are finished with Sonnet, also at medium effort.
+ */
+export const ANTHROPIC_SHEET_MODEL = 'claude-sonnet-5-6';
 export const ANTHROPIC_EFFORT = 'medium' as const;
 
 /** Billing/credit errors stop a run; the rows stay resumable. */
@@ -27,7 +32,22 @@ export type AnthropicMessageRequest = Omit<
   'model' | 'output_config'
 > & {
   jsonSchema?: Record<string, unknown>;
+  /** Only for finishing an uploaded sheet; everything else runs on Haiku. */
+  model?: typeof ANTHROPIC_SHEET_MODEL;
 };
+
+/** The JSON in a finished answer; throws when Claude stopped for another reason. */
+export function answerJson(message: Anthropic.Message): unknown {
+  if (message.stop_reason !== 'end_turn') {
+    throw new Error(`Claude stopped early (${message.stop_reason})`);
+  }
+  // With web search the answer is the last text block.
+  const text = message.content.filter((b) => b.type === 'text').at(-1)?.text ?? '';
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('Claude did not answer in JSON');
+  return JSON.parse(text.slice(start, end + 1)) as unknown;
+}
 
 @Injectable()
 export class AnthropicService {
@@ -52,29 +72,34 @@ export class AnthropicService {
   }
 
   /**
-   * One Messages call on the pinned model. With `jsonSchema` the reply is
+   * One Messages call on the pinned model (or Sonnet for uploaded sheets). With `jsonSchema` the reply is
    * constrained to that schema; when the API refuses the schema together with
    * the request's tools, the call is repeated without it and the caller
    * validates the JSON text itself.
    */
   async create(req: AnthropicMessageRequest): Promise<Anthropic.Message> {
-    const { jsonSchema, ...rest } = req;
+    const { jsonSchema, model, ...rest } = req;
     const client = this.get();
     const base: Anthropic.MessageCreateParamsNonStreaming = {
       ...rest,
-      model: ANTHROPIC_MODEL,
+      model: model ?? ANTHROPIC_MODEL,
       output_config: { effort: ANTHROPIC_EFFORT },
     };
     try {
       if (jsonSchema) {
         try {
-          return await this.loop(client, {
+          const constrained: Anthropic.MessageCreateParamsNonStreaming = {
             ...base,
             output_config: {
               effort: ANTHROPIC_EFFORT,
               format: { type: 'json_schema', schema: jsonSchema },
             },
-          });
+          };
+          const answer = await this.loop(client, constrained);
+          // Sonnet 5.6 says so when its JSON missed the schema; asking again can work.
+          return (answer.stop_reason as string) === 'schema_enforcement_failed'
+            ? await this.loop(client, constrained)
+            : answer;
         } catch (error) {
           if (!(error instanceof Anthropic.BadRequestError)) throw error;
           this.logger.warn(

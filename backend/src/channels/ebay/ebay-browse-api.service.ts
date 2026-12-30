@@ -160,6 +160,8 @@ export class EbayBrowseApiService {
     aspectFilter?: string;
     seller?: string;
     marketplaceId?: string | null;
+    /** EXTENDED adds short descriptions, ASPECT_REFINEMENTS the item specifics of the results. */
+    fieldgroups?: string;
     /** Interactive lookups may fail fast on 429 instead of sleeping through retries. */
     retryOnRateLimit?: boolean;
   }): Promise<EbaySearchResult> {
@@ -174,6 +176,7 @@ export class EbayBrowseApiService {
     if (options.offset) params.offset = options.offset;
     if (options.aspectFilter) params.aspect_filter = options.aspectFilter;
     if (options.seller) params.seller = options.seller;
+    if (options.fieldgroups) params.fieldgroups = options.fieldgroups;
 
     const { data } = await this.withRateLimitRetry(
       `search(${options.q || options.categoryIds || ''})`,

@@ -1,3 +1,5 @@
+import type { CatalogProduct } from '../../catalog-import/entities/catalog-product.entity.js';
+import { storedItemSpecifics } from '../../channels/ebay/ebay-listing-aspects.util.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
@@ -23,6 +25,15 @@ const IMAGE_COLUMN_PATTERNS: RegExp[] = [
   /^image\s*url$/i,
   /^additionalpicurl\d*$/i,
 ];
+
+/**
+ * An output file of the pipeline. The cells of a CSV stay text: as numbers
+ * "0014051121" would lose its zeros, and accents would break.
+ */
+export const readOutput = (file: string): XLSX.WorkBook =>
+  /\.csv$/i.test(file)
+    ? XLSX.read(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''), { type: 'string', raw: true })
+    : XLSX.readFile(file);
 
 @Injectable()
 export class PipelineOutputImageService {
@@ -206,7 +217,7 @@ export class PipelineOutputImageService {
 
     for (const file of files) {
       const fullPath = path.join(outputDir, file);
-      const wb = XLSX.readFile(fullPath);
+      const wb = readOutput(fullPath);
       const sheetName = wb.SheetNames.includes('Listings')
         ? 'Listings'
         : wb.SheetNames[0];
@@ -275,12 +286,92 @@ export class PipelineOutputImageService {
     return { filesUpdated, rowsUpdated };
   }
 
+  /**
+   * Writes finished listings (title, page, category, item specifics, vehicles)
+   * over their rows in the US output, so the download is what was saved.
+   */
+  applyFinishedListings(jobId: string, outputDir: string, products: CatalogProduct[]): void {
+    const bySku = new Map(products.map((p) => [String(p.sku ?? '').trim().toLowerCase(), p]));
+    const files = fs.existsSync(outputDir)
+      ? fs.readdirSync(outputDir).filter((f) => /us-motors.*\.(?:xlsx|csv)$/i.test(f))
+      : [];
+    for (const file of files) {
+      const fullPath = path.join(outputDir, file);
+      const wb = readOutput(fullPath);
+      const sheetName = wb.SheetNames.includes('Listings') ? 'Listings' : wb.SheetNames[0];
+      const ws = sheetName ? wb.Sheets[sheetName] : undefined;
+      if (!sheetName || !ws) continue;
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as string[][];
+      const headerIdx = this.findHeaderRow(rows);
+      if (headerIdx < 0) continue;
+      const headers = rows[headerIdx].map((h) => String(h ?? '').trim());
+      const skuIdx = this.colIdx(headers, 'customlabel');
+      const relationship = headers.findIndex((h) => /^relationship$/i.test(h));
+      const details = headers.findIndex((h) => /^relationship details$/i.test(h));
+      if (skuIdx < 0 || relationship < 0 || details < 0) continue;
+
+      const column = (name: string) => {
+        const at = headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
+        return at >= 0 ? at : headers.push(name) - 1;
+      };
+      const written: string[][] = [];
+      let replaced = false; // The vehicle rows under a finished row are the old ones.
+      for (const row of rows.slice(headerIdx + 1)) {
+        const isVehicle = String(row[relationship] ?? '').trim() === 'Compatibility';
+        if (isVehicle && replaced) continue;
+        written.push(row);
+        if (isVehicle) continue;
+        const product = bySku.get(String(row[skuIdx] ?? '').trim().toLowerCase());
+        replaced = Boolean(product);
+        if (!product) continue;
+        const cells: Record<string, unknown> = {
+          Title: product.title,
+          Description: product.description,
+          'Category ID': product.categoryId,
+          'Category Name': product.categoryName,
+          'Condition ID': product.conditionId,
+          'Start price': product.price,
+          'Shipping profile name': product.shippingProfile,
+          'C:Brand': product.brand,
+          'C:Manufacturer Part Number': product.mpn,
+          'C:Type': product.partType,
+          'C:Placement on Vehicle': product.placement,
+          'C:OE/OEM Part Number': product.oemPartNumber,
+          ...Object.fromEntries(
+            Object.entries(storedItemSpecifics(product, 'EBAY_US')).map(([name, values]) => [
+              `C:${name}`,
+              values.join('|'),
+            ]),
+          ),
+        };
+        for (const [name, value] of Object.entries(cells)) {
+          if (value !== null && value !== undefined && value !== '') {
+            row[column(name)] = String(value);
+          }
+        }
+        for (const fit of (product.fitmentRows ?? []) as unknown as Record<string, unknown>[]) {
+          const vehicle: string[] = [];
+          vehicle[relationship] = 'Compatibility';
+          vehicle[details] = ['Make', 'Model', 'Year', 'Trim', 'Engine', 'Submodel']
+            .map((key) => `${key}=${String(fit[key] ?? fit[key.toLowerCase()] ?? '')}`)
+            .join('|');
+          written.push(vehicle);
+        }
+      }
+      const all = [...rows.slice(0, headerIdx), headers, ...written].map((row) =>
+        Array.from({ length: headers.length }, (_, i) => row[i] ?? ''),
+      );
+      this.writeRowsToFile(wb, sheetName, all, fullPath);
+    }
+    this.logger.log(`Job ${jobId}: ${products.length} finished listings written to the output`);
+  }
+
   private async mirrorImagesInWorkbook(
     jobId: string,
     filePath: string,
     skuConcurrency: number,
   ): Promise<{ mirrored: number; rows: number }> {
-    const wb = XLSX.readFile(filePath);
+    const wb = readOutput(filePath);
     const sheetName = wb.SheetNames.includes('Listings')
       ? 'Listings'
       : wb.SheetNames[0];

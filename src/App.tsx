@@ -61,6 +61,7 @@ const CatalogMotorsFiltersPage = lazy(() => import('./components/catalog-import/
 const CatalogProductDetail = lazy(() => import('./components/catalog/CatalogProductDetail'));
 const OrdersPage = lazy(() => import('./components/orders/OrdersPage'));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage'));
+const EbayQuotaPage = lazy(() => import('./components/settings/EbayQuotaPage'));
 const EbayStoresSettingsPage = lazy(() => import('./components/settings/EbayStoresSettingsPage'));
 const EbayPolicyMappingPage = lazy(() => import('./components/settings/EbayPolicyMappingPage'));
 const EbayStoreDetailPage = lazy(() => import('./components/settings/EbayStoreDetailPage'));
@@ -211,6 +212,7 @@ function AutoPartsRoutes() {
         <Route path="image-drive" element={protect('image_drive.view', <ImageDrivePage />)} />
         {/* Photo folders turned into listings by the PC worker (/api/photo-listings) */}
         <Route path="image-drive/listings" element={protect('image_drive.view', <PhotoListingsPage />)} />
+        <Route path="ebay-quota" element={protect('ebay.view', <EbayQuotaPage />)} />
         <Route path="preview" element={protect('listings.view', <EbayPreviewPage />)} />
         <Route path="*" element={<div className="p-10 text-center text-slate-500 dark:text-slate-400">Auto Parts page not found</div>} />
     </Routes></Suspense>;

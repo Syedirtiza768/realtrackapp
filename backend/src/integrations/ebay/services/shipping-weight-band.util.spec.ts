@@ -1,6 +1,7 @@
 import {
   pickNearestWeightBandPolicy,
   policyNameFamily,
+  policyNamesByKg,
   weightKgFromPolicyName,
 } from './shipping-weight-band.util.js';
 
@@ -223,5 +224,53 @@ describe('shipping weight bands', () => {
         southernCross,
       ),
     ).toBeNull();
+  });
+});
+
+describe('policyNamesByKg', () => {
+  // Real names from BLACKLINEAUTOPARTS (2026-12-30).
+  const blackline = [
+    '2 to 3 KG BLAP Shipping Policy',
+    '100$ Shipping Policy',
+    'BL Auto Speedpak shipping policy - 5 to 6 KG',
+    'BL Auto Speedpak shipping policy - 6.5 to 7.5 KG',
+    'BLAP shipping policy 3 KG Copy',
+    'BLAP shipping policy 3 KG',
+    'BLAP shipping policy 5 KG',
+    'BLAP shipping policy 6 KG',
+    'BLAP shipping policy 8 KG',
+    'BLAP shipping policy 15KG',
+    'BLAP shipping policy 50 KG',
+  ].map((name) => ({ name, ebayPolicyId: name }));
+  const at = (names: string[], kg: number) => names[kg - 1];
+
+  it('gives each weight its own policy, not the one of the upload', () => {
+    const names = policyNamesByKg('BLAP shipping policy 3 KG', blackline);
+    expect(at(names, 3)).toBe('BLAP shipping policy 3 KG');
+    expect(at(names, 5)).toBe('BLAP shipping policy 5 KG');
+    expect(at(names, 6)).toBe('BLAP shipping policy 6 KG');
+    expect(at(names, 9)).toBe('BLAP shipping policy 15KG');
+    expect(at(names, 50)).toBe('BLAP shipping policy 50 KG');
+  });
+
+  it('names a weight above every band as it is, so publishing stops', () => {
+    const names = policyNamesByKg('BLAP shipping policy 3 KG', blackline);
+    expect(at(names, 51)).toBe('BLAP shipping policy 51 KG');
+    expect(
+      pickNearestWeightBandPolicy(at(names, 51), blackline),
+    ).toMatchObject({ kind: 'too_heavy' });
+  });
+
+  it('works when the upload chose a policy without a weight', () => {
+    const names = policyNamesByKg('100$ Shipping Policy', blackline);
+    expect(at(names, 6)).toBe('BLAP shipping policy 6 KG');
+  });
+
+  it('is empty when the store has no policies by weight', () => {
+    expect(
+      policyNamesByKg('BLAP shipping policy 3 KG', [
+        { name: 'Free shipping', ebayPolicyId: '1' },
+      ]),
+    ).toEqual([]);
   });
 });

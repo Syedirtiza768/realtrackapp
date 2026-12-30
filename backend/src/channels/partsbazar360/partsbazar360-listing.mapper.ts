@@ -4,7 +4,10 @@ import {
   fitmentDataToCompatibilityPayload,
   selectPublishFitmentSource,
 } from '../../fitment/fitment-mvl.util.js';
-import { buildListingAspects } from '../ebay/ebay-listing-aspects.util.js';
+import {
+  buildListingAspects,
+  storedItemSpecifics,
+} from '../ebay/ebay-listing-aspects.util.js';
 import { mapToEbayConditionEnum } from '../ebay/ebay-listing-condition.util.js';
 import {
   parseImageUrlField,
@@ -67,7 +70,7 @@ export type PartsBazarCatalogSource = Pick<
   | 'fitmentData'
   | 'fitmentRows'
   | 'ebayItemId'
->;
+> & { verticalAttributes?: Record<string, unknown> | null };
 
 export interface PartsBazarMapContext {
   marketplaceId: string;
@@ -224,6 +227,7 @@ function specificsOf(
     mpn,
     partType: firstText(listing.cType, catalog?.partType),
     existing: {
+      ...storedItemSpecifics(catalog, 'EBAY_US'),
       ...(firstText(listing.cPlacement, catalog?.placement)
         ? {
             'Placement on Vehicle': [

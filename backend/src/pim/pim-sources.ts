@@ -1,3 +1,4 @@
+import { ITEM_SPECIFICS_KEY } from '../channels/ebay/ebay-listing-aspects.util.js';
 import type { PimQuery } from './pim-analysis.js';
 import { SPECIFIC_ALIASES } from './pim-normalize.js';
 import { UNREACHABLE_IMAGE_URL } from './pim-rules.js';
@@ -162,7 +163,8 @@ export async function refreshPimSources(
         coalesce((SELECT jsonb_agg(u ORDER BY i) FROM unnest(c.image_urls) WITH ORDINALITY t(u, i)
                   WHERE i <= 24 AND u ~* '^https?://'), '[]'::jsonb),
         least(coalesce(array_length(c.image_urls, 1), 0), 24),
-        sp.specifics, sp.n,
+        more.specifics || sp.specifics,
+        (SELECT count(*)::int FROM jsonb_object_keys(more.specifics || sp.specifics)),
         CASE WHEN length(${htmlText('c.optimized_description')}) >= 200
              THEN left(${htmlText('c.optimized_description')}, 6000) END,
         CASE WHEN jsonb_typeof(c.fitment_rows) = 'array' THEN jsonb_array_length(c.fitment_rows) ELSE 0 END
@@ -174,6 +176,9 @@ export async function refreshPimSources(
                      ('Placement on Vehicle', c.placement), ('Material', c.material), ('Features', c.features),
                      ('Country of Origin', c.country_of_origin), ('OE/OEM Part Number', c.oem_part_number)) t(k, v)
         WHERE coalesce(btrim(v), '') <> '') sp
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN jsonb_typeof(c.vertical_attributes -> '${ITEM_SPECIFICS_KEY}') = 'object'
+                    THEN c.vertical_attributes -> '${ITEM_SPECIFICS_KEY}' ELSE '{}'::jsonb END AS specifics) more
       WHERE ${inRange('p.id')}
       ORDER BY p.id, (jsonb_typeof(c.fitment_rows) = 'array') DESC, c."updatedAt" DESC`);
   }

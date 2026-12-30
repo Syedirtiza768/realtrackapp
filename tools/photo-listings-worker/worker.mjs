@@ -15,8 +15,10 @@ import { fileURLToPath } from 'node:url';
 import {
   SIGNED_OUT,
   addMissing,
+  cleanSku,
   knownItem,
   numbersFromCodes,
+  photoBatches,
   photoSeries,
   planPause,
   planUse,
@@ -230,6 +232,32 @@ function saveSeen(id, seen) {
 
 // ─── One folder ──────────────────────────────────────────────────
 
+/** Opens photos of a folder, two at a time, and notes the codes on them. */
+function photoOpener(folderName, wanted, dir, seen) {
+  const opened = new Map();
+  const open = async (list) => {
+    const left = list.filter((p) => !opened.has(p.id));
+    const next = async () => {
+      for (let photo; (photo = left.shift()); ) {
+        try {
+          const read = await readPhoto(config.server, photo, wanted.indexOf(photo), dir);
+          opened.set(photo.id, read);
+          seen.codes[photo.id] = read.codes;
+        } catch (err) {
+          log(`${folderName}: ${err.message}`);
+        }
+      }
+    };
+    await Promise.all([next(), next()]);
+    // The sticker may be on a missing one: better try again than guess.
+    const missing = list.filter((p) => !opened.has(p.id)).length;
+    if (!list.length || missing > (list.length - missing) / 3) {
+      throw new Error(`${missing} photos could not be opened`);
+    }
+  };
+  return { opened, open };
+}
+
 async function processFolder(job) {
   const dir = path.join(DATA, 'work', job.id);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -239,27 +267,7 @@ async function processFolder(job) {
     // do not make us read the others again.
     const seen = readSeen(job.id);
     const wanted = job.photos.slice(0, config.maxPhotos);
-    const opened = new Map();
-    const open = async (list) => {
-      const left = list.filter((p) => !opened.has(p.id));
-      const next = async () => {
-        for (let photo; (photo = left.shift()); ) {
-          try {
-            const read = await readPhoto(config.server, photo, wanted.indexOf(photo), dir);
-            opened.set(photo.id, read);
-            seen.codes[photo.id] = read.codes;
-          } catch (err) {
-            log(`${job.folderName}: ${err.message}`);
-          }
-        }
-      };
-      await Promise.all([next(), next()]);
-      // The sticker may be on a missing one: better try again than guess.
-      const missing = list.filter((p) => !opened.has(p.id)).length;
-      if (!list.length || missing > (list.length - missing) / 3) {
-        throw new Error(`${missing} photos could not be opened`);
-      }
-    };
+    const { opened, open } = photoOpener(job.folderName, wanted, dir, seen);
     const fresh = wanted.filter((p) => !seen.codes[p.id]);
     if (fresh.length || !wanted.length) await open(fresh);
     const allIds = job.photos.map((p) => p.id);
@@ -384,6 +392,69 @@ async function handle(job) {
   }
 }
 
+// ─── Stickers of folders on hold ─────────────────────────────────
+
+const STICKERS_AGAIN_MS = 2 * 60_000;
+let askStickersAt = 0;
+
+/** The next folder whose stickers nobody read; asks again now and then only. */
+async function nextStickerFolder() {
+  if (Date.now() < askStickersAt) return null;
+  const { folders } = await api('stickers/claim', { limit: 1 }).catch((err) => {
+    // A server from before this step existed: folders go on as usual.
+    if (err.status === 404) return { folders: [] };
+    throw err;
+  });
+  if (!folders.length) askStickersAt = Date.now() + STICKERS_AGAIN_MS;
+  return folders[0] ?? null;
+}
+
+/**
+ * Only the SKUs, for the pipeline sheet: no listing is made and eBay is not
+ * asked. Claude looks at photos whose codes name fewer items than they show.
+ */
+async function readStickers(folder) {
+  const dir = path.join(DATA, 'work', `stickers-${folder.id}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    // Shared with processFolder, which then need not read these photos again.
+    const seen = readSeen(folder.jobId);
+    const wanted = folder.photos.slice(0, config.maxPhotos);
+    const { opened, open } = photoOpener(folder.folderName, wanted, dir, seen);
+    await open(wanted);
+    const photos = wanted.map((p) => opened.get(p.id)).filter(Boolean);
+    let skus = skusFromCodes(photos);
+    const scanned = skus.length;
+    // Batch by batch: shown all at once, Claude stops at an older unit's sticker.
+    for (const batch of photoBatches(wanted)) {
+      const shown = batch.map((p) => opened.get(p.id)).filter(Boolean);
+      const items = photoSeries(batch.map((p) => p.filename));
+      if (!shown.length || skusFromCodes(shown).length >= items) continue;
+      fs.writeFileSync(
+        path.join(dir, 'job.json'),
+        JSON.stringify({ folderName: folder.folderName, items, photos: shown }, null, 1),
+      );
+      const read = await runClaude(dir, 'labels.md', LABELS, 'Read');
+      skus = [...new Set([...skus, ...read.stickers.map((s) => cleanSku(s.sku)).filter(Boolean)])];
+      seen.labelled = [...new Set([...seen.labelled, ...shown.map((p) => p.id)])];
+    }
+    seen.skus = [...new Set([...seen.skus, ...skus])];
+    saveSeen(folder.jobId, seen);
+    await api(`stickers/${folder.id}/result`, { photoIds: photos.map((p) => p.id), skus });
+    log(`${folder.folderName}: stickers ${skus.join(', ') || 'not found'} (${scanned} scanned)`);
+  } catch (err) {
+    // The server hands it out again in half an hour, three times at most.
+    log(`${folder.folderName}: stickers: ${err.message}`);
+    if (err instanceof StopRun) {
+      problem ??= err.message;
+      await api(`stickers/${folder.id}/release`, {}).catch((e) => log(e.message));
+    }
+  } finally {
+    if (!config.keepWork) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ─── Listings without vehicles ───────────────────────────────────
 
 const VEHICLES_AGAIN_MS = 2 * 60_000;
@@ -439,6 +510,7 @@ async function main() {
   const end = Date.now() + config.runMinutes * 60_000;
   let busy = 0;
   let folders = 0;
+  let stickers = 0;
   // Each slot takes the next folder as soon as its last one is done, so a slow
   // folder holds nobody up.
   const slot = async (index) => {
@@ -451,6 +523,13 @@ async function main() {
       }
       busy++;
       try {
+        // First, because people wait for the sheet and it takes seconds.
+        const folder = await nextStickerFolder();
+        if (folder) {
+          stickers++;
+          await readStickers(folder);
+          continue;
+        }
         const task = await nextVehicleTask();
         if (task) {
           await findVehicles(task);
@@ -478,12 +557,12 @@ async function main() {
     process.exitCode = 1;
   } finally {
     clearInterval(beat);
-    if (folders) {
+    if (folders || stickers) {
       const percent = (window) => `${Math.round(window.used * 100)}%`;
       const plan = lastUse
         ? `, Claude plan: 5 hours ${percent(lastUse.fiveHour)}, week ${percent(lastUse.week)}`
         : '';
-      log(`Run done: ${folders} folders, ${aiState().calls} Claude runs today${plan}`);
+      log(`Run done: ${folders} folders, stickers of ${stickers}, ${aiState().calls} Claude runs today${plan}${problem ? `; ${problem}` : ''}`);
     }
     fs.rmSync(LOCK, { force: true });
   }

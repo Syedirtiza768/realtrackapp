@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoSeries, planPause, planUse, readClaudeOutput, skusFromCodes, tidyItems, tidyVehicles } from './lib.mjs';
+import { addMissing, buyerText, cleanSku, isTwinNumber, numbersFromCodes, photoBatches, photoSeries, planPause, planUse, readClaudeOutput, skusFromCodes, tidyItems, tidyVehicles } from './lib.mjs';
 
 const photos = [
   { id: 'a', codes: ['BU1-18514', '1160290301'] },
@@ -13,6 +13,16 @@ test('tells our SKUs from other codes', () => {
   assert.equal(cleanSku(' bu1- 14062'), 'BU1-14062');
   assert.equal(cleanSku('89245-0D080'), null);
   assert.equal(cleanSku('BU1-1?062'), null);
+});
+
+test('keeps units photographed at different times apart', () => {
+  const at = (id, addedAt) => ({ id, addedAt });
+  const batches = photoBatches([
+    at('new1', '2026-12-29T15:40:42Z'), at('old2', '2026-10-08T14:50:00Z'),
+    at('old1', '2026-10-08T14:44:41Z'), at('new2', '2026-12-29T18:00:00Z'),
+  ]);
+  assert.deepEqual(batches.map((b) => b.map((p) => p.id)), [['old1', 'old2'], ['new1', 'new2']]);
+  assert.deepEqual(photoBatches([]), []);
 });
 
 const item = (extra) => ({
