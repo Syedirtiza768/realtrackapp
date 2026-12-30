@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Image Drive pipeline sheet (2026-12-30 09:10 UTC, PR #219, main `6b88f1dc`) — current backend and frontend
+## Pipeline sheet covers every filtered folder (2026-12-30 09:22 UTC, PR #221, main `0b4b0c4c`) — current backend and frontend
+
+Images `drivesheet2-6b0b5347-20261230` = `drivesheet-3b8eddbb-20261230` + two compiled backend files and a rebuilt frontend. No migration. Release directory `/home/ubuntu/realtrackapp-drivesheet2-6b0b5347-20261230/`; `rollback.sh backend|frontend` returns to `drivesheet`.
+
+## Image Drive pipeline sheet (2026-12-30 09:10 UTC, PR #219, main `6b88f1dc`) — superseded
 
 Images `drivesheet-3b8eddbb-20261230` = `republish-af490b9e-20261229` + six compiled backend files and a rebuilt frontend. No migration. Only the image lines of the Compose config changed. Release directory `/home/ubuntu/realtrackapp-drivesheet-3b8eddbb-20261230/`; `rollback.sh backend|frontend` returns to `republish`. Checked: backend healthy, no backend errors, the new route answers 401 without sign-in, and the deployed code produced a 5,376-row sheet (3,493 with a SKU). The button was not clicked in a signed-in browser.
 
