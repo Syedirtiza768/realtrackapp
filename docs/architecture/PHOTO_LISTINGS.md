@@ -52,10 +52,10 @@ sticker read earlier, else by the part number (the sheet's, or the catalogue's f
 
 "Download pipeline sheet" on Image Drive (`GET /api/photo-listings/pipeline-sheet?q=&from=&to=`,
 `image_drive.view`, `pipeline-sheet.ts`) writes the GridX upload columns plus `Drive Folder`,
-`Filled From` and `Already Listed`. Only `Part Number` and `SKU` are filled.
+`Filled From`, `Already Listed` and `Status`. Only `Part Number` and `SKU` are filled.
 
-- Folders: with photos and a number, never queued or on hold, or with an item under review. The page's
-  search, or its sync dates, narrow them.
+- Folders: every one the page's search or sync dates match (all without a filter), processed ones too.
+  `Status` says where photo processing stands. A folder without a number has a blank `Part Number`.
 - SKU: the ones read from the stickers (one row each), else the catalogue's when exactly one SKU
   has the part number, else blank. A catalogue SKU is a match by number, not a reading of the part.
 - The upload refuses this sheet (recognised by its `#INFO` notice) while a row has no SKU, Price or

@@ -13,6 +13,7 @@ export const DRIVE_SHEET_HEADERS = [
   'Drive Folder',
   'Filled From',
   'Already Listed',
+  'Status',
 ];
 
 export interface DriveSheetFolder {
@@ -22,6 +23,8 @@ export interface DriveSheetFolder {
   stickerSkus: string[];
   /** Catalogue SKUs with this part number. */
   catalogueSkus: string[];
+  /** Where photo processing stands. */
+  status: string;
 }
 
 /** One row per item: each sticker SKU, else the only catalogue SKU, else blank. */
@@ -32,6 +35,7 @@ export function driveSheetRows(folders: DriveSheetFolder[]) {
       partNumber: folder.partNumber,
       sku,
       from,
+      status: folder.status,
     });
     if (folder.stickerSkus.length) {
       return folder.stickerSkus.map((sku) => row(sku, 'Sticker'));
@@ -54,9 +58,10 @@ export function buildDriveSheet(
     ...driveSheetRows(folders).map((r) => [
       r.partNumber, '', '', '', '', '', r.sku,
       r.folder, r.from, listed.has(r.sku) ? 'Yes: uploading updates it' : '',
+      r.status,
     ]),
   ]);
-  sheet['!cols'] = [20, 10, 10, 14, 50, 20, 16, 20, 30, 24].map((wch) => ({ wch }));
+  sheet['!cols'] = [20, 10, 10, 14, 50, 20, 16, 20, 30, 24, 18].map((wch) => ({ wch }));
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, 'Pipeline');
   return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;

@@ -289,7 +289,7 @@ export default function ImageDrivePage() {
           <button
             onClick={handlePipelineSheet}
             disabled={sheetBusy}
-            title="Spreadsheet-pipeline sheet with part numbers and SKUs of folders not yet processed"
+            title="Spreadsheet-pipeline sheet with part numbers and SKUs of the folders shown"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
           >
             <FileSpreadsheet className="h-4 w-4" />

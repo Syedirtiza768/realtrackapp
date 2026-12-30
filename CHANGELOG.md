@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30: the pipeline sheet covers every filtered folder
+
+- **Changed:** the sheet now has every folder the page's search or sync dates match, processed ones too, with a new **Status** column.
+- **Fixed:** the sheet's search ignores spaces and dashes like the page's.
+
 ## 2026-12-30: pipeline sheet from Image Drive (PR #219, live 2026-12-30 09:10 UTC)
 
 - **Added:** "Download pipeline sheet" on Image Drive: a spreadsheet-pipeline sheet with the part number and, where certain, the SKU of photo folders not yet processed.
