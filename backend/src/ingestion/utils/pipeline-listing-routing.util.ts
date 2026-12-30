@@ -9,6 +9,8 @@
  *   as a fresh row; historical soft-deleted rows remain soft-deleted.
  */
 
+import { skuKey } from '../../common/sku.util.js';
+
 export interface PipelineListingRouteResult<T> {
   rowsToUpdate: Array<{ id: string; lr: T }>;
   rowsToInsert: T[];
@@ -32,7 +34,7 @@ export function routePipelineListingRecords<
   let droppedDuplicates = 0;
 
   for (const lr of listingRecords) {
-    const sku = lr.customLabelSku?.trim();
+    const sku = skuKey(lr.customLabelSku);
     if (!sku) {
       rowsToInsert.push(lr);
       continue;
@@ -61,7 +63,7 @@ export function buildActiveIdBySku(
 ): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of rows) {
-    const sku = r.customLabelSku?.trim();
+    const sku = skuKey(r.customLabelSku);
     if (sku) map.set(sku, r.id);
   }
   return map;

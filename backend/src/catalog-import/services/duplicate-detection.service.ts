@@ -1,7 +1,8 @@
 import type { ProductVertical } from '../../verticals/vertical.types.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Raw, Repository } from 'typeorm';
+import { skuKey, skuKeySql } from '../../common/sku.util.js';
 import { CatalogProduct } from '../entities/catalog-product.entity.js';
 import { normalizeCatalogUpc } from '../utils/catalog-identifiers.js';
 
@@ -55,7 +56,7 @@ export class DuplicateDetectionService {
     // Layer 1: SKU (exact match)
     if (product.sku) {
       const match = await this.productRepo.findOne({
-        where: { sku: product.sku },
+        where: { sku: Raw((column) => `${skuKeySql(column)} = :key`, { key: skuKey(product.sku) }) },
         select: ['id'],
       });
       if (match) {
@@ -229,11 +230,11 @@ export class DuplicateDetectionService {
     // Collect all SKUs for a batch lookup
     const skuEntries = products.filter((p) => p.sku && !results.has(p.index));
     if (skuEntries.length > 0) {
-      const skus = skuEntries.map((p) => p.sku!);
+      const skus = skuEntries.map((p) => skuKey(p.sku));
       const existingBySkuQuery = this.productRepo
         .createQueryBuilder('p')
         .select(['p.id', 'p.sku'])
-        .where('p.sku IN (:...skus)', { skus });
+        .where(`${skuKeySql('p.sku')} IN (:...skus)`, { skus });
       if (scope?.organizationId)
         existingBySkuQuery.andWhere(
           'p.organization_id = :scopeOrganizationId',
@@ -248,15 +249,15 @@ export class DuplicateDetectionService {
         );
       const existingBySku = await existingBySkuQuery.getMany();
 
-      const skuMap = new Map(existingBySku.map((p) => [p.sku, p.id]));
+      const skuMap = new Map(existingBySku.map((p) => [skuKey(p.sku), p.id]));
 
       for (const entry of skuEntries) {
-        if (skuMap.has(entry.sku!)) {
+        if (skuMap.has(skuKey(entry.sku))) {
           results.set(entry.index, {
             isDuplicate: true,
             isPartialMatch: false,
             matchStrategy: 'sku',
-            matchedProductId: skuMap.get(entry.sku!)!,
+            matchedProductId: skuMap.get(skuKey(entry.sku))!,
             confidence: 1.0,
           });
         }

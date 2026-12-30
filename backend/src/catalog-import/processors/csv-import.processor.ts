@@ -42,6 +42,8 @@ import {
   isSingleImageBrand,
   selectPrimaryImageForBrand,
 } from '../../channels/ebay/ebay-listing-images.util.js';
+import { skuKey } from '../../common/sku.util.js';
+import { mergeIntoActiveListings } from '../../listings/listing-sku.util.js';
 import { fashionCatalogExportAttributes } from '../../verticals/fashion-catalog-export.js';
 
 export interface CsvImportJobData {
@@ -402,7 +404,7 @@ export class CsvImportProcessor extends WorkerHost {
         select: ['sku', 'upc', 'ebayItemId'],
       });
       for (const p of alreadyInserted) {
-        if (p.sku) seenSku.add(this.normalizeIdentifier(p.sku));
+        if (p.sku) seenSku.add(skuKey(p.sku));
         const seededUpc = normalizeCatalogUpc(p.upc);
         if (seededUpc) seenUpc.add(seededUpc);
         if (p.ebayItemId) {
@@ -577,9 +579,7 @@ export class CsvImportProcessor extends WorkerHost {
         // Intra-import duplicate detection (same file / same import)
         const uniqueRows: ParsedRow[] = [];
         for (const row of validRows) {
-          const skuKey = row.data['sku']
-            ? this.normalizeIdentifier(row.data['sku'])
-            : null;
+          const rowSku = skuKey(row.data['sku']) || null;
           // Placeholders such as "Does not apply" are not identifiers; they
           // must not dedupe unrelated rows against each other.
           const upcKey = normalizeCatalogUpc(row.data['upc']);
@@ -587,7 +587,7 @@ export class CsvImportProcessor extends WorkerHost {
             ? this.normalizeIdentifier(row.data['ebayItemId'])
             : null;
 
-          if (skuKey && seenSku.has(skuKey)) {
+          if (rowSku && seenSku.has(rowSku)) {
             skippedDuplicates++;
             importRowEntries.push({
               importId,
@@ -627,7 +627,7 @@ export class CsvImportProcessor extends WorkerHost {
           }
 
           // Reserve keys immediately so later rows in same run are treated as duplicates.
-          if (skuKey) seenSku.add(skuKey);
+          if (rowSku) seenSku.add(rowSku);
           if (upcKey) seenUpc.add(upcKey);
           if (ebayItemIdKey) seenEbayItemId.add(ebayItemIdKey);
           uniqueRows.push(row);
@@ -786,9 +786,10 @@ export class CsvImportProcessor extends WorkerHost {
                   await this.resetBusinessIndustrialReview(manager, product);
               }
 
-              await manager
-                .getRepository(ListingRecord)
-                .save(listingsToInsert as ListingRecord[]);
+              const listingRepo = manager.getRepository(ListingRecord);
+              await listingRepo.save(
+                (await mergeIntoActiveListings(listingRepo, listingsToInsert)) as ListingRecord[],
+              );
 
               // Link created product IDs to row entries
               let insertIdx = 0;
@@ -936,10 +937,15 @@ export class CsvImportProcessor extends WorkerHost {
                   .update(productId, update as any);
               }
 
-              for (const { listing, key } of listingsToUpdate) {
-                if (protectedRows.has(key.sourceRowNumber)) continue;
-                await manager
-                  .getRepository(ListingRecord)
+              const listingRepo = manager.getRepository(ListingRecord);
+              const unmatched = await mergeIntoActiveListings(
+                listingRepo,
+                listingsToUpdate
+                  .filter(({ key }) => !protectedRows.has(key.sourceRowNumber))
+                  .map(({ listing }) => listing),
+              );
+              for (const listing of unmatched) {
+                await listingRepo
                   .upsert(listing as ListingRecord, [
                     'sourceFileName',
                     'sheetName',

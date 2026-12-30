@@ -20,6 +20,7 @@ import { PatchStatusDto } from './dto/patch-status.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingRecord, ListingOrigin } from './listing-record.entity';
+import { mergeIntoActiveListings } from './listing-sku.util.js';
 import { ListingRevision } from './listing-revision.entity';
 import { extractMakeModelFromTitle } from './utils/extract-make-model-from-title.js';
 import {
@@ -1444,7 +1445,9 @@ export class ListingsService {
   }
 
   /** Upsert a batch of partial records using ON CONFLICT */
-  private async upsertBatch(batch: Partial<ListingRecord>[]) {
+  private async upsertBatch(rows: Partial<ListingRecord>[]) {
+    const batch = await mergeIntoActiveListings(this.listingRepo, rows);
+    if (batch.length === 0) return;
     await this.listingRepo
       .createQueryBuilder()
       .insert()

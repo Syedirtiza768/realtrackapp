@@ -1696,7 +1696,8 @@ export class SingleListingFormService {
     ).driverError;
     return (
       driverError?.constraint === 'idx_listing_sku_marketplace_unique_active' ||
-      driverError?.constraint === 'idx_listing_sku_unique_active'
+      driverError?.constraint === 'idx_listing_sku_unique_active' ||
+      driverError?.constraint === 'uq_listing_sku_ci_active'
     );
   }
 

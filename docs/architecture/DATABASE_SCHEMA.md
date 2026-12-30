@@ -119,6 +119,8 @@ Grouped by module:
 
 #### `listing_records` (ListingRecord) — Primary table, 76+ columns
 
+One SKU is one record, ignoring letter case and surrounding whitespace (migration `1796300000000-UniqueSkuGuards`): unique `uq_catalog_sku_ci` on `catalog_products`, unique `uq_listing_sku_ci_active` on active `listing_records` per marketplace (no marketplace counts as one), and triggers on `pim_products` that skip a new case variant with a warning. To undo the 2026-12-30 cleanup, clear `deletedAt` for the ids in `sku_dedupe_retired_listings_20261230` (drop `uq_listing_sku_ci_active` first).
+
 Index `idx_listing_records_lower_sku` on `lower("customLabelSku") text_pattern_ops` (migration `1794100000000-ListingRecordsLowerSkuIndex`, created `CONCURRENTLY`, 2026-12-20). It serves the Catalog search's whole-SKU fast path (equality and prefix match).
 
 | Column | Type | Notes |

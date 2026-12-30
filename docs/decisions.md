@@ -1317,3 +1317,7 @@ Owner decision. The pipeline upload keeps its own run; the photo pass follows it
 ## 2026-12-29: publishing again updates the live listing
 
 The owner expects a change made in Omni Core to reach eBay when it is published again. The publish dialog's skip-live choice is therefore off by default. A listing known only from the eBay mirror (no `ebay_listing_channels` record) is still skipped, because the Trading publish path would create a duplicate.
+
+## 2026-12-30: one SKU, one record, whatever its letter case
+
+The owner asked for no duplicate SKUs. Catalogue products and active listing records take unique indexes. PIM cannot yet: 98 pairs differ only in case and 82 of them have different titles (reused bin labels), so a trigger blocks new ones only. It skips the row instead of raising, so one variant cannot fail the daily catalogue sync. Duplicate SKUs on live eBay listings are a separate, unapproved cleanup.
