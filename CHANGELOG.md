@@ -30,6 +30,30 @@
 
 - **Fixed:** the hourly all-verticals listing snapshot kept the database busy for about 55 seconds. It worked out the eBay site of each of 730,000 listings with a text pattern, repeated for every country rule. It now groups listings by the start of their address first and does that work on about 50 groups; the figures are the same.
 
+## 2026-12-30: the pipeline sheet arrives filled, and uploads become finished listings (live 19:06 UTC)
+
+- **Added:** "Download pipeline sheet" first reads the photos (Claude Haiku 5.5) and looks each number up on eBay, then downloads with SKU, part number, price, title, vehicles, weight, category, description and more filled in. A **Check** column says what to look at.
+- **Added:** uploaded rows are finished at the end of the pipeline run (Claude Sonnet 5.6): title, all item specifics, cross-fit checked against eBay's vehicle list, and the HTML description. Cells a person changed are kept.
+- **Added:** all stored item specifics are sent when a listing is published on an English-language site.
+- **Added:** the photos of each day are read and looked up in the evening (21:15 to 00:15 Pakistan time), so its sheet downloads without waiting.
+- **Changed:** a pipeline sheet covers one or two sync dates and only the photos of those dates; dates also count together with a search.
+- **Added:** photos, eBay results and finished listings are kept by SKU, so exporting or uploading the same item again costs nothing. **Exported Before** shows the dates.
+- **Added:** each SKU is in the sheet once, and an upload of the sheet with a repeated SKU is refused.
+- **Added:** page **eBay quota** (Tools) with the calls left today; `GET /api/ebay/quota`.
+- **Changed:** the price in the sheet comes from eBay, also when it is below the house price.
+- **Database:** migration `1796600100000-PhotoFolderDrafts`.
+
+## 2026-12-30: stickers are read from the photos (live 19:06 UTC)
+
+- **Fixed:** folders on hold were never read, so the pipeline sheet had no SKU for them. The PC worker now reads their stickers within minutes; listings still wait for an uploaded sheet. Migration `1796600000000-PhotoFolderStickers`.
+- **Fixed:** the sheet filled in a catalogue SKU with the same part number, mostly of another unit. It now fills only SKUs read from a sticker and names the others in **Filled From**.
+- **Changed:** QR codes that do not scan are tried again blurred and shrunk before Claude is asked.
+
+## 2026-12-30: shipping policy from the sheet's weight (live 19:06 UTC)
+
+- **Fixed:** the spreadsheet pipeline ignored `Weight Major` and gave every row the shipping policy chosen for the upload (3 KG on all of the last 12 uploads). Each row now gets the store's policy for its weight in kg, rounded up; rows without a weight keep the upload's policy.
+- **Changed:** the photo step takes the sheet's weight instead of its own estimate.
+
 ## 2026-12-30: database performance (applied to production)
 
 - **Changed:** production Postgres `shared_buffers` 256 MB to 768 MB, `effective_cache_size` 1 GB to 2 GB, `pg_stat_statements` preloaded.

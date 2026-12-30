@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 import type { User } from '../auth/entities/user.entity.js';
-import { buildListingAspects } from '../channels/ebay/ebay-listing-aspects.util.js';
+import {
+  buildListingAspects,
+  storedItemSpecifics,
+} from '../channels/ebay/ebay-listing-aspects.util.js';
 import {
   buildEbayListingDescription,
   EBAY_OFFER_DESCRIPTION_MAX_LENGTH,
@@ -138,6 +141,7 @@ type PartRow = {
   image_urls: string[] | null;
   fitment_data: Record<string, unknown>[] | null;
   fitment_rows: Record<string, unknown>[] | null;
+  vertical_attributes: Record<string, unknown> | null;
 } & { [K in `o_${EnrichField}`]: unknown };
 
 type VehicleCheck = {
@@ -262,7 +266,7 @@ export class StoreListEnrichService {
               COALESCE(NULLIF(trim(l."cType"), ''), p.part_type) AS part_type,
               COALESCE(NULLIF(trim(l."pUpc"), ''), p.upc) AS upc, l."cOeOemPartNumber" AS row_oem,
               p.oem_part_number, p.placement, p.condition_label, COALESCE(p.quantity, 0) AS quantity,
-              p.image_urls, p.fitment_data, p.fitment_rows,
+              p.image_urls, p.fitment_data, p.fitment_rows, p.vertical_attributes,
               ${ENRICH_FIELDS.map((f) => `o.${COLUMN[f].name} AS "o_${f}"`).join(', ')}
          FROM store_list_items i
          JOIN catalog_products p ON p.id = i.catalog_product_id
@@ -308,7 +312,13 @@ export class StoreListEnrichService {
             partType: r.part_type,
             upc: r.upc,
             oeOemPartNumber: r.row_oem,
-            existing: own<Specifics>('specifics') ?? undefined,
+            existing: {
+              ...storedItemSpecifics(
+                { verticalAttributes: r.vertical_attributes },
+                store.marketplaceId,
+              ),
+              ...(own<Specifics>('specifics') ?? {}),
+            },
           }),
           category: own<string>('category')?.trim() || r.category || '',
           conditionNote:

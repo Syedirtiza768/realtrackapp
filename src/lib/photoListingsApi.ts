@@ -66,15 +66,40 @@ export const retryFailedFolders = () => post<{ queued: number }>('/failed/retry'
 export const resolvePhotoListing = (id: string, input: ResolveInput) =>
   post<{ outcome: PhotoOutcome; reasons: string[] }>(`/items/${id}/resolve`, input);
 
-/** The pipeline upload sheet for the folders the Image Drive page is showing. */
-export async function downloadPipelineSheet(filter: {
+/** What the sheet is made of: photos synced in one or two days, and the search on the page. */
+export interface SheetFilter {
   q?: string;
-  from?: string;
-  to?: string;
-}): Promise<void> {
-  const query = new URLSearchParams(
+  from: string;
+  to: string;
+}
+
+export interface SheetProgress {
+  folders: number;
+  /** Folders still to be read or looked up on eBay. */
+  waiting: number;
+  failed: number;
+  /** False when today's eBay searches are used up. */
+  searching: boolean;
+  minutes: number;
+  /** Claude, in US dollars. */
+  cost: number;
+  problem: string | null;
+}
+
+const sheetQuery = (filter: SheetFilter) =>
+  new URLSearchParams(
     Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])),
   );
+
+export const getSheetProgress = (filter: SheetFilter) =>
+  fetchWithAuth<SheetProgress>(`${API}/pipeline-sheet/progress?${sheetQuery(filter)}`);
+/** Has the server read these folders before others. */
+export const prepareSheet = (filter: SheetFilter) =>
+  post<SheetProgress>('/pipeline-sheet/prepare', filter);
+
+/** The pipeline upload sheet for the folders the Image Drive page is showing. */
+export async function downloadPipelineSheet(filter: SheetFilter): Promise<void> {
+  const query = sheetQuery(filter);
   const res = await fetchDownloadResponse(`${API}/pipeline-sheet?${query}`);
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement('a');

@@ -1,3 +1,4 @@
+import { ITEM_SPECIFICS_KEY } from '../channels/ebay/ebay-listing-aspects.util.js';
 import type { PimQuery } from './pim-analysis.js';
 import {
   RECORD_COLUMNS,
@@ -82,6 +83,8 @@ interface CatalogRow {
   category_name: string | null;
   image_urls: string[] | null;
   source_file: string | null;
+  /** Item specifics without a column of their own. */
+  item_specifics?: Record<string, string[]> | null;
   created_at: string | Date | null;
   updated_at: string | Date | null;
 }
@@ -124,7 +127,8 @@ const ROWS_SQL = `
   SELECT c.id::text AS id, btrim(c.sku) AS sku, NULL::text AS pim_sku, c.title, c.description, c.brand, c.mpn,
          c.part_type, c.placement, c.material, c.features, c.country_of_origin, c.oem_part_number,
          c.price, c.quantity, c.condition_id, c.condition_label, c.category_id, c.category_name,
-         c.image_urls, c.source_file, c."createdAt" AS created_at, c."updatedAt" AS updated_at
+         c.image_urls, c.source_file, c.vertical_attributes -> '${ITEM_SPECIFICS_KEY}' AS item_specifics,
+         c."createdAt" AS created_at, c."updatedAt" AS updated_at
   FROM catalog_products c
   WHERE c.id = ANY($1::uuid[])`;
 
@@ -342,12 +346,18 @@ export function catalogToRaw(
     currency: 'USD',
     quantity: row.quantity ?? 0,
     images,
-    item_specifics: SPECIFIC_COLUMNS.flatMap(([column, name]) => {
-      const value = row[column];
-      return typeof value === 'string' && value.trim()
-        ? [{ Name: name, Value: value.trim() }]
-        : [];
-    }),
+    item_specifics: [
+      ...SPECIFIC_COLUMNS.flatMap(([column, name]) => {
+        const value = row[column];
+        return typeof value === 'string' && value.trim()
+          ? [{ Name: name, Value: value.trim() }]
+          : [];
+      }),
+      // The columns, which people edit, win.
+      ...Object.entries(row.item_specifics ?? {})
+        .filter(([name]) => !SPECIFIC_COLUMNS.some(([column, n]) => n === name && row[column]))
+        .map(([Name, Value]) => ({ Name, Value })),
+    ],
     source: CATALOG_SYNC_SOURCE,
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),

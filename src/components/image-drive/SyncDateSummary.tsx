@@ -1,5 +1,6 @@
 import { AlertTriangle, Calendar } from 'lucide-react';
 import type { GoogleDriveSyncSummary } from '../../lib/imageDriveApi';
+import type { SheetProgress } from '../../lib/photoListingsApi';
 import { lastDays, type SyncDateRange } from './syncDateRange';
 
 const PRESETS: Array<{ label: string; range: () => SyncDateRange }> = [
@@ -24,11 +25,14 @@ export default function SyncDateSummary({
   range,
   onChange,
   summary,
+  sheet,
   error,
 }: {
   range: SyncDateRange | null;
   onChange: (range: SyncDateRange | null) => void;
   summary: GoogleDriveSyncSummary | undefined;
+  /** How far the photos of these dates are read; none for more than two days. */
+  sheet: SheetProgress | undefined;
   error: string | null;
 }) {
   const setFrom = (from: string) => {
@@ -99,6 +103,13 @@ export default function SyncDateSummary({
               </div>
             ))}
           </dl>
+          {sheet && sheet.folders > 0 && (
+            <p className="mt-2 text-slate-600 dark:text-slate-300">
+              {sheet.waiting === 0
+                ? 'Pipeline sheet: ready to download without waiting.'
+                : `Pipeline sheet: ${(sheet.folders - sheet.waiting).toLocaleString()} of ${sheet.folders.toLocaleString()} folders ready. The rest are read at the end of the day, or as soon as you download the sheet (about ${sheet.minutes} min).`}
+            </p>
+          )}
           {summary.byDay.length > 0 && (
             <div className="mt-3 max-h-40 overflow-auto">
               <table className="text-left text-slate-600 dark:text-slate-300">

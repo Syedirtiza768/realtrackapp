@@ -17,6 +17,7 @@ import fs from 'fs';
 import path from 'path';
 import XLSX from 'xlsx';
 import OpenAI from 'openai';
+import { parseWeightKg, rowShippingPolicy, weightColumn } from './lib/row-shipping-policy.mjs';
 
 // ── Config ──
 const INPUT = process.env.PIPELINE_INPUT_FILE;
@@ -37,6 +38,7 @@ const CONFIG = {
   defaultQuantity: 1,
   marketplace: process.env.PIPELINE_TARGET_MARKETPLACE || 'US',
   shippingProfile: process.env.PIPELINE_SHIPPING_PROFILE || '',
+  shippingByKg: JSON.parse(process.env.PIPELINE_SHIPPING_BY_KG || '[]'),
   returnProfile: process.env.PIPELINE_RETURN_PROFILE || '',
   paymentProfile: process.env.PIPELINE_PAYMENT_PROFILE || '',
   storeId: process.env.PIPELINE_STORE_ID || '',
@@ -731,7 +733,7 @@ async function main() {
   const iDesc = resolveCol('description');
   const iImages = resolveCol('imageurls', ['image']);
   const iSku = resolveCol('sku');
-  const iWeight = resolveCol('weightmajor', ['weight']);
+  const iWeight = headersCorrupted ? GRIDX_POSITIONAL.weightmajor : weightColumn(headers);
 
   console.log(`Column indices: PartNum=${iPartNum} Price=${iPrice} Qty=${iQty} Make=${iMake} Desc=${iDesc} Images=${iImages} SKU=${iSku}`);
 
@@ -789,6 +791,9 @@ async function main() {
   }
 
   console.log(`Parsed ${parts.length} parts from input`);
+  console.log(
+    `Shipping policy by weight: ${CONFIG.shippingByKg.length ? parts.filter((p) => parseWeightKg(p.weight)).length : 0} rows, the upload's own policy: the rest`,
+  );
   progress('enrichment', { processed: 0, total: parts.length });
 
   // Determine the donor make. The sheet's "Vehicle Make" column is
@@ -1043,7 +1048,10 @@ async function main() {
     set('Returns within option', 'Days_30');
     set('Refund option', 'MoneyBack');
     set('Return shipping cost paid by', 'Buyer');
-    set('Shipping profile name', CONFIG.shippingProfile);
+    set(
+      'Shipping profile name',
+      rowShippingPolicy(p.weight, CONFIG.shippingByKg, CONFIG.shippingProfile),
+    );
     set('Return profile name', CONFIG.returnProfile);
     set('Payment profile name', CONFIG.paymentProfile);
     set('C:Brand', p.make);

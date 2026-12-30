@@ -47,6 +47,7 @@ import { resolvePipelineProjectRoot } from './utils/pipeline-paths.util.js';
 import {
   countHiddenDataRowsInUpload,
   parsePipelineUploadRows,
+  repeatedDriveSheetSkus,
   unfilledDriveSheetRows,
   validatePipelineGridxHeaders,
 } from './pipeline-gridx-format.js';
@@ -298,7 +299,13 @@ export class PipelineService {
         const unfilled = unfilledDriveSheetRows(rows);
         if (unfilled) {
           throw new BadRequestException(
-            `${unfilled} row(s) of this Image Drive sheet have no SKU, Price or Description. Fill them in or delete them, then upload again.`,
+            `${unfilled} row(s) of this Image Drive sheet have no SKU, Price, Quantity or Description. Fill them in or delete them, then upload again.`,
+          );
+        }
+        const repeated = repeatedDriveSheetSkus(rows);
+        if (repeated.length) {
+          throw new BadRequestException(
+            `SKUs that are in this sheet more than once: ${repeated.slice(0, 20).join(', ')}${repeated.length > 20 ? ` and ${repeated.length - 20} more` : ''}. Each SKU can have one row only. Correct them, then upload again.`,
           );
         }
       }

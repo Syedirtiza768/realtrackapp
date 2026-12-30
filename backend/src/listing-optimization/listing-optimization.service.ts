@@ -432,6 +432,19 @@ export class ListingOptimizationService {
       }
     }
 
+    // Finished row by row from its sheet, photos and eBay data
+    // (sheet-finish.service.ts): this pass knows less and would undo that.
+    const finished = product.verticalAttributes?._sheetFinish as
+      | { jobId?: string }
+      | undefined;
+    if (
+      !options?.force &&
+      finished?.jobId &&
+      finished.jobId === product.pipelineJobId
+    ) {
+      return { skip: true, product };
+    }
+
     const hash = computeSourceDataHash(product);
     if (
       !options?.force &&

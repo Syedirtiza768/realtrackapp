@@ -1,6 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Job, Queue } from 'bullmq';
 import { In, Repository } from 'typeorm';
@@ -17,6 +18,7 @@ import { ImageAsset } from '../../storage/entities/image-asset.entity.js';
 import { ImageDriveService } from '../../storage/image-drive.service.js';
 import { extractMakeModelFromTitle } from '../../listings/utils/extract-make-model-from-title.js';
 import { normalizeBrand } from '../../common/openai/listing-guards.js';
+import { SHEET_FINISH, type SheetFinish } from '../../photo-listings/sheet.js';
 import { PipelineOutputImageService } from '../services/pipeline-output-image.service.js';
 import { EnterpriseListingIntelligenceService } from '../enterprise-listing-intelligence.service.js';
 import { EbayMvlService } from '../../fitment/ebay-mvl.service.js';
@@ -54,6 +56,8 @@ import {
   type PreEnrichedFebestFitment,
 } from '../pre-enriched-febest.js';
 import type { PipelineImportMode } from '../pipeline.service.js';
+import { StoresService } from '../../channels/stores.service.js';
+import { policyNamesByKg } from '../../integrations/ebay/services/shipping-weight-band.util.js';
 
 export interface PipelineJobData {
   jobId: string;
@@ -138,6 +142,8 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     private readonly mvlStore: EbayMvlStoreService,
     private readonly enterpriseListingIntelligence: EnterpriseListingIntelligenceService,
     private readonly imageDriveService: ImageDriveService,
+    private readonly storesService: StoresService,
+    private readonly events: EventEmitter2,
   ) {
     super();
   }
@@ -252,6 +258,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         {
           forceVision,
           shippingProfile: dbJob?.shippingProfileName ?? undefined,
+          shippingByKg: await this.shippingPoliciesByKg(dbJob),
           returnProfile: dbJob?.returnProfileName ?? undefined,
           paymentProfile: dbJob?.paymentProfileName ?? undefined,
           marketplace: dbJob?.marketplace ?? undefined,
@@ -651,6 +658,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     await this.propagateSourceImages(jobId);
     await this.syncPipelineImageDrive(jobId);
     await this.syncResolvedImagesToOutput(jobId, outputDir);
+    await this.finishRows(jobId, outputDir);
 
     await this.updateStatus(jobId, 'completed');
 
@@ -671,6 +679,40 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     this.logger.log(
       `Queued mandatory listing optimization for job ${jobId} [${optimizationMarketplace}]`,
     );
+  }
+
+  /**
+   * Claude Sonnet finishes the rows (photo-listings/sheet-finish.service.ts),
+   * then the downloadable output is brought in line with the saved listings.
+   * Neither may fail an import that is already saved.
+   */
+  private async finishRows(jobId: string, outputDir: string): Promise<void> {
+    try {
+      const job = await this.jobRepo.findOneByOrFail({ id: jobId });
+      if (job.vertical && job.vertical !== 'automotive') return;
+      const details = job.stageDetails ?? {};
+      const event: SheetFinish = {
+        jobId,
+        marketplace: job.marketplace ?? null,
+        progress: async (done, total) => {
+          await this.jobRepo.update(jobId, {
+            stageDetails: { ...details, subStage: 'finishing_rows', sheetFinish: { done, total } },
+          } as any);
+        },
+      };
+      await this.events.emitAsync(SHEET_FINISH, event);
+      const products = await this.productRepo.find({ where: { pipelineJobId: jobId } });
+      const finished = products.filter(
+        (p) => (p.verticalAttributes?._sheetFinish as { jobId?: string } | undefined)?.jobId === jobId,
+      );
+      if (finished.length) {
+        this.pipelineOutputImages.applyFinishedListings(jobId, outputDir, finished);
+      }
+    } catch (err) {
+      this.logger.error(
+        `Job ${jobId}: rows not finished: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private getJobProgress(jobId: string): JobProgressState {
@@ -777,6 +819,27 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     this.clearCatalogImportProgress(jobId);
   }
 
+  /** The upload store's shipping policy per whole kg, for rows that state a weight. */
+  private async shippingPoliciesByKg(job: PipelineJob | null): Promise<string[]> {
+    if (!job?.storeId) return [];
+    const { shippingProfiles } = await this.storesService.getStoreProfiles(
+      job.storeId,
+    );
+    const names = policyNamesByKg(
+      job.shippingProfileName,
+      // Without an eBay id it is a local profile the store may not have.
+      shippingProfiles.flatMap((p) =>
+        p.ebayPolicyId ? [{ name: p.name, ebayPolicyId: p.ebayPolicyId }] : [],
+      ),
+    );
+    if (!names.length) {
+      this.logger.warn(
+        `Job ${job.id}: the store has no shipping policies by weight; every row gets "${job.shippingProfileName}"`,
+      );
+    }
+    return names;
+  }
+
   private runPipeline(
     jobId: string,
     scriptPath: string,
@@ -786,6 +849,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     options: {
       forceVision?: boolean;
       shippingProfile?: string;
+      shippingByKg?: string[];
       returnProfile?: string;
       paymentProfile?: string;
       marketplace?: string;
@@ -804,6 +868,9 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
           ...(options.forceVision ? { PIPELINE_FORCE_VISION: '1' } : {}),
           ...(options.shippingProfile
             ? { PIPELINE_SHIPPING_PROFILE: options.shippingProfile }
+            : {}),
+          ...(options.shippingByKg?.length
+            ? { PIPELINE_SHIPPING_BY_KG: JSON.stringify(options.shippingByKg) }
             : {}),
           ...(options.returnProfile
             ? { PIPELINE_RETURN_PROFILE: options.returnProfile }

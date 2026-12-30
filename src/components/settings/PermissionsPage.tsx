@@ -54,6 +54,7 @@ const SIDEBAR_MODULES: Array<{ key: string; label: string }> = [
   { key: "settings/permissions", label: "Permissions" },
   { key: "settings/client", label: "Client Settings" },
   { key: "settings/integrations/ebay", label: "eBay Stores" },
+  { key: "ebay-quota", label: "eBay quota" },
   { key: "settings/ai-routing", label: "AI Routing" },
   { key: "ai-approvals", label: "AI approvals" },
 ];

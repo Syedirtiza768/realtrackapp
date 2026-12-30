@@ -54,6 +54,7 @@ import { EbayInventoryApiService } from '../../../channels/ebay/ebay-inventory-a
 import {
   buildListingAspects,
   isUsedEbayCondition,
+  storedItemSpecifics,
 } from '../../../channels/ebay/ebay-listing-aspects.util.js';
 import {
   fitmentDataToCompatibilityPayload,
@@ -740,7 +741,10 @@ export class ListingBuilderService {
       partType: snapshot.partType,
       upc: listingRecord?.pUpc ?? catalogProduct?.upc,
       // This store's own specifics win (store lists, release 3).
-      existing: ov?.aspectOverrides ?? undefined,
+      existing: {
+        ...storedItemSpecifics(catalogProduct, params.marketplaceId),
+        ...(ov?.aspectOverrides ?? {}),
+      },
     });
 
     const aspects =

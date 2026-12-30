@@ -72,6 +72,49 @@ export function localizeAspectsForMarketplace(
   return out;
 }
 
+/** Where a catalogue product keeps the item specifics beyond its own columns. */
+export const ITEM_SPECIFICS_KEY = '_itemSpecifics';
+/** Specifics that also have a column on the product, which people can edit. */
+export const SPECIFIC_COLUMNS = {
+  Type: 'partType',
+  'Placement on Vehicle': 'placement',
+  Material: 'material',
+  Features: 'features',
+  'Country of Origin': 'countryOfOrigin',
+  'OE/OEM Part Number': 'oemPartNumber',
+} as const;
+type SpecificColumn = (typeof SPECIFIC_COLUMNS)[keyof typeof SPECIFIC_COLUMNS];
+const ENGLISH_SITES = /^(EBAY_(US|GB|AU|CA|IE)|EBAY_MOTORS(_US)?|US|AU|UK|GB)$/i;
+
+/** All stored item specifics; they are in English, so only for English sites. */
+export function storedItemSpecifics(
+  product:
+    | ({ verticalAttributes?: Record<string, unknown> | null } & {
+        [column in SpecificColumn]?: string | null;
+      })
+    | null
+    | undefined,
+  marketplaceId: string | null | undefined,
+): Record<string, string[]> {
+  const stored = product?.verticalAttributes?.[ITEM_SPECIFICS_KEY];
+  if (!stored || typeof stored !== 'object') return {};
+  if (!ENGLISH_SITES.test(marketplaceId?.trim() || 'EBAY_US')) return {};
+  // The columns as they were when the specifics were written.
+  const { columns = {} } = (product?.verticalAttributes?._sheetFinish ?? {}) as {
+    columns?: Record<string, string | null>;
+  };
+  return Object.fromEntries(
+    Object.entries(stored as Record<string, unknown>).flatMap(([name, values]) => {
+      const column = SPECIFIC_COLUMNS[name as keyof typeof SPECIFIC_COLUMNS];
+      const now = column && product?.[column];
+      if (column && now !== undefined && (now || null) !== (columns[column] || null)) {
+        return []; // Edited since: the column speaks for itself.
+      }
+      return Array.isArray(values) && values.length ? [[name, values.map(String)]] : [];
+    }),
+  );
+}
+
 /** Build eBay inventory item specifics from catalog / listing fields. */
 export function buildListingAspects(input: {
   brand?: string | null;

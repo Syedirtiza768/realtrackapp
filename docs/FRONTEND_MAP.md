@@ -91,6 +91,7 @@ All protected routes are wrapped in `<ProtectedRoute>` and `<Shell>`.
 | `/settings/client` | `ClientSettingsPage` | (super_admin) | White-label settings |
 | `/settings/users` | `UsersAdminPage` | (implicit) | User management |
 | `/settings/permissions` | `PermissionsPage` | (implicit) | Permission management |
+| `/ebay-quota` | `EbayQuotaPage` | `ebay.view` | eBay calls left today (menu: Tools) |
 | `/settings/integrations/ebay` | `EbayStoresSettingsPage` | `ebay.view` | eBay + SellerPundit import/sync (`sellerpunditIntegrationsApi`) |
 | `/settings/integrations/ebay/:accountId` | `EbayStoreDetailPage` | `ebay.view` | Store detail |
 | `/settings/integrations/ebay/:accountId/policies` | `EbayPolicyMappingPage` | `ebay.manage` | Policy mapping |

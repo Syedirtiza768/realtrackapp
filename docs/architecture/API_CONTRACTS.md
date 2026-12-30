@@ -772,6 +772,9 @@ for 30 days.
 | POST | `/api/image-drive/google-sync/run` | Start a sync run now; `{ started: false }` if one is running or the sync is off | image_drive.upload |
 | GET | `/api/image-drive/google-sync/summary` | `from`, `to` (ISO, `to` excluded), `tz`: photos the sync copied in that time, by day and shift, with the folder ids and catalogue / waiting-for-sheet counts ([rules](IMAGE_DRIVE_GOOGLE_SYNC.md#sync-date-filter-and-summary)) |
 | GET | `/api/photo-listings/summary`, `/items`, `/failed` | Listings made from photo folders ([rules](PHOTO_LISTINGS.md)) | image_drive.view |
+| GET | `/api/photo-listings/pipeline-sheet?q=&from=&to=` | The prefilled pipeline sheet (xlsx) of one or two sync dates: `from` and `to` are required, at most two days apart, else 400 | image_drive.view |
+| POST / GET | `/api/photo-listings/pipeline-sheet/prepare`, `/pipeline-sheet/progress` | Read the photos of these dates; how many folders wait, minutes, cost. Same `from`/`to` rule | image_drive.view |
+| GET | `/api/ebay/quota` | Calls left today for Browse, Taxonomy, Trading and AddItem, as eBay counts them (kept 60 s) | ebay.view |
 | POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | Queue older folders, retry, decide an item under review | listings.create |
 | POST | `/api/photo-listings/worker/*` | The PC worker's queue; `Authorization: Bearer <PHOTO_LISTINGS_WORKER_TOKEN>`, no JWT | worker key |
 | POST | `/api/partsbazar/orders`, `/api/partsbazar/orders/:orderId/cancel` | Orders from partsbazar360.com ([contract](../integrations/partsbazar360-orders.md)); `x-api-key`, no JWT | orders key |

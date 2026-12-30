@@ -1,49 +1,212 @@
 import {
   parsePipelineUploadRows,
+  repeatedDriveSheetSkus,
   unfilledDriveSheetRows,
   validatePipelineGridxHeaders,
 } from '../ingestion/pipeline-gridx-format.js';
-import { buildDriveSheet, driveSheetRows } from './pipeline-sheet.js';
-import { parseSheet } from './sheet.js';
+import type { PhotoFacts } from './photo-facts.js';
+import type { PhotoItem } from './photo-listings.rules.js';
+import {
+  DRIVE_SHEET_HEADERS,
+  buildDriveSheet,
+  driveSheetRows,
+  onlyDays,
+  type DriveSheetFolder,
+  type SheetProduct,
+} from './pipeline-sheet.js';
+import { parseSheet, personCells } from './sheet.js';
 
-const folder = (
-  partNumber: string,
-  stickerSkus: string[] = [],
-  catalogueSkus: string[] = [],
-) => ({ name: partNumber, partNumber, stickerSkus, catalogueSkus, status: 'Processed' });
+const item = (sku: string | null, more: Partial<PhotoItem> = {}): PhotoItem => ({
+  sku, skuSource: sku ? 'sticker' : 'none', partNumber: '8J0609721E', otherPartNumbers: [],
+  brand: 'Audi', partName: 'Brake Caliper', position: 'Front Left',
+  vehicles: [{ make: 'Audi', model: 'TT', yearFrom: 2008, yearTo: 2014 }],
+  condition: 'used', description: 'An original brake caliper.', color: 'Silver', material: 'Metal',
+  countryOfOrigin: null, features: [], packedWeightKg: 1.2, categoryId: null, comparableIds: [],
+  photoIds: ['p1', 'p2'], confidence: 'high', problems: [], ...more,
+});
 
-const folders = [
-  folder('8J0609721E', ['BU1-1', 'BU1-2'], ['BU1-9']),
-  folder('31357757', [], ['BU1-3']),
-  folder('4H0907064', [], ['BU1-4', 'BU1-5']),
-  folder('0012345678'),
-];
+const draft = (sku: string | null, price: number | null = 120.99) => ({
+  item: item(sku),
+  title: '2008-2014 Audi TT Front Left Brake Caliper 8J0609721E OEM Used',
+  price,
+  priceBasis: price ? 'middle price of 4 eBay sellers of this used part, shipping included' : '',
+  priceRange: price ? '$90.00 to $150.00 (4 listings)' : '',
+  categoryId: '33563',
+  categoryName: 'Brake Calipers',
+  checks: [],
+  marketAt: '2026-12-30T00:00:00Z',
+});
+
+const folder = (partNumber: string, more: Partial<DriveSheetFolder> = {}): DriveSheetFolder => ({
+  id: partNumber, name: partNumber, partNumber, stickerSkus: [], catalogueSkus: [],
+  unread: false, status: 'Processed', drafts: [], facts: [], items: [], ...more,
+});
+
+const product = (sku: string, more: Partial<SheetProduct> = {}): SheetProduct => ({
+  sku, title: 'Audi TT Caliper', mpn: '8J0609721E', oem: null, price: 80, quantity: 1,
+  categoryId: null, categoryName: null, listed: false, ...more,
+});
+
+const cells = (f: DriveSheetFolder, products: SheetProduct[] = []) =>
+  driveSheetRows([f], new Map(products.map((p) => [p.sku, p])), new Map([['p1', 'https://x/1.jpg']]))
+    .map((row) => row.cells);
 
 describe('Image Drive pipeline sheet', () => {
-  it('takes sticker SKUs first, then only an unambiguous catalogue SKU', () => {
-    expect(driveSheetRows(folders).map((r) => [r.partNumber, r.sku])).toEqual([
-      ['8J0609721E', 'BU1-1'],
-      ['8J0609721E', 'BU1-2'],
-      ['31357757', 'BU1-3'],
-      ['4H0907064', ''],
-      ['0012345678', ''],
+  it('has one row per sticker and says why a SKU is missing', () => {
+    const rows = [
+      ...cells(folder('8J0609721E', { stickerSkus: ['BU1-1001', 'BU1-1002'], catalogueSkus: ['BU1-1009'] })),
+      ...cells(folder('31357757', { catalogueSkus: ['BU1-1003'], unread: true })),
+      ...cells(folder('4H0907064', { stickerSkus: ['BU1-1004'], unread: true })),
+      ...cells(folder('0012345678')),
+    ];
+    expect(rows.map((r) => [r['Part Number'], r.SKU, r['Filled From']])).toEqual([
+      ['8J0609721E', 'BU1-1001', 'Sticker'],
+      ['8J0609721E', 'BU1-1002', 'Sticker'],
+      ['31357757', '', 'Blank: photos not read yet'],
+      ['4H0907064', 'BU1-1004', 'Sticker'],
+      ['4H0907064', '', 'Blank: newer photos not read yet'],
+      ['0012345678', '', 'Blank: no sticker found in the photos'],
     ]);
+    expect(rows[2].Check).toContain('Same part number in catalogue: BU1-1003');
   });
 
-  it('is a sheet the pipeline and the photo pass can read', () => {
-    const rows = parsePipelineUploadRows(buildDriveSheet(folders, new Set(['BU1-3'])));
-    expect(validatePipelineGridxHeaders(rows).ok).toBe(true);
-    expect(parseSheet(buildDriveSheet(folders, new Set())).map((r) => r.partNumber)).toContain(
-      '0012345678',
+  it('fills the columns from photos, AI and eBay', () => {
+    const [row] = cells(folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }));
+    expect(row).toMatchObject({
+      Price: '120.99',
+      Quantity: '1',
+      'Vehicle Make': 'Audi',
+      'Image URLs': 'https://x/1.jpg',
+      'Fits Vehicles': 'Audi | TT | 2008-2014',
+      'Weight Major': '3',
+      'eBay Category ID': '33563',
+      'Filled From': 'Photos, AI and eBay',
+    });
+    expect(row['eBay Prices']).toContain('Price is the middle price of 4 eBay sellers');
+  });
+
+  it("takes eBay's price before the catalogue's, and says when eBay has none", () => {
+    const at = (price: number | null, products: SheetProduct[]) =>
+      cells(folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001', price)] }), products)[0];
+    const live = at(120.99, [product('BU1-1001', { listed: true })]);
+    expect([live.Price, live.Check]).toEqual([
+      '120.99', 'Listed at $80.00 now: uploading changes it to the eBay price',
+    ]);
+    const stored = at(null, [product('BU1-1001')]);
+    expect([stored.Price, stored.Check]).toEqual([
+      '80.00', 'No eBay price for this number: Price is the one in the catalogue',
+    ]);
+    const house = at(null, []);
+    expect([house.Price, house.Check]).toEqual([
+      '93.99', 'No eBay price for this number: Price is the house price',
+    ]);
+    expect(at(25.99, []).Check).toContain('below the house price');
+  });
+
+  it('does not fill in a SKU that belongs to another part', () => {
+    const [row] = cells(
+      folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }),
+      [product('BU1-1001', { mpn: '51217202143', title: 'BMW lock' })],
     );
-    expect(rows[4].slice(-2)).toEqual(['Yes: uploading updates it', 'Processed']);
+    expect(row.SKU).toBe('');
+    expect(row.Check).toContain('Sticker says BU1-1001, but that SKU is "BMW lock"');
+  });
+
+  it('is a sheet the pipeline can read, and knows what a person changed', () => {
+    const [row] = driveSheetRows([
+      folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }),
+    ]);
+    const buffer = buildDriveSheet([row]);
+    const rows = parsePipelineUploadRows(buffer);
+    expect(validatePipelineGridxHeaders(rows).ok).toBe(true);
+    expect(unfilledDriveSheetRows(rows)).toBe(0);
+    const [read] = parseSheet(buffer);
+    expect(read).toMatchObject({ sku: 'BU1-1001', folder: '8J0609721E', price: 120.99, categoryId: '33563' });
+    expect(personCells(read, row.cells as Record<string, string>)).toEqual({});
+    read.cells.Price = '99';
+    delete read.cells.Position;
+    read.empty = [...(read.empty ?? []), 'Position'];
+    expect(personCells(read, row.cells as Record<string, string>)).toEqual({ Price: '99', Position: '' });
+    expect(DRIVE_SHEET_HEADERS.slice(0, 2)).toEqual(['Part Number', 'Price']);
+  });
+
+  const facts = (sku: string | null, stickerNumber: string | null, photoIds: string[]) =>
+    ({ sku, stickerNumber, photoIds, problems: [], otherNumbers: [], features: [] }) as unknown as PhotoFacts;
+
+  it('shows only the items and photos of the days asked for', () => {
+    const second = { ...draft('BU1-1002'), item: item('BU1-1002', { photoIds: ['p3'] }) };
+    const whole = folder('8J0609721E', {
+      facts: [facts('BU1-1001', null, ['p1', 'p2']), facts('BU1-1002', null, ['p3'])],
+      drafts: [draft('BU1-1001'), second],
+      items: [item('BU1-1003', { photoIds: ['p4'] })],
+    });
+    const day = onlyDays(whole, ['p2']);
+    expect(day.stickerSkus).toEqual(['BU1-1001']);
+    expect(day.drafts.map((d) => d.item.photoIds)).toEqual([['p2']]);
+    expect(onlyDays(whole, ['p2', 'p3', 'p4']).stickerSkus).toEqual(['BU1-1001', 'BU1-1002', 'BU1-1003']);
+  });
+
+  it('makes one row of an item whose photos are in two folders', () => {
+    const rows = driveSheetRows(
+      [
+        folder('8J0609721E', { stickerSkus: ['BU1-1001'] }),
+        folder('8J0609721E.', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }),
+      ],
+      new Map(),
+      new Map([['p1', 'https://x/1.jpg']]),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].folderIds).toEqual(['8J0609721E', '8J0609721E.']);
+    expect(rows[0].cells).toMatchObject({
+      SKU: 'BU1-1001', Price: '120.99', 'Image URLs': 'https://x/1.jpg',
+      'Drive Folder': '8J0609721E | 8J0609721E.',
+    });
+  });
+
+  it('leaves a SKU on the part its sticker names, or on none', () => {
+    const two = (sticker: string | null) =>
+      driveSheetRows([
+        folder('8J0609721E', { stickerSkus: ['BU1-1001'], facts: [facts('BU1-1001', sticker, ['p1'])] }),
+        folder('51217202143', { stickerSkus: ['BU1-1001'] }),
+      ]).map((r) => r.cells);
+    expect(two('8J0609721E').map((c) => c.SKU)).toEqual(['BU1-1001', '']);
+    const unclear = two(null);
+    expect(unclear.map((c) => c.SKU)).toEqual(['', '']);
+    expect(unclear[1].Check).toContain('so does another part in folder 8J0609721E');
+  });
+
+  it('keeps what a person wrote in the last upload, and says when it was used', () => {
+    const [row] = driveSheetRows(
+      [folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] })],
+      new Map(), new Map(),
+      new Map([['BU1-1001', {
+        exported: '2026-12-29T10:00:00Z', uploaded: '2026-12-29T20:00:00Z',
+        cells: { 'Part Number': '8J0609721E', Price: '99', Color: 'Red', Check: 'old', Quantity: '5' },
+        empty: ['Position'],
+      }]]),
+    );
+    expect(row.cells).toMatchObject({
+      Price: '99', Color: 'Red', Position: '', Quantity: '1', 'Filled From': 'Your last upload',
+      'Exported Before': 'Uploaded 30 Dec, Exported 29 Dec',
+    });
+    expect(row.machine).toMatchObject({ Price: '120.99', Color: 'Silver', Position: 'Front Left' });
+  });
+
+  it('refuses a SKU that is in the sheet twice', () => {
+    const header = ['Part Number', 'Price', 'Quantity', 'Vehicle Make', 'Description', 'Image URLs', 'SKU'];
+    const rows = [
+      ['#INFO', 'Image Drive sheet. Check every row'], header,
+      ['1', 1, 1, 'Audi', 'x', '', 'BU1-1001'],
+      ['2', 1, 1, 'Audi', 'x', '', 'bu1-1001 '],
+      ['3', 1, 1, 'Audi', 'x', '', 'BU1-1002'],
+    ];
+    expect(repeatedDriveSheetSkus(rows)).toEqual(['BU1-1001']);
+    expect(repeatedDriveSheetSkus(rows.slice(1))).toEqual([]);
   });
 
   it('refuses rows nobody filled in, and leaves other sheets alone', () => {
-    const rows = parsePipelineUploadRows(buildDriveSheet(folders, new Set()));
-    expect(unfilledDriveSheetRows(rows)).toBe(5);
-    const filled = [...rows.slice(0, 2), ['X1', '93.99', '', '', 'Audi TT cable', '', 'BU1-1']];
-    expect(unfilledDriveSheetRows(filled)).toBe(0);
+    const rows = parsePipelineUploadRows(buildDriveSheet(driveSheetRows([folder('31357757')])));
+    expect(unfilledDriveSheetRows(rows)).toBe(1);
     expect(unfilledDriveSheetRows(rows.slice(1))).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import type { EbayItemSummary, EbayRefinement } from '../channels/ebay/ebay-api.types.js';
 import { buildStructuredEbayTitle } from '../channels/ebay/ebay-listing-text.util.js';
 
 /**
@@ -56,6 +57,10 @@ export interface MarketListing {
   seller: string;
   categoryId: string | null;
   categoryName: string | null;
+  /** What the buyer pays on top; null when the listing does not say. */
+  shipping?: number | null;
+  /** The first lines of the seller's description. */
+  description?: string;
 }
 
 /** Letters and digits only; O reads as 0 and I as 1, the usual typing slips. */
@@ -124,41 +129,91 @@ export function choosePrice(
   comparableIds: string[],
   partNumber: string | null = null,
 ): { price: number; basis: string } {
-  const sellers = (wanted: (listing: MarketListing) => boolean) => {
-    const lowest = new Map<string, number>();
-    for (const listing of market) {
-      if (!(listing.price > 0) || /new/i.test(listing.condition)) continue;
-      if (!wanted(listing)) continue;
-      const { seller, price } = listing;
-      lowest.set(seller, Math.min(lowest.get(seller) ?? Infinity, price));
-    }
-    return [...lowest.values()];
-  };
-  const chosen = new Set(comparableIds);
-  let prices = sellers((l) => chosen.has(l.id));
-  if (prices.length < MIN_COMPARABLE_SELLERS) {
-    // Too few picked: other used listings that show this number count as well.
-    prices = sellers(
-      (l) =>
-        chosen.has(l.id) ||
-        (titleNames(l.title, [partNumber]) &&
-          !/\b(sets?|pairs?|lot|kit|broken|damaged|parts only|core)\b/i.test(
-            l.title,
-          )),
-    );
-  }
+  const prices = sellerPrices(market, comparableIds, partNumber);
   const enough = prices.length >= MIN_COMPARABLE_SELLERS;
-  // One or two sellers are thin evidence, so take the lower of them, but do
-  // not give a $270 amplifier away at the house price.
-  const price = prices.length
-    ? Math.floor(enough ? median(prices) : Math.min(...prices)) + 0.99
-    : 0;
+  // Not giving a $270 amplifier away at the house price.
+  const price = prices.length ? askingPrice(prices) : 0;
   if (price <= HOUSE_PRICE) return { price: HOUSE_PRICE, basis: 'house price' };
   return {
     price,
     basis: enough
       ? `median of ${prices.length} sellers of the same used part on eBay`
       : `lowest of ${prices.length} seller(s) of the same used part on eBay`,
+  };
+}
+
+/** The cheapest way to ship it; null when the listing does not say. */
+export function shippingCost(options: EbayItemSummary['shippingOptions']): number | null {
+  const costs = (options ?? [])
+    .filter((o) => o.shippingCost?.currency === 'USD')
+    .map((o) => Number(o.shippingCost!.value))
+    .filter((cost) => Number.isFinite(cost));
+  return costs.length ? Math.min(...costs) : null;
+}
+
+/** { "Country of Origin": "Germany (676), United Kingdom (42)" } */
+export function sellerSpecifics(refinement: EbayRefinement | undefined): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const { localizedAspectName, aspectValueDistributions } of refinement?.aspectDistributions ?? []) {
+    const values = (aspectValueDistributions ?? [])
+      .filter((v) => v.matchCount > 0 && !/^(not specified|does not apply|n\/a)$/i.test(v.localizedAspectValue))
+      .sort((a, b) => b.matchCount - a.matchCount)
+      .slice(0, 3)
+      .map((v) => `${v.localizedAspectValue} (${v.matchCount})`);
+    if (values.length) found[localizedAspectName] = values.join(', ');
+  }
+  return Object.fromEntries(Object.entries(found).slice(0, 25));
+}
+
+/** What each seller asks for the same part: the picked listings, or all that show the number. */
+function sellerPrices(
+  market: MarketListing[],
+  comparableIds: string[],
+  partNumber: string | null,
+  { isNew = false, delivered = false } = {},
+): number[] {
+  const sellers = (wanted: (listing: MarketListing) => boolean) => {
+    const lowest = new Map<string, number>();
+    for (const listing of market) {
+      if (!(listing.price > 0) || /new/i.test(listing.condition) !== isNew) continue;
+      if (!wanted(listing)) continue;
+      const { seller } = listing;
+      const price = listing.price + (delivered ? (listing.shipping ?? 0) : 0);
+      lowest.set(seller, Math.min(lowest.get(seller) ?? Infinity, price));
+    }
+    return [...lowest.values()];
+  };
+  const chosen = new Set(comparableIds);
+  const picked = sellers((l) => chosen.has(l.id));
+  if (picked.length >= MIN_COMPARABLE_SELLERS) return picked;
+  // Too few picked: other listings that show this number count as well.
+  return sellers(
+    (l) =>
+      chosen.has(l.id) ||
+      (titleNames(l.title, [partNumber]) &&
+        !/\b(sets?|pairs?|lot|kit|broken|damaged|parts only|core)\b/i.test(l.title)),
+  );
+}
+
+/** The middle price; one or two sellers are thin evidence, so the lower of them. */
+const askingPrice = (prices: number[]) =>
+  Math.floor(prices.length >= MIN_COMPARABLE_SELLERS ? median(prices) : Math.min(...prices)) + 0.99;
+
+/**
+ * The price for a sheet a person checks: what eBay shows for the same part with
+ * its shipping, as it is, even below the house price. Null when eBay has none.
+ */
+export function ebayPrice(
+  market: MarketListing[],
+  item: Pick<PhotoItem, 'comparableIds' | 'partNumber' | 'condition'>,
+): { price: number; basis: string } | null {
+  const isNew = item.condition === 'new';
+  const prices = sellerPrices(market, item.comparableIds, item.partNumber, { isNew, delivered: true });
+  if (!prices.length) return null;
+  const sellers = `${prices.length} eBay seller${prices.length > 1 ? 's' : ''}`;
+  return {
+    price: askingPrice(prices),
+    basis: `${prices.length >= MIN_COMPARABLE_SELLERS ? 'middle' : 'lowest'} price of ${sellers} of this ${isNew ? 'new' : 'used'} part, shipping included`,
   };
 }
 
@@ -207,9 +262,12 @@ export function votedCategory(
   return { categoryId: top[0], categoryName: top[1].name };
 }
 
-/** Shipping profiles are named by weight band; publishing rounds up to one the store has. */
-export function shippingProfileFor(weightKg: number | null): string {
-  const band = Math.max(3, Math.ceil(weightKg ?? 0));
+/**
+ * Shipping profiles are named by weight band; publishing rounds up to one the store has.
+ * An estimated weight counts as 3 kg at least; one a sheet states counts as it is.
+ */
+export function shippingProfileFor(weightKg: number | null, leastKg = 3): string {
+  const band = Math.max(leastKg, Math.ceil((weightKg ?? 0) - 1e-6));
   return `BLAP shipping policy ${band} KG`;
 }
 
@@ -220,17 +278,40 @@ export function yearRange(vehicle: PhotoVehicle | undefined): string {
     : `${vehicle.yearFrom}-${vehicle.yearTo}`;
 }
 
-/** The app's own title structure; the first vehicle is the one named. */
+/**
+ * The app's own title structure: years, make, model, side, part, number, "OEM
+ * Used". The first vehicle is the one named; more models of the same make and
+ * years follow it while the 80 characters allow.
+ */
 export function composeTitle(item: PhotoItem): string {
-  const vehicle = item.vehicles[0];
-  return buildStructuredEbayTitle({
+  const [vehicle, ...others] = item.vehicles;
+  const parts = {
     yearRange: yearRange(vehicle),
-    make: vehicle?.make ?? item.brand ?? '',
+    // Buyers type "Range Rover Sport"; with "Land Rover" before it the model did not fit.
+    make: /^range rover/i.test(vehicle?.model ?? '') ? '' : (vehicle?.make ?? item.brand ?? ''),
     model: vehicle?.model ?? '',
-    position: item.position ?? '',
+    // "Center" and "Center Dash Air Vent" say it once.
+    position: (item.position ?? '')
+      .split(/\s+/)
+      .filter((word) => !new RegExp(`\\b${word.replace(/\W/g, '')}\\b`, 'i').test(item.partName ?? ''))
+      .join(' '),
     partName: item.partName ?? '',
     oemPartNumber: item.partNumber ?? '',
-  });
+  };
+  const named = [parts.model];
+  for (const other of others) {
+    if (other.make !== vehicle.make) continue;
+    if (other.yearFrom < vehicle.yearFrom || other.yearTo > vehicle.yearTo) continue;
+    // After "528i" a "528i xDrive" says nothing new.
+    if (named.some((model) => `${other.model} `.startsWith(`${model} `))) continue;
+    const model = `${parts.model} ${other.model}`;
+    const length = [...Object.values({ ...parts, model }), 'OEM Used'].filter(Boolean).join(' ').length;
+    if (length > 80) continue;
+    parts.model = model;
+    named.push(other.model);
+  }
+  const title = buildStructuredEbayTitle(parts);
+  return item.condition === 'new' ? title.replace(/ OEM Used$/, ' OEM New') : title;
 }
 
 const escapeHtml = (text: string) =>

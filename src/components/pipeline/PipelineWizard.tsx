@@ -103,6 +103,7 @@ const SUB_STAGE_LABELS: Record<string, string> = {
   mvl_validation: 'Validating fitment against eBay MVL',
   catalog_saving: 'Writing listings to catalog',
   finalizing: 'Finalizing job',
+  finishing_rows: 'Finishing listings: vehicles, item specifics and description',
 };
 
 const CATALOG_IMPORT_SUB_STAGES = new Set([
@@ -111,6 +112,15 @@ const CATALOG_IMPORT_SUB_STAGES = new Set([
   'mvl_validation',
   'catalog_saving',
 ]);
+
+/** " (12 / 170)" while the rows of a sheet are being finished. */
+function finishCounts(
+  subStage: string | null,
+  stageDetails: Record<string, unknown> | null | undefined,
+): string {
+  const raw = stageDetails?.sheetFinish as { done?: number; total?: number } | undefined;
+  return subStage === 'finishing_rows' && raw?.total ? ` (${raw.done ?? 0} / ${raw.total})` : '';
+}
 
 function parseCatalogImportProgress(
   stageDetails: Record<string, unknown> | null | undefined,
@@ -458,7 +468,7 @@ export function ProcessingStep({ jobId, onBack }: { jobId: string; onBack: () =>
       : catalogImportLabel
         ? catalogImportLabel
         : subStageLabel
-          ? subStageLabel
+          ? `${subStageLabel}${finishCounts(subStage, job.stageDetails)}`
           : hasPartCounts
             ? `${job.processedParts} / ${job.totalParts} parts`
             : currentStage?.description ?? 'Processing...';

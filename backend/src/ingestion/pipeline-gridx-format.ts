@@ -168,7 +168,38 @@ export function countHiddenDataRowsInUpload(fileBuffer: Buffer): number {
 
 /** First cell of the notice row in a sheet downloaded from Image Drive. */
 export const DRIVE_SHEET_NOTICE =
-  'Image Drive sheet. Fill SKU, Price and Description on every row you keep and delete the other rows.';
+  'Image Drive sheet. Check every row, correct what is wrong, fill SKU, Price, Quantity and Description, and delete the rows you do not want. What you change always wins.';
+
+const cellText = (value: unknown) => String(value ?? '').trim();
+
+/** The product rows of an Image Drive sheet; null for any other sheet. */
+function driveSheetBody(rows: unknown[][]) {
+  if (!rows.slice(0, 8).some((row) => row.some((c) => cellText(c).startsWith('Image Drive sheet.')))) {
+    return null;
+  }
+  const header = findHeaderRow(rows);
+  if (header < 0) return null;
+  return {
+    column: (name: string) => rows[header].findIndex((h) => norm(cellText(h)) === name),
+    body: rows.slice(header + 1).filter((row) => row.some((c) => cellText(c))),
+  };
+}
+
+/**
+ * SKUs that are in an Image Drive sheet more than once. Each would become one
+ * listing, written over by its last row. Case and spaces do not count.
+ */
+export function repeatedDriveSheetSkus(rows: unknown[][]): string[] {
+  const sheet = driveSheetBody(rows);
+  if (!sheet) return [];
+  const at = sheet.column('sku');
+  const seen = new Map<string, number>();
+  for (const row of sheet.body) {
+    const sku = cellText(row[at]).toUpperCase().replace(/\s/g, '');
+    if (sku) seen.set(sku, (seen.get(sku) ?? 0) + 1);
+  }
+  return [...seen].filter(([, times]) => times > 1).map(([sku]) => sku);
+}
 
 /**
  * Rows of an Image Drive sheet that nobody filled in. An upload overwrites the
@@ -176,21 +207,17 @@ export const DRIVE_SHEET_NOTICE =
  * Other sheets are not checked.
  */
 export function unfilledDriveSheetRows(rows: unknown[][]): number {
-  const text = (value: unknown) => String(value ?? '').trim();
-  if (!rows.slice(0, 8).some((row) => row.some((c) => text(c).startsWith('Image Drive sheet.')))) {
-    return 0;
-  }
-  const header = findHeaderRow(rows);
-  if (header < 0) return 0;
-  const column = (name: string) => rows[header].findIndex((h) => norm(text(h)) === name);
-  const [sku, price, description] = ['sku', 'price', 'description'].map(column);
-  return rows
-    .slice(header + 1)
-    .filter((row) => row.some((c) => text(c)))
-    .filter(
-      (row) =>
-        !text(row[sku]) ||
-        !text(row[description]) ||
-        !(Number(text(row[price]).replace(/[^0-9.]/g, '')) > 0),
-    ).length;
+  const sheet = driveSheetBody(rows);
+  if (!sheet) return 0;
+  const text = cellText;
+  const [sku, price, quantity, description] = ['sku', 'price', 'quantity', 'description'].map(sheet.column);
+  const number = (value: unknown) => Number(text(value).replace(/[^0-9.]/g, ''));
+  return sheet.body.filter(
+    (row) =>
+      !text(row[sku]) ||
+      !text(row[description]) ||
+      !(number(row[price]) > 0) ||
+      // Blank or 0 would be listed as 1, also for an item already sold.
+      !(number(row[quantity]) > 0),
+  ).length;
 }

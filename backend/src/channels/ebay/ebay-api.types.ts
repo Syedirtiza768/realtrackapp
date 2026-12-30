@@ -358,6 +358,15 @@ export interface EbaySearchResult {
   offset: number;
   limit: number;
   itemSummaries?: EbayItemSummary[];
+  /** With the ASPECT_REFINEMENTS field group. */
+  refinement?: EbayRefinement;
+}
+
+export interface EbayRefinement {
+  aspectDistributions?: Array<{
+    localizedAspectName: string;
+    aspectValueDistributions?: Array<{ localizedAspectValue: string; matchCount: number }>;
+  }>;
 }
 
 export interface EbayItemSummary {
@@ -378,6 +387,8 @@ export interface EbayItemSummary {
   }>;
   image?: { imageUrl: string };
   categories?: Array<{ categoryId: string; categoryName: string }>;
+  /** With the EXTENDED field group. */
+  shortDescription?: string;
 }
 
 export interface EbayItem extends EbayItemSummary {

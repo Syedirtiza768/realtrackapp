@@ -47,10 +47,11 @@ import {
   toImageDriveFolderFiles,
   type ImageDriveFolderFile,
 } from '../../lib/imageDriveUpload';
-import { downloadPipelineSheet, getPhotoListingsSummary } from '../../lib/photoListingsApi';
+import { getPhotoListingsSummary, getSheetProgress, type SheetFilter } from '../../lib/photoListingsApi';
 import GoogleDriveSyncBar from './GoogleDriveSyncBar';
+import PipelineSheetBar, { ChooseSheetDays } from './PipelineSheetBar';
 import SyncDateSummary from './SyncDateSummary';
-import { rangeInstants, type SyncDateRange } from './syncDateRange';
+import { fitsSheet, rangeInstants, rangeLabel, type SyncDateRange } from './syncDateRange';
 import OptimizedImage from '../ui/OptimizedImage';
 import ImageZoom from '../ui/ImageZoom';
 import { toProxyUrl } from '../../lib/imageUrl';
@@ -124,6 +125,12 @@ export default function ImageDrivePage() {
     enabled: syncRange !== null,
     refetchInterval: 60_000,
   });
+  const { data: sheetReady } = useQuery({
+    queryKey: ['image-drive-sheet-ready', syncRange],
+    queryFn: () => getSheetProgress(rangeInstants(syncRange!)),
+    enabled: syncRange !== null && fitsSheet(syncRange),
+    refetchInterval: 60_000,
+  });
   // With a sync date picked, only the folders that got photos then are listed.
   const sortedFolders = useMemo(() => {
     const all = folders ?? [];
@@ -174,21 +181,18 @@ export default function ImageDrivePage() {
     setLightboxIndex(index);
   }, []);
 
-  const [sheetBusy, setSheetBusy] = useState(false);
-  const handlePipelineSheet = async () => {
-    setSheetBusy(true);
-    try {
-      // The same search and sync dates the folders on screen are filtered by.
-      await downloadPipelineSheet({
-        q: isSearching ? searchQuery.trim() : undefined,
-        ...(syncRange && !isSearching ? rangeInstants(syncRange) : {}),
-      });
-    } catch (err) {
-      window.alert(`Could not make the sheet: ${(err as Error).message}`);
-    } finally {
-      setSheetBusy(false);
-    }
-  };
+  const [sheet, setSheet] = useState<
+    { filter: SheetFilter; days: string; pressed: number } | 'choose' | null
+  >(null);
+  // The sync dates always count, with a search as well.
+  const startSheet = (range: SyncDateRange) =>
+    setSheet({
+      pressed: Date.now(),
+      days: rangeLabel(range),
+      filter: { q: isSearching ? searchQuery.trim() : undefined, ...rangeInstants(range) },
+    });
+  const handlePipelineSheet = () =>
+    syncRange && fitsSheet(syncRange) ? startSheet(syncRange) : setSheet('choose');
 
   const handleBulkDelete = useCallback(async () => {
     if (selectedFiles.size === 0) return;
@@ -296,12 +300,11 @@ export default function ImageDrivePage() {
           </Link>
           <button
             onClick={handlePipelineSheet}
-            disabled={sheetBusy}
-            title="Spreadsheet-pipeline sheet with part numbers and SKUs of the folders shown"
+            title="Pipeline sheet of one or two sync dates, filled in from the photos and eBay"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {sheetBusy ? 'Preparing…' : 'Download pipeline sheet'}
+            Download pipeline sheet
           </button>
           <button
             onClick={() => setShowCreateFolder(true)}
@@ -320,6 +323,19 @@ export default function ImageDrivePage() {
         </div>
       </div>
 
+      {sheet && (
+        sheet === 'choose' ? (
+          <ChooseSheetDays
+            onPick={(range) => {
+              setSyncRange(range);
+              startSheet(range);
+            }}
+            onClose={() => setSheet(null)}
+          />
+        ) : (
+          <PipelineSheetBar key={sheet.pressed} filter={sheet.filter} days={sheet.days} onClose={() => setSheet(null)} />
+        )
+      )}
       <GoogleDriveSyncBar />
 
       {currentFolderId === null && !isSearching && (
@@ -327,6 +343,7 @@ export default function ImageDrivePage() {
           range={syncRange}
           onChange={setSyncRange}
           summary={syncSummary}
+          sheet={sheetReady}
           error={syncSummaryError ? syncSummaryError.message : null}
         />
       )}

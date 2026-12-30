@@ -1,6 +1,6 @@
 # Photo listings: Image Drive folders become catalogue listings
 
-**Last reviewed:** 2026-12-21 · **Status:** live since 2026-12-21 05:55 UTC; first listing made 06:01 UTC
+**Last reviewed:** 2026-12-30 · **Status:** live since 2026-12-21 05:55 UTC; first listing made 06:01 UTC
 
 A folder of part photos in Image Drive turns into a finished listing in the catalogue and
 PIM, without a spreadsheet. The AI work runs on the owner's PC with Claude Code (owner
@@ -11,11 +11,13 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 
 1. **Trigger: a sheet, not the photos** (owner, 2026-12-25). An automotive sheet uploaded in the
    [spreadsheet pipeline](#sheets) queues the Image Drive folders of its rows. A new photo only
-   queues its folder when an uploaded sheet names it; every other folder is `held`.
+   queues its folder when an uploaded sheet names it; every other folder is `held`, and only its
+   [stickers are read](#stickers-of-folders-on-hold).
 2. **Pick-up.** Windows Task Scheduler runs `tools/photo-listings-worker` every five
    minutes. It claims folders by when their latest photo was added, newest first; for photos
    copied from Google Drive that is when they were put there (`photo_listing_jobs.added_at`). An empty queue costs one request and no AI.
-3. **Sticker.** The worker decodes QR codes and barcodes at full size. Our white sticker
+3. **Sticker.** The worker decodes QR codes and barcodes at full size, and once more blurred and
+   shrunk when no SKU was found (the printer leaves gaps in the dots). Our white sticker
    holds the SKU (`BU1-17425`) and usually the part number. When no code is readable and we have
    an item with this number, Claude reads the sticker first (`prompts/labels.md`). For a number we
    do not have, the part is new: the sticker is read in the enrichment run, so it takes one run.
@@ -27,21 +29,39 @@ the queue, checks every answer and does all writing. Nothing is published to eBa
 6. **Checks and writing.** `PhotoListingsService.decide` creates the listing, adds photos to
    an existing one, or puts the item under review.
 
+## Stickers of folders on hold
+
+The downloaded sheet needs the SKU before anybody uploads a sheet, so the worker reads the stickers of
+`held` folders too (`FolderStickersService`, `worker/stickers/claim`, `…/:id/result`, `…/:id/release`).
+Nothing else happens: no item, listing, review or eBay search, and the folder stays on hold.
+
+- When: photos of the folder are newer than the last reading, or than the items found when it was
+  processed, and the last photo is five minutes old. Newest folders first, before other work.
+- How: codes first. Photos added more than six hours apart are separate units (`photoBatches`): the same
+  part number that comes in months later lands in the same folder. Claude (`prompts/labels.md`) looks
+  only at batches whose codes name fewer items than were photographed. It shares the daily AI limit and the plan pauses.
+- Result: `photo_folder_stickers.skus` (migration `1796600000000`); `read_through` is the newest photo
+  read, so later photos are read alone and add to the SKUs. A folder that fails is tried three times.
+- Only folders with photos from 2026-12-25 on (`READ_SINCE`). The older ones on hold, about 4,100,
+  would cost a large part of the Claude plan; move the date back to read them.
+
 ## Sheets
 
 `POST /api/pipeline/upload` emits `pipeline.sheet-uploaded`; `PhotoListingsService.onSheetUploaded`
 reads the rows (`sheet.ts`) into `photo_sheet_rows` (migration `1795800000000`, which also puts
 folders still queued on hold). A row needs a SKU or a part number. Its folders are found by the
-sticker read earlier, else by the part number (the sheet's, or the catalogue's for the SKU).
+sticker read earlier (items or `photo_folder_stickers`), else by the part number (the sheet's, or the catalogue's for the SKU).
 
-- The pipeline run itself is unchanged. The folders are claimed only after it ends (or after six
-  hours), so the photo pass writes last.
+- The rows are [finished on the server](#finishing-an-uploaded-sheet) at the end of the pipeline run. Folders
+  with rows left over are claimed by the PC after the run ends (or after six hours).
 - Rows with no photos stay `waiting`; arriving photos link and queue them. Only rows uploaded from
   now on are known.
 - A newer sheet replaces the rows of the same SKU (or part number, without a SKU). When all rows of
   a folder name SKUs, other items in it are left alone.
 - A filled cell wins (title, brand, part type, placement, price, quantity, condition, vehicles, a
   description of 120 characters or more). A blank cell blanks nothing. All cells go to Claude.
+- `Weight Major` (kg) replaces the estimated weight. The shipping policy itself is set by the pipeline run
+  from the same column and is not changed by the photo step.
 - An existing listing is rewritten in catalogue, `listing_records` and PIM. Price and quantity change
   only when the sheet gives them. **Nothing is sent to eBay**, also for a live listing.
 - A sheet part number that differs from the one on the part puts the item under review.
@@ -50,17 +70,71 @@ sticker read earlier, else by the part number (the sheet's, or the catalogue's f
 
 ### Sheet download
 
-"Download pipeline sheet" on Image Drive (`GET /api/photo-listings/pipeline-sheet?q=&from=&to=`,
-`image_drive.view`, `pipeline-sheet.ts`) writes the GridX upload columns plus `Drive Folder`,
-`Filled From`, `Already Listed` and `Status`. Only `Part Number` and `SKU` are filled.
+"Download pipeline sheet" on Image Drive makes the sheet of **one or two sync dates**, then downloads by itself
+(`PipelineSheetBar.tsx`). Without dates, or with more than two days, the page asks for them and the API answers 400
+(`oneOrTwoDays`). A search narrows the sheet further. The date is the sync date (`google_drive_sync_files.updated_at`).
+A person checks and completes the sheet and uploads it in the pipeline.
 
-- Folders: every one the page's search or sync dates match (all without a filter), processed ones too.
-  `Status` says where photo processing stands. A folder without a number has a blank `Part Number`.
-- SKU: the ones read from the stickers (one row each), else the catalogue's when exactly one SKU
-  has the part number, else blank. A catalogue SKU is a match by number, not a reading of the part.
+- **Only photos of those dates count:** they alone are read, make rows and give the image links (`onlyDays`). When an
+  uploaded row is finished, older photos of the same item are added to the listing, unless the person changed the links.
+- **Prepared at the end of the day:** `PhotoDraftsService.prepareDay` queues the Pakistan day at 21:15, 22:15, 23:15 and
+  00:15 (switch `PHOTO_DRAFTS_DAILY=off`). Photos usually stop at about 21:00; each run reads only what is new. A date
+  shows "ready to download without waiting" on the page once it is done.
+- **Nothing is paid for twice:** read photos are kept by id (`read_ids`), and items and rows by SKU (`facts`, `drafts`).
+  New photos of a known item are read once and join its row (`addFacts`, `draftOf`). A row uploaded again with the same
+  facts about the part reuses Sonnet's answer; price, quantity and photos may change (`finishedBefore`, `samePartCells`).
+- **SKUs exported before stay in later sheets**, with the dates in `Exported Before`. After an upload the row shows what
+  the person wrote then (`writtenBefore`), and still counts as written by a person.
+- **Each SKU is in the file once** (`onePerSku`). The same part in several folders becomes one row, folders joined by
+  " | ". Of different parts only the one whose sticker names its number keeps the SKU; else both are blank with a note.
+  The upload refuses this sheet when a SKU is in it twice (`repeatedDriveSheetSkus`).
+
+`PhotoDraftsService` (switch `PHOTO_DRAFTS=off`, `PHOTO_DRAFTS_PARALLEL`, default 6) does this per folder:
+
+1. **Photos** (`photo-facts.ts`): Claude Haiku 5.5, medium effort, reads our stickers (SKU), the part number,
+   brand, part, position, condition, color, material and weight. While this is on, the PC worker no longer
+   reads the stickers of folders on hold.
+2. **eBay, one Browse search per number** (`lookUp`): titles, prices with shipping, descriptions, categories and
+   the item specifics other sellers filled in come from the same call (`EXTENDED,ASPECT_REFINEMENTS`).
+3. **Row** (`sheet-draft.ts`): Haiku combines both. Vehicles must exist in the MVL, and a vehicle taken from a
+   listing needs a listing that shows the number.
+
+When the day's searches are used up (3,500 for this feature) rows are made from the photos alone and looked up after
+the reset at 13:00 Pakistan time. Measured on 40 folders: 65 s with 24
+at a time, 105 s with 10, about $0.0043 each.
+
+- **Price** is the middle price of three or more eBay sellers, else the lowest, shipping included (`ebayPrice`),
+  also when it is below the house price of $93.99. Only when eBay has none: the catalogue's price, then the house
+  price. **Check** says which, and when the listing has another price now.
+- **SKU:** only from stickers, one row each. A SKU that belongs to another part stays blank and Check names it.
+  A blank row is added while photos are unread or when no sticker was found.
+- **Check** lists what a person should look at. `Filled From`, `Already Listed` and `Status` are information.
+- The seven columns the pipeline requires stay first: it takes the first heading that contains a name.
+- What was downloaded is kept per row (`photo_folder_stickers.issued`), so the upload knows which cells a person
+  changed.
 - The upload refuses this sheet (recognised by its `#INFO` notice) while a row has no SKU, Price or
   Description: the pipeline would otherwise overwrite that SKU's listing with price 0. The check is
   lost if the rows are copied into another file.
+
+### Finishing an uploaded sheet
+
+After the import and before the job is `completed`, `SheetFinishService` finishes each row of an automotive US
+upload (switch `SHEET_FINISH=off`, `SHEET_FINISH_PARALLEL` 5, `SHEET_FINISH_MAX_ROWS` 500; the wizard shows
+"Finishing listings (12 / 170)"). Claude Sonnet 5.6, medium effort, gets the row with the person's changes marked, four photos,
+the eBay listings of the number, the category's item specifics (Taxonomy) and the model names of the MVL. Code then:
+
+- keeps every cell a person changed, and leaves out vehicles they removed;
+- writes a vehicle only when it is in the MVL and is confirmed: by the person, by the part number, by a listing
+  that shows the number, or as a sister model of a confirmed car in the same years (S430 beside S600, `splitVehicles`).
+  The rest goes into the row's reasons as "May also fit";
+- keeps only item specifics the category knows, with allowed values, and part numbers that were in the evidence;
+- builds the title (80 characters at most, `composeTitle`) and the HTML page (`finishedDescription`), all text escaped;
+- saves catalogue, `listing_records` (`ready`, or `draft` with reasons) and PIM, and writes the same into the job's output file.
+
+All item specifics are kept in `vertical_attributes._itemSpecifics` and sent when the listing is published, on
+English-language sites. A column edited later wins over the stored value. Finished rows are skipped by the optimizer and the
+PC worker. A row that fails (no credit, refusal, error) keeps the pipeline's listing and goes the old way.
+Nothing is sent to eBay. Measured: 14 rows in 33 s, about $0.055 each.
 
 ## Outcomes
 
@@ -154,6 +228,8 @@ failed; and **Add older folders** for folders uploaded before this existed.
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/api/photo-listings/summary`, `/items`, `/failed` | image_drive.view |
+| GET | `/api/photo-listings/pipeline-sheet`, `/pipeline-sheet/progress` | image_drive.view |
+| POST | `/api/photo-listings/pipeline-sheet/prepare` | image_drive.view |
 | POST | `/api/photo-listings/queue-existing`, `/failed/retry`, `/items/:id/resolve` | listings.create |
 | POST | `/api/photo-listings/worker/…` (`claim`, `jobs/:id/…`, `vehicles/claim`, `vehicles/:id/result`, `heartbeat`) | worker key |
 

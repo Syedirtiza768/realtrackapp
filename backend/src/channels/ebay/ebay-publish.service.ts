@@ -103,6 +103,7 @@ import {
   buildListingAspects,
   isUsedEbayCondition,
   localizeAspectsForMarketplace,
+  storedItemSpecifics,
 } from './ebay-listing-aspects.util.js';
 import {
   compatibilityHasOptionalFields,
@@ -1041,7 +1042,10 @@ export class EbayPublishService {
       partType: listing.cType,
       upc: listing.pUpc,
       oeOemPartNumber: listing.cOeOemPartNumber,
-      existing: req.aspects,
+      existing: {
+        ...storedItemSpecifics(catalog, listing.marketplace),
+        ...(req.aspects ?? {}),
+      },
     });
 
     if (!aspects.Brand?.length) {
