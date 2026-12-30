@@ -171,6 +171,36 @@ export interface CategoryFacetBucket extends FacetBucket {
   id: string;
 }
 
+/** A facet filter as a condition on `r`; each facet skips its own. */
+interface FacetFilter {
+  key: FacetFilterKey;
+  sql: string;
+  params: Record<string, string | string[]>;
+}
+
+type FacetFilterKey =
+  | 'brand'
+  | 'category'
+  | 'categoryName'
+  | 'condition'
+  | 'type'
+  | 'sourceFile'
+  | 'format'
+  | 'location'
+  | 'mpn'
+  | 'make'
+  | 'model'
+  | 'pipelineJob'
+  | 'marketplace'
+  | 'team'
+  | 'shippingProfile';
+
+/** The one row the facet query returns. */
+type FacetRow = Omit<
+  DynamicFacets,
+  'priceRange' | 'totalFiltered' | 'queryTimeMs'
+> & { totals: { min: number | null; max: number | null; total: number } };
+
 /* ── Helper: split comma-separated filter into trimmed array ── */
 function splitFilter(val: string | undefined): string[] {
   if (!val?.trim()) return [];
@@ -219,6 +249,18 @@ const FITMENT_COUNT_SQL = `GREATEST(
   ), 0)
 )::int`;
 
+/**
+ * Full-text match as an index lookup (`idx_listing_search_vector`). Inside an
+ * OR with SKU and fuzzy conditions Postgres cannot use the index, so a plain
+ * `r."searchVector" @@ ...` unpacked the stored vector of every listing
+ * (6.9 s on production against 0.15 s, same rows).
+ */
+const FULL_TEXT_MATCH_SQL = `r.id IN (
+  SELECT fts.id FROM listing_records fts
+  WHERE fts."searchVector" @@ websearch_to_tsquery('english', :q)
+     OR fts."searchVector" @@ to_tsquery('english', :prefixQ)
+)`;
+
 const RELEVANCE_SQL = `GREATEST(
   ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), websearch_to_tsquery('english', :q), 32),
   ts_rank_cd(COALESCE(r."searchVector", ''::tsvector), to_tsquery('english', :prefixQ), 32)
@@ -264,8 +306,7 @@ function textMatchWhere(
   }
   return {
     sql: `(
-      r."searchVector" @@ websearch_to_tsquery('english', :q)
-      OR r."searchVector" @@ to_tsquery('english', :prefixQ)
+      ${FULL_TEXT_MATCH_SQL}
       OR LOWER(r."customLabelSku") = LOWER(:q)
       OR LOWER(r."customLabelSku") LIKE LOWER(:qPrefix)
       OR COALESCE(similarity(COALESCE(r.title, ''), :q), 0) > 0.15
@@ -303,6 +344,37 @@ const SAFE_QTY = `COALESCE(
   NULLIF(REPLACE(r.quantity, ',', '.'), '')::numeric,
   0
 )`;
+
+/** Rows in any of the chosen stock levels, or null when none is chosen. */
+function stockLevelSql(levels: string[]): string | null {
+  const clauses: string[] = [];
+  if (levels.includes('in_stock')) clauses.push(`${SAFE_QTY} > 0`);
+  if (levels.includes('out_of_stock')) clauses.push(`${SAFE_QTY} <= 0`);
+  if (levels.includes('low_stock')) {
+    clauses.push(`(${SAFE_QTY} > 0 AND ${SAFE_QTY} <= 2)`);
+  }
+  return clauses.length ? `(${clauses.join(' OR ')})` : null;
+}
+
+/** Rows in any of the chosen catalogue statuses, or null when none is chosen. */
+function catalogStatusSql(statuses: string[]): string | null {
+  const clauses: string[] = [];
+  if (statuses.includes('needs_review')) clauses.push(PUBLISH_BLOCKED_SQL);
+  if (statuses.includes('published')) {
+    clauses.push(`(${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL})`);
+  }
+  if (statuses.includes('need_images')) {
+    clauses.push(
+      `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND NOT ${HAS_IMAGE_SQL})`,
+    );
+  }
+  if (statuses.includes('ready_to_publish')) {
+    clauses.push(
+      `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND ${HAS_IMAGE_SQL})`,
+    );
+  }
+  return clauses.length ? `(${clauses.join(' OR ')})` : null;
+}
 
 /**
  * Dedup key for SKU grouping: rows sharing a (trimmed) customLabelSku collapse
@@ -373,6 +445,7 @@ export class SearchService {
   private readonly logger = new Logger(SearchService.name);
   private readonly facetCache = new MemCache();
   private readonly searchCache = new MemCache();
+  private readonly facetsInFlight = new Map<string, Promise<DynamicFacets>>();
 
   constructor(
     @InjectRepository(ListingRecord)
@@ -1115,19 +1188,57 @@ export class SearchService {
     dto: SearchQueryDto,
     user?: User,
   ): Promise<DynamicFacets> {
-    // Check facet cache first (30s TTL)
-    const cacheKey = `facets:${user?.id ?? 'system'}:${JSON.stringify(dto)}`;
+    const storeFilter = await this.buildStoreFilterSql(user);
+    const teamScopeIds = await this.resolveTeamScopeIds(dto, user);
+
+    // Keyed by what the user may see, not by who asks, so colleagues with the
+    // same access share a result. Paging and sorting do not change the facets.
+    const cacheKey = JSON.stringify({
+      ...dto,
+      limit: undefined,
+      offset: undefined,
+      sort: undefined,
+      groupBySku: undefined,
+      include: undefined,
+      storeFilter,
+      teamScopeIds,
+    });
     const cached = this.facetCache.get<DynamicFacets>(cacheKey);
     if (cached) return { ...cached, queryTimeMs: 0 };
 
+    const running = this.facetsInFlight.get(cacheKey);
+    if (running) return running;
+    const work = this.computeFacets(dto, storeFilter, teamScopeIds)
+      .then((result) => {
+        this.facetCache.set(cacheKey, result, 30_000);
+        return result;
+      })
+      .finally(() => this.facetsInFlight.delete(cacheKey));
+    this.facetsInFlight.set(cacheKey, work);
+    return work;
+  }
+
+  /**
+   * All facets from one read of the table. They were 16 parallel queries that
+   * each scanned every listing: about 3 s of processor time per page load, and
+   * enough parallel workers to exhaust the database's shared memory.
+   *
+   * `base` holds the rows that pass the filters every facet shares, plus one
+   * boolean per active facet filter, so each facet can apply all filters
+   * except its own.
+   */
+  private async computeFacets(
+    dto: SearchQueryDto,
+    storeFilter: {
+      sql: string;
+      params: Record<string, string | string[]>;
+    } | null,
+    teamScopeIds: string[] | null,
+  ): Promise<DynamicFacets> {
     const start = Date.now();
     const q = dto.q?.trim() || '';
     const hasQuery = q.length > 0;
-
-    // Pre-compute store filter for dynamic facets
-    const storeFilter = await this.buildStoreFilterSql(user);
     const verticalFilter = listingVerticalFilter(dto.vertical);
-    const teamScopeIds = await this.resolveTeamScopeIds(dto, user);
 
     const needsPipelineJoin = splitFilter(dto.enrichment).length > 0;
     const skuOnly = hasQuery && (await this.isWholeSku(q));
@@ -1155,8 +1266,7 @@ export class SearchService {
         const qContains = `%${escapeForLike(q)}%`;
         base.andWhere(
           `(
-            r."searchVector" @@ websearch_to_tsquery('english', :q)
-            OR r."searchVector" @@ to_tsquery('english', :prefixQ)
+            ${FULL_TEXT_MATCH_SQL}
             OR LOWER(r."customLabelSku") = LOWER(:q)
             OR LOWER(r."customLabelSku") LIKE LOWER(:qPrefix)
             OR (
@@ -1203,391 +1313,185 @@ export class SearchService {
       return base;
     };
 
-    // Each facet query applies ALL OTHER filters except its own dimension
-    const buildFacetQb = (excludeDimension: string) => {
-      const fb = buildBaseQb();
-      const brandArr = splitFilter(dto.brands);
-      const catArr = splitFilter(dto.categories);
-      const condArr = splitFilter(dto.conditions);
-      const typeArr = splitFilter(dto.types);
-      const srcArr = splitFilter(dto.sourceFiles);
+    // No facet lists dates, stock or status, so those narrow every figure.
+    const base = buildBaseQb();
+    if (dto.importedFrom?.trim()) {
+      base.andWhere(`r."importedAt" >= :facetImportedFrom::timestamptz`, {
+        facetImportedFrom: dto.importedFrom.trim(),
+      });
+    }
+    if (dto.importedTo?.trim()) {
+      base.andWhere(`r."importedAt" < :facetImportedTo::timestamptz`, {
+        facetImportedTo: dto.importedTo.trim(),
+      });
+    }
+    if (dto.publishedFrom) {
+      base.andWhere(`r."publishedAt" >= :facetPublishedFrom::timestamptz`, {
+        facetPublishedFrom: dto.publishedFrom,
+      });
+    }
+    if (dto.publishedTo) {
+      base.andWhere(`r."publishedAt" < :facetPublishedTo::timestamptz`, {
+        facetPublishedTo: dto.publishedTo,
+      });
+    }
+    const stock = stockLevelSql(splitFilter(dto.stockLevel));
+    if (stock) base.andWhere(stock);
+    const status = catalogStatusSql(splitFilter(dto.catalogStatus));
+    if (status) base.andWhere(status);
 
-      if (excludeDimension !== 'brand' && brandArr.length) {
-        fb.andWhere(`r."cBrand" IN (:...facetBrands)`, {
-          facetBrands: brandArr,
-        });
-      }
-      if (excludeDimension !== 'category' && catArr.length) {
-        fb.andWhere(`r."categoryId" IN (:...facetCats)`, { facetCats: catArr });
-      }
-      if (excludeDimension !== 'condition' && condArr.length) {
-        fb.andWhere(`r."conditionId" IN (:...facetConds)`, {
-          facetConds: condArr,
-        });
-      }
-      if (excludeDimension !== 'type' && typeArr.length) {
-        fb.andWhere(`r."cType" IN (:...facetTypes)`, { facetTypes: typeArr });
-      }
-      if (excludeDimension !== 'sourceFile' && srcArr.length) {
-        fb.andWhere(`r."sourceFileName" IN (:...facetSrc)`, {
-          facetSrc: srcArr,
-        });
-      }
-      const fmtArr = splitFilter(dto.formats);
-      if (excludeDimension !== 'format' && fmtArr.length) {
-        fb.andWhere(`r.format IN (:...facetFmts)`, { facetFmts: fmtArr });
-      }
-      const locArr = splitFilter(dto.locations);
-      if (excludeDimension !== 'location' && locArr.length) {
-        fb.andWhere(`r.location IN (:...facetLocs)`, { facetLocs: locArr });
-      }
-      const mpnArr = splitFilter(dto.mpns);
-      if (excludeDimension !== 'mpn' && mpnArr.length) {
-        fb.andWhere(`r."cManufacturerPartNumber" IN (:...facetMpns)`, {
-          facetMpns: mpnArr,
-        });
-      }
-      // Make/Model cross-filters (direct columns on listing_records)
-      const makeArr = splitFilter(dto.makes);
-      const modelArr = splitFilter(dto.models);
-      if (excludeDimension !== 'make' && makeArr.length) {
-        fb.andWhere(`r."extractedMake" IN (:...facetMakes)`, {
-          facetMakes: makeArr,
-        });
-      }
-      if (excludeDimension !== 'model' && modelArr.length) {
-        fb.andWhere(`r."extractedModel" IN (:...facetModels)`, {
-          facetModels: modelArr,
-        });
-      }
-      // Pipeline / marketplace cross-filters
-      const pjArr = splitFilter(dto.pipelineJobIds);
-      const mktArr = splitFilter(dto.marketplaces);
-      if (excludeDimension !== 'pipelineJob' && pjArr.length) {
-        fb.andWhere(`r."pipeline_job_id" IN (:...facetPj)`, { facetPj: pjArr });
-      }
-      if (excludeDimension !== 'marketplace' && mktArr.length) {
-        fb.andWhere(`r.marketplace IN (:...facetMkt)`, { facetMkt: mktArr });
-      }
-      const teamArr = splitFilter(dto.teamIds);
-      if (excludeDimension !== 'team' && teamArr.length) {
-        fb.andWhere(`r.team_id IN (:...facetTeamIds)`, {
-          facetTeamIds: teamArr,
-        });
-      }
-      const shipArr = splitFilter(dto.shippingProfiles);
-      if (excludeDimension !== 'shippingProfile' && shipArr.length) {
-        fb.andWhere(`r."shippingProfileName" IN (:...facetShip)`, {
-          facetShip: shipArr,
-        });
-      }
-      if (excludeDimension !== 'dateAdded') {
-        if (dto.importedFrom?.trim()) {
-          fb.andWhere(`r."importedAt" >= :facetImportedFrom::timestamptz`, {
-            facetImportedFrom: dto.importedFrom.trim(),
-          });
-        }
-        if (dto.importedTo?.trim()) {
-          fb.andWhere(`r."importedAt" < :facetImportedTo::timestamptz`, {
-            facetImportedTo: dto.importedTo.trim(),
-          });
-        }
-      }
-      if (dto.publishedFrom) {
-        fb.andWhere(`r."publishedAt" >= :facetPublishedFrom::timestamptz`, {
-          facetPublishedFrom: dto.publishedFrom,
-        });
-      }
-      if (dto.publishedTo) {
-        fb.andWhere(`r."publishedAt" < :facetPublishedTo::timestamptz`, {
-          facetPublishedTo: dto.publishedTo,
-        });
-      }
-      const stockArr = splitFilter(dto.stockLevel);
-      if (excludeDimension !== 'stockLevel' && stockArr.length) {
-        const clauses: string[] = [];
-        if (stockArr.includes('in_stock')) clauses.push(`${SAFE_QTY} > 0`);
-        if (stockArr.includes('out_of_stock')) clauses.push(`${SAFE_QTY} <= 0`);
-        if (stockArr.includes('low_stock')) {
-          clauses.push(`(${SAFE_QTY} > 0 AND ${SAFE_QTY} <= 2)`);
-        }
-        if (clauses.length) fb.andWhere(`(${clauses.join(' OR ')})`);
-      }
-      const statusArr = splitFilter(dto.catalogStatus);
-      if (excludeDimension !== 'catalogStatus' && statusArr.length) {
-        const clauses: string[] = [];
-        if (statusArr.includes('needs_review'))
-          clauses.push(PUBLISH_BLOCKED_SQL);
-        if (statusArr.includes('published')) {
-          clauses.push(`(${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL})`);
-        }
-        if (statusArr.includes('need_images')) {
-          clauses.push(
-            `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND NOT ${HAS_IMAGE_SQL})`,
-          );
-        }
-        if (statusArr.includes('ready_to_publish')) {
-          clauses.push(
-            `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND ${HAS_IMAGE_SQL})`,
-          );
-        }
-        if (clauses.length) fb.andWhere(`(${clauses.join(' OR ')})`);
-      }
-      return fb;
-    };
+    base
+      .select('r."cBrand"', 'brand')
+      .addSelect('r."categoryName"', 'category_name')
+      .addSelect('r."categoryId"', 'category_id')
+      .addSelect('r."conditionId"', 'condition')
+      .addSelect('r."cType"', 'type')
+      .addSelect('r."sourceFileName"', 'source_file')
+      .addSelect('r.format', 'format')
+      .addSelect('r.location', 'location')
+      .addSelect('r."cManufacturerPartNumber"', 'mpn')
+      .addSelect('r."extractedMake"', 'make')
+      .addSelect('r."extractedModel"', 'model')
+      .addSelect('r."pipeline_job_id"', 'pipeline_job')
+      .addSelect('r.marketplace', 'marketplace')
+      .addSelect('r.team_id', 'team')
+      .addSelect('r."shippingProfileName"', 'shipping_profile')
+      .addSelect('r."startPrice"', 'startPrice');
 
-    // Run all facet queries in parallel
-    const [
-      brandsRaw,
-      catsRaw,
-      condsRaw,
-      typesRaw,
-      srcRaw,
-      formatsRaw,
-      locationsRaw,
-      mpnsRaw,
-      makesRaw,
-      modelsRaw,
-      pipelineJobsRaw,
-      marketplacesRaw,
-      teamsRaw,
-      shippingProfilesRaw,
-      priceRaw,
-      totalFiltered,
-    ] = await Promise.all([
-      // Brands facet
-      buildFacetQb('brand')
-        .select('r."cBrand"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."cBrand" IS NOT NULL AND r."cBrand" != ''`)
-        .groupBy('r."cBrand"')
-        .orderBy('count', 'DESC')
-        .limit(100)
-        .getRawMany<{ value: string; count: string }>(),
+    // One boolean column per active facet filter.
+    const active = this.facetFilters(dto);
+    for (const filter of active) {
+      base.addSelect(`(${filter.sql})`, `ok_${filter.key}`);
+      base.setParameters(filter.params);
+    }
+    // A facet skips one filter, its own, so a row that fails two counts nowhere.
+    const skippable = active.filter((filter) => filter.key !== 'categoryName');
+    if (skippable.length > 1) {
+      const failed = skippable
+        .map((filter) => `((${filter.sql}) IS NOT TRUE)::int`)
+        .join(' + ');
+      base.andWhere(`(${failed}) <= 1`);
+    }
+    const [baseSql, params] = base.getQueryAndParameters() as [
+      string,
+      unknown[],
+    ];
 
-      // Categories facet
-      buildFacetQb('category')
-        .select('r."categoryName"', 'value')
-        .addSelect('r."categoryId"', 'id')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."categoryName" IS NOT NULL AND r."categoryName" != ''`)
-        .groupBy('r."categoryName"')
-        .addGroupBy('r."categoryId"')
-        .orderBy('count', 'DESC')
-        .limit(100)
-        .getRawMany<{ value: string; id: string; count: string }>(),
+    /** WHERE for one facet: its own rule plus every filter but the named ones. */
+    const where = (own: string, ...except: FacetFilterKey[]) =>
+      [
+        own,
+        ...active
+          .filter((filter) => !except.includes(filter.key))
+          .map((filter) => `r."ok_${filter.key}"`),
+      ].join(' AND ');
+    const list = (sql: string) =>
+      `(SELECT COALESCE(json_agg(f), '[]'::json) FROM (${sql}) f)`;
+    const facet = (
+      column: string,
+      own: FacetFilterKey,
+      limit?: number,
+      rule = `r."${column}" <> ''`,
+    ) =>
+      list(
+        `SELECT r."${column}" AS value, COUNT(*) AS count FROM base r ` +
+          `WHERE ${where(rule, own, 'categoryName')} ` +
+          `GROUP BY 1 ORDER BY 2 DESC, 1${limit ? ` LIMIT ${limit}` : ''}`,
+      );
 
-      // Conditions facet
-      buildFacetQb('condition')
-        .select('r."conditionId"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."conditionId" IS NOT NULL AND r."conditionId" != ''`)
-        .groupBy('r."conditionId"')
-        .orderBy('count', 'DESC')
-        .getRawMany<{ value: string; count: string }>(),
+    const sql = `WITH base AS MATERIALIZED (${baseSql})
+       SELECT
+         ${facet('brand', 'brand', 100)} AS "brands",
+         ${list(
+           `SELECT r.category_name AS value, r.category_id AS id, COUNT(*) AS count FROM base r ` +
+             `WHERE ${where(`r.category_name <> ''`, 'category', 'categoryName')} ` +
+             `GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 100`,
+         )} AS "categories",
+         ${facet('condition', 'condition')} AS "conditions",
+         ${facet('type', 'type', 100)} AS "types",
+         ${facet('source_file', 'sourceFile', undefined, 'TRUE')} AS "sourceFiles",
+         ${facet('format', 'format')} AS "formats",
+         ${facet('location', 'location', 50)} AS "locations",
+         ${facet('mpn', 'mpn', 50)} AS "mpns",
+         ${facet('make', 'make', 100)} AS "makes",
+         ${facet('model', 'model', 100)} AS "models",
+         ${facet('pipeline_job', 'pipelineJob', 50, 'r.pipeline_job IS NOT NULL')} AS "pipelineJobs",
+         ${facet('marketplace', 'marketplace')} AS "marketplaces",
+         ${list(
+           `SELECT r.team AS value, tm.name AS label, tm.color AS color, COUNT(*) AS count ` +
+             `FROM base r JOIN teams tm ON tm.id = r.team ` +
+             `WHERE ${where('r.team IS NOT NULL', 'team', 'categoryName')} ` +
+             `GROUP BY 1, 2, 3 ORDER BY 4 DESC, 2, 1 LIMIT 50`,
+         )} AS "teams",
+         ${facet('shipping_profile', 'shippingProfile', 50)} AS "shippingProfiles",
+         (SELECT row_to_json(t) FROM (
+           SELECT MIN(${SAFE_PRICE}) AS min, MAX(${SAFE_PRICE}) AS max, COUNT(*) AS total
+           FROM base r WHERE ${where('TRUE', 'team')}
+         ) t) AS "totals"`;
+    // Postgres would compile this statement first (JIT), which took 6 s of a 7 s
+    // run with a status filter; the query itself needs about 0.6 s.
+    const [row] = await this.repo.manager.transaction(async (manager) => {
+      await manager.query('SET LOCAL jit = off');
+      return manager.query<FacetRow[]>(sql, params);
+    });
 
-      // Types facet
-      buildFacetQb('type')
-        .select('r."cType"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."cType" IS NOT NULL AND r."cType" != ''`)
-        .groupBy('r."cType"')
-        .orderBy('count', 'DESC')
-        .limit(100)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Source files facet
-      buildFacetQb('sourceFile')
-        .select('r."sourceFileName"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .groupBy('r."sourceFileName"')
-        .orderBy('count', 'DESC')
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Formats facet
-      buildFacetQb('format')
-        .select('r.format', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r.format IS NOT NULL AND r.format != ''`)
-        .groupBy('r.format')
-        .orderBy('count', 'DESC')
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Locations facet
-      buildFacetQb('location')
-        .select('r.location', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r.location IS NOT NULL AND r.location != ''`)
-        .groupBy('r.location')
-        .orderBy('count', 'DESC')
-        .limit(50)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // MPN facet (top values only, typically searched)
-      buildFacetQb('mpn')
-        .select('r."cManufacturerPartNumber"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(
-          `r."cManufacturerPartNumber" IS NOT NULL AND r."cManufacturerPartNumber" != ''`,
-        )
-        .groupBy('r."cManufacturerPartNumber"')
-        .orderBy('count', 'DESC')
-        .limit(50)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Makes facet (extracted directly from listing titles)
-      buildFacetQb('make')
-        .select('r."extractedMake"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."extractedMake" IS NOT NULL AND r."extractedMake" != ''`)
-        .groupBy('r."extractedMake"')
-        .orderBy('count', 'DESC')
-        .limit(100)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Models facet (extracted from titles, filtered by selected makes)
-      buildFacetQb('model')
-        .select('r."extractedModel"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."extractedModel" IS NOT NULL AND r."extractedModel" != ''`)
-        .groupBy('r."extractedModel"')
-        .orderBy('count', 'DESC')
-        .limit(100)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Pipeline Jobs facet
-      buildFacetQb('pipelineJob')
-        .select('r."pipeline_job_id"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r."pipeline_job_id" IS NOT NULL`)
-        .groupBy('r."pipeline_job_id"')
-        .orderBy('count', 'DESC')
-        .limit(50)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Marketplaces facet
-      buildFacetQb('marketplace')
-        .select('r.marketplace', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r.marketplace IS NOT NULL AND r.marketplace != ''`)
-        .groupBy('r.marketplace')
-        .orderBy('count', 'DESC')
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Teams facet
-      buildFacetQb('team')
-        .innerJoin('teams', 'tm', 'tm.id = r.team_id')
-        .select('r.team_id', 'value')
-        .addSelect('tm.name', 'label')
-        .addSelect('tm.color', 'color')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(`r.team_id IS NOT NULL`)
-        .groupBy('r.team_id')
-        .addGroupBy('tm.name')
-        .addGroupBy('tm.color')
-        .orderBy('count', 'DESC')
-        .limit(50)
-        .getRawMany<{
-          value: string;
-          label: string;
-          color: string;
-          count: string;
-        }>(),
-
-      // Shipping profiles facet
-      buildFacetQb('shippingProfile')
-        .select('r."shippingProfileName"', 'value')
-        .addSelect('COUNT(*)', 'count')
-        .andWhere(
-          `r."shippingProfileName" IS NOT NULL AND r."shippingProfileName" != ''`,
-        )
-        .groupBy('r."shippingProfileName"')
-        .orderBy('count', 'DESC')
-        .limit(50)
-        .getRawMany<{ value: string; count: string }>(),
-
-      // Price range (within filtered set)
-      (() => {
-        const pqb = buildBaseQb();
-        this.applyMultiFilters(pqb, dto);
-        this.applyExtendedFilters(pqb, dto);
-        return pqb
-          .select(`MIN(${SAFE_PRICE})`, 'min')
-          .addSelect(`MAX(${SAFE_PRICE})`, 'max')
-          .getRawOne<{ min: string | null; max: string | null }>();
-      })(),
-
-      // Total count for filtered set
-      (() => {
-        const cqb = buildBaseQb();
-        this.applyMultiFilters(cqb, dto);
-        this.applyExtendedFilters(cqb, dto);
-        return cqb.getCount();
-      })(),
-    ]);
-
-    const result: DynamicFacets = {
-      brands: brandsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      categories: catsRaw.map((r) => ({
-        value: r.value,
-        id: r.id,
-        count: Number(r.count),
-      })),
-      conditions: condsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      types: typesRaw.map((r) => ({ value: r.value, count: Number(r.count) })),
-      sourceFiles: srcRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      formats: formatsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      locations: locationsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      mpns: mpnsRaw.map((r) => ({ value: r.value, count: Number(r.count) })),
-      makes: makesRaw.map((r) => ({ value: r.value, count: Number(r.count) })),
-      models: modelsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      pipelineJobs: pipelineJobsRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      marketplaces: marketplacesRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      teams: teamsRaw.map((r) => ({
-        value: r.value,
-        label: r.label,
-        color: r.color,
-        count: Number(r.count),
-      })),
-      shippingProfiles: shippingProfilesRaw.map((r) => ({
-        value: r.value,
-        count: Number(r.count),
-      })),
-      priceRange: {
-        min: priceRaw?.min != null ? parseFloat(priceRaw.min) : null,
-        max: priceRaw?.max != null ? parseFloat(priceRaw.max) : null,
-      },
-      totalFiltered,
+    return {
+      brands: row.brands,
+      categories: row.categories,
+      conditions: row.conditions,
+      types: row.types,
+      sourceFiles: row.sourceFiles,
+      formats: row.formats,
+      locations: row.locations,
+      mpns: row.mpns,
+      makes: row.makes,
+      models: row.models,
+      pipelineJobs: row.pipelineJobs,
+      marketplaces: row.marketplaces,
+      teams: row.teams,
+      shippingProfiles: row.shippingProfiles,
+      priceRange: { min: row.totals.min, max: row.totals.max },
+      totalFiltered: row.totals.total,
       queryTimeMs: Date.now() - start,
     };
+  }
 
-    // Cache the result for 30s
-    this.facetCache.set(cacheKey, result, 30_000);
-    return result;
+  /**
+   * The active facet filters as SQL conditions on `r`. `categoryName` narrows
+   * only the total and the price range; `team` narrows only the facet lists,
+   * because the team scope is already part of the base rows.
+   */
+  private facetFilters(dto: SearchQueryDto): FacetFilter[] {
+    const filters: FacetFilter[] = [];
+    const oneOf = (
+      key: FacetFilterKey,
+      column: string,
+      value: string | undefined,
+    ) => {
+      const values = splitFilter(value);
+      if (!values.length) return;
+      filters.push({
+        key,
+        sql: `${column} IN (:...facet_${key})`,
+        params: { [`facet_${key}`]: values },
+      });
+    };
+    oneOf('brand', 'r."cBrand"', dto.brands);
+    oneOf('category', 'r."categoryId"', dto.categories);
+    oneOf('categoryName', 'r."categoryName"', dto.categoryNames);
+    oneOf('condition', 'r."conditionId"', dto.conditions);
+    oneOf('type', 'r."cType"', dto.types);
+    oneOf('sourceFile', 'r."sourceFileName"', dto.sourceFiles);
+    oneOf('format', 'r.format', dto.formats);
+    oneOf('location', 'r.location', dto.locations);
+    oneOf('mpn', 'r."cManufacturerPartNumber"', dto.mpns);
+    oneOf('make', 'r."extractedMake"', dto.makes);
+    oneOf('model', 'r."extractedModel"', dto.models);
+    oneOf('pipelineJob', 'r."pipeline_job_id"', dto.pipelineJobIds);
+    oneOf('marketplace', 'r.marketplace', dto.marketplaces);
+    oneOf('team', 'r.team_id', dto.teamIds);
+    oneOf('shippingProfile', 'r."shippingProfileName"', dto.shippingProfiles);
+    return filters;
   }
 
   /* ── Private: apply multi-select filters to any QueryBuilder ── */
@@ -1720,46 +1624,10 @@ export class SearchService {
       });
     }
 
-    const stockArr = splitFilter(dto.stockLevel);
-    if (stockArr.length) {
-      const clauses: string[] = [];
-      if (stockArr.includes('in_stock')) {
-        clauses.push(`${SAFE_QTY} > 0`);
-      }
-      if (stockArr.includes('out_of_stock')) {
-        clauses.push(`${SAFE_QTY} <= 0`);
-      }
-      if (stockArr.includes('low_stock')) {
-        clauses.push(`(${SAFE_QTY} > 0 AND ${SAFE_QTY} <= 2)`);
-      }
-      if (clauses.length) {
-        qb.andWhere(`(${clauses.join(' OR ')})`);
-      }
-    }
-
-    const statusArr = splitFilter(dto.catalogStatus);
-    if (statusArr.length) {
-      const clauses: string[] = [];
-      if (statusArr.includes('needs_review')) {
-        clauses.push(PUBLISH_BLOCKED_SQL);
-      }
-      if (statusArr.includes('published')) {
-        clauses.push(`(${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL})`);
-      }
-      if (statusArr.includes('need_images')) {
-        clauses.push(
-          `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND NOT ${HAS_IMAGE_SQL})`,
-        );
-      }
-      if (statusArr.includes('ready_to_publish')) {
-        clauses.push(
-          `(NOT ${PUBLISHED_SQL} AND NOT ${PUBLISH_BLOCKED_SQL} AND ${HAS_IMAGE_SQL})`,
-        );
-      }
-      if (clauses.length) {
-        qb.andWhere(`(${clauses.join(' OR ')})`);
-      }
-    }
+    const stock = stockLevelSql(splitFilter(dto.stockLevel));
+    if (stock) qb.andWhere(stock);
+    const status = catalogStatusSql(splitFilter(dto.catalogStatus));
+    if (status) qb.andWhere(status);
   }
 
   /**
