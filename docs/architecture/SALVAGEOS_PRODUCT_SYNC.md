@@ -10,6 +10,11 @@ Every auto part that goes through the pipeline (Studio) is sent to Salvage OS
   after `SALVAGEOS_SYNC_SINCE` (default 2026-12-22), and untouched for ten minutes.
   Photo listings, warehouse intake and CSV imports have no `pipeline_job_id`, so
   they are not sent.
+- Products of a pipeline run wait until the whole run is over (or has been silent
+  for six hours), so an uploaded sheet arrives finished, not row by row.
+- Item specifics: the catalogue's columns first, then the catalogue's other
+  specifics (`vertical_attributes._itemSpecifics`, which the finishing step of an
+  uploaded sheet fills), then PIM's.
 - A SKU Salvage OS already holds is **left alone**, unless its
   `enrichment_source` is `irtza` (Omni Core sent it earlier).
 - A SKU Omni Core sent is sent again when its payload changes. This overwrites

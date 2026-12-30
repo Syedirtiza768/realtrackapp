@@ -27,6 +27,8 @@ export interface SalvageosSourceRow {
   fitment_data: unknown;
   car_make: string | null;
   specifics: Record<string, unknown> | null;
+  /** The catalogue's item specifics without a column of their own. */
+  item_specifics?: Record<string, unknown> | null;
   shipping_profile: string | null;
   return_profile: string | null;
   payment_profile: string | null;
@@ -200,7 +202,11 @@ export function buildProduct(
   if (images.length) product.images = images;
 
   const specifics = new Map<string, string | string[]>();
-  for (const [name, value] of Object.entries(row.specifics ?? {})) {
+  // The catalogue is newer than PIM's daily copy, so its values win.
+  for (const [name, value] of [
+    ...Object.entries(row.specifics ?? {}),
+    ...Object.entries(row.item_specifics ?? {}),
+  ]) {
     const values = (Array.isArray(value) ? value : [value])
       .map(text)
       .filter(Boolean);
@@ -208,7 +214,7 @@ export function buildProduct(
       specifics.set(name, values.length > 1 ? values : values[0]);
     }
   }
-  // The catalogue is newer than PIM's daily copy, so its values win.
+  // The columns, which people edit, win over both.
   for (const [column, name] of SPECIFICS) {
     if (text(row[column])) specifics.set(name, text(row[column]));
   }

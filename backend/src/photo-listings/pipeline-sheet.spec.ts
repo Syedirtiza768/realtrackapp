@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   parsePipelineUploadRows,
   amount,
@@ -128,7 +130,27 @@ describe('Image Drive pipeline sheet', () => {
     delete read.cells.Position;
     read.empty = [...(read.empty ?? []), 'Position'];
     expect(personCells(read, row.cells as Record<string, string>)).toEqual({ Price: '99', Position: '' });
-    expect(DRIVE_SHEET_HEADERS.slice(0, 2)).toEqual(['Part Number', 'Price']);
+  });
+
+  it("keeps the owner's column order, in the pipeline's sample as well", () => {
+    expect(DRIVE_SHEET_HEADERS.slice(0, 13)).toEqual([
+      'SKU', 'Part Number', 'Price', 'Quantity', 'Vehicle Make', 'Brand', 'Title', 'Weight Major',
+      'Description', 'Part Name', 'Position', 'Image URLs', 'Check',
+    ]);
+    // The enrichment script takes the first heading that contains the name.
+    const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+    for (const wanted of ['SKU', 'Part Number', 'Price', 'Quantity', 'Vehicle Make', 'Description', 'Image URLs', 'Weight Major']) {
+      expect(DRIVE_SHEET_HEADERS.find((h) => norm(h).includes(norm(wanted)))).toBe(wanted);
+    }
+    const sample = parsePipelineUploadRows(
+      readFileSync(join(__dirname, '../../../public/pipeline-gridx-sample.xlsx')),
+    );
+    const headings = sample[1].map(String);
+    const known = headings.filter((h) => (DRIVE_SHEET_HEADERS as readonly string[]).includes(h));
+    expect(known).toEqual(DRIVE_SHEET_HEADERS.filter((h) => headings.includes(h)));
+    expect(known).toHaveLength(22);
+    expect(validatePipelineGridxHeaders(sample).ok).toBe(true);
+    expect(unfilledDriveSheetRows(sample)).toEqual([]);
   });
 
   const facts = (sku: string | null, stickerNumber: string | null, photoIds: string[]) =>

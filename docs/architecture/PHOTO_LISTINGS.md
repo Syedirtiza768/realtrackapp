@@ -109,7 +109,8 @@ at a time, 105 s with 10, about $0.0043 each.
 - **SKU:** only from stickers, one row each. A SKU that belongs to another part stays blank and Check names it.
   A blank row is added while photos are unread or when no sticker was found.
 - **Check** lists what a person should look at. `Filled From`, `Already Listed` and `Status` are information.
-- The seven columns the pipeline requires stay first: it takes the first heading that contains a name.
+- The column order is the owner's (2026-12-31, `DRIVE_SHEET_HEADERS`), SKU first; the pipeline's sample sheet follows it.
+  Uploads find columns by name: the first heading that contains it. Sheets in the older order still upload.
 - What was downloaded is kept per row (`photo_folder_stickers.issued`), so the upload knows which cells a person
   changed.
 - The upload refuses this sheet while a row has no Part Number, SKU, Price, Quantity or Description, and names
