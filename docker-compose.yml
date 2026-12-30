@@ -131,10 +131,6 @@ services:
       OPENAI_MODEL_BULK: ${OPENAI_MODEL_BULK:-deepseek/deepseek-chat-v3-0324}
       OPENAI_MODEL_TEXT: ${OPENAI_MODEL_TEXT:-openai/gpt-4o-mini}
       OPENAI_MODEL_ESCALATION: ${OPENAI_MODEL_ESCALATION:-google/gemini-2.5-flash}
-      # Fashion photo identification. Empty = code defaults chosen by Jev
-      # (google/gemini-3.1-flash-lite, fallback google/gemma-4-31b-it); fallback "none" disables it.
-      FASHION_AI_MODEL: ${FASHION_AI_MODEL:-}
-      FASHION_AI_FALLBACK_MODEL: ${FASHION_AI_FALLBACK_MODEL:-}
       # B&I image intake uses an explicit multimodal/text model.
       BUSINESS_INDUSTRIAL_AI_MODEL: ${BUSINESS_INDUSTRIAL_AI_MODEL:-openai/gpt-5.6-luna-20260709}
       # Fashion Publish Studio AI check + enrichment. The model is pinned in code
