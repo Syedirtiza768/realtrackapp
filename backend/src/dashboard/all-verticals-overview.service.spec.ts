@@ -308,3 +308,59 @@ describe('AllVerticalsOverviewService.assemble', () => {
     expect(scoped.verticalLabel).toBe('Fashion');
   });
 });
+
+describe('AllVerticalsOverviewService.computeListingSnapshot', () => {
+  it('groups listings by URL start before working out the site', async () => {
+    const sql: string[] = [];
+    const runner = {
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      release: jest.fn(),
+      query: jest.fn((text: string) => {
+        sql.push(text);
+        return Promise.resolve(
+          text.includes('ebay_published_listings')
+            ? [
+                {
+                  storeId: 's1',
+                  site: 'EBAY_GB',
+                  currency: 'GBP',
+                  listings: 2,
+                  units: '3',
+                  value: '10.50',
+                  lastSyncedAt: '2026-12-30T00:00:00.000Z',
+                },
+              ]
+            : [],
+        );
+      }),
+    };
+    const save = jest.fn();
+    const snapshot = await new AllVerticalsOverviewService(
+      { createQueryRunner: () => runner } as never,
+      {} as never,
+      { save } as never,
+    ).computeListingSnapshot();
+
+    expect(snapshot.rows).toEqual([
+      {
+        storeId: 's1',
+        site: 'EBAY_GB',
+        currency: 'GBP',
+        listings: 2,
+        units: 3,
+        value: 10.5,
+        lastSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    ]);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(runner.release).toHaveBeenCalledTimes(1);
+    // The host pattern on every listing row is what took about 55 s.
+    const listings = sql.find((q) => q.includes('ebay_published_listings'))!;
+    const perRow = listings.slice(listings.lastIndexOf('SELECT p.store_id'));
+    expect(perRow).toContain('split_part(p.listing_url');
+    expect(perRow).toContain('GROUP BY 1, 2, 3, 4');
+    expect(perRow).not.toMatch(/substring|LIKE/);
+  });
+});
