@@ -7,6 +7,7 @@ import {
   round2,
   type FxTable,
 } from '../dashboard/all-verticals-overview.util.js';
+import { InsightsCache } from './insights-cache.js';
 import { MARKETPLACE_LABELS } from './fashion-insights.mapper.js';
 
 export const INSIGHTS_PERIODS = [30, 90, 180, 365, 0] as const;
@@ -375,6 +376,10 @@ export function parseAccountKey(
   };
 }
 
+type InsightsResult = Awaited<
+  ReturnType<FashionInsightsService['computeInsights']>
+>;
+
 /**
  * Fashion sales insights: one vertical-wide read over the insights tables
  * (3Dsellers baseline + live eBay sync). Money is shown per currency where it
@@ -382,6 +387,8 @@ export function parseAccountKey(
  */
 @Injectable()
 export class FashionInsightsService {
+  private readonly cache = new InsightsCache<InsightsResult>(60_000, 600_000);
+
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly config: ConfigService,
@@ -403,11 +410,31 @@ export class FashionInsightsService {
     return `(CASE ${currencyCol} ${cases} ELSE (${expr}) END)`;
   }
 
-  async getInsights(input: { days: number; account?: string | null }) {
+  /**
+   * The page's figures. They are the same for every user who may open the page,
+   * and take several seconds to compute, so they are kept for a short time.
+   */
+  getInsights(input: {
+    days: number;
+    account?: string | null;
+  }): Promise<InsightsResult> {
     const days = (INSIGHTS_PERIODS as readonly number[]).includes(input.days)
       ? input.days
       : 90;
     const scope = parseAccountKey(input.account);
+    const key = `${days}|${scope ? `${scope.sellerId}|${scope.marketplace}` : 'all'}`;
+    return this.cache.get(key, () => this.computeInsights(days, scope));
+  }
+
+  /** Call after a sync or an import, so the next read shows the new data. */
+  clearCache(): void {
+    this.cache.clear();
+  }
+
+  async computeInsights(
+    days: number,
+    scope: ReturnType<typeof parseAccountKey>,
+  ) {
     const now = new Date();
     const from = days
       ? new Date(now.getTime() - days * 24 * 60 * 60 * 1000)

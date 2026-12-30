@@ -1008,10 +1008,14 @@ export class CatalogWorkspaceService {
       .andWhere("p.verticalValidationStatus <> 'deleted'");
     // Capture rows remain in intake until an operator explicitly adds them to Catalog.
     // Rows created by earlier versions without this flag stay visible.
+    // The few hidden rows are looked up through `idx_catalog_fashion_hidden` and
+    // excluded: checking the flags row by row reads the large JSON of every item.
     if (vertical === 'fashion')
       qb.andWhere(
-        "(COALESCE(p.vertical_attributes->>'_intakeSource', '') <> 'capture' " +
-        "OR COALESCE(p.vertical_attributes->>'_catalogAdded', 'true') = 'true')",
+        'p.id NOT IN (SELECT hidden.id FROM catalog_products hidden ' +
+          "WHERE hidden.organization_id = :organizationId AND hidden.vertical = 'fashion' " +
+          "AND COALESCE(hidden.vertical_attributes->>'_intakeSource', '') = 'capture' " +
+          "AND COALESCE(hidden.vertical_attributes->>'_catalogAdded', 'true') <> 'true')",
       );
     if (!scope.manageAllTeams) {
       if (scope.teamIds.length)

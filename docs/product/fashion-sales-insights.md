@@ -114,3 +114,10 @@ All 12 files of the 2026-12-06 export (4 sellers/sites: artistichaulusa US + UK,
 primewardrobeusa US): 49,275 listing rows (48,977 distinct items, 23,308 active) and 298 order lines, 0 rows
 rejected. A dry run on a scratch database loaded them in ~40 s with < 160 MB memory; the insights query answers
 in < 1 s.
+
+## Loading speed (2026-12-30)
+
+The page runs about 25 aggregate queries (4-7 s). `FashionInsightsService` keeps each result in memory per
+period and account (`insights-cache.ts`): up to 1 minute it is returned as is, up to 10 minutes it is returned
+at once while a new one is computed, after that the request waits. "Sync now" and an import clear it; the
+hourly background sync does not, so figures can be up to 10 minutes behind it.
