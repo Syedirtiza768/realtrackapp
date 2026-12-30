@@ -721,13 +721,17 @@ export class ImageDriveService {
     totalFiles: number;
     totalSizeBytes: number;
   }> {
-    const totalFolders = await this.folderRepo.count();
-    const totalFiles = await this.assetRepo.count();
-    const result = await this.assetRepo
-      .createQueryBuilder('a')
-      .select('COALESCE(SUM(a.file_size_bytes), 0)', 'total')
-      .getRawOne();
-    const totalSizeBytes = parseInt(result?.total ?? '0', 10);
+    // Files and size come from one read of the assets table instead of two.
+    const [totalFolders, assets] = await Promise.all([
+      this.folderRepo.count(),
+      this.assetRepo
+        .createQueryBuilder('a')
+        .select('COUNT(*)', 'files')
+        .addSelect('COALESCE(SUM(a.file_size_bytes), 0)', 'bytes')
+        .getRawOne<{ files: string; bytes: string }>(),
+    ]);
+    const totalFiles = parseInt(assets?.files ?? '0', 10);
+    const totalSizeBytes = parseInt(assets?.bytes ?? '0', 10);
 
     return { totalFolders, totalFiles, totalSizeBytes };
   }
