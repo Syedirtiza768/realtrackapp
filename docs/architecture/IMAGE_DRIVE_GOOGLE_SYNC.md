@@ -53,20 +53,22 @@ backend copies new photos from there into Image Drive, as if someone had used
 - API: `GET /api/image-drive/google-sync` and `POST /api/image-drive/google-sync/run`.
 - Page: a status line under the Image Drive header, hidden until the sync is set up.
 
-## Sync date filter and summary
+## Date filter and summary
 
-The Image Drive page filters by **sync date**, the time a photo reached Image
-Drive (`google_drive_sync_files.updated_at` of `imported` rows), in the viewer's
-time zone (owner, 2026-12-28; not the studio's day folder).
+The Image Drive page filters by **date added**, the time a photo reached Image
+Drive (`image_drive_assets.created_at`), by the sync or by hand, in the viewer's
+time zone (owner, 2026-12-28; not the studio's day folder). Until 2026-12-31 it
+used the time of the sync row: dates before the sync began (2026-12-21) were empty,
+and 36,905 older photos counted as added on 2026-12-21.
 
 - Presets All, Today, Yesterday, Last 7 days, or From and To (both days included).
-- The folder list then shows only folders that got a synced photo in that time.
+- The folder list then shows only folders that got a photo in that time.
   Opening one shows all its photos.
-- Summary: photos synced, part folders, in / not in the catalogue (folder number
+- Summary: photos added, part folders, in / not in the catalogue (folder number
   against `catalog_products.mpn`), waiting for a sheet (`photo_listing_jobs`
   status `held`), and a table by day and shift.
-- Not counted: photos uploaded straight into Image Drive, photos that were already
-  there (`existing`), and photos since deleted.
+- Not counted: photos since deleted. Photos that did not come from Google Drive have
+  no shift.
 - The first backlog was copied from 2026-12-21, so those days count it too.
 
 ## Set up

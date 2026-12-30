@@ -70,9 +70,9 @@ sticker read earlier (items or `photo_folder_stickers`), else by the part number
 
 ### Sheet download
 
-"Download pipeline sheet" on Image Drive makes the sheet of **one or two sync dates**, then downloads by itself
+"Download pipeline sheet" on Image Drive makes the sheet of **one or two dates**, then downloads by itself
 (`PipelineSheetBar.tsx`). Without dates, or with more than two days, the page asks for them and the API answers 400
-(`oneOrTwoDays`). A search narrows the sheet further. The date is the sync date (`google_drive_sync_files.updated_at`).
+(`oneOrTwoDays`). A search narrows the sheet further. The date is the day a photo was added to Image Drive (`image_drive_assets.created_at`), by the sync or by hand.
 A person checks and completes the sheet and uploads it in the pipeline.
 
 - **Only photos of those dates count:** they alone are read, make rows and give the image links (`onlyDays`). When an

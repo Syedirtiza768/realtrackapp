@@ -276,8 +276,8 @@ export class ResolveDto {
   partName?: string;
 }
 
-/** What the Image Drive page is showing: its search and its sync dates. */
-export const ONE_OR_TWO_DAYS = 'Choose one or two sync dates for the pipeline sheet.';
+/** What the Image Drive page is showing: its search and its dates. */
+export const ONE_OR_TWO_DAYS = 'Choose one or two dates for the pipeline sheet.';
 
 export class PipelineSheetQueryDto {
   @IsOptional()
@@ -285,7 +285,7 @@ export class PipelineSheetQueryDto {
   @MaxLength(100)
   q?: string;
 
-  /** One or two sync days, the end not included. */
+  /** One or two days, the end not included. */
   @IsISO8601({}, { message: ONE_OR_TWO_DAYS })
   from!: string;
 

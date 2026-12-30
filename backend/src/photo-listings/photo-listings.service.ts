@@ -411,7 +411,7 @@ export class PhotoListingsService {
 
   // ─── Pipeline sheet ──────────────────────────────────────────
 
-  /** Every folder the Image Drive page's search or sync dates match, as far as it is known. */
+  /** Every folder the Image Drive page's search or dates match, as far as it is known. */
   /** Items found in the photos of those days, and only these photos. */
   async pipelineSheet(filter: SheetFilter): Promise<Buffer> {
     const found = await this.db.query<Array<DriveSheetFolder & { dayPhotos: string[] }>>(

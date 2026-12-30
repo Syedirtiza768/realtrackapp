@@ -42,7 +42,7 @@ const HAS_UNREAD_PHOTOS = `EXISTS (SELECT 1 ${UNREAD_PHOTOS})`;
 const UNDRAFTED = `EXISTS (SELECT 1 FROM photo_folder_stickers d
   WHERE d.folder_id = f.id AND d.drafted_at IS NULL AND d.facts <> '[]'::jsonb)`;
 
-/** The folders of a sheet: always a day or two, by when the photos were synced. */
+/** The folders of a sheet: always a day or two, by when the photos were added to Image Drive. */
 export interface SheetFilter {
   q?: string;
   from: string;
@@ -58,10 +58,8 @@ export interface LastUsed {
   empty: string[] | null;
 }
 
-/** SQL condition: photo `a` was synced from Google Drive in the days asked for ($2 to $3). */
-export const IN_DAYS = `a.id IN (
-  SELECT s.asset_id FROM google_drive_sync_files s
-   WHERE s.status = 'imported' AND s.updated_at >= $2::timestamptz AND s.updated_at < $3::timestamptz)`;
+/** SQL condition: photo `a` was added to Image Drive in the days asked for ($2 to $3). */
+export const IN_DAYS = `a.created_at >= $2::timestamptz AND a.created_at < $3::timestamptz`;
 /** SQL condition: folder `f` has photos of those days nobody read yet. */
 export const UNREAD_IN_DAYS = `EXISTS (SELECT 1 ${UNREAD_PHOTOS} AND ${IN_DAYS})`;
 
