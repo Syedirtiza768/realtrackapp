@@ -76,3 +76,13 @@ Focused `CatalogWorkspaceService` authorization tests pass, and the frontend pro
 ## Runtime dependencies
 
 The vertical publish and catalog runtime also registers the eBay Selling Metadata client, Inventory API item-group operations, retry-safe target vertical snapshots, listing vertical fields, image WebP conversion, and AI batch-total aggregation. These dependencies are included in the catalog release so the clean Docker build has the same contracts used by the vertical services.
+
+## Listings search speed (`/api/listings/search`, `/api/listings/search/facets`)
+
+`backend/src/listings/search.service.ts`, since 2026-12-30:
+
+- **Facets are one statement.** `base` reads the listings once, with one `ok_<filter>` boolean per active filter; each facet applies every boolean except its own. Do not go back to one query per facet: they scanned the table 16 times and exhausted Postgres shared memory (64 MB in the container).
+- **Filters without a facet list** (dates, stock, status) belong in the WHERE of `base`, and rows that fail two filters are dropped there.
+- **Text match uses `r.id IN (SELECT ... WHERE "searchVector" @@ ...)`.** Inside an OR, a direct `r."searchVector" @@ ...` cannot use the index and unpacks every row.
+- **JIT is off for the facet statement** (`SET LOCAL jit = off`): compiling it took about 6 s, running it about 0.6 s.
+- **The facet cache (30 s) is keyed by resolved access scope**, never by the filters alone.

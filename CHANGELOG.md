@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: faster Listings search and filters
+
+- **Fixed:** the Listings filter panel sent 16 queries that each read the whole table. One query now returns the same lists and counts. Simultaneous requests used up the database's shared memory on 2026-12-30 and one failed; that load is gone.
+- **Fixed:** text search unpacked the stored search data of every listing. It now goes through the existing search index, with the same rows and order.
+- **Changed:** the 30-second filter cache is shared by users with the same access, and paging or sorting no longer recomputes it. Values with equal counts are listed alphabetically.
+
 ## 2026-12-30: faster Fashion catalogue, Fashion insights and hourly overview (live 14:54 UTC)
 
 - **Fixed:** the Fashion catalogue read a large JSON value for every row on each load (15-27 s from disk). Migration `1796500000000-PageLoadIndexes` adds partial indexes for it and for the intake batch list, and the catalogue now excludes its few hidden rows instead of checking every row.
