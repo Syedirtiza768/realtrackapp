@@ -624,3 +624,12 @@ Migration `1793700000000-CreateVirtualStores` (new tables only):
 - `virtual_store_sales` (order_item_id PK → order_items, claim_id, listing_id, qty): each order line is applied once.
 - `virtual_store_events` (organization_id, claim_id, actor_user_id, action, detail jsonb): audit trail.
 Also written by the feature: `listing_store_overrides.quantity_override/price_override`, and `catalog_products.quantity` when a claimed unit sells. Rules: [docs/product/virtual-stores.md](product/virtual-stores.md).
+
+## Page-load indexes (migration `1796500000000-PageLoadIndexes`, on production since 2026-12-30)
+
+- `idx_catalog_fashion_hidden` on `catalog_products`: only the captured Fashion rows not yet added to the catalogue. `CatalogWorkspaceService.baseQuery` excludes them with `NOT IN`; its predicate must stay identical to the index's.
+- `idx_catalog_fashion_visible` on `catalog_products`: for releases that still check those flags row by row.
+- `idx_catalog_fashion_intake_batch` on `catalog_products`: Fashion rows by intake batch.
+- `idx_epl_overview_active` on `ebay_published_listings`: covers the hourly all-verticals snapshot (173 s to 60 s in the first real run, with almost no disk reads; the rest is processor time).
+
+Postgres does not count the cost of reading a large JSON value, so do not filter whole-catalogue queries on `vertical_attributes` row by row.

@@ -110,6 +110,7 @@ export class FashionInsightsController {
         exportedAt: exported,
       });
     } finally {
+      this.insights.clearCache();
       // The order files contain buyer details: never keep the upload.
       fs.promises.unlink(file.path).catch(() => undefined);
     }
@@ -134,7 +135,11 @@ export class FashionInsightsController {
       throw new ConflictException(
         'A sync is already running; try again in a minute',
       );
-    const results = await this.sync.syncAll({ full: false });
-    return { results };
+    try {
+      const results = await this.sync.syncAll({ full: false });
+      return { results };
+    } finally {
+      this.insights.clearCache();
+    }
   }
 }

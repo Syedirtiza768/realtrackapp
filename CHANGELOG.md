@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30: faster Fashion catalogue, Fashion insights and hourly overview (live 14:54 UTC)
+
+- **Fixed:** the Fashion catalogue read a large JSON value for every row on each load (15-27 s from disk). Migration `1796500000000-PageLoadIndexes` adds partial indexes for it and for the intake batch list, and the catalogue now excludes its few hidden rows instead of checking every row.
+- **Fixed:** the hourly all-verticals snapshot made about 530,000 single-page reads (about 3 minutes with the disk at its limit) after `random_page_cost` was lowered on 2026-12-30; the same migration adds a covering index.
+- **Changed:** Fashion sales insights keeps its figures for a short time: up to 1 minute as is, then up to 10 minutes while new ones are computed. A sync or import from the page clears them.
+
 ## 2026-12-30: database performance (applied to production)
 
 - **Changed:** production Postgres `shared_buffers` 256 MB to 768 MB, `effective_cache_size` 1 GB to 2 GB, `pg_stat_statements` preloaded.
