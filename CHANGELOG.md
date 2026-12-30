@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: pipeline sheet from Image Drive
+## 2026-12-30: pipeline sheet from Image Drive (PR #219, live 2026-12-30 09:10 UTC)
 
 - **Added:** "Download pipeline sheet" on Image Drive: a spreadsheet-pipeline sheet with the part number and, where certain, the SKU of photo folders not yet processed.
 - An upload of that sheet is refused while a row has no SKU, Price or Description, so blank rows cannot overwrite a listing.

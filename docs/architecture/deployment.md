@@ -1,6 +1,10 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Publishing again updates live listings (2026-12-29 11:04 UTC, PR #217, main `af490b9e`) — current backend and frontend
+## Image Drive pipeline sheet (2026-12-30 09:10 UTC, PR #219, main `6b88f1dc`) — current backend and frontend
+
+Images `drivesheet-3b8eddbb-20261230` = `republish-af490b9e-20261229` + six compiled backend files and a rebuilt frontend. No migration. Only the image lines of the Compose config changed. Release directory `/home/ubuntu/realtrackapp-drivesheet-3b8eddbb-20261230/`; `rollback.sh backend|frontend` returns to `republish`. Checked: backend healthy, no backend errors, the new route answers 401 without sign-in, and the deployed code produced a 5,376-row sheet (3,493 with a SKU). The button was not clicked in a signed-in browser.
+
+## Publishing again updates live listings (2026-12-29 11:04 UTC, PR #217, main `af490b9e`) — superseded
 
 Images `republish-af490b9e-20261229` = `imgdates-a0fdc361-20261229` + one compiled backend service file and a rebuilt frontend. No migration. Only the image lines of the Compose config changed. Release directory `/home/ubuntu/realtrackapp-republish-af490b9e-20261229/`; `rollback.sh backend|frontend` returns to `imgdates`. Checked: backend healthy, API and site answer 200, no backend errors in the first minute. Not yet tried on a real eBay listing.
 
