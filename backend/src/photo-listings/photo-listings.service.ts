@@ -57,6 +57,8 @@ import {
   type PhotoItem,
   type PhotoVehicle,
 } from './photo-listings.rules.js';
+import { buildDriveSheet, driveSheetRows, type DriveSheetFolder } from './pipeline-sheet.js';
+import type { PipelineSheetQueryDto } from './dto/photo-listings.dto.js';
 import { SET_PRODUCTION_DAYS } from './production-days.js';
 import {
   SHEET_UPLOADED,
@@ -357,6 +359,59 @@ export class PhotoListingsService {
         ORDER BY created_at DESC, row_no`,
       [folderIds],
     );
+  }
+
+  // ─── Pipeline sheet ──────────────────────────────────────────
+
+  /**
+   * The folders the Image Drive page is showing that still need a sheet: never
+   * worked on, or with an item under review.
+   */
+  async pipelineSheet(filter: PipelineSheetQueryDto): Promise<Buffer> {
+    const search = (filter.q ?? '').trim().toLowerCase().replace(/[\\%_]/g, '\\$&');
+    const folders = await this.db.query<DriveSheetFolder[]>(
+      `WITH folders AS (
+         SELECT f.id, f.name, coalesce(nullif(f.linked_part_number, ''), f.name) AS "partNumber",
+                ${FOLDER_KEY} AS key
+           FROM image_drive_folders f
+          WHERE f.file_count > 0 AND coalesce(nullif(f.linked_part_number, ''), f.name) ~ '[0-9]'
+            AND ($1 = '' OR lower(f.name) LIKE '%' || $1 || '%'
+                 OR lower(f.linked_part_number) LIKE '%' || $1 || '%')
+            AND ($2::timestamptz IS NULL OR f.id IN (
+                  SELECT a.folder_id FROM google_drive_sync_files s
+                    JOIN image_drive_assets a ON a.id = s.asset_id AND a.deleted_at IS NULL
+                   WHERE s.status = 'imported' AND s.updated_at >= $2 AND s.updated_at < $3))
+            AND (NOT EXISTS (SELECT 1 FROM photo_listing_jobs j
+                              WHERE j.folder_id = f.id AND j.status IN ('queued', 'claimed', 'done'))
+                 OR EXISTS (SELECT 1 FROM photo_listing_jobs j
+                              JOIN photo_listing_items i ON i.job_id = j.id
+                             WHERE j.folder_id = f.id AND i.outcome = 'review'))
+       ), catalogue AS (
+         SELECT ${PRODUCT_NUMBER} AS key, array_agg(DISTINCT p.sku) AS skus
+           FROM catalog_products p
+          WHERE p.sku <> '' AND p.mpn <> '' AND coalesce(p.vertical, 'automotive') = 'automotive'
+          GROUP BY 1
+       ), stickers AS (
+         SELECT j.folder_id, array_agg(DISTINCT i.sku) AS skus
+           FROM photo_listing_items i JOIN photo_listing_jobs j ON j.id = i.job_id
+          WHERE i.sku <> '' AND i.outcome <> 'dismissed'
+          GROUP BY 1
+       )
+       SELECT fo.name, fo."partNumber",
+              coalesce(s.skus, '{}') AS "stickerSkus",
+              coalesce(c.skus, '{}') AS "catalogueSkus"
+         FROM folders fo
+         LEFT JOIN stickers s ON s.folder_id = fo.id
+         LEFT JOIN catalogue c ON c.key = fo.key
+        ORDER BY fo.name`,
+      [search, filter.from ?? null, filter.to ?? null],
+    );
+    const listed = await this.db.query<Array<{ sku: string }>>(
+      `SELECT DISTINCT "customLabelSku" AS sku FROM listing_records
+        WHERE "deletedAt" IS NULL AND "customLabelSku" = ANY($1)`,
+      [driveSheetRows(folders).map((row) => row.sku).filter(Boolean)],
+    );
+    return buildDriveSheet(folders, new Set(listed.map((row) => row.sku)));
   }
 
   /** Queue the folders on hold and every part folder never looked at. */

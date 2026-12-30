@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ import {
   HeartbeatDto,
   ListPhotoItemsDto,
   LookupDto,
+  PipelineSheetQueryDto,
   ResolveDto,
   ResultDto,
   VehicleResultDto,
@@ -128,6 +130,17 @@ export class PhotoListingsController {
   })
   summary() {
     return this.service.summary();
+  }
+
+  @Get('pipeline-sheet')
+  @ApiOperation({
+    summary: 'Pipeline upload sheet with the part number and SKU of photo folders',
+  })
+  async pipelineSheet(@Query() query: PipelineSheetQueryDto) {
+    return new StreamableFile(await this.service.pipelineSheet(query), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="image-drive-pipeline.xlsx"',
+    });
   }
 
   @Get('items')

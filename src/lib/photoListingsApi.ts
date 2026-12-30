@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './authApi';
+import { fetchDownloadResponse, fetchWithAuth } from './authApi';
 
 const API = '/api/photo-listings';
 
@@ -65,3 +65,21 @@ export const getFailedFolders = () => fetchWithAuth<FailedFolder[]>(`${API}/fail
 export const retryFailedFolders = () => post<{ queued: number }>('/failed/retry');
 export const resolvePhotoListing = (id: string, input: ResolveInput) =>
   post<{ outcome: PhotoOutcome; reasons: string[] }>(`/items/${id}/resolve`, input);
+
+/** The pipeline upload sheet for the folders the Image Drive page is showing. */
+export async function downloadPipelineSheet(filter: {
+  q?: string;
+  from?: string;
+  to?: string;
+}): Promise<void> {
+  const query = new URLSearchParams(
+    Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  );
+  const res = await fetchDownloadResponse(`${API}/pipeline-sheet?${query}`);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'image-drive-pipeline.xlsx';
+  link.click();
+  URL.revokeObjectURL(url);
+}

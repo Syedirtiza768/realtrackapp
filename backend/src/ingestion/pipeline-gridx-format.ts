@@ -165,3 +165,32 @@ export function countHiddenDataRowsInUpload(fileBuffer: Buffer): number {
   if (!ws) return 0;
   return countHiddenDataRows(ws);
 }
+
+/** First cell of the notice row in a sheet downloaded from Image Drive. */
+export const DRIVE_SHEET_NOTICE =
+  'Image Drive sheet. Fill SKU, Price and Description on every row you keep and delete the other rows.';
+
+/**
+ * Rows of an Image Drive sheet that nobody filled in. An upload overwrites the
+ * listing of a SKU, so such a row would blank its title and set its price to 0.
+ * Other sheets are not checked.
+ */
+export function unfilledDriveSheetRows(rows: unknown[][]): number {
+  const text = (value: unknown) => String(value ?? '').trim();
+  if (!rows.slice(0, 8).some((row) => row.some((c) => text(c).startsWith('Image Drive sheet.')))) {
+    return 0;
+  }
+  const header = findHeaderRow(rows);
+  if (header < 0) return 0;
+  const column = (name: string) => rows[header].findIndex((h) => norm(text(h)) === name);
+  const [sku, price, description] = ['sku', 'price', 'description'].map(column);
+  return rows
+    .slice(header + 1)
+    .filter((row) => row.some((c) => text(c)))
+    .filter(
+      (row) =>
+        !text(row[sku]) ||
+        !text(row[description]) ||
+        !(Number(text(row[price]).replace(/[^0-9.]/g, '')) > 0),
+    ).length;
+}
