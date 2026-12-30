@@ -19,6 +19,7 @@ import {
   Search,
   Copy,
   Download,
+  FileSpreadsheet,
   CheckSquare,
   Square,
   ChevronLeft,
@@ -46,7 +47,7 @@ import {
   toImageDriveFolderFiles,
   type ImageDriveFolderFile,
 } from '../../lib/imageDriveUpload';
-import { getPhotoListingsSummary } from '../../lib/photoListingsApi';
+import { downloadPipelineSheet, getPhotoListingsSummary } from '../../lib/photoListingsApi';
 import GoogleDriveSyncBar from './GoogleDriveSyncBar';
 import SyncDateSummary from './SyncDateSummary';
 import { rangeInstants, type SyncDateRange } from './syncDateRange';
@@ -165,6 +166,22 @@ export default function ImageDrivePage() {
     setLightboxIndex(index);
   }, []);
 
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const handlePipelineSheet = async () => {
+    setSheetBusy(true);
+    try {
+      // The same search and sync dates the folders on screen are filtered by.
+      await downloadPipelineSheet({
+        q: isSearching ? searchQuery.trim() : undefined,
+        ...(syncRange && !isSearching ? rangeInstants(syncRange) : {}),
+      });
+    } catch (err) {
+      window.alert(`Could not make the sheet: ${(err as Error).message}`);
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
   const handleBulkDelete = useCallback(async () => {
     if (selectedFiles.size === 0) return;
     const ids = [...selectedFiles];
@@ -269,6 +286,15 @@ export default function ImageDrivePage() {
               </span>
             )}
           </Link>
+          <button
+            onClick={handlePipelineSheet}
+            disabled={sheetBusy}
+            title="Spreadsheet-pipeline sheet with part numbers and SKUs of folders not yet processed"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            {sheetBusy ? 'Preparing…' : 'Download pipeline sheet'}
+          </button>
           <button
             onClick={() => setShowCreateFolder(true)}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"

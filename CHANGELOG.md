@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: pipeline sheet from Image Drive
+
+- **Added:** "Download pipeline sheet" on Image Drive: a spreadsheet-pipeline sheet with the part number and, where certain, the SKU of photo folders not yet processed.
+- An upload of that sheet is refused while a row has no SKU, Price or Description, so blank rows cannot overwrite a listing.
+
 ## 2026-12-29: publishing again updates live listings (live 2026-12-29 11:04 UTC)
 
 - **Fixed:** with two or more stores ticked, "Skip stores where the part is already live" was on by default, so publishing again after an edit sent nothing to eBay. Live listings are now updated by default; leaving them unchanged is opt-in.

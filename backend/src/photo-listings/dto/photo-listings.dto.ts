@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -259,4 +260,20 @@ export class ResolveDto {
   @IsString()
   @MaxLength(120)
   partName?: string;
+}
+
+/** What the Image Drive page is showing: its search and its sync dates. */
+export class PipelineSheetQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  from?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  to?: string;
 }

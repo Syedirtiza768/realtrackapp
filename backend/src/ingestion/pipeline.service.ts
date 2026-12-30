@@ -47,6 +47,7 @@ import { resolvePipelineProjectRoot } from './utils/pipeline-paths.util.js';
 import {
   countHiddenDataRowsInUpload,
   parsePipelineUploadRows,
+  unfilledDriveSheetRows,
   validatePipelineGridxHeaders,
 } from './pipeline-gridx-format.js';
 import {
@@ -293,6 +294,12 @@ export class PipelineService {
         const headerCheck = validatePipelineGridxHeaders(rows);
         if (!headerCheck.ok) {
           throw new BadRequestException(headerCheck.message);
+        }
+        const unfilled = unfilledDriveSheetRows(rows);
+        if (unfilled) {
+          throw new BadRequestException(
+            `${unfilled} row(s) of this Image Drive sheet have no SKU, Price or Description. Fill them in or delete them, then upload again.`,
+          );
         }
       }
       if (hiddenRowsSkipped > 0) {
