@@ -2,7 +2,7 @@
  * A sheet uploaded in the pipeline, read for photo enrichment. A filled cell
  * wins over what the photos suggest; a blank one changes nothing.
  */
-import { parsePipelineUploadRows } from '../ingestion/pipeline-gridx-format.js';
+import { amount, parsePipelineUploadRows } from '../ingestion/pipeline-gridx-format.js';
 import { cleanSku, type PhotoItem, type PhotoVehicle } from './photo-listings.rules.js';
 import { parseVehicleText } from './sheet-draft.js';
 
@@ -130,7 +130,7 @@ export function parseSheet(buffer: Buffer): SheetRow[] {
     const cells = Object.fromEntries(
       headings.flatMap((h, i) => {
         const value = String(row[i] ?? '').trim();
-        return h && value ? [[h, value.slice(0, 8000)]] : [];
+        return h && value ? [[h, cut(value, 8000)]] : [];
       }),
     );
     const list = (field: SheetField) =>
@@ -140,11 +140,11 @@ export function parseSheet(buffer: Buffer): SheetRow[] {
       rowNo: header + index + 2,
       sku,
       partNumber,
-      title: get('title')?.slice(0, 80) ?? null,
+      title: cut(get('title'), 80) ?? null,
       brand: get('brand'),
       partName: get('partName'),
       position: get('position'),
-      price: positive(get('price')),
+      price: amount(get('price')) || null,
       quantity: positive(get('quantity')) && Math.floor(positive(get('quantity'))!),
       weightKg: positive(get('weight')?.replace(',', '.') ?? null),
       condition: condition(get('condition')),
@@ -201,6 +201,23 @@ export function samePartCells(a: Record<string, string>, b: Record<string, strin
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((heading) =>
     sameCell(x[heading] ?? '', y[heading] ?? ''),
   );
+}
+
+/**
+ * The start of a text. Half of a character outside the basic plane, such as the
+ * decorative letters some sellers use, is left out: PostgreSQL refuses it in JSON.
+ */
+export function cut<T extends string | null | undefined>(text: T, length: number): T {
+  return text?.slice(0, length).replace(/[\uD800-\uDBFF]$/, '') as T;
+}
+
+/** The SKU as typed, also when it is not in the form of a sticker. */
+export function typedSku(row: Pick<SheetRow, 'sku' | 'cells'>): string | null {
+  if (row.sku) return row.sku;
+  const cell = Object.entries(row.cells).find(([heading]) =>
+    (ALIASES.sku as string[]).includes(norm(heading)),
+  );
+  return cell?.[1].toUpperCase().replace(/\s+/g, '') || null;
 }
 
 /** Whether one of these cells is the column for the field. */

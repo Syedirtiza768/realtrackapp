@@ -165,6 +165,24 @@ function known(folder: DriveSheetFolder, sku: string): Known | null {
     : null;
 }
 
+/**
+ * An item without a sticker has a SKU once a person typed one and uploaded it:
+ * it is known by its photos, and must not be offered again as a blank row.
+ */
+function withTypedSkus(folder: DriveSheetFolder): DriveSheetFolder {
+  const read = new Set(folder.facts.map((f) => f.sku));
+  const typed = folder.items.filter((i) => i.sku && !read.has(i.sku));
+  const skuOf = (photoIds: string[]) =>
+    typed.find((i) => i.photoIds.some((id) => photoIds.includes(id)))?.sku ?? null;
+  return {
+    ...folder,
+    facts: folder.facts.map((f) => (f.sku ? f : { ...f, sku: skuOf(f.photoIds) })),
+    drafts: folder.drafts.map((d) =>
+      d.item.sku ? d : { ...d, item: { ...d.item, sku: skuOf(d.item.photoIds) } },
+    ),
+  };
+}
+
 /** Items whose sticker nobody could find. */
 function nameless(folder: DriveSheetFolder): Known[] {
   const drafts = folder.drafts.filter((d) => !d.item.sku);
@@ -218,7 +236,7 @@ export function driveSheetRows(
   photoUrls: ReadonlyMap<string, string> = new Map(),
   lastUsed: ReadonlyMap<string, LastUsed> = new Map(),
 ): DriveSheetRow[] {
-  const all = folders.flatMap((folder) => {
+  const all = folders.map(withTypedSkus).flatMap((folder) => {
     const row = (sticker: string | null, blank: string, about: Known | null = null): DriveSheetRow => {
       const item = about?.item;
       const product = sticker ? products.get(sticker) : undefined;

@@ -45,6 +45,19 @@ describe('StorageService.mirroredObjectKey', () => {
     expect(a).toBe(`catalog-images/pipeline/job-9/${digest}.jpg`);
   });
 
+  it('keeps the address of a photo in a folder with a space usable', async () => {
+    const svc = makeService();
+    jest.spyOn(svc, 'objectExists').mockResolvedValue(true);
+    const [photo] = await svc.mirrorRemoteImages(
+      ['https://app.omnicoreholding.com/api/storage/serve/image-drive/1359%202719/1.jpg'],
+      'pipeline/job-9',
+    );
+    expect(photo).toEqual({
+      url: 'https://test-bucket.s3.amazonaws.com/image-drive/1359%202719/1.jpg',
+      s3Key: 'image-drive/1359 2719/1.jpg',
+    });
+  });
+
   it('respects AWS_S3_PREFIX', () => {
     const svc = makeService('mhn/');
     const key = svc.mirroredObjectKey(

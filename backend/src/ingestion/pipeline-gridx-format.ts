@@ -4,7 +4,7 @@
  * and public/pipeline-gridx-sample.xlsx.
  */
 
-import type { WorkSheet } from 'xlsx';
+import type { WorkBook, WorkSheet } from 'xlsx';
 
 export const PIPELINE_GRIDX_REQUIRED_HEADERS = [
   'Part Number',
@@ -139,12 +139,47 @@ export function countHiddenDataRows(ws: WorkSheet): number {
   return skipped;
 }
 
-/** Parse an uploaded CSV/XLSX buffer into visible row arrays for header validation. */
-export function parsePipelineUploadRows(fileBuffer: Buffer): unknown[][] {
+/** The text of a CSV: UTF-8, or the Windows code page Excel's plain "CSV" uses. */
+function csvText(buffer: Buffer): string {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-1252').decode(buffer);
+  }
+}
+
+/**
+ * An uploaded sheet as the person saved it. Cells of a CSV stay text:
+ * "0014051121" keeps its zeros and "08092-001" is no date.
+ * Keep in step with scripts/lib/read-upload.mjs.
+ */
+function readUpload(buffer: Buffer): WorkBook {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const XLSX = require('xlsx') as typeof import('xlsx');
-  // cellStyles helps preserve row hidden flags from xlsx row XML.
-  const wb = XLSX.read(fileBuffer, { type: 'buffer', cellStyles: true });
+  const excel =
+    (buffer[0] === 0x50 && buffer[1] === 0x4b) || (buffer[0] === 0xd0 && buffer[1] === 0xcf);
+  return excel
+    ? // cellStyles helps preserve row hidden flags from xlsx row XML.
+      XLSX.read(buffer, { type: 'buffer', cellStyles: true })
+    : XLSX.read(csvText(buffer), { type: 'string', raw: true });
+}
+
+/** "93.99", "$1,250.00", "1.250,00" and "95,50 USD" as a number; 0 when there is none. */
+export function amount(value: unknown): number {
+  if (typeof value === 'number') return value > 0 ? value : 0;
+  let text = cellText(value).replace(/[^\d.,]/g, '').replace(/[.,]+$/, '');
+  const comma = text.lastIndexOf(',');
+  if (comma > text.lastIndexOf('.') && (text.includes('.') || /,\d{1,2}$/.test(text))) {
+    text = `${text.slice(0, comma).replace(/[.,]/g, '')}.${text.slice(comma + 1)}`;
+  }
+  const number = Number(text.replace(/,/g, ''));
+  return number > 0 ? number : 0;
+}
+
+/** Parse an uploaded CSV/XLSX buffer into visible row arrays for header validation. */
+export function parsePipelineUploadRows(fileBuffer: Buffer): unknown[][] {
+  const wb = readUpload(fileBuffer);
   const sheetName =
     wb.SheetNames.find((n) => !/instruction/i.test(n)) || wb.SheetNames[0];
   if (!sheetName) return [];
@@ -155,9 +190,7 @@ export function parsePipelineUploadRows(fileBuffer: Buffer): unknown[][] {
 
 /** Inspect an upload buffer for Excel-hidden data rows (pre-enqueue warning). */
 export function countHiddenDataRowsInUpload(fileBuffer: Buffer): number {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const XLSX = require('xlsx') as typeof import('xlsx');
-  const wb = XLSX.read(fileBuffer, { type: 'buffer', cellStyles: true });
+  const wb = readUpload(fileBuffer);
   const sheetName =
     wb.SheetNames.find((n) => !/instruction/i.test(n)) || wb.SheetNames[0];
   if (!sheetName) return 0;
@@ -174,13 +207,18 @@ const cellText = (value: unknown) => String(value ?? '').trim();
 
 /** The product rows of an Image Drive sheet; null for any other sheet. */
 function driveSheetBody(rows: unknown[][]) {
-  if (!rows.slice(0, 8).some((row) => row.some((c) => cellText(c).startsWith('Image Drive sheet.')))) {
-    return null;
-  }
   const header = findHeaderRow(rows);
   if (header < 0) return null;
+  // People delete the notice row, so the headings tell as well.
+  const headings = rows[header].map((h) => norm(cellText(h)));
+  if (
+    !(headings.includes('drivefolder') && headings.includes('filledfrom')) &&
+    !rows.slice(0, 8).some((row) => row.some((c) => cellText(c).startsWith('Image Drive sheet.')))
+  ) {
+    return null;
+  }
   return {
-    column: (name: string) => rows[header].findIndex((h) => norm(cellText(h)) === name),
+    column: (name: string) => headings.indexOf(name),
     body: rows.slice(header + 1).filter((row) => row.some((c) => cellText(c))),
   };
 }
@@ -201,23 +239,27 @@ export function repeatedDriveSheetSkus(rows: unknown[][]): string[] {
   return [...seen].filter(([, times]) => times > 1).map(([sku]) => sku);
 }
 
+export const isDriveSheet = (rows: unknown[][]): boolean => driveSheetBody(rows) !== null;
+
 /**
- * Rows of an Image Drive sheet that nobody filled in. An upload overwrites the
- * listing of a SKU, so such a row would blank its title and set its price to 0.
- * Other sheets are not checked.
+ * Rows of an Image Drive sheet that nobody filled in, as "228A67CA (no SKU)".
+ * An upload overwrites the listing of a SKU, so such a row would blank its
+ * title and set its price to 0. Other sheets are not checked.
  */
-export function unfilledDriveSheetRows(rows: unknown[][]): number {
+export function unfilledDriveSheetRows(rows: unknown[][]): string[] {
   const sheet = driveSheetBody(rows);
-  if (!sheet) return 0;
-  const text = cellText;
-  const [sku, price, quantity, description] = ['sku', 'price', 'quantity', 'description'].map(sheet.column);
-  const number = (value: unknown) => Number(text(value).replace(/[^0-9.]/g, ''));
-  return sheet.body.filter(
-    (row) =>
-      !text(row[sku]) ||
-      !text(row[description]) ||
-      !(number(row[price]) > 0) ||
-      // Blank or 0 would be listed as 1, also for an item already sold.
-      !(number(row[quantity]) > 0),
-  ).length;
+  if (!sheet) return [];
+  const part = sheet.column('partnumber');
+  const folder = sheet.column('drivefolder');
+  const needed = ['Part Number', 'SKU', 'Price', 'Quantity', 'Description'].map((name) => ({
+    name,
+    at: sheet.column(norm(name)),
+    // Quantity: blank or 0 would be listed as 1, also for an item already sold.
+    filled: name === 'Price' || name === 'Quantity' ? (v: unknown) => amount(v) > 0 : cellText,
+  }));
+  return sheet.body.flatMap((row) => {
+    const missing = needed.filter(({ at, filled }) => !filled(row[at])).map(({ name }) => name);
+    const label = cellText(row[part]) || cellText(row[folder]) || 'a row';
+    return missing.length ? [`${label} (no ${missing.join(', ')})`] : [];
+  });
 }

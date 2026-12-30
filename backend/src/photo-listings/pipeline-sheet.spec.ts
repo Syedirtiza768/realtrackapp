@@ -1,5 +1,6 @@
 import {
   parsePipelineUploadRows,
+  amount,
   repeatedDriveSheetSkus,
   unfilledDriveSheetRows,
   validatePipelineGridxHeaders,
@@ -14,7 +15,7 @@ import {
   type DriveSheetFolder,
   type SheetProduct,
 } from './pipeline-sheet.js';
-import { parseSheet, personCells } from './sheet.js';
+import { cut, parseSheet, personCells, typedSku } from './sheet.js';
 
 const item = (sku: string | null, more: Partial<PhotoItem> = {}): PhotoItem => ({
   sku, skuSource: sku ? 'sticker' : 'none', partNumber: '8J0609721E', otherPartNumbers: [],
@@ -119,7 +120,7 @@ describe('Image Drive pipeline sheet', () => {
     const buffer = buildDriveSheet([row]);
     const rows = parsePipelineUploadRows(buffer);
     expect(validatePipelineGridxHeaders(rows).ok).toBe(true);
-    expect(unfilledDriveSheetRows(rows)).toBe(0);
+    expect(unfilledDriveSheetRows(rows)).toEqual([]);
     const [read] = parseSheet(buffer);
     expect(read).toMatchObject({ sku: 'BU1-1001', folder: '8J0609721E', price: 120.99, categoryId: '33563' });
     expect(personCells(read, row.cells as Record<string, string>)).toEqual({});
@@ -163,6 +164,18 @@ describe('Image Drive pipeline sheet', () => {
     });
   });
 
+  it('shows an item once after a person typed its missing SKU', () => {
+    const nameless = { ...draft('BU1-1001'), item: item(null as never, { photoIds: ['p1', 'p2'] }) };
+    const seen = { facts: [facts(null as never, null, ['p1', 'p2'])], drafts: [nameless] };
+    const skus = (more: object) =>
+      driveSheetRows([folder('8J0609721E', { ...seen, ...more })]).map((r) => r.cells.SKU);
+    expect(skus({})).toEqual(['']);
+    const uploaded = { stickerSkus: ['BU1-9001'], items: [item('BU1-9001', { photoIds: ['p2'] })] };
+    expect(skus(uploaded)).toEqual(['BU1-9001']);
+    // Another item of the folder stays open.
+    expect(skus({ stickerSkus: ['BU1-9002'], items: [item('BU1-9002', { photoIds: ['p7'] })] })).toEqual(['BU1-9002', '']);
+  });
+
   it('leaves a SKU on the part its sticker names, or on none', () => {
     const two = (sticker: string | null) =>
       driveSheetRows([
@@ -201,12 +214,44 @@ describe('Image Drive pipeline sheet', () => {
       ['3', 1, 1, 'Audi', 'x', '', 'BU1-1002'],
     ];
     expect(repeatedDriveSheetSkus(rows)).toEqual(['BU1-1001']);
+    // Another sheet: no notice row and none of our own headings.
     expect(repeatedDriveSheetSkus(rows.slice(1))).toEqual([]);
   });
 
   it('refuses rows nobody filled in, and leaves other sheets alone', () => {
     const rows = parsePipelineUploadRows(buildDriveSheet(driveSheetRows([folder('31357757')])));
-    expect(unfilledDriveSheetRows(rows)).toBe(1);
-    expect(unfilledDriveSheetRows(rows.slice(1))).toBe(0);
+    expect(unfilledDriveSheetRows(rows)).toEqual([expect.stringMatching(/^31357757 \(no .*Description\)$/)]);
+    // Also without its notice row; a sheet with other headings is left alone.
+    expect(unfilledDriveSheetRows(rows.slice(1))).toHaveLength(1);
+    expect(unfilledDriveSheetRows([['Part Number', 'Price', 'SKU'], ['1', '', '']])).toEqual([]);
+  });
+
+  it('never cuts a character in half', () => {
+    expect(cut('ab\u{1D42C}c', 3)).toBe('ab');
+    expect(cut('ab\u{1D42C}c', 4)).toBe('ab\u{1D42C}');
+    expect(cut(undefined, 3)).toBeUndefined();
+  });
+
+  it('reads a CSV as it was saved', () => {
+    const [row] = driveSheetRows([
+      folder('0014051121', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }),
+    ]);
+    const issued = { ...row.cells, 'Part Number': '0014051121', 'Other Part Numbers': '08092-001', Brand: 'Röchling' };
+    const xlsx = buildDriveSheet([{ ...row, cells: issued }]);
+    const [read] = parseSheet(xlsx);
+    for (const [separator, encoding] of [[',', 'utf8'], [';', 'utf8'], [',', 'latin1']] as const) {
+      const text = parsePipelineUploadRows(xlsx)
+        .map((cells) => cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(separator))
+        .join('\r\n');
+      const [csv] = parseSheet(Buffer.from(text, encoding));
+      expect(csv.cells).toEqual(read.cells);
+      expect(personCells(csv, issued)).toEqual({});
+    }
+  });
+
+  it('understands the prices people type, and SKUs of another form', () => {
+    expect(['$1,250.00', '1.250,00', '95,50', 'USD 95', '', 'ask'].map(amount)).toEqual([1250, 1250, 95.5, 95, 0, 0]);
+    expect(typedSku({ sku: null, cells: { SKU: 'avp-7586 -xl' } })).toBe('AVP-7586-XL');
+    expect(typedSku({ sku: null, cells: {} })).toBeNull();
   });
 });

@@ -78,6 +78,7 @@ import {
 } from './pipeline-sheet.js';
 import { SET_PRODUCTION_DAYS } from './production-days.js';
 import {
+  cut,
   SHEET_UPLOADED,
   numberKey,
   parseSheet,
@@ -854,7 +855,7 @@ export class PhotoListingsService {
           categoryId: i.categories?.[0]?.categoryId ?? null,
           categoryName: i.categories?.[0]?.categoryName ?? null,
           shipping: shippingCost(i.shippingOptions),
-          description: i.shortDescription?.replace(/\s+/g, ' ').trim().slice(0, 400),
+          description: cut(i.shortDescription?.replace(/\s+/g, ' ').trim(), 400),
         }));
       return { listings, specifics: sellerSpecifics(result.refinement) };
     } catch (err) {

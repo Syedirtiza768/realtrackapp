@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
-import { DataSource } from 'typeorm';
+import { DataSource, Raw } from 'typeorm';
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
 import type { EbayAspect } from '../channels/ebay/ebay-api.types.js';
 import {
@@ -67,6 +67,7 @@ import {
   aboutThePart,
   hasField,
   personCells,
+  typedSku,
   type SheetFinish,
   type SheetRow,
 } from './sheet.js';
@@ -128,7 +129,7 @@ export class SheetFinishService {
   ) {
     this.enabled = config.get<string>('SHEET_FINISH', 'on') !== 'off' && claude.isConfigured();
     this.parallel = Math.max(1, Number(config.get('SHEET_FINISH_PARALLEL')) || 5);
-    this.maxRows = Math.max(1, Number(config.get('SHEET_FINISH_MAX_ROWS')) || 500);
+    this.maxRows = Math.max(1, Number(config.get('SHEET_FINISH_MAX_ROWS')) || 1000);
   }
 
   @OnEvent(SHEET_FINISH)
@@ -350,8 +351,10 @@ export class SheetFinishService {
 
   private product(jobId: string, row: FinishRow): Promise<CatalogProduct | null> {
     const repo = this.db.getRepository(CatalogProduct);
-    return row.sku
-      ? repo.findOneBy({ sku: row.sku, pipelineJobId: jobId })
+    // Never by part number when a SKU was typed: another unit may have the number.
+    const sku = typedSku(row.data);
+    return sku
+      ? repo.findOneBy({ sku: Raw((column) => `upper(${column}) = :sku`, { sku }), pipelineJobId: jobId })
       : repo.findOneBy({
           pipelineJobId: jobId,
           mpnNormalized: (row.data.partNumber ?? '').toLowerCase().replace(/[\s-]/g, ''),

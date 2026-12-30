@@ -19,7 +19,7 @@ import { ImageDriveService } from '../../storage/image-drive.service.js';
 import { extractMakeModelFromTitle } from '../../listings/utils/extract-make-model-from-title.js';
 import { normalizeBrand } from '../../common/openai/listing-guards.js';
 import { SHEET_FINISH, type SheetFinish } from '../../photo-listings/sheet.js';
-import { PipelineOutputImageService } from '../services/pipeline-output-image.service.js';
+import { PipelineOutputImageService, readOutput } from '../services/pipeline-output-image.service.js';
 import { EnterpriseListingIntelligenceService } from '../enterprise-listing-intelligence.service.js';
 import { EbayMvlService } from '../../fitment/ebay-mvl.service.js';
 import { EbayMvlStoreService } from '../../fitment/ebay-mvl-store.service.js';
@@ -1726,7 +1726,21 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
       let driveLinked = 0;
       let driveCatalogLinked = 0;
 
+      // An Image Drive sheet names the photos of each item: its folder may hold
+      // several items, and the person may have taken some photos out.
+      const chosen = new Set(
+        (
+          await this.jobRepo.query<Array<{ sku: string }>>(
+            `SELECT upper(coalesce(sku, data -> 'cells' ->> 'SKU')) AS sku
+               FROM photo_sheet_rows
+              WHERE pipeline_job_id = $1 AND data ->> 'folder' <> ''`,
+            [jobId],
+          )
+        ).map(({ sku }) => sku),
+      );
+
       for (const listing of pipelineListings) {
+        if (chosen.has(listing.customLabelSku?.trim().toUpperCase() ?? '')) continue;
         const normalizedPartNumbers = [
           listing.cManufacturerPartNumber?.trim(),
           listing.cOeOemPartNumber?.trim(),
@@ -1933,7 +1947,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         true,
       );
 
-      const wb = XLSX.readFile(mktPath);
+      const wb = readOutput(mktPath);
       // CSV output (used by the fast pipeline to avoid xlsx zip-compression
       // memory blowup) has no sheet names — SheetJS names it "Sheet1".
       const ws = wb.Sheets['Listings'] ?? wb.Sheets[wb.SheetNames[0]];

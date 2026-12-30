@@ -26,6 +26,15 @@ const IMAGE_COLUMN_PATTERNS: RegExp[] = [
   /^additionalpicurl\d*$/i,
 ];
 
+/**
+ * An output file of the pipeline. The cells of a CSV stay text: as numbers
+ * "0014051121" would lose its zeros, and accents would break.
+ */
+export const readOutput = (file: string): XLSX.WorkBook =>
+  /\.csv$/i.test(file)
+    ? XLSX.read(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''), { type: 'string', raw: true })
+    : XLSX.readFile(file);
+
 @Injectable()
 export class PipelineOutputImageService {
   private readonly logger = new Logger(PipelineOutputImageService.name);
@@ -208,7 +217,7 @@ export class PipelineOutputImageService {
 
     for (const file of files) {
       const fullPath = path.join(outputDir, file);
-      const wb = XLSX.readFile(fullPath);
+      const wb = readOutput(fullPath);
       const sheetName = wb.SheetNames.includes('Listings')
         ? 'Listings'
         : wb.SheetNames[0];
@@ -288,7 +297,7 @@ export class PipelineOutputImageService {
       : [];
     for (const file of files) {
       const fullPath = path.join(outputDir, file);
-      const wb = XLSX.readFile(fullPath);
+      const wb = readOutput(fullPath);
       const sheetName = wb.SheetNames.includes('Listings') ? 'Listings' : wb.SheetNames[0];
       const ws = sheetName ? wb.Sheets[sheetName] : undefined;
       if (!sheetName || !ws) continue;
@@ -362,7 +371,7 @@ export class PipelineOutputImageService {
     filePath: string,
     skuConcurrency: number,
   ): Promise<{ mirrored: number; rows: number }> {
-    const wb = XLSX.readFile(filePath);
+    const wb = readOutput(filePath);
     const sheetName = wb.SheetNames.includes('Listings')
       ? 'Listings'
       : wb.SheetNames[0];

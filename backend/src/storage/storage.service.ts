@@ -623,7 +623,8 @@ export class StorageService implements OnModuleDestroy {
     if (at < 0) return url;
     const app = this.config.get<string>('FRONTEND_BASE_URL', '') || 'https://app.omnicoreholding.com';
     return url.slice(0, at).toLowerCase() === app.replace(/\/+$/, '').toLowerCase()
-      ? this.getCdnUrl(StorageService.decodeKey(url.slice(at + route.length)))
+      ? // With a bare space, of a folder such as "1359 2719", it is no web address.
+        this.getCdnUrl(StorageService.decodeKey(url.slice(at + route.length))).replace(/\s/g, '%20')
       : url;
   }
 

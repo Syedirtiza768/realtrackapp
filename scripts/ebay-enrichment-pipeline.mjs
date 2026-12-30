@@ -17,6 +17,7 @@ import fs from 'fs';
 import path from 'path';
 import XLSX from 'xlsx';
 import OpenAI from 'openai';
+import { amount, readUploadWorkbook } from './lib/read-upload.mjs';
 import { parseWeightKg, rowShippingPolicy, weightColumn } from './lib/row-shipping-policy.mjs';
 
 // ── Config ──
@@ -624,7 +625,7 @@ async function main() {
   // SheetJS still returns hidden row cell values; operators who "deleted" rows
   // via hide or filter-hide leave them in the file and we must not import them.
   console.log(`Reading input: ${INPUT}`);
-  const wb = XLSX.readFile(INPUT, { cellStyles: true });
+  const wb = readUploadWorkbook(XLSX, INPUT);
   const sheetName = wb.SheetNames.find((n) => !/instruction/i.test(n)) || wb.SheetNames[0];
   const ws = wb.Sheets[sheetName];
   const allRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -726,6 +727,7 @@ async function main() {
     );
   }
 
+  const isDriveSheet = headers.includes('Drive Folder');
   const iPartNum = resolveCol('partnumber', ['part']);
   const iPrice = resolveCol('price');
   const iQty = resolveCol('quantity');
@@ -757,10 +759,12 @@ async function main() {
     if (!partNumber) continue;
 
     const rawDesc = clean(row[iDesc]);
-    const price = parseFloat(clean(row[iPrice])) || 0;
+    const price = amount(row[iPrice]);
     const quantity = parseInt(clean(row[iQty])) || CONFIG.defaultQuantity;
     const make = clean(row[iMake]) || vehicleInfo.make || '';
-    const sku = cleanSku(row[iSku]) || '';
+    // Stickers are upper case; a SKU typed in an Image Drive sheet may not be.
+    const typedSku = cleanSku(row[iSku]) || '';
+    const sku = isDriveSheet ? typedSku.toUpperCase() : typedSku;
     const imageUrls = clean(row[iImages])
       .split(/[\n|]/)
       .map((u) => u.trim())

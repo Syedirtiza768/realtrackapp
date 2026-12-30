@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: an edited Image Drive sheet uploads as it was saved
+
+- **Fixed:** a sheet saved as CSV lost the leading zeros of part numbers, turned some numbers into dates and broke accents. CSV cells are now read as text.
+- **Fixed:** the pipeline read its own CSV output as numbers, so a part number such as `0014051121` was saved as `14051121` in every pipeline upload.
+- **Fixed:** prices typed as `$95`, `1,250.00` or `95,50` became 0 or a wrong amount in the pipeline.
+- **Fixed:** of a folder with several items, each listing got the photos of all of them, and photos a person had removed came back. The photos in the sheet now count.
+- **Fixed:** the sheet's photo links were ignored when the folder name has a space.
+- **Fixed:** an item whose missing SKU a person had typed appeared again in the next sheet as a blank row.
+- **Fixed:** a folder could not be saved when the description of an eBay listing was cut in the middle of a decorative letter.
+- **Changed:** the upload names the rows that are not filled in, and refuses the sheet while a filter hides rows, which would be left out.
+
 ## Unreleased: pictures without a small version open faster
 
 - **Fixed:** the first time a picture without a small version was opened, the app made and stored the full WebP and four sizes before showing anything (about 3.3 seconds for the pictures of one listing). It now makes only the size needed, shows it, and does the rest in the background.

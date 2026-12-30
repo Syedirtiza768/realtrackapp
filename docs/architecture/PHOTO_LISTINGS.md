@@ -112,14 +112,22 @@ at a time, 105 s with 10, about $0.0043 each.
 - The seven columns the pipeline requires stay first: it takes the first heading that contains a name.
 - What was downloaded is kept per row (`photo_folder_stickers.issued`), so the upload knows which cells a person
   changed.
-- The upload refuses this sheet (recognised by its `#INFO` notice) while a row has no SKU, Price or
-  Description: the pipeline would otherwise overwrite that SKU's listing with price 0. The check is
-  lost if the rows are copied into another file.
+- The upload refuses this sheet while a row has no Part Number, SKU, Price, Quantity or Description, and names
+  the rows: the pipeline would otherwise overwrite that SKU's listing with price 0. It also refuses it while rows
+  are hidden (a filter), because hidden rows are not imported. The sheet is recognised by its `#INFO` notice, or
+  by the headings `Drive Folder` and `Filled From` when the notice was deleted.
+- **It may be saved as `.xlsx` or CSV.** Cells of a CSV stay text (`readUpload`, and `scripts/lib/read-upload.mjs`
+  for the script, keep both in step), so part numbers keep leading zeros. Prices such as `$1,250.00` and `95,50`
+  are understood (`amount`). A typed SKU may be lower case.
+- **The sheet's photos are the listing's photos:** for its rows the pipeline adds nothing from Image Drive
+  (`syncPipelineImageDrive`), because a folder may hold several items and a person may have removed photos.
+- **A typed SKU stays with its item:** the next sheet finds it by the photos (`withTypedSkus`) and shows no second,
+  blank row.
 
 ### Finishing an uploaded sheet
 
 After the import and before the job is `completed`, `SheetFinishService` finishes each row of an automotive US
-upload (switch `SHEET_FINISH=off`, `SHEET_FINISH_PARALLEL` 5, `SHEET_FINISH_MAX_ROWS` 500; the wizard shows
+upload (switch `SHEET_FINISH=off`, `SHEET_FINISH_PARALLEL` 5, `SHEET_FINISH_MAX_ROWS` 1000; the wizard shows
 "Finishing listings (12 / 170)"). Claude Sonnet 5.6, medium effort, gets the row with the person's changes marked, four photos,
 the eBay listings of the number, the category's item specifics (Taxonomy) and the model names of the MVL. Code then:
 

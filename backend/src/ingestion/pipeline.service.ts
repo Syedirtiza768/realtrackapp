@@ -46,6 +46,7 @@ import {
 import { resolvePipelineProjectRoot } from './utils/pipeline-paths.util.js';
 import {
   countHiddenDataRowsInUpload,
+  isDriveSheet,
   parsePipelineUploadRows,
   repeatedDriveSheetSkus,
   unfilledDriveSheetRows,
@@ -296,10 +297,15 @@ export class PipelineService {
         if (!headerCheck.ok) {
           throw new BadRequestException(headerCheck.message);
         }
-        const unfilled = unfilledDriveSheetRows(rows);
-        if (unfilled) {
+        if (hiddenRowsSkipped && isDriveSheet(rows)) {
           throw new BadRequestException(
-            `${unfilled} row(s) of this Image Drive sheet have no SKU, Price, Quantity or Description. Fill them in or delete them, then upload again.`,
+            `${hiddenRowsSkipped} row(s) of this Image Drive sheet are hidden, for example by a filter, and would be left out. Clear the filter, or delete the rows you do not want, then upload again.`,
+          );
+        }
+        const unfilled = unfilledDriveSheetRows(rows);
+        if (unfilled.length) {
+          throw new BadRequestException(
+            `${unfilled.length} row(s) of this Image Drive sheet are not filled in: ${unfilled.slice(0, 20).join('; ')}${unfilled.length > 20 ? ` and ${unfilled.length - 20} more` : ''}. Fill them in or delete them, then upload again.`,
           );
         }
         const repeated = repeatedDriveSheetSkus(rows);

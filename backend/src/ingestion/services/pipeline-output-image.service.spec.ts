@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as XLSX from 'xlsx';
-import { PipelineOutputImageService } from './pipeline-output-image.service.js';
+import { PipelineOutputImageService, readOutput } from './pipeline-output-image.service.js';
 
 describe('PipelineOutputImageService CSV image handling', () => {
   let outputDir: string;
@@ -55,6 +55,28 @@ describe('PipelineOutputImageService CSV image handling', () => {
     expect(rows[1][headers.indexOf('S3 Image Path')]).toBe(
       'pipeline-images/job/SKU-1/image.webp',
     );
+  });
+
+  it('keeps part numbers and accents as they were written', async () => {
+    const csvPath = path.join(outputDir, 'US-Motors-Listings.csv');
+    fs.writeFileSync(
+      csvPath,
+      'Action,CustomLabel,Title,PicURL,MPN,OE\r\n' +
+        'Add,SKU-1,Eberspächer pump,https://origin.example/part.jpg,0014051121,1359 2719\r\n' +
+        'Add,SKU-2,Röchling cover,https://origin.example/part.jpg,08092-001,5E10\r\n',
+    );
+
+    await service.mirrorImagesInOutputDir('job-1', outputDir);
+    await service.mirrorImagesInOutputDir('job-1', outputDir);
+
+    const rows = XLSX.utils.sheet_to_json(readOutput(csvPath).Sheets.Sheet1, {
+      header: 1,
+      defval: '',
+    }) as string[][];
+    expect(rows.slice(1).map((row) => [row[2], row[4], row[5]])).toEqual([
+      ['Eberspächer pump', '0014051121', '1359 2719'],
+      ['Röchling cover', '08092-001', '5E10'],
+    ]);
   });
 
   it('writes catalog and Image Drive images into CSV exports by SKU', async () => {
