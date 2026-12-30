@@ -17,7 +17,7 @@ export function lastDays(count: number, offset = 0, today = new Date()): SyncDat
   return { from: day(offset + count - 1), to: day(offset) };
 }
 
-/** A pipeline sheet covers this many sync days at most: reading photos costs money. */
+/** A pipeline sheet covers this many days at most: reading photos costs money. */
 export const SHEET_DAYS = 2;
 
 export function fitsSheet({ from, to }: SyncDateRange): boolean {

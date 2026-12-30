@@ -30,7 +30,7 @@ export function ChooseSheetDays({
   return (
     <div role="status" className={`${BAR} flex flex-wrap items-center gap-3`}>
       <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-        A pipeline sheet covers one or two sync dates. Choose them here, or set From and To below.
+        A pipeline sheet covers one or two dates. Choose them here, or set From and To below.
       </span>
       <button className={BUTTON} onClick={() => onPick(lastDays(1))}>Today</button>
       <button className={BUTTON} onClick={() => onPick(lastDays(1, 1))}>Yesterday</button>
@@ -52,7 +52,7 @@ export default function PipelineSheetBar({
   onClose,
 }: {
   filter: SheetFilter;
-  /** The sync dates in words. */
+  /** The dates in words. */
   days: string;
   onClose: () => void;
 }) {
@@ -139,7 +139,7 @@ export default function PipelineSheetBar({
           : state === 'downloading'
             ? `Making the sheet of ${of}`
             : progress?.folders === 0
-              ? `No photos were synced on ${of}, so the sheet is empty.`
+              ? `No photos were added on ${of}, so the sheet is empty.`
               : `Sheet of ${of} downloaded: ${progress?.folders.toLocaleString() ?? ''} ${progress?.folders === 1 ? 'folder' : 'folders'}. Check it, complete it and upload it in the Pipeline.`;
   const notes = [
     progress?.problem,

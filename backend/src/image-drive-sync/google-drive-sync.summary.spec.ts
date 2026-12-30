@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { GoogleDriveSyncService } from './google-drive-sync.service.js';
-import { summaryRange } from './google-drive-sync.summary.js';
+import { SUMMARY_BY_DAY_SQL, SUMMARY_FOLDERS_SQL, summaryRange } from './google-drive-sync.summary.js';
 
 const query = { from: '2026-12-27T19:00:00Z', to: '2026-12-28T19:00:00Z' };
 
@@ -21,6 +21,13 @@ describe('Google Drive sync summary', () => {
     expect(() => summaryRange({ ...query, tz: 'Mars/Olympus' })).toThrow(
       BadRequestException,
     );
+  });
+
+  it('dates a photo by when it was added, not by its sync record', () => {
+    for (const sql of [SUMMARY_BY_DAY_SQL, SUMMARY_FOLDERS_SQL]) {
+      expect(sql).toContain('a.created_at >= $1');
+      expect(sql).not.toContain('updated_at');
+    }
   });
 
   it('separates the totals from the days and counts the folders', async () => {

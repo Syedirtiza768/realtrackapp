@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased: an edited Image Drive sheet uploads as it was saved
+## 2026-12-31: Image Drive dates include folders from before the sync (live 2026-12-30 20:46 UTC)
+
+- **Fixed:** picking a date before 21 December 2026 on Image Drive showed no folders. The date is now the day a photo was added to Image Drive, not the time of its Google Drive sync record, so older folders and photos uploaded by hand are found. The folder list, the counts and the pipeline sheet use the same date.
+- **Fixed:** 21 December counted 36,905 photos that were in Image Drive long before.
+
+## 2026-12-30: an edited Image Drive sheet uploads as it was saved (live 20:24 UTC)
 
 - **Fixed:** a sheet saved as CSV lost the leading zeros of part numbers, turned some numbers into dates and broke accents. CSV cells are now read as text.
 - **Fixed:** the pipeline read its own CSV output as numbers, so a part number such as `0014051121` was saved as `14051121` in every pipeline upload.

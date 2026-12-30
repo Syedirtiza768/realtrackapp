@@ -131,7 +131,7 @@ export default function ImageDrivePage() {
     enabled: syncRange !== null && fitsSheet(syncRange),
     refetchInterval: 60_000,
   });
-  // With a sync date picked, only the folders that got photos then are listed.
+  // With a date picked, only the folders that got photos then are listed.
   const sortedFolders = useMemo(() => {
     const all = folders ?? [];
     const syncedIds = new Set(syncSummary?.folderIds);
@@ -184,7 +184,7 @@ export default function ImageDrivePage() {
   const [sheet, setSheet] = useState<
     { filter: SheetFilter; days: string; pressed: number } | 'choose' | null
   >(null);
-  // The sync dates always count, with a search as well.
+  // The dates always count, with a search as well.
   const startSheet = (range: SyncDateRange) =>
     setSheet({
       pressed: Date.now(),
@@ -300,7 +300,7 @@ export default function ImageDrivePage() {
           </Link>
           <button
             onClick={handlePipelineSheet}
-            title="Pipeline sheet of one or two sync dates, filled in from the photos and eBay"
+            title="Pipeline sheet of one or two dates, filled in from the photos and eBay"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
           >
             <FileSpreadsheet className="h-4 w-4" />
@@ -422,7 +422,7 @@ export default function ImageDrivePage() {
             folders={sortedFolders}
             loading={foldersLoading || (syncRange !== null && !syncSummary && !syncSummaryError)}
             viewMode={viewMode}
-            emptyHint={syncRange ? 'No photos were synced in these dates' : undefined}
+            emptyHint={syncRange ? 'No photos were added in these dates' : undefined}
             onOpen={navigateToFolder}
             onDelete={(id) => {
               if (!window.confirm('Delete this folder and all its files? This cannot be undone.')) return;
