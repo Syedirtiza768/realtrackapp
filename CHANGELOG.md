@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: pictures without a small version open faster
+
+- **Fixed:** the first time a picture without a small version was opened, the app made and stored the full WebP and four sizes before showing anything (about 3.3 seconds for the pictures of one listing). It now makes only the size needed, shows it, and does the rest in the background.
+- **Fixed:** when more than four such pictures were opened together, the others got "not found", which the web server remembered for a minute. They now wait their turn.
+
 ## 2026-12-30: faster Listings search and filters (live 15:16 UTC)
 
 - **Fixed:** the Listings filter panel sent 16 queries that each read the whole table. One query now returns the same lists and counts. Simultaneous requests used up the database's shared memory on 2026-12-30 and one failed; that load is gone.

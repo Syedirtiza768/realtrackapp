@@ -81,6 +81,26 @@ export class ImageProcessorService {
   }
 
   /**
+   * Render one responsive size (`_thumb`, `_sm`, `_medium` or `_lg`) without
+   * storing anything. Same pixels limit, orientation and quality as
+   * processImage(). Returns null when the source cannot be used.
+   */
+  async renderVariant(buffer: Buffer, suffix: string): Promise<Buffer | null> {
+    const variant = VARIANTS.find((v) => v.suffix === suffix);
+    if (!variant || !this.validateMagicBytes(buffer).valid) return null;
+    const { width = 0, height = 0 } = await sharp(buffer).metadata();
+    if (width * height > MAX_PIXEL_COUNT) return null;
+    return sharp(buffer)
+      .rotate()
+      .resize(variant.width, variant.height, {
+        fit: variant.fit,
+        withoutEnlargement: true,
+      })
+      .webp({ quality: variant.quality })
+      .toBuffer();
+  }
+
+  /**
    * Process an uploaded image:
    * 1. Resize original to max 2048px + convert to WebP
    * 2. Generate responsive variants (thumb, sm, medium, lg)

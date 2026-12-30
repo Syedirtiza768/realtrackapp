@@ -69,11 +69,19 @@ export class StorageController {
     '.heic',
     '.avif',
   ];
-  /** Max concurrent on-demand sharp generations (protects CPU on t3.medium). */
+  /** Max concurrent on-demand sharp renders (protects CPU on t3.medium). */
   private static readonly MAX_VARIANT_GEN = 4;
-  /** Per-original in-flight dedup: collapses concurrent variant requests. */
-  private readonly variantGenInflight = new Map<string, Promise<boolean>>();
+  /** Renders allowed to wait for a slot; beyond this, 503 at once. */
+  private static readonly MAX_VARIANT_WAITING = 60;
+  /** Lets the page's other pictures finish before the remaining sizes start. */
+  private static readonly REMAINING_VARIANTS_DELAY_MS = 15_000;
+  /** Per-variant in-flight dedup: collapses concurrent requests for one size. */
+  private readonly variantGenInflight = new Map<
+    string,
+    Promise<Buffer | null>
+  >();
   private activeVariantGen = 0;
+  private readonly variantGenWaiting: Array<() => void> = [];
   /** Most public image requests open at once; beyond this, 503 at once. */
   private static readonly MAX_SERVE_IN_FLIGHT = 300;
   private serveInFlight = 0;
@@ -498,19 +506,29 @@ export class StorageController {
     }
 
     // Self-healing: if a responsive variant (_thumb/_sm/_medium/_lg.webp) is
-    // missing, generate it on demand from the original and retry once. This
-    // avoids the frontend's expensive fallback to a multi-MB original — the
-    // single variant request succeeds directly (then nginx caches it 30d).
-    const generated = await this.ensureVariant(s3Key);
-    if (generated) {
-      try {
-        await this.streamObject(s3Key, res);
-        return;
-      } catch (err: any) {
-        this.logger.warn(
-          `S3 serve retry failed after on-demand gen for key=${s3Key}: ${err?.message}`,
-        );
-      }
+    // missing, render just that size, answer with it, and leave storing it and
+    // making the other sizes to the background. nginx caches the answer 30d.
+    let rendered: Buffer | null;
+    try {
+      rendered = await this.renderMissingVariant(s3Key);
+    } catch (err: unknown) {
+      if (res.destroyed) return;
+      this.noteServeFailure(
+        s3Key,
+        err instanceof Error ? err.message : String(err),
+      );
+      this.throwUnavailable(res);
+    }
+    if (rendered) {
+      if (res.destroyed) return;
+      res.set({
+        'Content-Type': 'image/webp',
+        'Content-Length': String(rendered.length),
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.end(rendered);
+      return;
     }
 
     throw new NotFoundException(`Image not found: ${s3Key}`);
@@ -707,67 +725,117 @@ export class StorageController {
   }
 
   /**
-   * On-demand responsive-variant generation. When a variant
-   * (_thumb/_sm/_medium/_lg.webp) is requested but missing from S3, derive
-   * the original key, generate all variants via the image processor, and
-   * signal the caller to retry the GET. Self-healing: every variant
-   * eventually exists without the frontend falling back to a multi-MB
-   * original.
+   * On-demand responsive-variant rendering. When a variant
+   * (_thumb/_sm/_medium/_lg.webp) is requested but missing from S3, render
+   * that one size from the original and return it. The caller answers with it
+   * right away; storing it and making the other sizes happens afterwards.
+   * Until 2026-12-30 the request waited for the full WebP and all four sizes
+   * to be made and stored, about 3 s for a 2 MB PNG.
    *
-   * Bounded to MAX_VARIANT_GEN concurrent generations to protect CPU; per-
-   * original in-flight dedup collapses concurrent requests for variants of
-   * the same image (e.g. thumb + medium on the same page). Returns true if
-   * the variant is now available, false if it could not be produced
-   * (original missing, or concurrency budget exhausted).
+   * Returns null when there is no usable original (a real 404). Throws on a
+   * temporary problem (S3 error, too many renders waiting), which must not be
+   * answered with a 404: nginx would cache it for a minute.
    */
-  private async ensureVariant(variantKey: string): Promise<boolean> {
+  private async renderMissingVariant(
+    variantKey: string,
+  ): Promise<Buffer | null> {
     const m = variantKey.match(StorageController.VARIANT_RE);
-    if (!m) return false;
-    const base = variantKey.slice(0, -m[0].length);
+    if (!m) return null;
 
-    const existing = this.variantGenInflight.get(base);
+    const existing = this.variantGenInflight.get(variantKey);
     if (existing) return existing;
 
-    const p = this.doEnsureVariant(base);
-    this.variantGenInflight.set(base, p);
+    const p = this.doRenderMissingVariant(
+      variantKey,
+      variantKey.slice(0, -m[0].length),
+      `_${m[1]}`,
+    );
+    this.variantGenInflight.set(variantKey, p);
     try {
       return await p;
     } finally {
-      this.variantGenInflight.delete(base);
+      this.variantGenInflight.delete(variantKey);
     }
   }
 
-  private async doEnsureVariant(base: string): Promise<boolean> {
-    // Locate the original object (variant key stripped of _suffix.webp).
-    let originalKey: string | null = null;
-    for (const ext of StorageController.ORIGINAL_EXTS) {
-      try {
-        if (await this.storageService.objectExists(base + ext)) {
-          originalKey = base + ext;
-          break;
-        }
-      } catch {
-        // HEAD error — try the next extension
-      }
-    }
-    if (!originalKey) return false;
+  private async doRenderMissingVariant(
+    variantKey: string,
+    base: string,
+    suffix: string,
+  ): Promise<Buffer | null> {
+    const originalKey = await this.findOriginalKey(base);
+    if (!originalKey) return null;
 
-    // Bound concurrent sharp generations to protect the event loop / CPU.
-    if (this.activeVariantGen >= StorageController.MAX_VARIANT_GEN) {
-      return false;
-    }
-    this.activeVariantGen++;
+    await this.acquireVariantSlot();
+    let rendered: Buffer | null;
     try {
-      await this.imageProcessor.processImage(originalKey);
-      this.logger.log(`On-demand variants generated for ${originalKey}`);
-      return true;
-    } catch (err) {
-      this.logger.warn(
-        `On-demand variant generation failed for ${originalKey}: ${err instanceof Error ? err.message : err}`,
-      );
-      return false;
+      const original = await this.storageService.getObjectBuffer(originalKey);
+      try {
+        rendered = await this.imageProcessor.renderVariant(original, suffix);
+      } catch (err) {
+        // The original is damaged: retrying will not help.
+        this.logger.warn(
+          `On-demand ${suffix} failed for ${originalKey}: ${err instanceof Error ? err.message : err}`,
+        );
+        return null;
+      }
     } finally {
-      this.activeVariantGen--;
+      this.releaseVariantSlot();
     }
+    if (rendered) this.storeVariantsLater(variantKey, rendered, originalKey);
+    return rendered;
+  }
+
+  /** The original a variant is made from: the WebP sibling, else any other. */
+  private async findOriginalKey(base: string): Promise<string | null> {
+    const [webp, ...others] = StorageController.ORIGINAL_EXTS;
+    if (await this.storageService.objectExists(base + webp)) return base + webp;
+    const found = await Promise.all(
+      others.map((ext) => this.storageService.objectExists(base + ext)),
+    );
+    const hit = found.indexOf(true);
+    return hit >= 0 ? base + others[hit] : null;
+  }
+
+  /** Store the rendered size, and queue the others. Never delays the answer. */
+  private storeVariantsLater(
+    variantKey: string,
+    rendered: Buffer,
+    originalKey: string,
+  ): void {
+    // Stored here as well as by the queued job: BullMQ ignores a job whose id
+    // ran in the last day, so the job alone could leave this size missing.
+    this.storageService
+      .putObject(variantKey, rendered, 'image/webp')
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `Could not store ${variantKey}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    void this.storageService.queueVariantGeneration(
+      originalKey,
+      StorageController.REMAINING_VARIANTS_DELAY_MS,
+    );
+    this.logger.log(`On-demand picture made for ${variantKey}`);
+  }
+
+  private async acquireVariantSlot(): Promise<void> {
+    if (this.activeVariantGen < StorageController.MAX_VARIANT_GEN) {
+      this.activeVariantGen++;
+      return;
+    }
+    if (
+      this.variantGenWaiting.length >= StorageController.MAX_VARIANT_WAITING
+    ) {
+      throw new Error('too many pictures waiting to be made');
+    }
+    // releaseVariantSlot() hands its slot over, so the count stays the same.
+    await new Promise<void>((resolve) => this.variantGenWaiting.push(resolve));
+  }
+
+  private releaseVariantSlot(): void {
+    const next = this.variantGenWaiting.shift();
+    if (next) next();
+    else this.activeVariantGen--;
   }
 }
