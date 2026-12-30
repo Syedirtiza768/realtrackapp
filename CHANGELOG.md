@@ -10,7 +10,7 @@
 
 - **Fixed:** `GET /api/image-drive/search` answered HTTP 500 for every search. It sorted by the database column name (`created_at`), which TypeORM rejects when a query has a join and paging; it now sorts by the property name (`createdAt`).
 
-## Unreleased: Image Drive opens without freezing
+## 2026-12-30: Image Drive opens without freezing (live 16:43 UTC)
 
 - **Fixed:** the Image Drive page drew every folder at once (7,613 on production, 30,436 thumbnails, each fetched through the backend). It now draws 60 at a time, adds more while scrolling, and loads a thumbnail only when it is near the screen. The sorted list is kept between redraws.
 - **Changed:** `GET /api/image-drive/stats` reads the assets table once instead of twice.
