@@ -6,6 +6,10 @@
 - **Fixed:** text search unpacked the stored search data of every listing. It now goes through the existing search index, with the same rows and order.
 - **Changed:** the 30-second filter cache is shared by users with the same access, and paging or sorting no longer recomputes it. Values with equal counts are listed alphabetically.
 
+## Unreleased: Image Drive search error
+
+- **Fixed:** `GET /api/image-drive/search` answered HTTP 500 for every search. It sorted by the database column name (`created_at`), which TypeORM rejects when a query has a join and paging; it now sorts by the property name (`createdAt`).
+
 ## 2026-12-30: faster Fashion catalogue, Fashion insights and hourly overview (live 14:54 UTC)
 
 - **Fixed:** the Fashion catalogue read a large JSON value for every row on each load (15-27 s from disk). Migration `1796500000000-PageLoadIndexes` adds partial indexes for it and for the intake batch list, and the catalogue now excludes its few hidden rows instead of checking every row.
