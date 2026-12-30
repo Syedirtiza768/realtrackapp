@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30: database performance (applied to production)
+
+- **Changed:** production Postgres `shared_buffers` 256 MB to 768 MB, `effective_cache_size` 1 GB to 2 GB, `pg_stat_statements` preloaded.
+- **Added:** migration `1796400000000-HostedImageNewConditionIndex`; the New-condition photo lookup went from 1.8 s to 1 ms.
+
 ## Unreleased: one SKU, one record
 
 - **Fixed:** importing a SKU that already has a listing updates it instead of adding another listing record, and SKUs differing only in letter case are treated as the same.

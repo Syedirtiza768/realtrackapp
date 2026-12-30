@@ -511,3 +511,17 @@ See [architecture/WAREHOUSE_INVENTORY.md](architecture/WAREHOUSE_INVENTORY.md).
 ---
 
 *Last updated: 2026-05-29*
+
+## Production Postgres tuning
+
+`docker-compose.prod.yml` sets memory and preloads `pg_stat_statements`. Run once on a new database volume:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+ALTER SYSTEM SET random_page_cost = 1.1;
+ALTER SYSTEM SET effective_io_concurrency = 200;
+ALTER SYSTEM SET log_min_duration_statement = '500ms';
+SELECT pg_reload_conf();
+```
+
+A change to the Postgres command line recreates the container (a brief database outage). Use `up -d --no-deps postgres` with only the two base compose files; on the production server a bare `up` would roll the backend back to an old image.
