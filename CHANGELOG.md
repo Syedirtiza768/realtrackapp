@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: one SKU, one record
+
+- **Fixed:** importing a SKU that already has a listing updates it instead of adding another listing record, and SKUs differing only in letter case are treated as the same.
+- **Added:** database guards (migration `1796300000000-UniqueSkuGuards`) on catalogue products, active listing records and PIM products. The 98 existing case-only PIM pairs are left as they are.
+- **Data (2026-12-30, production):** 21,834 extra unpublished listing records hidden (`sku_dedupe_retired_listings_20261230`); two SKUs renamed (`sku_dedupe_renames_20261230`). Live eBay listings were not touched.
+
 ## 2026-12-30: the pipeline sheet covers every filtered folder
 
 - **Changed:** the sheet now has every folder the page's search or sync dates match, processed ones too, with a new **Status** column.

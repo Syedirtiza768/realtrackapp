@@ -33,6 +33,7 @@ import {
   shouldApplyJobProfilesToOutput,
   type PipelineMarketplaceCode,
 } from '../../common/marketplaces/pipeline-marketplaces.js';
+import { skuKey, skuKeySql } from '../../common/sku.util.js';
 import {
   buildActiveIdBySku,
   routePipelineListingRecords,
@@ -2364,7 +2365,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         const dedupedProductMap = new Map<string, (typeof products)[0]>();
         const productsNoSku: typeof products = [];
         for (const p of products) {
-          const s = p.sku?.trim();
+          const s = skuKey(p.sku);
           if (s) dedupedProductMap.set(s, p);
           else productsNoSku.push(p);
         }
@@ -2376,6 +2377,20 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
           this.logger.warn(
             `Job ${jobId} [${marketplace}]: Deduplicated ${products.length} → ${dedupedProducts.length} catalog products by SKU`,
           );
+        }
+
+        // A SKU already in the catalogue keeps its stored spelling, so the
+        // upsert below updates it instead of meeting the unique SKU index.
+        const incomingKeys = [...dedupedProductMap.keys()];
+        for (let i = 0; i < incomingKeys.length; i += CHUNK) {
+          const stored: Array<{ sku: string }> = await this.productRepo.query(
+            `SELECT sku FROM catalog_products WHERE ${skuKeySql('sku')} = ANY($1)`,
+            [incomingKeys.slice(i, i + CHUNK)],
+          );
+          for (const row of stored) {
+            const product = dedupedProductMap.get(skuKey(row.sku));
+            if (product) product.sku = row.sku;
+          }
         }
 
         const withFitment = dedupedProducts.filter(
@@ -2461,8 +2476,8 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         }> =
           batchSkus.length > 0
             ? await this.listingRepo.query(
-                `SELECT id, "customLabelSku" FROM "listing_records" WHERE "marketplace" = $1 AND "customLabelSku" = ANY($2) AND "deletedAt" IS NULL`,
-                [marketplace, batchSkus],
+                `SELECT id, "customLabelSku" FROM "listing_records" WHERE "marketplace" = $1 AND ${skuKeySql('"customLabelSku"')} = ANY($2) AND "deletedAt" IS NULL`,
+                [marketplace, batchSkus.map(skuKey)],
               )
             : [];
         const activeIdBySku = buildActiveIdBySku(existingRows);
