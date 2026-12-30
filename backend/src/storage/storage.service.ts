@@ -558,7 +558,7 @@ export class StorageService implements OnModuleDestroy {
    * DB lookup, so this writes files to S3 only — no image_assets row needed.
    * Failure to enqueue must not fail the mirror/import itself.
    */
-  async queueVariantGeneration(s3Key: string): Promise<void> {
+  async queueVariantGeneration(s3Key: string, delayMs = 0): Promise<void> {
     try {
       await this.thumbnailQueue.add(
         'generate-catalog-variants',
@@ -567,6 +567,7 @@ export class StorageService implements OnModuleDestroy {
           attempts: 2,
           backoff: { type: 'exponential', delay: 5000 },
           jobId: `catalog-variants-${s3Key}`,
+          ...(delayMs ? { delay: delayMs } : {}),
         },
       );
     } catch (err) {

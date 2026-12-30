@@ -136,13 +136,17 @@ context (thumb for table rows, large for detail modals).
 **On-demand self-healing:** if a variant is requested but missing from S3
 (e.g. images imported before variant generation ran, jobs lost on a Redis
 restart, or `mirrorRemoteImages` `skipExisting` not re-queueing), the
-`/api/storage/serve/{key}` endpoint generates it on the fly from the original
-and serves it in the same request — no fallback to a multi-MB original. The
-backend probes the original extension (`.webp`/`.png`/`.jpg`/…), runs
-`ImageProcessorService.processImage()` (generates all four variants in one
-pass), then streams the requested variant. Concurrency is bounded to
-`MAX_VARIANT_GEN` (4) concurrent Sharp generations with per-original in-flight
-dedup to protect CPU; nginx caches the resulting 200 for 30 days so each
+`/api/storage/serve/{key}` endpoint renders **only the requested size** from
+the original (`ImageProcessorService.renderVariant()`) and answers with it at
+once — no fallback to a multi-MB original. Storing that size and making the
+other three plus the canonical WebP (`processImage()` through the
+`storage-thumbnails` queue, 15 s later) happens after the answer. Making and
+storing all of them first, as before 2026-12-30, kept people waiting about 3 s
+per picture. At most `MAX_VARIANT_GEN` (4) renders run at once; up to 60 more
+wait their turn, and beyond that, or when S3 fails, the answer is an uncached
+503. Only a missing or unusable original gives a 404, which nginx keeps for a
+minute. Simultaneous requests for one size share one render, and nginx caches
+the resulting 200 for 30 days so each
 variant is generated at most once. A bulk backfill
 (`scripts/check-and-backfill-variants.js`, DESC `createdAt` order, or
 `POST /storage/backfill-catalog-variants`) pre-warms variants via the queue
