@@ -201,6 +201,6 @@ Also written by the feature: `listing_store_overrides.quantity_override/price_ov
 - `idx_catalog_fashion_hidden` on `catalog_products`: only the captured Fashion rows not yet added to the catalogue. `CatalogWorkspaceService.baseQuery` excludes them with `NOT IN`; its predicate must stay identical to the index's.
 - `idx_catalog_fashion_visible` on `catalog_products`: for releases that still check those flags row by row.
 - `idx_catalog_fashion_intake_batch` on `catalog_products`: Fashion rows by intake batch.
-- `idx_epl_overview_active` on `ebay_published_listings`: covers the hourly all-verticals snapshot (173 s to 60 s in the first real run, with almost no disk reads; the rest is processor time).
+- `idx_epl_overview_active` on `ebay_published_listings`: covers the hourly all-verticals snapshot (173 s to 60 s in the first real run, with almost no disk reads; the rest is processor time). Since the grouped query of 2026-12-30: the job groups by the start of `listing_url` before the host pattern and site rules, 51 s to 1.6 s. Keep the pattern and `LISTING_SITE_SQL` out of the per-listing level.
 
 Postgres does not count the cost of reading a large JSON value, so do not filter whole-catalogue queries on `vertical_attributes` row by row.

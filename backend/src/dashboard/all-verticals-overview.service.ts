@@ -115,27 +115,40 @@ export class AllVerticalsOverviewService {
     await runner.connect();
     try {
       await runner.startTransaction('READ COMMITTED');
-      // The aggregation takes ~30 s on production; give it room without
-      // touching the session default (pooled connections).
+      // The aggregation takes ~2 s on production, more from a cold disk; give it
+      // room without touching the session default (pooled connections).
       await runner.query(`SET LOCAL statement_timeout = '600s'`);
+      // Listings are grouped by the start of their URL ("https://host") first, so
+      // the host pattern and the site rules run on ~50 groups. On every one of
+      // the 730,000 listings they took about 55 s.
       const ebayRows = (await runner.query(
         `SELECT store_id AS "storeId", ${LISTING_SITE_SQL} AS site, currency,
-                COUNT(*)::int AS listings,
-                COALESCE(SUM(qty), 0)::bigint AS units,
-                COALESCE(SUM(price * qty), 0)::numeric(16,2) AS value,
+                SUM(listings)::int AS listings,
+                COALESCE(SUM(units), 0)::bigint AS units,
+                COALESCE(SUM(value), 0)::numeric(16,2) AS value,
                 MAX(last_synced_at) AS "lastSyncedAt"
            FROM (
-             SELECT p.store_id,
-                    lower(substring(p.listing_url from '^https?://([^/:?#]+)')) AS host,
-                    upper(COALESCE(NULLIF(p.currency, ''), 'USD')) AS currency,
-                    p.marketplace_id,
-                    COALESCE(p.price, 0) AS price,
-                    GREATEST(COALESCE(p.quantity_available, 0), 0) AS qty,
-                    p.last_synced_at
-               FROM ebay_published_listings p
-              WHERE p.listing_status = 'active'
-                AND p.is_test_listing = false
-                AND p.store_id IS NOT NULL
+             SELECT store_id,
+                    lower(substring(origin from '^https?://([^/:?#]+)')) AS host,
+                    upper(COALESCE(NULLIF(currency, ''), 'USD')) AS currency,
+                    marketplace_id, listings, units, value, last_synced_at
+               FROM (
+                 SELECT p.store_id,
+                        split_part(p.listing_url, '/', 1) || '/' ||
+                        split_part(p.listing_url, '/', 2) || '/' ||
+                        split_part(p.listing_url, '/', 3) AS origin,
+                        p.currency, p.marketplace_id,
+                        COUNT(*) AS listings,
+                        SUM(GREATEST(COALESCE(p.quantity_available, 0), 0)) AS units,
+                        SUM(COALESCE(p.price, 0) *
+                            GREATEST(COALESCE(p.quantity_available, 0), 0)) AS value,
+                        MAX(p.last_synced_at) AS last_synced_at
+                   FROM ebay_published_listings p
+                  WHERE p.listing_status = 'active'
+                    AND p.is_test_listing = false
+                    AND p.store_id IS NOT NULL
+                  GROUP BY 1, 2, 3, 4
+               ) g
            ) l
           GROUP BY 1, 2, 3`,
       )) as Array<Record<string, unknown>>;
@@ -197,7 +210,7 @@ export class AllVerticalsOverviewService {
       ? Date.now() - new Date(snapshot.computedAt).getTime()
       : Infinity;
     if (age > SNAPSHOT_REFRESH_AFTER_MS) {
-      // Never block the page on the ~30 s aggregation.
+      // Never block the page on the aggregation.
       this.computeListingSnapshot().catch((err: unknown) =>
         this.logger.warn(
           `All verticals listing snapshot failed: ${err instanceof Error ? err.message : String(err)}`,

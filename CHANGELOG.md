@@ -21,6 +21,10 @@
 - **Fixed:** the hourly all-verticals snapshot made about 530,000 single-page reads (about 3 minutes with the disk at its limit) after `random_page_cost` was lowered on 2026-12-30; the same migration adds a covering index.
 - **Changed:** Fashion sales insights keeps its figures for a short time: up to 1 minute as is, then up to 10 minutes while new ones are computed. A sync or import from the page clears them.
 
+## Unreleased: hourly listing overview in 2 seconds
+
+- **Fixed:** the hourly all-verticals listing snapshot kept the database busy for about 55 seconds. It worked out the eBay site of each of 730,000 listings with a text pattern, repeated for every country rule. It now groups listings by the start of their address first and does that work on about 50 groups; the figures are the same.
+
 ## 2026-12-30: database performance (applied to production)
 
 - **Changed:** production Postgres `shared_buffers` 256 MB to 768 MB, `effective_cache_size` 1 GB to 2 GB, `pg_stat_statements` preloaded.
