@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -57,6 +57,11 @@ import { toProxyUrl } from '../../lib/imageUrl';
 
 type ViewMode = 'grid' | 'list';
 type SortOption = 'name' | 'date' | 'size';
+
+/** Folder cards drawn at a time; more are added as the end comes into view. */
+const FOLDER_BATCH = 60;
+/** Same order as `localeCompare`, without setting it up for every comparison. */
+const nameOrder = new Intl.Collator();
 type BreadcrumbItem = { id: string | null; name: string };
 
 export default function ImageDrivePage() {
@@ -94,7 +99,7 @@ export default function ImageDrivePage() {
     queryFn: getPhotoListingsSummary,
   });
 
-  const { data: folders = [], isLoading: foldersLoading } = useQuery({
+  const { data: folders, isLoading: foldersLoading } = useQuery({
     queryKey: ['image-drive-folders'],
     queryFn: listFolders,
     enabled: currentFolderId === null && !isSearching,
@@ -120,14 +125,17 @@ export default function ImageDrivePage() {
     refetchInterval: 60_000,
   });
   // With a sync date picked, only the folders that got photos then are listed.
-  const syncedIds = syncRange && syncSummary ? new Set(syncSummary.folderIds) : null;
-  const shownFolders = syncRange ? folders.filter((f) => syncedIds?.has(f.id)) : folders;
-
-  const sortedFolders = [...shownFolders].sort((a, b) => {
-    if (sortBy === 'name') return a.name.localeCompare(b.name);
-    if (sortBy === 'date') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    return b.totalSizeBytes - a.totalSizeBytes;
-  });
+  const sortedFolders = useMemo(() => {
+    const all = folders ?? [];
+    const syncedIds = new Set(syncSummary?.folderIds);
+    const shown = syncRange ? all.filter((f) => syncedIds.has(f.id)) : [...all];
+    if (sortBy === 'name') return shown.sort((a, b) => nameOrder.compare(a.name, b.name));
+    if (sortBy === 'date') {
+      const time = new Map(shown.map((f) => [f.id, new Date(f.updatedAt).getTime()]));
+      return shown.sort((a, b) => time.get(b.id)! - time.get(a.id)!);
+    }
+    return shown.sort((a, b) => b.totalSizeBytes - a.totalSizeBytes);
+  }, [folders, syncRange, syncSummary, sortBy]);
 
   const navigateToFolder = useCallback(
     (folder: DriveFolderEntry) => {
@@ -392,6 +400,8 @@ export default function ImageDrivePage() {
         {/* Root: show folders */}
         {currentFolderId === null && !isSearching && (
           <FolderGrid
+            // A new sort or date filter starts again from the first batch.
+            key={`${sortBy}|${JSON.stringify(syncRange)}`}
             folders={sortedFolders}
             loading={foldersLoading || (syncRange !== null && !syncSummary && !syncSummaryError)}
             viewMode={viewMode}
@@ -626,6 +636,20 @@ function FolderGrid({
   const [editName, setEditName] = useState('');
   const [editPartNumber, setEditPartNumber] = useState('');
 
+  // Thousands of cards at once froze the page, so they are added in batches.
+  const [drawn, setDrawn] = useState(FOLDER_BATCH);
+  const endRef = useRef<HTMLDivElement>(null);
+  const hasMore = !loading && drawn < folders.length;
+  useEffect(() => {
+    if (!hasMore || !endRef.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && setDrawn((n) => n + FOLDER_BATCH),
+    );
+    observer.observe(endRef.current);
+    return () => observer.disconnect();
+    // `drawn`: watch again after each batch, in case the end is still in view.
+  }, [hasMore, drawn]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-400">
@@ -645,40 +669,56 @@ function FolderGrid({
   }
 
   return (
-    <div
-      className={
-        viewMode === 'grid'
-          ? 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
-          : 'flex flex-col gap-2'
-      }
-    >
-      {folders.map((folder) => (
-        <FolderCard
-          key={folder.id}
-          folder={folder}
-          viewMode={viewMode}
-          isEditing={editingId === folder.id}
-          editName={editName}
-          editPartNumber={editPartNumber}
-          onOpen={() => onOpen(folder)}
-          onDelete={() => onDelete(folder.id)}
-          onStartEdit={() => {
-            setEditingId(folder.id);
-            setEditName(folder.name);
-            setEditPartNumber(folder.linkedPartNumber || '');
-          }}
-          onCancelEdit={() => setEditingId(null)}
-          onSaveEdit={() => {
-            onUpdate(folder.id, {
-              name: editName,
-              linkedPartNumber: editPartNumber || null,
-            });
-            setEditingId(null);
-          }}
-          onEditNameChange={setEditName}
-          onEditPartNumberChange={setEditPartNumber}
-        />
-      ))}
+    <div className="relative">
+      <div
+        className={
+          viewMode === 'grid'
+            ? 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+            : 'flex flex-col gap-2'
+        }
+      >
+        {folders.slice(0, drawn).map((folder) => (
+          <FolderCard
+            key={folder.id}
+            folder={folder}
+            viewMode={viewMode}
+            isEditing={editingId === folder.id}
+            editName={editName}
+            editPartNumber={editPartNumber}
+            onOpen={() => onOpen(folder)}
+            onDelete={() => onDelete(folder.id)}
+            onStartEdit={() => {
+              setEditingId(folder.id);
+              setEditName(folder.name);
+              setEditPartNumber(folder.linkedPartNumber || '');
+            }}
+            onCancelEdit={() => setEditingId(null)}
+            onSaveEdit={() => {
+              onUpdate(folder.id, {
+                name: editName,
+                linkedPartNumber: editPartNumber || null,
+              });
+              setEditingId(null);
+            }}
+            onEditNameChange={setEditName}
+            onEditPartNumberChange={setEditPartNumber}
+          />
+        ))}
+      </div>
+      {hasMore && (
+        <>
+          {/* Reaches up from the end, so the next batch is ready before it is needed. */}
+          <div ref={endRef} className="pointer-events-none absolute bottom-0 h-[1000px] w-px" />
+          <div className="py-6 text-center">
+            <button
+              onClick={() => setDrawn((n) => n + FOLDER_BATCH)}
+              className="text-sm text-slate-500 hover:text-blue-600"
+            >
+              Showing {drawn.toLocaleString()} of {folders.length.toLocaleString()} folders · show more
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -721,6 +761,8 @@ function FolderCard({
               <img
                 src={toProxyUrl(folder.thumbnailUrls[0])}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-10 w-10 rounded object-cover"
               />
             ) : (
@@ -790,6 +832,8 @@ function FolderCard({
                   key={i}
                   src={toProxyUrl(url)}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               ))}

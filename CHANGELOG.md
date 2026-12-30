@@ -10,6 +10,11 @@
 
 - **Fixed:** `GET /api/image-drive/search` answered HTTP 500 for every search. It sorted by the database column name (`created_at`), which TypeORM rejects when a query has a join and paging; it now sorts by the property name (`createdAt`).
 
+## Unreleased: Image Drive opens without freezing
+
+- **Fixed:** the Image Drive page drew every folder at once (7,613 on production, 30,436 thumbnails, each fetched through the backend). It now draws 60 at a time, adds more while scrolling, and loads a thumbnail only when it is near the screen. The sorted list is kept between redraws.
+- **Changed:** `GET /api/image-drive/stats` reads the assets table once instead of twice.
+
 ## 2026-12-30: faster Fashion catalogue, Fashion insights and hourly overview (live 14:54 UTC)
 
 - **Fixed:** the Fashion catalogue read a large JSON value for every row on each load (15-27 s from disk). Migration `1796500000000-PageLoadIndexes` adds partial indexes for it and for the intake batch list, and the catalogue now excludes its few hidden rows instead of checking every row.

@@ -206,6 +206,16 @@ and published-listing image fields, saving a JSON backup under
 `backend/output/` before database writes. The backfill does not call eBay APIs
 or revise live marketplace listings.
 
+### Image Drive Folder List
+
+`GET /api/image-drive/folders` returns every folder (about 0.5 s of server time,
+4.7 MB, 0.6 MB compressed for 7,613 folders); sorting and the sync-date filter run in
+the browser. `FolderGrid` in `ImageDrivePage.tsx` draws 60 cards at a time and adds
+more as the end comes near, and thumbnails use `loading="lazy"`. Keep both: each
+thumbnail goes through `/api/storage/serve`, so drawing all cards asked the backend
+for about 30,000 images on one page load. Browser find (Ctrl+F) only sees folders
+drawn so far; use the page's search box.
+
 ### Image Drive Folder-Tree Uploads
 
 The Image Drive UI accepts both the existing flat image upload and a recursive
