@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: pictures without a small version open faster
+## 2026-12-30: pictures without a small version open faster (live 17:41 UTC)
 
 - **Fixed:** the first time a picture without a small version was opened, the app made and stored the full WebP and four sizes before showing anything (about 3.3 seconds for the pictures of one listing). It now makes only the size needed, shows it, and does the rest in the background.
 - **Fixed:** when more than four such pictures were opened together, the others got "not found", which the web server remembered for a minute. They now wait their turn.
