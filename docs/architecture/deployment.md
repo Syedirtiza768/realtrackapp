@@ -1,6 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Hourly listing overview in 2 seconds (2026-12-30 16:54 UTC, PR #231, main `6e6d03e8`) — current backend
+## Pictures without a small version open faster (2026-12-30 17:41 UTC, PR #233, main `2378cdef`) — current backend
+
+Backend image `pictures-2378cdef-20261230` = `hourly-6e6d03e8-20261230` + `storage/storage.controller`, `storage/storage.service`, `storage/image-processor.service`. No migration, no frontend change (the frontend stays `imgdrive-43b9d93c-20261230`).
+
+- **Before the switch:** the base compile matched the three live files. The built image was run on real pictures with saving switched off: 12 of 12 existing sizes served, 3 missing small ones in 0.36 to 0.47 s, 12 missing sizes at once all served and identical to the stored ones, a missing original still answers 404.
+- **Switch:** paused the publish queue at 17:40:30, healthy at 17:41:12 UTC, queue resumed 17:41:13.
+- **Live check:** two inventory pictures without small versions, opened through the public site: 0.53 and 0.29 s the first time, 0.02 s the second; all other sizes were stored within 30 s; 0 errors.
+- **Release directory:** `/home/ubuntu/realtrackapp-pictures-2378cdef-20261230/`; `rollback.sh backend` returns to `hourly-6e6d03e8-20261230`. Build the next backend FROM this image.
+
+## Hourly listing overview in 2 seconds (2026-12-30 16:54 UTC, PR #231, main `6e6d03e8`) — superseded
 
 Backend image `hourly-6e6d03e8-20261230` = `imgdrive-43b9d93c-20261230` + `dashboard/all-verticals-overview.service`. No migration, no frontend change (the frontend stays `imgdrive-43b9d93c-20261230`).
 
