@@ -21,7 +21,7 @@
 - **Fixed:** the hourly all-verticals snapshot made about 530,000 single-page reads (about 3 minutes with the disk at its limit) after `random_page_cost` was lowered on 2026-12-30; the same migration adds a covering index.
 - **Changed:** Fashion sales insights keeps its figures for a short time: up to 1 minute as is, then up to 10 minutes while new ones are computed. A sync or import from the page clears them.
 
-## Unreleased: hourly listing overview in 2 seconds
+## 2026-12-30: hourly listing overview in 2 seconds (live 16:54 UTC)
 
 - **Fixed:** the hourly all-verticals listing snapshot kept the database busy for about 55 seconds. It worked out the eBay site of each of 730,000 listings with a text pattern, repeated for every country rule. It now groups listings by the start of their address first and does that work on about 50 groups; the figures are the same.
 

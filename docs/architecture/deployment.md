@@ -1,6 +1,14 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Image Drive opens without freezing (2026-12-30 16:41 UTC, PR #229, main `43b9d93c`) — current backend and frontend
+## Hourly listing overview in 2 seconds (2026-12-30 16:54 UTC, PR #231, main `6e6d03e8`) — current backend
+
+Backend image `hourly-6e6d03e8-20261230` = `imgdrive-43b9d93c-20261230` + `dashboard/all-verticals-overview.service`. No migration, no frontend change (the frontend stays `imgdrive-43b9d93c-20261230`).
+
+- **Before the switch:** the base compile matched the live file. The new image ran the real job code on production data, read-only, with the save caught: 47 rows, 734,201 listings, 834,715 units and the same value and store/site groups as the live 16:17 run, in 1.6 s against 54.5 s.
+- **Switch:** paused the publish queue at 16:53:39, healthy at 16:54:20 UTC, queue resumed 16:54:21.
+- **Release directory:** `/home/ubuntu/realtrackapp-hourly-6e6d03e8-20261230/`; `rollback.sh backend` returns to `imgdrive-43b9d93c-20261230`. Build the next backend FROM this image.
+
+## Image Drive opens without freezing (2026-12-30 16:41 UTC, PR #229, main `43b9d93c`) — current frontend, backend superseded
 
 Images `imgdrive-43b9d93c-20261230`. Backend = `searchfix-199bed8b-20261230` + `storage/image-drive.service`. Frontend = the live source + `ImageDrivePage.tsx`. No migration. Only the image lines of the Compose config changed.
 
