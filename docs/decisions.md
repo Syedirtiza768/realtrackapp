@@ -1321,3 +1321,7 @@ The owner expects a change made in Omni Core to reach eBay when it is published 
 ## 2026-12-30: one SKU, one record, whatever its letter case
 
 The owner asked for no duplicate SKUs. Catalogue products and active listing records take unique indexes. PIM cannot yet: 98 pairs differ only in case and 82 of them have different titles (reused bin labels), so a trigger blocks new ones only. It skips the row instead of raising, so one variant cannot fail the daily catalogue sync. Duplicate SKUs on live eBay listings are a separate, unapproved cleanup.
+
+## 2026-12-30: Postgres memory and planner settings on the 4 GB server
+
+`shared_buffers` is 768 MB for a 17 GB database; the server has 2 vCPU and 3.7 GB, so a larger instance is the next step, not a larger cache. Three settings are **not** in the compose file: they were set with `ALTER SYSTEM` (stored in the data volume), so changing the command line would have forced another container recreate. A new database volume needs them again, see SETUP_AND_DEPLOYMENT.

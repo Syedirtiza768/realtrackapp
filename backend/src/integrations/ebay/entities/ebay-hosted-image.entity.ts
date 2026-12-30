@@ -20,6 +20,8 @@ import { Store } from '../../../channels/entities/store.entity.js';
   unique: true,
 })
 @Index('idx_ebay_hosted_images_store', ['storeId'])
+// Partial index made by migration 1796400000000; TypeORM cannot express its predicate.
+@Index('idx_ebay_hosted_images_new_condition', { synchronize: false })
 export class EbayHostedImage {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

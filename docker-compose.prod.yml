@@ -12,8 +12,9 @@ services:
   postgres:
     command: >
       postgres
-      -c shared_buffers=256MB
-      -c effective_cache_size=1GB
+      -c shared_buffers=768MB
+      -c effective_cache_size=2GB
+      -c shared_preload_libraries=pg_stat_statements
       -c work_mem=8MB
       -c maintenance_work_mem=128MB
       -c max_connections=200
