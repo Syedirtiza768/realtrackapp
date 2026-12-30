@@ -3,10 +3,7 @@
  * everything the photos, Claude and eBay tell about each item. A person checks
  * it, changes what is wrong and uploads it in the pipeline.
  */
-import {
-  DRIVE_SHEET_NOTICE,
-  PIPELINE_GRIDX_REQUIRED_HEADERS,
-} from '../ingestion/pipeline-gridx-format.js';
+import { DRIVE_SHEET_NOTICE } from '../ingestion/pipeline-gridx-format.js';
 import { rowPartNumber, type PhotoFacts } from './photo-facts.js';
 import type { LastUsed } from './folder-stickers.service.js';
 import { HOUSE_PRICE, anySamePart, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
@@ -14,19 +11,27 @@ import { draftItem, draftOf, vehicleText, type SheetDraft } from './sheet-draft.
 import { aboutThePart, numberKey } from './sheet.js';
 
 /**
- * The required columns stay first: the pipeline takes the first heading that
- * contains the name it looks for. "Drive Folder" onwards are for the reader.
+ * The order the owner set (2026-12-31); public/pipeline-gridx-sample.xlsx follows
+ * it. The pipeline takes the first heading that contains the name it looks for,
+ * so "Part Number", "Price", "Description" and "Vehicle Make" stay before the
+ * longer names that contain them. "Drive Folder" onwards are for the reader.
  */
 export const DRIVE_SHEET_HEADERS = [
-  ...PIPELINE_GRIDX_REQUIRED_HEADERS,
-  'Check',
-  'Title',
+  'SKU',
+  'Part Number',
+  'Price',
+  'Quantity',
+  'Vehicle Make',
   'Brand',
+  'Title',
+  'Weight Major',
+  'Description',
   'Part Name',
   'Position',
+  'Image URLs',
+  'Check',
   'Condition',
   'Fits Vehicles',
-  'Weight Major',
   'Other Part Numbers',
   'Color',
   'Material',

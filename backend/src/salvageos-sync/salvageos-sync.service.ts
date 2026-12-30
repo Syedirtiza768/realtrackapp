@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { ITEM_SPECIFICS_KEY } from '../channels/ebay/ebay-listing-aspects.util.js';
 import { SchedulerLeaderService } from '../common/scheduler/scheduler-leader.service.js';
 import { pimImageBase } from '../pim/pim-sources.js';
 import {
@@ -40,7 +41,8 @@ interface Candidate extends SalvageosSourceRow {
 /**
  * Pipeline (Studio) products that are new, or changed since they were last
  * looked at. A product must be left alone for ten minutes first, so that one
- * still being processed is not sent half done.
+ * still being processed is not sent half done. The rows of a pipeline run wait
+ * for the whole run; one that has been silent for six hours counts as over.
  */
 const CANDIDATES_SQL = `
   WITH c AS (
@@ -58,6 +60,7 @@ const CANDIDATES_SQL = `
          c.price, c.quantity, c.condition_id, c.condition_label, c.category_id,
          c.category_name, c.image_urls, c.weight, c.donor_make, c.fitment_rows,
          c.fitment_data, c.shipping_profile, c.return_profile, c.payment_profile,
+         c.vertical_attributes -> '${ITEM_SPECIFICS_KEY}' AS item_specifics,
          p.car_make, p.specifics,
          date_trunc('milliseconds', c."updatedAt")::text AS source_updated_at,
          s.status, s.payload_hash
@@ -65,6 +68,11 @@ const CANDIDATES_SQL = `
     LEFT JOIN salvageos_sync s ON s.sku = btrim(c.sku)
     LEFT JOIN pim_products p ON p.sku = btrim(c.sku)
    WHERE c."updatedAt" < now() - interval '10 minutes'
+     AND NOT EXISTS (
+       SELECT 1 FROM pipeline_jobs j
+        WHERE j.id = c.pipeline_job_id
+          AND j.status NOT IN ('completed', 'failed', 'cancelled')
+          AND j.updated_at > now() - interval '6 hours')
      AND (s.sku IS NULL
        OR (s.status IN ('sent', 'error')
            AND s.source_updated_at < date_trunc('milliseconds', c."updatedAt")))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-31: new column order for the pipeline sheet, complete listings in Salvage OS (live 2026-12-30 21:03 UTC)
+
+- **Changed:** the Image Drive pipeline sheet has its columns in the owner's order: SKU, Part Number, Price, Quantity, Vehicle Make, Brand, Title, Weight Major, Description, Part Name, Position, Image URLs, Check and the rest. The headings are the same, and sheets in the older order still upload.
+- **Changed:** the pipeline's sample sheet has the same order and all the columns a person can fill in.
+- **Fixed:** listings of a pipeline run reach Salvage OS with all their item specifics, not only the eight with a column of their own, and only once the whole run is over.
+
 ## 2026-12-31: Image Drive dates include folders from before the sync (live 2026-12-30 20:46 UTC)
 
 - **Fixed:** picking a date before 21 December 2026 on Image Drive showed no folders. The date is now the day a photo was added to Image Drive, not the time of its Google Drive sync record, so older folders and photos uploaded by hand are found. The folder list, the counts and the pipeline sheet use the same date.

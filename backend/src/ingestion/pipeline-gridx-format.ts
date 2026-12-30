@@ -6,14 +6,15 @@
 
 import type { WorkBook, WorkSheet } from 'xlsx';
 
+/** Columns are found by name, so sheets in another order upload as well. */
 export const PIPELINE_GRIDX_REQUIRED_HEADERS = [
+  'SKU',
   'Part Number',
   'Price',
   'Quantity',
   'Vehicle Make',
   'Description',
   'Image URLs',
-  'SKU',
 ] as const;
 
 export type PipelineGridxValidationResult =
@@ -74,7 +75,7 @@ export function validatePipelineGridxHeaders(
       missing: [...PIPELINE_GRIDX_REQUIRED_HEADERS],
       headers,
       message:
-        'Header row looks corrupted (duplicate column names). Keep the sample headers exactly: Part Number, Price, Quantity, Vehicle Make, Description, Image URLs, SKU.',
+        'Header row looks corrupted (duplicate column names). Keep the sample headers exactly: SKU, Part Number, Price, Quantity, Vehicle Make, Description, Image URLs.',
     };
   }
 

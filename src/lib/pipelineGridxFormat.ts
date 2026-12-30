@@ -10,15 +10,15 @@
 
 export const PIPELINE_GRIDX_SAMPLE_PATH = '/pipeline-gridx-sample.xlsx';
 
-/** Required header labels (order matches the sample / vin-export template). */
+/** Required header labels (in the order of the sample and of the Image Drive sheet; any order uploads). */
 export const PIPELINE_GRIDX_REQUIRED_HEADERS = [
+  'SKU',
   'Part Number',
   'Price',
   'Quantity',
   'Vehicle Make',
   'Description',
   'Image URLs',
-  'SKU',
 ] as const;
 
 export type PipelineGridxValidationResult =
@@ -79,7 +79,7 @@ export function validatePipelineGridxHeaders(
       missing: [...PIPELINE_GRIDX_REQUIRED_HEADERS],
       headers,
       message:
-        'Header row looks corrupted (duplicate column names). Keep the sample headers exactly: Part Number, Price, Quantity, Vehicle Make, Description, Image URLs, SKU.',
+        'Header row looks corrupted (duplicate column names). Keep the sample headers exactly: SKU, Part Number, Price, Quantity, Vehicle Make, Description, Image URLs.',
     };
   }
 

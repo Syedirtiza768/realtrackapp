@@ -110,6 +110,28 @@ describe('Salvage OS product sync', () => {
     expect(product).not.toHaveProperty('weight');
   });
 
+  it('sends every item specific of the catalogue, newer than those of PIM', () => {
+    const product = buildProduct(
+      row({
+        specifics: { Colour: 'Black', Finish: 'Matte' },
+        item_specifics: {
+          Colour: ['Silver'],
+          Fitment: ['Direct'],
+          Brand: ['x'],
+        },
+      }) as unknown as SalvageosSourceRow,
+      'https://app.example/serve/',
+    );
+    const value = (name: string) =>
+      (product.item_specifics as Array<{ name: string; value: unknown }>)
+        .filter((s) => s.name === name)
+        .map((s) => s.value);
+    expect(value('Colour')).toEqual(['Silver']);
+    expect(value('Finish')).toEqual(['Matte']);
+    expect(value('Fitment')).toEqual(['Direct']);
+    expect(value('Brand')).toEqual(['Audi']);
+  });
+
   it('names policies as Salvage OS lists them, and leaves out others', () => {
     const match = (over: Record<string, unknown>) =>
       matchPolicies(row(over) as unknown as SalvageosSourceRow, POLICIES);
