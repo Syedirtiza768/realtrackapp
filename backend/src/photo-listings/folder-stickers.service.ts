@@ -275,17 +275,22 @@ export class FolderStickersService {
       .catch((err: Error) => this.logger.error(`Photos by sticker SKU: ${err.message}`));
   }
 
-  /** The finished rows; null when the eBay lookup has to wait for tomorrow. */
+  /**
+   * The finished rows; null when the eBay lookup has to wait for tomorrow. The
+   * folder leaves the queue, except for photos asked for in the meantime: only
+   * photos claimWork() would hand out may stay, or it is claimed without end.
+   */
   async finish(folderId: string, drafts: SheetDraft[] | null): Promise<void> {
     await this.db.query(
-      `UPDATE photo_folder_stickers
-          SET drafts = coalesce($2::jsonb, drafts),
-              drafted_at = CASE WHEN $2::jsonb IS NULL THEN NULL ELSE now() END,
-              -- Photos asked for in the meantime stay; read and deleted ones go.
-              wanted = ARRAY(SELECT a.id FROM image_drive_assets a
-                              WHERE a.id = ANY(wanted) AND a.deleted_at IS NULL AND NOT a.id = ANY(read_ids)),
+      `UPDATE photo_folder_stickers s
+          -- No rows means no facts: what is on record stays.
+          SET drafts = coalesce(nullif($2::jsonb, '[]'::jsonb), s.drafts),
+              -- saveFacts() made the lookup due; a row without new facts needs none.
+              drafted_at = CASE WHEN $2::jsonb IS NULL THEN s.drafted_at ELSE now() END,
+              wanted = ARRAY(SELECT a.id ${UNREAD_PHOTOS} AND a.id = ANY(s.wanted)),
               claimed_at = NULL, attempts = 0, error = NULL, updated_at = now()
-        WHERE folder_id = $1`,
+         FROM image_drive_folders f
+        WHERE s.folder_id = $1 AND f.id = s.folder_id`,
       [folderId, drafts && JSON.stringify(drafts)],
     );
   }

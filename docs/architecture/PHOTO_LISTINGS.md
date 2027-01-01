@@ -99,6 +99,14 @@ A person checks and completes the sheet and uploads it in the pipeline.
 3. **Row** (`sheet-draft.ts`): Haiku combines both. Vehicles must exist in the MVL, and a vehicle taken from a
    listing needs a listing that shows the number.
 
+**The queue** is `photo_folder_stickers.wanted`: the photos somebody asked for (`want`). `claimWork` hands out only those
+still unread: not in `read_ids`, and newer than the folder's newest listing item, because a sheet that processed the
+folder looked at the older ones. `finish` keeps in `wanted` only photos that pass this same rule (`UNREAD_PHOTOS`), so
+photos asked for during the reading stay, and a folder processed from a sheet, or whose photos were deleted or moved,
+leaves after one pass. The two must stay in step, or a folder is claimed without end and holds up the others. To have a
+folder read again by hand, filling `wanted` is therefore not enough: its photos must count as unread. Without facts
+`finish` leaves the rows on record (`drafts`) as they are.
+
 When the day's searches are used up (3,500 for this feature) rows are made from the photos alone and looked up after
 the reset at 13:00 Pakistan time. Measured on 40 folders: 65 s with 24
 at a time, 105 s with 10, about $0.0043 each.

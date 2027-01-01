@@ -5,6 +5,12 @@
 - **Fixed:** a pipeline row got no photos when its Image Drive folder had a misspelled name (`LO329002` for `L0329002`, a lost leading zero, a mould number). Rows that no folder name matches are now found by the SKU on the sticker in the photos. The part number must agree too; photos of another part are not used.
 - **New:** stickers are often read after the pipeline ran. Once one is read, pipeline listings of that SKU that still have no photo get it, and the "no matching photos" message on the pipeline page drops that part. Listings on eBay and rows of an Image Drive sheet are left alone. The job's downloadable file is not rewritten.
 
+## Unreleased: the photo reader no longer repeats a folder without end
+
+- **Fixed:** a folder that was waiting to be read, and was processed from an uploaded sheet first, was claimed by the photo reader again and again, and held up the folders after it. The same happened when its waiting photos were moved to another folder. It now leaves the queue after one pass; photos asked for while the folder is being read stay queued.
+- **Fixed:** such a pass could replace the folder's prepared sheet rows with an empty list. They are kept now.
+- **Fixed:** a folder without new photos is no longer marked as waiting for an eBay lookup when the day's searches are used up.
+
 ## 2027-01-01: Image Drive uses the Google Drive upload date (live 02:32 UTC)
 
 - **Changed:** a photo on Image Drive is dated by when it was uploaded to Google Drive, not by when the sync copied it. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos that are not from Google Drive keep the day they were uploaded to Image Drive.
