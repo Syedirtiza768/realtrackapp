@@ -55,21 +55,31 @@ backend copies new photos from there into Image Drive, as if someone had used
 
 ## Date filter and summary
 
-The Image Drive page filters by **date added**, the time a photo reached Image
-Drive (`image_drive_assets.created_at`), by the sync or by hand, in the viewer's
-time zone (owner, 2026-12-28; not the studio's day folder). Until 2026-12-31 it
-used the time of the sync row: dates before the sync began (2026-12-21) were empty,
-and 36,905 older photos counted as added on 2026-12-21.
+The Image Drive page filters by **upload date** (owner, 2026-12-31): when the photo
+was uploaded to Google Drive (`image_drive_assets.google_uploaded_at`, Drive's
+`createdTime`), in the viewer's time zone. A photo that is not in Google Drive has
+the time it was uploaded to Image Drive (`created_at`). It is not the studio's day
+folder: a photo put in `29 DEC 2026` on 31 December counts on the 31st. Before, the
+page used the time Omni copied the photo.
+
+- One SQL expression, `PHOTO_DATE` (`image-drive-asset.entity.ts`), is used by the
+  filter, the summary, "sort by date" (a folder's newest photo) and the pipeline sheet.
+- `created_at` still says when Omni got the photo. Sticker reading needs that to tell
+  new photos from read ones, because a photo can be copied days after its upload.
+- Every sync run saves the dates of the photos it lists, so the daily full list (or
+  **Sync now**) fills in photos copied before the column existed. Of a photo that is
+  in Google Drive twice, the first upload counts.
+- A photo copied late appears on its earlier upload day. A pipeline sheet downloaded
+  before that does not have it: download that day again.
 
 - Presets All, Today, Yesterday, Last 7 days, or From and To (both days included).
 - The folder list then shows only folders that got a photo in that time.
   Opening one shows all its photos.
-- Summary: photos added, part folders, in / not in the catalogue (folder number
+- Summary: photos uploaded, part folders, in / not in the catalogue (folder number
   against `catalog_products.mpn`), waiting for a sheet (`photo_listing_jobs`
   status `held`), and a table by day and shift.
 - Not counted: photos since deleted. Photos that did not come from Google Drive have
   no shift.
-- The first backlog was copied from 2026-12-21, so those days count it too.
 
 ## Set up
 

@@ -28,6 +28,8 @@ export interface DriveFolderEntry {
   totalSizeBytes: number;
   createdAt: string;
   updatedAt: string;
+  /** Upload date of its newest photo; only in the folder list. */
+  newestPhotoAt?: string | null;
   thumbnailUrls: string[];
 }
 

@@ -4,6 +4,7 @@ import { ImageDriveService } from '../storage/image-drive.service.js';
 import { planSync, SETTLE_MS } from './google-drive-sync.plan.js';
 import {
   GoogleDriveSyncService,
+  SAVE_UPLOAD_DATES_SQL,
   type GoogleDriveSyncRun,
 } from './google-drive-sync.service.js';
 import {
@@ -150,6 +151,7 @@ type Asset = { id: string; key: string; size: number; deleted: boolean };
 function setup(photos: DriveItem[], assets: Asset[] = []) {
   const rows = new Map<string, { status: string; attempts: number }>();
   const stored: string[] = [];
+  const dated: Array<[string, string]> = [];
   let state = '';
   const kv = new Map<string, string>();
   const drive = {
@@ -174,6 +176,11 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
   };
   const files = {
     query: jest.fn((sql: string, params: unknown[] = []) => {
+      if (sql === SAVE_UPLOAD_DATES_SQL) {
+        const [ids, times] = params as [string[], string[]];
+        ids.forEach((id, i) => dated.push([id, times[i]]));
+        return Promise.resolve([[], ids.length]);
+      }
       if (sql.includes('INSERT')) {
         const id = params[0] as string;
         rows.set(id, {
@@ -221,6 +228,7 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
     imageDrive,
     rows,
     stored,
+    dated,
     last: () => JSON.parse(state) as GoogleDriveSyncRun,
   };
 }
@@ -257,6 +265,29 @@ describe('GoogleDriveSyncService', () => {
     await t.service.run('schedule');
     expect(t.drive.download).not.toHaveBeenCalled();
     expect(t.last()).toMatchObject({ existing: 2, imported: 0 });
+  });
+
+  it('gives photos already in Image Drive their Google Drive upload date', async () => {
+    const t = setup(
+      [img('a', '1.jpg', 'p1')],
+      [
+        {
+          id: 'x',
+          key: 'image-drive/8K0864376/1.jpg',
+          size: 3,
+          deleted: false,
+        },
+      ],
+    );
+    await t.service.run('schedule');
+    // Once for the list, and again when the photo is matched to its twin.
+    expect(t.dated).toEqual([
+      ['a', OLD],
+      ['a', new Date(OLD).toISOString()],
+    ]);
+    // Photos dealt with before are covered by every later list.
+    await t.service.run('schedule');
+    expect(t.dated).toHaveLength(3);
   });
 
   it('keeps both photos when a different one already has the name', async () => {
