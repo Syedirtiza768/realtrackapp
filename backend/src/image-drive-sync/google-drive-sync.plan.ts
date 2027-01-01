@@ -28,6 +28,34 @@ export interface SyncPlan {
   settling: number;
 }
 
+const DAY_FOLDER =
+  /^(\d{1,2})[\s._-]+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s._-]+(\d{4})$/i;
+const MONTHS = 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC';
+/** Further from the upload than this, the folder's date is a typing mistake. */
+const MAX_DAYS_OFF = 60;
+
+/** The day (`2026-12-28`) of the day folder (`28 DEC 2026`) among these folders. */
+export function folderDay(
+  folders: string[],
+  uploadedAt: string,
+): string | null {
+  for (const name of [...folders].reverse()) {
+    const [, day, month, year] = DAY_FOLDER.exec(name.trim()) ?? [];
+    if (!day) continue;
+    const time = Date.UTC(
+      Number(year),
+      MONTHS.indexOf(month.toUpperCase()) / 3,
+      Number(day),
+    );
+    const daysOff = Math.abs(time - Date.parse(uploadedAt)) / 86_400_000;
+    const date = new Date(time);
+    return date.getUTCDate() === Number(day) && daysOff <= MAX_DAYS_OFF
+      ? date.toISOString().slice(0, 10)
+      : null;
+  }
+  return null;
+}
+
 type RootFolder = Pick<DriveItem, 'id' | 'name'>;
 
 /** Slashes are legal in Drive names but are path separators to us. */

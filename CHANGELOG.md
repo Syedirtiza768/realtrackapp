@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Image Drive counts days by the Google Drive day folder
+
+- **Changed:** a photo counts on the day of its Google Drive day folder (`28 DEC 2026`), also when it was uploaded after midnight or days later. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos in no day folder keep their upload date.
+- **Changed:** the evening photo reading also covers the three days before, for photos that come into older day folders.
+- **Database:** migration `1796800000000` adds `image_drive_assets.google_day`. The sync's first full list after the release (daily, or **Sync now**) fills it.
+
 ## 2027-01-01: Image Drive uses the Google Drive upload date (live 02:32 UTC)
 
 - **Changed:** a photo on Image Drive is dated by when it was uploaded to Google Drive, not by when the sync copied it. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos that are not from Google Drive keep the day they were uploaded to Image Drive.

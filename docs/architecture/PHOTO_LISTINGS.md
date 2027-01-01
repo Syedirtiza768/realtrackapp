@@ -72,12 +72,12 @@ sticker read earlier (items or `photo_folder_stickers`), else by the part number
 
 "Download pipeline sheet" on Image Drive makes the sheet of **one or two dates**, then downloads by itself
 (`PipelineSheetBar.tsx`). Without dates, or with more than two days, the page asks for them and the API answers 400
-(`oneOrTwoDays`). A search narrows the sheet further. The date is the day a photo was uploaded to Google Drive, or to Image Drive if it is not from there ([`PHOTO_DATE`](IMAGE_DRIVE_GOOGLE_SYNC.md#date-filter-and-summary)).
+(`oneOrTwoDays`). A search narrows the sheet further. The date is the photo's Google Drive day folder, else the day it was uploaded ([`PHOTO_DATE`](IMAGE_DRIVE_GOOGLE_SYNC.md#date-filter-and-summary)).
 A person checks and completes the sheet and uploads it in the pipeline.
 
 - **Only photos of those dates count:** they alone are read, make rows and give the image links (`onlyDays`). When an
   uploaded row is finished, older photos of the same item are added to the listing, unless the person changed the links.
-- **Prepared at the end of the day:** `PhotoDraftsService.prepareDay` queues the Pakistan day at 21:15, 22:15, 23:15 and
+- **Prepared at the end of the day:** `PhotoDraftsService.prepareDay` queues the Pakistan day and the three before (late photos) at 21:15, 22:15, 23:15 and
   00:15 (switch `PHOTO_DRAFTS_DAILY=off`). Photos usually stop at about 21:00; each run reads only what is new. A date
   shows "ready to download without waiting" on the page once it is done.
 - **Nothing is paid for twice:** read photos are kept by id (`read_ids`), and items and rows by SKU (`facts`, `drafts`).

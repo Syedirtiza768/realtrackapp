@@ -20,7 +20,7 @@ const ACTIVE =
 const dayLabel = (day: string) =>
   new Date(`${day}T00:00:00`).toLocaleDateString([], { dateStyle: 'medium' });
 
-/** Filter on the day photos were uploaded to Google Drive (or here by hand), and what came in then. */
+/** Filter on the photos' Google Drive day folder (else the day they were uploaded), and what came in then. */
 export default function SyncDateSummary({
   range,
   onChange,
@@ -49,7 +49,7 @@ export default function SyncDateSummary({
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
           <Calendar className="h-4 w-4 text-slate-400" />
-          Upload date
+          Day
         </span>
         <button type="button" onClick={() => onChange(null)} className={`${BUTTON} ${range ? IDLE : ACTIVE}`}>
           All
@@ -89,7 +89,7 @@ export default function SyncDateSummary({
         <section aria-label="Production summary" className="mt-3 pb-1">
           <dl className="flex flex-wrap gap-3">
             {[
-              ['Photos uploaded', summary.photos],
+              ['Photos', summary.photos],
               ['Part folders', summary.parts],
               ['In catalogue', summary.inCatalogue],
               ['Not in catalogue', summary.notInCatalogue],
@@ -115,7 +115,7 @@ export default function SyncDateSummary({
               <table className="text-left text-slate-600 dark:text-slate-300">
                 <thead className="text-xs text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="py-1 pr-6 font-medium">Uploaded on</th>
+                    <th className="py-1 pr-6 font-medium">Day</th>
                     <th className="py-1 pr-6 font-medium">Shift</th>
                     <th className="py-1 pr-6 text-right font-medium">Photos</th>
                     <th className="py-1 text-right font-medium">Part folders</th>

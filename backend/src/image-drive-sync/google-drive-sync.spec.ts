@@ -1,7 +1,7 @@
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { ImageDriveService } from '../storage/image-drive.service.js';
-import { planSync, SETTLE_MS } from './google-drive-sync.plan.js';
+import { folderDay, planSync, SETTLE_MS } from './google-drive-sync.plan.js';
 import {
   GoogleDriveSyncService,
   SAVE_UPLOAD_DATES_SQL,
@@ -146,12 +146,31 @@ describe('planSync', () => {
   });
 });
 
+describe('folderDay', () => {
+  const day = (path: string, uploaded = '2026-12-28T21:26:00Z') =>
+    folderDay(path.split('/'), uploaded);
+
+  it('is the day of the nearest day folder, whenever the photo came in', () => {
+    expect(day('STUDIO IMAGES/MORNING SHIFT/28 DEC 2026/51068610')).toBe('2026-12-28');
+    expect(day('STUDIO IMAGES/ZISHAN/29 Dec 2026/4H0857706D', '2026-12-31T10:00:00Z')).toBe('2026-12-29');
+    expect(day('STUDIO IMAGES/29 AUG 2026/29 AUG/10834110', '2026-08-29T10:00:00Z')).toBe('2026-08-29');
+    expect(day('27 DEC 2026/28  december 2026 /51068610')).toBe('2026-12-28');
+  });
+
+  it('is unknown without one, and for a date that cannot be right', () => {
+    expect(day('STUDIO IMAGES/MORNING SHIFT/4H0971160A')).toBeNull();
+    expect(day('STUDIO IMAGES/31 FEB 2027/51068610', '2027-02-28T10:00:00Z')).toBeNull();
+    expect(day('STUDIO IMAGES/02 JAN 2026/51068610', '2027-01-02T10:00:00Z')).toBeNull();
+    expect(day('')).toBeNull();
+  });
+});
+
 type Asset = { id: string; key: string; size: number; deleted: boolean };
 
 function setup(photos: DriveItem[], assets: Asset[] = []) {
   const rows = new Map<string, { status: string; attempts: number }>();
   const stored: string[] = [];
-  const dated: Array<[string, string]> = [];
+  const dated: Array<[string, string, string | null]> = [];
   let state = '';
   const kv = new Map<string, string>();
   const drive = {
@@ -177,8 +196,12 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
   const files = {
     query: jest.fn((sql: string, params: unknown[] = []) => {
       if (sql === SAVE_UPLOAD_DATES_SQL) {
-        const [ids, times] = params as [string[], string[]];
-        ids.forEach((id, i) => dated.push([id, times[i]]));
+        const [ids, times, days] = params as [
+          string[],
+          string[],
+          Array<string | null>,
+        ];
+        ids.forEach((id, i) => dated.push([id, times[i], days[i]]));
         return Promise.resolve([[], ids.length]);
       }
       if (sql.includes('INSERT')) {
@@ -282,8 +305,8 @@ describe('GoogleDriveSyncService', () => {
     await t.service.run('schedule');
     // Once for the list, and again when the photo is matched to its twin.
     expect(t.dated).toEqual([
-      ['a', OLD],
-      ['a', new Date(OLD).toISOString()],
+      ['a', OLD, '2026-12-18'],
+      ['a', new Date(OLD).toISOString(), '2026-12-18'],
     ]);
     // Photos dealt with before are covered by every later list.
     await t.service.run('schedule');
