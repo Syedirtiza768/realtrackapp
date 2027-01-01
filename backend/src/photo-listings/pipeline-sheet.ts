@@ -7,7 +7,7 @@ import { DRIVE_SHEET_NOTICE } from '../ingestion/pipeline-gridx-format.js';
 import { rowPartNumber, type PhotoFacts } from './photo-facts.js';
 import type { LastUsed } from './folder-stickers.service.js';
 import { HOUSE_PRICE, anySamePart, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
-import { draftItem, draftOf, vehicleText, type SheetDraft } from './sheet-draft.js';
+import { NO_STICKER, draftItem, draftOf, vehicleText, type SheetDraft } from './sheet-draft.js';
 import { aboutThePart, numberKey } from './sheet.js';
 
 /**
@@ -85,12 +85,21 @@ export interface DriveSheetFolder {
   /** From photos and eBay. */
   drafts: Array<Omit<SheetDraft, 'market'>>;
   /** From photos only: eBay was not asked yet. */
-  facts: PhotoFacts[];
+  facts: Array<PhotoFacts & { skuNote?: string }>;
   /** Items of folders that already became listings. */
   items: PhotoItem[];
 }
 
 type Cells = Partial<Record<(typeof DRIVE_SHEET_HEADERS)[number], string>>;
+
+/** Where an unclear sticker's possible SKUs are already in use. */
+export interface UsedSku {
+  sku: string;
+  /** Folders whose stickers clearly say it. */
+  folderIds: string[];
+  /** The part numbers it has in the catalogue. */
+  numbers: string[];
+}
 
 export interface DriveSheetRow {
   /** More than one when the photos of an item are in several folders. */
@@ -126,6 +135,53 @@ export function onlyDays(folder: DriveSheetFolder, dayPhotos: string[]): DriveSh
       ...new Set([...folder.stickerSkus, ...[...facts, ...items].flatMap((one) => one.sku ?? [])]),
     ],
   };
+}
+
+/** Stickers are numbered in the order parts come in, so a day's SKUs lie side by side. */
+const RUN_GAP = 3;
+
+/**
+ * An unclear sticker gets its SKU when only one of the possible ones is left:
+ * the catalogue has it for this same part, or nobody has it and it fills a gap
+ * between the clear SKUs of these days. Else the row says what it may be.
+ */
+export function settleSkus(folders: DriveSheetFolder[], used: UsedSku[] = []): DriveSheetFolder[] {
+  const usedBy = new Map(used.map((one) => [one.sku, one]));
+  const clear = new Set(folders.flatMap((f) => [...f.stickerSkus, ...f.facts.flatMap((x) => x.sku ?? [])]));
+  const inRun = (sku: string) => {
+    const [prefix, digits] = sku.split('-');
+    const beside = (step: number) =>
+      clear.has(`${prefix}-${String(Number(digits) + step).padStart(digits.length, '0')}`);
+    const steps = Array.from({ length: RUN_GAP }, (_, i) => i + 1);
+    return steps.some((n) => beside(-n)) && steps.some((n) => beside(n));
+  };
+  const pick = (folder: DriveSheetFolder, fact: PhotoFacts): { sku: string; why: string } | null => {
+    const options = fact.sku ? [] : (fact.skuOptions ?? []);
+    const numbers = [folder.partNumber, fact.stickerNumber, fact.markedNumber];
+    const possible = options.flatMap((sku) => {
+      const other = usedBy.get(sku);
+      if (clear.has(sku) || other?.folderIds.length) return [];
+      if (other?.numbers.length) {
+        return anySamePart(other.numbers, numbers) ? [{ sku, why: 'the catalogue has it for this part' }] : [];
+      }
+      return other ? [] : [{ sku, why: inRun(sku) ? 'it is the free number in the SKUs of these days' : '' }];
+    });
+    return possible.length === 1 && possible[0].why ? possible[0] : null;
+  };
+  const picks = new Map(
+    folders.flatMap((folder) => folder.facts.map((fact) => [fact, pick(folder, fact)] as const)),
+  );
+  const count = (sku: string) => [...picks.values()].filter((p) => p?.sku === sku).length;
+  return folders.map((folder) => ({
+    ...folder,
+    facts: folder.facts.map((fact) => {
+      if (fact.sku || !fact.skuOptions?.length) return fact;
+      const picked = picks.get(fact);
+      return picked && count(picked.sku) === 1
+        ? { ...fact, sku: picked.sku, skuNote: `Sticker is hard to read: ${picked.sku} is filled in because ${picked.why}. Check it` }
+        : { ...fact, skuNote: `Sticker is hard to read, maybe ${fact.skuOptions.join(' or ')}` };
+    }),
+  }));
 }
 
 /** Under which name a row is remembered: its SKU, or its number while it has none. */
@@ -257,13 +313,19 @@ export function driveSheetRows(
       const soldOut = Boolean(own) && !((own?.quantity ?? 0) > 0);
       const last = sticker && !taken ? lastUsed.get(sticker) : undefined;
       const written = writtenBefore(last, partNumber);
-      const facts = folder.facts.find((f) => f.sku === sticker);
+      const facts = folder.facts.find((f) =>
+        sticker ? f.sku === sticker : !f.sku && f.photoIds.some((id) => item?.photoIds.includes(id)),
+      );
       const checks = [
+        ...(facts?.skuNote ? [facts.skuNote] : []),
+        ...(!sticker && item && folder.stickerSkus.length
+          ? [`This folder also has ${folder.stickerSkus.join(', ')}: delete this row if it is the same item`]
+          : []),
         ...(taken
           ? [`Sticker says ${sticker}, but that SKU is "${product?.title}" (${product?.mpn ?? product?.oem}). Type the SKU to write over it`]
           : []),
         ...(soldOut ? ['Quantity is 0 in the catalogue: enter one only if it is in stock'] : []),
-        ...(about?.checks ?? []),
+        ...(about?.checks ?? []).filter((check) => !(facts?.skuNote && check === NO_STICKER)),
       ];
       // eBay's price first; every row gets one, and says where it is from.
       const listed = own?.price && own.price > 0 ? own.price : null;

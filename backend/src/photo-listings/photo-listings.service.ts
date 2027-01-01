@@ -73,6 +73,7 @@ import {
   driveSheetRows,
   issuedKey,
   onlyDays,
+  settleSkus,
   type DriveSheetFolder,
   type SheetProduct,
 } from './pipeline-sheet.js';
@@ -462,7 +463,11 @@ export class PhotoListingsService {
         ORDER BY fo.name`,
       shownParams(filter),
     );
-    const folders = found.map(({ dayPhotos, ...folder }) => onlyDays(folder, dayPhotos));
+    const settled = settleSkus(
+      found,
+      await this.folders.usedSkus(found.flatMap((f) => f.facts.flatMap((x) => x.skuOptions ?? []))),
+    );
+    const folders = settled.map((folder, i) => onlyDays(folder, found[i].dayPhotos));
     const skus = [...new Set(folders.flatMap((f) => f.stickerSkus))];
     const products = await this.db.query<SheetProduct[]>(
       `SELECT p.sku, p.title, p.mpn, p.oem_part_number AS oem, p.price::float AS price,
