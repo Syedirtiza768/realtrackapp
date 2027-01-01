@@ -1,5 +1,15 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
+## Backend release 2027-01-01 03:16 UTC: photos by sticker SKU (PR #241)
+
+Image `stickermatch-20270101` = `readerloop-20270101` (PR #242, live since 03:07 UTC) + 4 compiled files: `pipeline.processor`, `folder-stickers.service`, `storage.module`, `sticker-photos.service`. The frontend stays `uploaddate-20270101`. No migration, no setting changed; only the image line of the Compose config changed.
+
+- **Checked before:** booted on an empty database; a listing without photo got the photo of the folder whose sticker shows its SKU, once, and a listing without a sticker stayed empty.
+- **Checked after:** healthy, no errors in the log, the 4 files match the build.
+- **Not tested:** a full pipeline job with a misspelled folder on production.
+- **Release directory:** `/home/ubuntu/realtrackapp-stickermatch-20270101/`; `rollback.sh backend` returns to `readerloop-20270101`. Build the next backend FROM `stickermatch-20270101`.
+- **Docker:** run one `docker build` or `docker images` at a time. Several at once held each other up for about 5 minutes (the site stayed up).
+
 ## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current backend and frontend
 
 Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
