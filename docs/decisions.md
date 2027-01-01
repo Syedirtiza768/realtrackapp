@@ -1359,3 +1359,11 @@ Owner request: the download holds everything photos, AI and eBay can tell, a per
 ## 2026-12-30: pipeline sheets cover one or two sync dates, and no photo or row is paid for twice
 
 Owner's rule. Reading by "photos newer than the last one read" could not do this: reading one day would have marked older unread photos as read, so read photos are kept by id. Only the current day is prepared by itself (evening runs), not the backlog. Rows a person uploaded come back as that person wrote them, because the next upload would otherwise undo their corrections. A repeated SKU is refused only for the Image Drive sheet; other upload formats keep their behaviour.
+
+## 2027-01-02: the sheet corrects the catalogue, and a QR code does not outrank the print
+
+Owner's rule: nothing in an Image Drive sheet comes from the catalogue; the sheet is made right and then updates it. This replaces the 2026-12-30 rule that left a SKU blank when the catalogue had another part under it. The risk, writing over another listing, is now named in Check instead.
+
+- **QR against print:** a check of the December 2026 photos found stickers whose QR code holds another SKU than their print (BU1-17968 / BU1-17967, BU1-18157 / BU1-18150, BU1-17877 / BU1-178077), and print that Claude misread. Neither can win by itself, so a difference costs one more look at a close-up. The print wins when two looks agree on it, because people find the part by it, but not when only look-alike digits differ: BU1-18614 was read as 10614 twice. On 232 stickers checked this way the close-up agreed with the code on 223; five had a faulty code.
+- **What counts as read** is decided per day of a folder, as the sheets are, not by the newest listing.
+- **Overwritten photo files:** the original files of 2,314 photos hold a later upload's picture. They were left as they are; the WebP copies are right for 2,288 of them, and every reader should use those.

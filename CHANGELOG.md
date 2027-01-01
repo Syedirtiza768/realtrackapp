@@ -1,5 +1,18 @@
 # Changelog
 
+## 2027-01-02: Image Drive sheets: no skipped photos, SKUs checked against the QR code (not deployed)
+
+- **Fixed:** once one unit of a folder was a listing, the older photos of its other units counted as read. Their rows stayed blank ("no sticker found"); 132 rows in December 2026.
+- **Fixed:** of more than 40 waiting photos only the newest 40 were read, and the others were marked as read too. They now follow in the next pass.
+- **Fixed:** photos of different days that were copied in one go were read as one unit.
+- **Fixed:** the reader opened the stored file of a photo, which is not always the photo people see. Until 2026-12-20 an upload whose file name was in use replaced the older file (2,314 photos), but not its WebP copy, which the public link shows. 88 folder days in December were described from another unit's photos. The reader now uses the WebP copy (`StorageService.getShownImage`).
+- **New:** the SKU read from a sticker is checked against its QR code. When they differ, the sticker is read again from a close-up. Some stickers have one SKU in print and another in the code; Check then asks for a new sticker.
+- **Changed (owner):** the sheet no longer takes prices, titles or categories from the catalogue, and no longer blanks a sticker SKU that the catalogue has for another part. Without an eBay price the row has the house price of $93.99.
+- **Fixed:** 2,204 drafts had never been searched on eBay, and Check still said "No eBay price for this number". A draft is now kept only when it was searched; until then Check says "Not looked up on eBay yet".
+- **Fixed:** a failed eBay search counted as "no listings". It is now tried again, and the folder waits when the day's searches are used up.
+- **Fixed:** Vehicle Make is one of the makes in Fits Vehicles. "Mini Cooper" from an old upload came back on every sheet.
+- **Dependency:** `zxing-wasm` in the backend (the photo worker already uses it).
+
 ## 2027-01-02: the Drive sync follows renamed folders (not deployed)
 
 - **New:** when a part folder is renamed in Google Drive, the photos already copied move to the new number in Image Drive. Catalogue records and listings are not changed; the Image Drive page lists the records still under an old number.

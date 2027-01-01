@@ -89,7 +89,7 @@ describe('Image Drive pipeline sheet', () => {
     expect(row['eBay Prices']).toContain('Price is the middle price of 4 eBay sellers');
   });
 
-  it("takes eBay's price before the catalogue's, and says when eBay has none", () => {
+  it("takes eBay's price, else the house price, and never the catalogue's", () => {
     const at = (price: number | null, products: SheetProduct[]) =>
       cells(folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001', price)] }), products)[0];
     const live = at(120.99, [product('BU1-1001', { listed: true })]);
@@ -98,7 +98,7 @@ describe('Image Drive pipeline sheet', () => {
     ]);
     const stored = at(null, [product('BU1-1001')]);
     expect([stored.Price, stored.Check]).toEqual([
-      '80.00', 'No eBay price for this number: Price is the one in the catalogue',
+      '93.99', 'No eBay price for this number: Price is the house price (catalogue: $80.00)',
     ]);
     const house = at(null, []);
     expect([house.Price, house.Check]).toEqual([
@@ -107,13 +107,13 @@ describe('Image Drive pipeline sheet', () => {
     expect(at(25.99, []).Check).toContain('below the house price');
   });
 
-  it('does not fill in a SKU that belongs to another part', () => {
+  it('keeps the SKU of the sticker when the catalogue has another part under it', () => {
     const [row] = cells(
       folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] }),
       [product('BU1-1001', { mpn: '51217202143', title: 'BMW lock' })],
     );
-    expect(row.SKU).toBe('');
-    expect(row.Check).toContain('Sticker says BU1-1001, but that SKU is "BMW lock"');
+    expect(row.SKU).toBe('BU1-1001');
+    expect(row.Check).toContain('The catalogue has BU1-1001 as "BMW lock" (51217202143). Uploading corrects it');
   });
 
   it('is a sheet the pipeline can read, and knows what a person changed', () => {
@@ -228,6 +228,18 @@ describe('Image Drive pipeline sheet', () => {
     expect(row.machine).toMatchObject({ Price: '120.99', Color: 'Silver', Position: 'Front Left' });
   });
 
+  it('takes the make from the vehicles when the last upload named another', () => {
+    const make = (cells: Record<string, string>) => driveSheetRows(
+      [folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [draft('BU1-1001')] })],
+      new Map(), new Map(),
+      new Map([['BU1-1001', { uploaded: '2026-12-29T20:00:00Z', cells: { 'Part Number': '8J0609721E', ...cells } }]]),
+    )[0].cells['Vehicle Make'];
+    const fits = { 'Fits Vehicles': 'Mini | Cooper | 2007-2014; BMW | X3 | 2011-2017' };
+    expect(make({ ...fits, 'Vehicle Make': 'Mini Cooper' })).toBe('Mini');
+    expect(make({ ...fits, 'Vehicle Make': 'BMW' })).toBe('BMW');
+    expect(make({ 'Fits Vehicles': 'any car', 'Vehicle Make': 'Mini Cooper' })).toBe('Mini Cooper');
+  });
+
   it('refuses a SKU that is in the sheet twice', () => {
     const header = ['Part Number', 'Price', 'Quantity', 'Vehicle Make', 'Description', 'Image URLs', 'SKU'];
     const rows = [
@@ -324,6 +336,6 @@ describe('an unclear sticker', () => {
     const run = [unclear('BU1-22751'), ...day(22750, 22752)];
     expect(settled(run, used({ folderIds: ['x'] })).sku).toBeNull();
     expect(settled(run, used({ numbers: ['51217202143'] })).sku).toBeNull();
-    expect(settled([unclear('BU1-22751')], used({ numbers: ['8J0609721E'] })).sku).toBe('BU1-22751');
+    expect(settled([unclear('BU1-22751')], used({ numbers: ['8J0609721E'] })).sku).toBeNull();
   });
 });

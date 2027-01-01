@@ -207,6 +207,8 @@ describe('item specifics', () => {
 
 it('takes the number with a zero over the folder name with an O', () => {
   expect(rowPartNumber('3WO129654G', { stickerNumber: '3W0129654G', markedNumber: null }).partNumber).toBe('3W0129654G');
+  // A folder named after our sticker is not a part number.
+  expect(rowPartNumber('OOBU1-18639', { stickerNumber: '609207700', markedNumber: null }).partNumber).toBe('609207700');
 });
 
 it('escapes everything in the listing page', () => {

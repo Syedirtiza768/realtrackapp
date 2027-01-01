@@ -17,6 +17,8 @@ import {
 import {
   FACTS_PROMPT,
   FACTS_SCHEMA,
+  LABEL_PROMPT,
+  LABEL_SCHEMA,
   PHOTO_SIZE,
   addFacts,
   readFacts,
@@ -24,6 +26,7 @@ import {
   type PhotoFacts,
   type PhotoImage,
 } from './photo-facts.js';
+import { readCodes } from './photo-codes.js';
 import { PhotoListingsService } from './photo-listings.service.js';
 import {
   composeTitle,
@@ -50,7 +53,7 @@ import {
 /** eBay's category tree for US vehicle parts. */
 export const MOTORS_TREE = '100';
 const PAUSE_MS = 30 * 60_000;
-/** Newest photos of a folder that are looked at; more never helped. */
+/** Photos of a folder looked at in one go, newest first; the rest follow in the next. */
 const MAX_PHOTOS = 40;
 /** Photos still come into the day folders of the last days, mostly after midnight. */
 const LATE_DAYS = 3;
@@ -154,6 +157,7 @@ export class PhotoDraftsService implements OnModuleInit {
           wanted,
           (photo) => this.photo(photo.id, photo.key, PHOTO_SIZE),
           (images, question) => this.askPhotos(images, question),
+          (label) => this.readLabel(label),
         );
         // The sticker may be on a missing one: better try again than guess.
         if (read.readIds.length < wanted.length * 0.75) {
@@ -161,10 +165,11 @@ export class PhotoDraftsService implements OnModuleInit {
             `${wanted.length - read.readIds.length} of ${wanted.length} photos could not be opened`,
           );
         }
-        facts = addFacts(facts, read.items, folder.readUntil, folder.photos[0].addedAt);
+        facts = addFacts(facts, read.items, folder.readUntil, wanted[0].addedAt);
         await this.folders.saveFacts(
           folder.id,
-          folder.photos.map((p) => p.id),
+          // Only these: older photos left out here are handed out again.
+          wanted.map((p) => p.id),
           facts,
         );
       }
@@ -190,12 +195,17 @@ export class PhotoDraftsService implements OnModuleInit {
 
   async photo(id: string, key: string, size: number): Promise<PhotoImage | null> {
     try {
-      const data = await sharp(await this.storage.getObjectBuffer(key))
+      const original = await this.storage.getShownImage(key);
+      const data = await sharp(original)
         .rotate()
         .resize(size, size, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 85 })
         .toBuffer();
-      return { id, data: data.toString('base64') };
+      const codes = await readCodes(original).catch((err: Error) => {
+        this.logger.warn(`Codes of photo ${key}: ${err.message}`);
+        return undefined;
+      });
+      return { id, data: data.toString('base64'), codes };
     } catch (err) {
       this.logger.warn(`Photo ${key}: ${(err as Error).message}`);
       return null;
@@ -231,26 +241,48 @@ export class PhotoDraftsService implements OnModuleInit {
     );
   }
 
+  /** A close look at one sticker whose print and QR code seem to differ. */
+  private async readLabel(label: string): Promise<string | null> {
+    const answer = answerJson(
+      await this.claude.create({
+        max_tokens: 2_000,
+        system: LABEL_PROMPT,
+        jsonSchema: LABEL_SCHEMA,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: label } },
+              { type: 'text', text: 'Which SKU is printed on the sticker?' },
+            ],
+          },
+        ],
+      }),
+    ) as { sku?: string | null };
+    return answer?.sku ?? null;
+  }
+
   /**
-   * One row per item. An item on record keeps its row, and items with the same
-   * number share one eBay search, also one of the last days.
+   * One row per item. An item on record keeps its row, unless its number was
+   * never looked up, and items with the same number share one eBay search, also
+   * one of the last days. Null when today's searches ran out on the way.
    */
   private async drafts(
     folderNumber: string,
     facts: PhotoFacts[],
     before: SheetDraft[],
-  ): Promise<SheetDraft[]> {
+  ): Promise<SheetDraft[] | null> {
     const searches = new Map<string, ReturnType<PhotoListingsService['lookUp']>>();
     for (const { item, market, specifics, marketAt } of before) {
       const age = marketAt ? Date.now() - Date.parse(marketAt) : Infinity;
       if (item.partNumber && age < MARKET_DAYS * 86_400_000) {
-        searches.set(item.partNumber, Promise.resolve({ listings: market, specifics: specifics ?? {} }));
+        searches.set(item.partNumber, Promise.resolve({ listings: market, specifics: specifics ?? {}, asked: true }));
       }
     }
     const rows: SheetDraft[] = [];
     for (const fact of facts) {
       const kept = draftOf(fact, before);
-      if (kept) {
+      if (kept?.marketAt) {
         rows.push(kept);
         continue;
       }
@@ -259,6 +291,11 @@ export class PhotoDraftsService implements OnModuleInit {
         searches.set(partNumber, this.listings.lookUp(partNumber));
       }
       const found = await searches.get(partNumber);
+      if (found && !found.asked) {
+        if (!(await this.listings.canSearch())) return null;
+        // Tried again later: a row without a price would say that eBay has none.
+        throw new Error(`eBay did not answer about ${partNumber}`);
+      }
       rows.push(
         await this.draft(fact, partNumber, note, found?.listings ?? [], found?.specifics ?? {}),
       );

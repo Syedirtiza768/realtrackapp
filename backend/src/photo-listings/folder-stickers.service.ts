@@ -30,11 +30,29 @@ const READ_THROUGH = `greatest(
   (SELECT max(i.created_at) FROM photo_listing_items i
      JOIN photo_listing_jobs ij ON ij.id = i.job_id WHERE ij.folder_id = f.id))`;
 
-/** Photos of folder `f` nobody read a sticker from yet. */
+const DAY_OF = (photo: string) =>
+  `(${photo === 'a' ? PHOTO_DATE : PHOTO_DATE.replace(/\ba\./g, `${photo}.`)} AT TIME ZONE 'Asia/Karachi')::date`;
+
+/**
+ * Photos of folder `f` nobody read a sticker from yet: those that came after the
+ * last reading, and those of a day of which no photo was read or is in a described listing.
+ * A folder holds one unit per day it was photographed, so a listing made of one
+ * unit says nothing about the others (132 rows stayed blank in December 2026).
+ */
 const UNREAD_PHOTOS = `
   FROM image_drive_assets a
  WHERE a.folder_id = f.id AND a.deleted_at IS NULL
-   AND a.created_at > coalesce(${READ_THROUGH}, '-infinity')
+   AND (a.created_at > coalesce(${READ_THROUGH}, '-infinity')
+        OR NOT EXISTS (
+          SELECT 1 FROM image_drive_assets n
+           WHERE n.folder_id = f.id AND ${DAY_OF('n')} = ${DAY_OF('a')}
+             AND (EXISTS (SELECT 1 FROM photo_folder_stickers nr
+                           WHERE nr.folder_id = f.id AND n.id = ANY(nr.read_ids))
+               OR EXISTS (SELECT 1 FROM photo_listing_items ni
+                            JOIN photo_listing_jobs nj ON nj.id = ni.job_id
+                           WHERE nj.folder_id = f.id
+                             AND ni.data #>> '{item,partName}' <> ''
+                             AND ni.data #> '{item,photoIds}' @> to_jsonb(n.id::text)))))
    AND NOT EXISTS (SELECT 1 FROM photo_folder_stickers r
                     WHERE r.folder_id = f.id AND a.id = ANY(r.read_ids))`;
 
@@ -85,7 +103,7 @@ export interface FolderWork {
   name: string;
   partNumber: string;
   /** Asked for and not read yet; empty when only the eBay lookup is missing. */
-  photos: Array<{ id: string; filename: string; addedAt: string; key: string }>;
+  photos: Array<{ id: string; filename: string; addedAt: string; key: string; day?: string }>;
   /** On record: what was read and looked up before is not paid for again. */
   facts: PhotoFacts[];
   drafts: SheetDraft[];
@@ -193,6 +211,7 @@ export class FolderStickersService {
               read_through = greatest(s.read_through,
                 (SELECT max(a.created_at) FROM image_drive_assets a
                   WHERE a.folder_id = $1 AND a.id = ANY($2))),
+              read_ids = ARRAY(SELECT DISTINCT unnest(s.read_ids || $2::uuid[])),
               claimed_at = NULL, attempts = 0, updated_at = now()
         WHERE s.folder_id = $1`,
       [folderId, photoIds, found],
@@ -243,9 +262,9 @@ export class FolderStickersService {
               (SELECT max(a.created_at) FROM image_drive_assets a
                 WHERE a.folder_id = f.id AND a.id = ANY(s.read_ids)) AS "readUntil",
               (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'filename', p.filename,
-                                'key', p.s3_key, 'addedAt', p.created_at)
+                                'key', p.s3_key, 'addedAt', p.created_at, 'day', p.photo_day)
                                 ORDER BY p.created_at, p.filename), '[]')
-                 FROM (SELECT a.* ${UNREAD_PHOTOS} AND a.id = ANY(s.wanted)) p) AS photos
+                 FROM (SELECT a.*, ${DAY_OF('a')}::text AS photo_day ${UNREAD_PHOTOS} AND a.id = ANY(s.wanted)) p) AS photos
          FROM image_drive_folders f JOIN photo_folder_stickers s ON s.folder_id = f.id
         WHERE f.id = ANY($1)`,
       [claimed.map((c) => c.folder_id)],

@@ -122,3 +122,31 @@ describe('StorageService S3 pools', () => {
     svc.onModuleDestroy();
   });
 });
+
+describe('StorageService.getShownImage', () => {
+  const service = (stored: Record<string, string>, failure?: Error) => {
+    const s = new StorageService({ get: () => undefined } as never, null as never);
+    jest.spyOn(s, 'getObjectBuffer').mockImplementation((key) => {
+      if (failure) return Promise.reject(failure);
+      return key in stored
+        ? Promise.resolve(Buffer.from(stored[key]))
+        : Promise.reject(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+    });
+    return s;
+  };
+
+  it('takes the WebP copy, because the file may have been replaced by another photo', async () => {
+    const s = service({ 'a/1.jpg': 'later unit', 'a/1.webp': 'this unit' });
+    expect((await s.getShownImage('a/1.jpg')).toString()).toBe('this unit');
+  });
+
+  it('takes the file when there is no copy', async () => {
+    expect((await service({ 'a/1.jpg': 'x' }).getShownImage('a/1.jpg')).toString()).toBe('x');
+  });
+
+  it('does not fall back to a file that may be wrong when storage has a problem', async () => {
+    await expect(
+      service({}, new Error('timeout')).getShownImage('a/1.jpg'),
+    ).rejects.toThrow('timeout');
+  });
+});

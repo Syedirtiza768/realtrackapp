@@ -821,11 +821,12 @@ export class PhotoListingsService {
   /**
    * Everything one search tells about a number: prices with shipping, titles,
    * descriptions, categories and the item specifics the sellers filled in.
+   * `asked` is false when eBay gave no answer: that says nothing about the number.
    */
   async lookUp(
     query: string,
-  ): Promise<{ listings: MarketListing[]; specifics: Record<string, string> }> {
-    const nothing = { listings: [], specifics: {} };
+  ): Promise<{ listings: MarketListing[]; specifics: Record<string, string>; asked: boolean }> {
+    const nothing = { listings: [], specifics: {}, asked: false };
     const day = this.marketDayKey();
     const used = await this.redis.incr(day);
     if (used === 1) await this.redis.expire(day, 172_800);
@@ -862,7 +863,7 @@ export class PhotoListingsService {
           shipping: shippingCost(i.shippingOptions),
           description: cut(i.shortDescription?.replace(/\s+/g, ' ').trim(), 400),
         }));
-      return { listings, specifics: sellerSpecifics(result.refinement) };
+      return { listings, specifics: sellerSpecifics(result.refinement), asked: true };
     } catch (err) {
       this.logger.warn(
         `eBay search for ${query} failed: ${(err as Error).message}`,
