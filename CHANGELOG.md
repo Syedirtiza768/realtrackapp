@@ -1,6 +1,6 @@
 # Changelog
 
-## 2027-01-02: Image Drive table names the parent folder (not released)
+## 2027-01-01: Image Drive table names the parent folder (live 19:52 UTC)
 
 - **Changed:** in the day summary, photos outside a shift folder show the Drive folder above their day folder (`ADIL`, `ODI`, `ZISHAN`) instead of "No shift folder". Photos uploaded by hand show "Uploaded by hand".
 
