@@ -16,6 +16,7 @@ import {
 } from '../../listings/listing-record.entity.js';
 import { ImageAsset } from '../../storage/entities/image-asset.entity.js';
 import { ImageDriveService } from '../../storage/image-drive.service.js';
+import { StickerPhotosService } from '../../storage/sticker-photos.service.js';
 import { extractMakeModelFromTitle } from '../../listings/utils/extract-make-model-from-title.js';
 import { normalizeBrand } from '../../common/openai/listing-guards.js';
 import { SHEET_FINISH, type SheetFinish } from '../../photo-listings/sheet.js';
@@ -144,6 +145,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
     private readonly imageDriveService: ImageDriveService,
     private readonly storesService: StoresService,
     private readonly events: EventEmitter2,
+    private readonly stickerPhotos: StickerPhotosService,
   ) {
     super();
   }
@@ -1739,6 +1741,28 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         ).map(({ sku }) => sku),
       );
 
+      // A folder with a misspelled name matches no number. The sticker in its
+      // photos names the SKU, so rows left without a photo are found by that.
+      const bySticker = await this.stickerPhotos
+        .find(
+          pipelineListings
+            .filter(
+              (listing) =>
+                listing.customLabelSku?.trim() &&
+                !hasHttpImageUrls(listing.itemPhotoUrl) &&
+                !chosen.has(skuKey(listing.customLabelSku)),
+            )
+            .map((listing) => ({
+              sku: listing.customLabelSku!,
+              numbers: [listing.cManufacturerPartNumber, listing.cOeOemPartNumber],
+            })),
+        )
+        .catch((err: Error) => {
+          this.logger.warn(`Job ${jobId}: sticker SKU lookup failed: ${err.message}`);
+          return new Map<string, string[]>();
+        });
+      let stickerMatchedListings = 0;
+
       for (const listing of pipelineListings) {
         if (chosen.has(listing.customLabelSku?.trim().toUpperCase() ?? '')) continue;
         const normalizedPartNumbers = [
@@ -1755,7 +1779,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
               partNumber.length > 0 && all.indexOf(partNumber) === index,
           );
 
-        const driveUrls = mergeImageUrls(
+        let driveUrls = mergeImageUrls(
           [],
           normalizedPartNumbers.flatMap((normalizedPartNumber) => {
             const images = driveResults[normalizedPartNumber] ?? [];
@@ -1763,6 +1787,10 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
             return images.map((image) => image.cdnUrl);
           }),
         );
+        if (driveUrls.length === 0 && !hasHttpImageUrls(listing.itemPhotoUrl)) {
+          driveUrls = bySticker.get(skuKey(listing.customLabelSku)) ?? [];
+          if (driveUrls.length > 0) stickerMatchedListings++;
+        }
         if (driveUrls.length === 0) continue;
 
         driveMatchedListings++;
@@ -1801,7 +1829,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
         }
       }
 
-      if (driveMatchedParts.size > 0) {
+      if (driveMatchedListings > 0) {
         const latestJob = await this.jobRepo.findOneBy({ id: jobId });
         await this.jobRepo.update(jobId, {
           stageDetails: {
@@ -1809,6 +1837,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
             imageDrive: {
               matchedPartNumbers: driveMatchedParts.size,
               matchedListings: driveMatchedListings,
+              matchedBySticker: stickerMatchedListings,
               listingsLinked: driveLinked,
               catalogProductsLinked: driveCatalogLinked,
             },
@@ -1817,7 +1846,7 @@ export class PipelineProcessor extends WorkerHost implements OnModuleInit {
       }
 
       this.logger.log(
-        `Job ${jobId}: Image Drive matched ${driveMatchedListings} listing(s) and attached images to ${driveLinked} listing(s) and ${driveCatalogLinked} catalog product(s) across ${driveMatchedParts.size} part number(s)`,
+        `Job ${jobId}: Image Drive matched ${driveMatchedListings} listing(s) and attached images to ${driveLinked} listing(s) and ${driveCatalogLinked} catalog product(s) across ${driveMatchedParts.size} part number(s); ${stickerMatchedListings} found by sticker SKU`,
       );
     } catch (err) {
       this.logger.warn(

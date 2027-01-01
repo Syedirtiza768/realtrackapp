@@ -8,6 +8,7 @@ import {
   ImageDriveService,
   type ImageDriveFileAdded,
 } from '../storage/image-drive.service.js';
+import { StickerPhotosService } from '../storage/sticker-photos.service.js';
 import type { PhotoFacts } from './photo-facts.js';
 import type { UsedSku } from './pipeline-sheet.js';
 import { cleanSku } from './photo-listings.rules.js';
@@ -100,7 +101,10 @@ export interface FolderWork {
 export class FolderStickersService {
   private readonly logger = new Logger(FolderStickersService.name);
 
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly stickerPhotos: StickerPhotosService,
+  ) {}
 
   /** New photos give a folder that could not be read another chance. */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
@@ -250,6 +254,7 @@ export class FolderStickersService {
 
   /** All facts of the folder after a look at its new photos; the lookup is due again. */
   async saveFacts(folderId: string, photoIds: string[], facts: PhotoFacts[]) {
+    const skus = facts.map((f) => f.sku).filter((s): s is string => Boolean(s));
     await this.db.query(
       `UPDATE photo_folder_stickers s
           SET facts = $3::jsonb, drafted_at = NULL,
@@ -261,22 +266,31 @@ export class FolderStickersService {
         folderId,
         photoIds,
         JSON.stringify(facts),
-        facts.map((f) => f.sku).filter(Boolean),
+        skus,
       ],
     );
+    // The reading is saved and paid for; a problem here must not repeat it.
+    await this.stickerPhotos
+      .fillMissing(skus)
+      .catch((err: Error) => this.logger.error(`Photos by sticker SKU: ${err.message}`));
   }
 
-  /** The finished rows; null when the eBay lookup has to wait for tomorrow. */
+  /**
+   * The finished rows; null when the eBay lookup has to wait for tomorrow. The
+   * folder leaves the queue, except for photos asked for in the meantime: only
+   * photos claimWork() would hand out may stay, or it is claimed without end.
+   */
   async finish(folderId: string, drafts: SheetDraft[] | null): Promise<void> {
     await this.db.query(
-      `UPDATE photo_folder_stickers
-          SET drafts = coalesce($2::jsonb, drafts),
-              drafted_at = CASE WHEN $2::jsonb IS NULL THEN NULL ELSE now() END,
-              -- Photos asked for in the meantime stay; read and deleted ones go.
-              wanted = ARRAY(SELECT a.id FROM image_drive_assets a
-                              WHERE a.id = ANY(wanted) AND a.deleted_at IS NULL AND NOT a.id = ANY(read_ids)),
+      `UPDATE photo_folder_stickers s
+          -- No rows means no facts: what is on record stays.
+          SET drafts = coalesce(nullif($2::jsonb, '[]'::jsonb), s.drafts),
+              -- saveFacts() made the lookup due; a row without new facts needs none.
+              drafted_at = CASE WHEN $2::jsonb IS NULL THEN s.drafted_at ELSE now() END,
+              wanted = ARRAY(SELECT a.id ${UNREAD_PHOTOS} AND a.id = ANY(s.wanted)),
               claimed_at = NULL, attempts = 0, error = NULL, updated_at = now()
-        WHERE folder_id = $1`,
+         FROM image_drive_folders f
+        WHERE s.folder_id = $1 AND f.id = s.folder_id`,
       [folderId, drafts && JSON.stringify(drafts)],
     );
   }
