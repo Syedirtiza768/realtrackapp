@@ -1,6 +1,19 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current backend and frontend
+## Image Drive counts days by the Google Drive day folder (2027-01-01 04:57 UTC, PR #243) — current backend and frontend
+
+Images `dayfolder-20270101`. Backend = `stickermatch-20270101` (PR #241, live since 03:16 UTC) + 4 compiled files (`image-drive-asset.entity`, `google-drive-sync.plan`, `google-drive-sync.service`, `photo-drafts.service`) + the migration. Frontend = the live files of `uploaddate-20270101` with three labels changed in the Image Drive page ("Day", "Photos") and new file names. Only the image lines of the Compose config changed.
+
+- **Migration:** `1796800000000` ran on start (nullable column `image_drive_assets.google_day`).
+- **Frontend not built from `main`:** `main` still holds page changes that are not live (see the 2026-12-30 16:41 UTC entry), so the labels were changed in the live files.
+- **Before the switch:** the 4 files differed from the live ones only by this change; the image booted on an empty database, where the save statement and the day counts were tested.
+- **Switch:** publish queue paused 04:56:56, backend healthy by 04:57:37, website 04:57:43 UTC.
+- **Older photos:** the full list was forced by deleting the Redis key `image-drive:google-sync:full-list-at`. The 05:00 run took 3 min 15 s and gave all 68,353 dated photos a day.
+- **Checked live, read-only:** 22 December has 180 part folders (190 before), 28 December 300 (298 before; Google Drive shows 301, one is empty).
+- **Not checked:** the page while signed in.
+- **Release directory:** `/home/ubuntu/realtrackapp-dayfolder-20270101/`; `rollback.sh backend` returns to `stickermatch-20270101`, `rollback.sh frontend` to `uploaddate-20270101`. The column can stay. Build the next images FROM these. `listthrottle-stickermatch-20270101` was built before this release and would undo it: rebuild it.
+
+## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — superseded
 
 Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
 

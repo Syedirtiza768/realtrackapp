@@ -52,6 +52,8 @@ export const MOTORS_TREE = '100';
 const PAUSE_MS = 30 * 60_000;
 /** Newest photos of a folder that are looked at; more never helped. */
 const MAX_PHOTOS = 40;
+/** Photos still come into the day folders of the last days, mostly after midnight. */
+const LATE_DAYS = 3;
 /** Measured on 40 folders (2026-12-30): photos and lookup together. */
 const COST_PER_FOLDER = 0.0045;
 
@@ -120,8 +122,9 @@ export class PhotoDraftsService implements OnModuleInit {
     if (!this.enabled || !this.daily) return;
     try {
       const day = studioDay(new Date());
-      const { folders, waiting, cost } = await this.prepare(day);
-      this.logger.log(`Photos of ${day.day}: ${waiting} of ${folders} folders to read, about $${cost}`);
+      const from = new Date(Date.parse(day.from) - LATE_DAYS * 86_400_000).toISOString();
+      const { folders, waiting, cost } = await this.prepare({ from, to: day.to });
+      this.logger.log(`Photos up to ${day.day}: ${waiting} of ${folders} folders to read, about $${cost}`);
     } catch (err) {
       this.logger.error(`The day's photos were not queued: ${(err as Error).message}`);
     }

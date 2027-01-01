@@ -15,7 +15,12 @@ import {
   GoogleDriveSyncFile,
   type GoogleDriveSyncFileStatus,
 } from './entities/google-drive-sync-file.entity.js';
-import { planSync, type PlannedPhoto } from './google-drive-sync.plan.js';
+import {
+  folderDay,
+  folderPaths,
+  planSync,
+  type PlannedPhoto,
+} from './google-drive-sync.plan.js';
 import {
   SUMMARY_BY_DAY_SQL,
   SUMMARY_FOLDERS_SQL,
@@ -27,7 +32,6 @@ import {
   DRIVE_FOLDER_MIME,
   GoogleDriveClient,
   GoogleDriveError,
-  type DriveItem,
 } from './google-drive.client.js';
 
 const LOCK = 'google-drive-image-sync';
@@ -53,18 +57,20 @@ const RECENT_MS = 2 * 24 * 3_600_000;
 /** Photos per statement when upload dates are saved. */
 const DATE_BATCH = 5000;
 /**
- * `$1` Google file ids, `$2` their upload times. The same photo can be in Google
- * Drive twice; its first upload counts, whichever is listed first.
+ * `$1` Google file ids, `$2` their upload times, `$3` the days of their day
+ * folders. The same photo can be in Google Drive twice; its first upload counts,
+ * whichever is listed first. A photo moved to another day folder follows it.
  */
 export const SAVE_UPLOAD_DATES_SQL = `
-  UPDATE image_drive_assets a SET google_uploaded_at = d.uploaded
-    FROM (SELECT s.asset_id, min(l.uploaded) AS uploaded
-            FROM unnest($1::text[], $2::timestamptz[]) AS l(id, uploaded)
+  UPDATE image_drive_assets a SET google_uploaded_at = d.uploaded, google_day = d.day
+    FROM (SELECT DISTINCT ON (s.asset_id) s.asset_id, l.uploaded, l.day
+            FROM unnest($1::text[], $2::timestamptz[], $3::date[]) AS l(id, uploaded, day)
             JOIN google_drive_sync_files s ON s.google_file_id = l.id
            WHERE s.asset_id IS NOT NULL
-           GROUP BY s.asset_id) d
+           ORDER BY s.asset_id, l.uploaded, l.day) d
    WHERE a.id = d.asset_id
-     AND (a.google_uploaded_at IS NULL OR a.google_uploaded_at > d.uploaded)`;
+     AND (a.google_uploaded_at IS NULL OR a.google_uploaded_at > d.uploaded
+          OR (a.google_uploaded_at = d.uploaded AND a.google_day IS DISTINCT FROM d.day))`;
 
 export interface GoogleDriveSyncRun {
   trigger: 'schedule' | 'manual';
@@ -271,7 +277,14 @@ export class GoogleDriveSyncService {
         (full ? '' : ` and createdTime > '${since}'`),
     );
     // A full list also covers photos copied before upload dates were kept.
-    await this.saveUploadDates(photos);
+    const paths = folderPaths(root, folders);
+    await this.saveUploadDates(
+      photos.map(({ id, createdTime, parents }) => ({
+        id,
+        uploadedAt: createdTime,
+        folders: paths.get(parents?.[0] ?? '') ?? [],
+      })),
+    );
     const plan = planSync(
       root,
       folders,
@@ -310,12 +323,14 @@ export class GoogleDriveSyncService {
               result.status,
               result.assetId,
             );
-            // It was in Image Drive already, without a date from Google Drive.
-            if (result.status === 'existing' && photo.addedAt) {
-              await this.saveUploadDates([
-                { id: photo.id, createdTime: photo.addedAt.toISOString() },
-              ]);
-            }
+            // The list above could not date it: it had no asset yet.
+            await this.saveUploadDates([
+              {
+                id: photo.id,
+                uploadedAt: photo.addedAt?.toISOString(),
+                folders: photo.drivePath.split('/').slice(0, -1),
+              },
+            ]);
             run[result.status]++;
           }
           failuresInARow = 0;
@@ -338,16 +353,21 @@ export class GoogleDriveSyncService {
     if (full) await this.redis.set(FULL_LIST_KEY, String(Date.now()));
   }
 
-  /** Give the photos already in Image Drive their Google Drive upload time. */
+  /** Give the photos already in Image Drive their Google Drive upload time and day. */
   private async saveUploadDates(
-    photos: Array<Pick<DriveItem, 'id' | 'createdTime'>>,
+    photos: Array<{ id: string; uploadedAt?: string; folders: string[] }>,
   ): Promise<void> {
-    const dated = photos.filter((photo) => photo.createdTime);
+    const dated = photos.flatMap(({ id, uploadedAt, folders }) =>
+      uploadedAt
+        ? [{ id, uploadedAt, day: folderDay(folders, uploadedAt) }]
+        : [],
+    );
     for (let i = 0; i < dated.length; i += DATE_BATCH) {
       const batch = dated.slice(i, i + DATE_BATCH);
       await this.files.query(SAVE_UPLOAD_DATES_SQL, [
         batch.map((photo) => photo.id),
-        batch.map((photo) => photo.createdTime),
+        batch.map((photo) => photo.uploadedAt),
+        batch.map((photo) => photo.day),
       ]);
     }
   }

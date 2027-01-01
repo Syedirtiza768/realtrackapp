@@ -55,12 +55,21 @@ backend copies new photos from there into Image Drive, as if someone had used
 
 ## Date filter and summary
 
-The Image Drive page filters by **upload date** (owner, 2026-12-31): when the photo
-was uploaded to Google Drive (`image_drive_assets.google_uploaded_at`, Drive's
-`createdTime`), in the viewer's time zone. A photo that is not in Google Drive has
-the time it was uploaded to Image Drive (`created_at`). It is not the studio's day
-folder: a photo put in `29 DEC 2026` on 31 December counts on the 31st. Before, the
-page used the time Omni copied the photo.
+The Image Drive page filters by the studio's **day folder** (owner, 2027-01-01), so a
+day shows the same part folders as Google Drive: a photo put in `28 DEC 2026` after
+midnight, or days later, counts on the 28th. From 2026-12-31 until then the upload
+date counted, and before that the time Omni copied the photo.
+
+- `image_drive_assets.google_day` is the day of the nearest folder above the photo
+  that is named like `28 DEC 2026` (`folderDay`). A photo in no such folder, or in
+  one dated more than 60 days from the upload (a typing mistake such as last year),
+  counts on its upload date: `google_uploaded_at` (Drive's `createdTime`), or
+  `created_at` if it is not from Google Drive.
+- A photo whose upload day differs from its folder's day counts at noon of the
+  folder's day, Pakistan time.
+- Google Drive can still show more folders: empty ones have no photo to copy, and
+  two folders with the same name are one part folder here.
+- A photo moved to another day folder follows it after the next full list.
 
 - One SQL expression, `PHOTO_DATE` (`image-drive-asset.entity.ts`), is used by the
   filter, the summary, "sort by date" (a folder's newest photo) and the pipeline sheet.
