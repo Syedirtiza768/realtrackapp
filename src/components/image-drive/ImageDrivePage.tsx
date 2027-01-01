@@ -138,7 +138,7 @@ export default function ImageDrivePage() {
     const shown = syncRange ? all.filter((f) => syncedIds.has(f.id)) : [...all];
     if (sortBy === 'name') return shown.sort((a, b) => nameOrder.compare(a.name, b.name));
     if (sortBy === 'date') {
-      const time = new Map(shown.map((f) => [f.id, new Date(f.updatedAt).getTime()]));
+      const time = new Map(shown.map((f) => [f.id, new Date(f.newestPhotoAt ?? f.updatedAt).getTime()]));
       return shown.sort((a, b) => time.get(b.id)! - time.get(a.id)!);
     }
     return shown.sort((a, b) => b.totalSizeBytes - a.totalSizeBytes);

@@ -27,6 +27,7 @@ import {
   DRIVE_FOLDER_MIME,
   GoogleDriveClient,
   GoogleDriveError,
+  type DriveItem,
 } from './google-drive.client.js';
 
 const LOCK = 'google-drive-image-sync';
@@ -49,6 +50,21 @@ const VARIANT_PRIORITY = 10;
 const FULL_LIST_KEY = 'image-drive:google-sync:full-list-at';
 const FULL_LIST_EVERY_MS = 24 * 3_600_000;
 const RECENT_MS = 2 * 24 * 3_600_000;
+/** Photos per statement when upload dates are saved. */
+const DATE_BATCH = 5000;
+/**
+ * `$1` Google file ids, `$2` their upload times. The same photo can be in Google
+ * Drive twice; its first upload counts, whichever is listed first.
+ */
+export const SAVE_UPLOAD_DATES_SQL = `
+  UPDATE image_drive_assets a SET google_uploaded_at = d.uploaded
+    FROM (SELECT s.asset_id, min(l.uploaded) AS uploaded
+            FROM unnest($1::text[], $2::timestamptz[]) AS l(id, uploaded)
+            JOIN google_drive_sync_files s ON s.google_file_id = l.id
+           WHERE s.asset_id IS NOT NULL
+           GROUP BY s.asset_id) d
+   WHERE a.id = d.asset_id
+     AND (a.google_uploaded_at IS NULL OR a.google_uploaded_at > d.uploaded)`;
 
 export interface GoogleDriveSyncRun {
   trigger: 'schedule' | 'manual';
@@ -254,6 +270,8 @@ export class GoogleDriveSyncService {
       `(mimeType contains 'image/' or mimeType = 'text/plain') and trashed = false` +
         (full ? '' : ` and createdTime > '${since}'`),
     );
+    // A full list also covers photos copied before upload dates were kept.
+    await this.saveUploadDates(photos);
     const plan = planSync(
       root,
       folders,
@@ -292,6 +310,12 @@ export class GoogleDriveSyncService {
               result.status,
               result.assetId,
             );
+            // It was in Image Drive already, without a date from Google Drive.
+            if (result.status === 'existing' && photo.addedAt) {
+              await this.saveUploadDates([
+                { id: photo.id, createdTime: photo.addedAt.toISOString() },
+              ]);
+            }
             run[result.status]++;
           }
           failuresInARow = 0;
@@ -312,6 +336,20 @@ export class GoogleDriveSyncService {
     }
     // Only now is everything the full list showed dealt with.
     if (full) await this.redis.set(FULL_LIST_KEY, String(Date.now()));
+  }
+
+  /** Give the photos already in Image Drive their Google Drive upload time. */
+  private async saveUploadDates(
+    photos: Array<Pick<DriveItem, 'id' | 'createdTime'>>,
+  ): Promise<void> {
+    const dated = photos.filter((photo) => photo.createdTime);
+    for (let i = 0; i < dated.length; i += DATE_BATCH) {
+      const batch = dated.slice(i, i + DATE_BATCH);
+      await this.files.query(SAVE_UPLOAD_DATES_SQL, [
+        batch.map((photo) => photo.id),
+        batch.map((photo) => photo.createdTime),
+      ]);
+    }
   }
 
   private async needsFullList(
