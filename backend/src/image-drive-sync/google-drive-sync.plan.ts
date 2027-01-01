@@ -61,7 +61,7 @@ type RootFolder = Pick<DriveItem, 'id' | 'name'>;
 /** Slashes are legal in Drive names but are path separators to us. */
 const segment = (name: string) => name.replace(/[/\\]/g, '_').trim() || '_';
 
-function fileName(item: DriveItem): string {
+export function fileName(item: DriveItem): string {
   const name = segment(item.name);
   if (/\.[a-z0-9]{2,5}$/i.test(name)) return name;
   const ext = item.mimeType.split('/')[1]?.replace(/[^a-z0-9].*$/i, '');

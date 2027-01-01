@@ -3,6 +3,10 @@ import type { ConfigService } from '@nestjs/config';
 import { ImageDriveService } from '../storage/image-drive.service.js';
 import { folderDay, planSync, SETTLE_MS } from './google-drive-sync.plan.js';
 import {
+  MAX_RENAMES_PER_RUN,
+  planRenames,
+} from './google-drive-sync.renames.js';
+import {
   GoogleDriveSyncService,
   SAVE_UPLOAD_DATES_SQL,
   type GoogleDriveSyncRun,
@@ -151,16 +155,29 @@ describe('folderDay', () => {
     folderDay(path.split('/'), uploaded);
 
   it('is the day of the nearest day folder, whenever the photo came in', () => {
-    expect(day('STUDIO IMAGES/MORNING SHIFT/28 DEC 2026/51068610')).toBe('2026-12-28');
-    expect(day('STUDIO IMAGES/ZISHAN/29 Dec 2026/4H0857706D', '2026-12-31T10:00:00Z')).toBe('2026-12-29');
-    expect(day('STUDIO IMAGES/29 AUG 2026/29 AUG/10834110', '2026-08-29T10:00:00Z')).toBe('2026-08-29');
+    expect(day('STUDIO IMAGES/MORNING SHIFT/28 DEC 2026/51068610')).toBe(
+      '2026-12-28',
+    );
+    expect(
+      day(
+        'STUDIO IMAGES/ZISHAN/29 Dec 2026/4H0857706D',
+        '2026-12-31T10:00:00Z',
+      ),
+    ).toBe('2026-12-29');
+    expect(
+      day('STUDIO IMAGES/29 AUG 2026/29 AUG/10834110', '2026-08-29T10:00:00Z'),
+    ).toBe('2026-08-29');
     expect(day('27 DEC 2026/28  december 2026 /51068610')).toBe('2026-12-28');
   });
 
   it('is unknown without one, and for a date that cannot be right', () => {
     expect(day('STUDIO IMAGES/MORNING SHIFT/4H0971160A')).toBeNull();
-    expect(day('STUDIO IMAGES/31 FEB 2027/51068610', '2027-02-28T10:00:00Z')).toBeNull();
-    expect(day('STUDIO IMAGES/02 JAN 2026/51068610', '2027-01-02T10:00:00Z')).toBeNull();
+    expect(
+      day('STUDIO IMAGES/31 FEB 2027/51068610', '2027-02-28T10:00:00Z'),
+    ).toBeNull();
+    expect(
+      day('STUDIO IMAGES/02 JAN 2026/51068610', '2027-01-02T10:00:00Z'),
+    ).toBeNull();
     expect(day('')).toBeNull();
   });
 });
@@ -213,6 +230,9 @@ function setup(photos: DriveItem[], assets: Asset[] = []) {
         return Promise.resolve([]);
       }
       if (sql.includes('GROUP BY')) return Promise.resolve([]);
+      // No photo here is under another name than when it was copied.
+      if (sql.includes('part_number AS') || sql.includes('stale_skus'))
+        return Promise.resolve([]);
       const [retryAll, max] = params as [boolean, number];
       return Promise.resolve(
         [...rows]
@@ -398,7 +418,8 @@ describe('ImageDriveService.storeFolderFile', () => {
     };
     const service = new ImageDriveService(
       {} as never,
-      {} as never,
+      // No other folder holds the key.
+      { findOne: () => Promise.resolve(null) } as never,
       storage as never,
     );
     const add = jest
@@ -490,5 +511,72 @@ describe('GoogleDriveClient', () => {
       'b',
     ]);
     expect(calls.filter((u) => u.includes('oauth2'))).toHaveLength(1);
+  });
+});
+
+describe('planRenames', () => {
+  const record = (
+    id: string,
+    partNumber: string,
+    assetId: string | null = id,
+  ) => ({
+    id,
+    partNumber,
+    assetId,
+  });
+
+  it('follows the folder name in Drive, ignoring case', () => {
+    const plan = planRenames(
+      root,
+      folders,
+      [
+        img('a', '1.jpg', 'p1'),
+        img('b', '2.jpg', 'p1angles'),
+        img('c', '3.jpg', 'p1'),
+      ],
+      [
+        record('a', '8KO864376'),
+        record('b', '8KO864376'),
+        record('c', '8k0864376'),
+      ],
+    );
+    expect(plan.files.map((f) => [f.fileId, f.from, f.to])).toEqual([
+      ['a', '8KO864376', '8K0864376'],
+      ['b', '8KO864376', '8K0864376'],
+    ]);
+    expect(plan.renames).toBe(1);
+  });
+
+  it('leaves a file that is not listed, or is no longer in a part folder', () => {
+    const plan = planRenames(
+      root,
+      folders,
+      [img('date', '1.jpg', 'd18'), img('out', '1.jpg', 'other')],
+      [record('date', '111'), record('out', '222'), record('gone', '333')],
+    );
+    expect(plan.files).toEqual([]);
+  });
+
+  it('does not choose between two Drive copies of one photo', () => {
+    const plan = planRenames(
+      root,
+      folders,
+      [img('a', '1.jpg', 'p1')],
+      [record('a', '111', 'photo'), record('unlisted', '111', 'photo')],
+    );
+    expect(plan.files).toEqual([]);
+  });
+
+  it('applies nothing when too many folders changed at once', () => {
+    const many = Array.from({ length: MAX_RENAMES_PER_RUN + 1 }, (_, i) =>
+      String(i),
+    );
+    const plan = planRenames(
+      root,
+      folders,
+      many.map((id) => img(id, `${id}.jpg`, 'p1')),
+      many.map((id) => record(id, `OLD${id}`)),
+    );
+    expect(plan).toEqual({ files: [], renames: many.length, blocked: true });
   });
 });

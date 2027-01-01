@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: the Drive sync follows renamed folders (not deployed)
+
+- **New:** when a part folder is renamed in Google Drive, the photos already copied move to the new number in Image Drive. Catalogue records and listings are not changed; the Image Drive page lists the records still under an old number.
+- **Fixed:** an upload could replace the stored file of a photo that had been moved to another folder (moved photos keep their storage keys). Such an upload now gets its own key.
+- **Database:** migration `1796900000000` adds `image_drive_sync_renames` and an index on `image_drive_assets.s3_key`.
+
 ## 2027-01-01: Image Drive table names the parent folder (live 19:52 UTC)
 
 - **Changed:** in the day summary, photos outside a shift folder show the Drive folder above their day folder (`ADIL`, `ODI`, `ZISHAN`) instead of "No shift folder". Photos uploaded by hand show "Uploaded by hand".

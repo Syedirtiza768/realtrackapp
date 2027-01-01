@@ -15,6 +15,8 @@ import {
   GoogleDriveSyncFile,
   type GoogleDriveSyncFileStatus,
 } from './entities/google-drive-sync-file.entity.js';
+import { applyRenames } from './google-drive-sync.apply-renames.js';
+import { planRenames, type SyncRecord } from './google-drive-sync.renames.js';
 import {
   folderDay,
   folderPaths,
@@ -32,6 +34,7 @@ import {
   DRIVE_FOLDER_MIME,
   GoogleDriveClient,
   GoogleDriveError,
+  type DriveItem,
 } from './google-drive.client.js';
 
 const LOCK = 'google-drive-image-sync';
@@ -85,7 +88,18 @@ export interface GoogleDriveSyncRun {
   remaining: number;
   settling: number;
   loose: number;
+  /** Photos given the part number their Drive folder was renamed to. */
+  renamed?: number;
+  /** Why renames were not applied, if they were not. */
+  renameWarning?: string | null;
   error: string | null;
+}
+
+/** A catalogue record still under a number its Drive folder no longer has. */
+export interface StaleCatalogueRecord {
+  sku: string;
+  oldNumber: string;
+  newNumber: string;
 }
 
 export interface GoogleDriveSyncStatus {
@@ -96,6 +110,7 @@ export interface GoogleDriveSyncStatus {
   running: boolean;
   lastRun: GoogleDriveSyncRun | null;
   totals: Record<GoogleDriveSyncFileStatus, number>;
+  staleCatalogue: StaleCatalogueRecord[];
 }
 
 /**
@@ -177,7 +192,20 @@ export class GoogleDriveSyncService {
         Date.now() - Date.parse(lastRun.updatedAt) < STALE_RUN_MS,
       lastRun,
       totals,
+      staleCatalogue: await this.staleCatalogue(),
     };
+  }
+
+  /** From renames of the last 30 days; a record drops out once corrected. */
+  private staleCatalogue(): Promise<StaleCatalogueRecord[]> {
+    return this.files.query<StaleCatalogueRecord[]>(
+      `SELECT DISTINCT c.sku, r.old_name AS "oldNumber", r.new_name AS "newNumber"
+         FROM image_drive_sync_renames r
+         CROSS JOIN LATERAL unnest(r.stale_skus) AS s(sku)
+         JOIN catalog_products c ON c.sku = s.sku AND c.mpn_normalized = lower(r.old_name)
+        WHERE r.created_at > now() - interval '30 days'
+        ORDER BY c.sku LIMIT 20`,
+    );
   }
 
   /** What the sync copied between two times, by day and shift. */
@@ -285,6 +313,8 @@ export class GoogleDriveSyncService {
         folders: paths.get(parents?.[0] ?? '') ?? [],
       })),
     );
+    // Before copying, so that new photos go into the renamed folder.
+    await this.followRenames(run, root, folders, photos);
     const plan = planSync(
       root,
       folders,
@@ -351,6 +381,48 @@ export class GoogleDriveSyncService {
     }
     // Only now is everything the full list showed dealt with.
     if (full) await this.redis.set(FULL_LIST_KEY, String(Date.now()));
+  }
+
+  /**
+   * Apply folder renames made in Google Drive since the photos were copied. A
+   * recent-uploads run sees only the photos it listed; the daily full list and
+   * Sync now see them all. A failure here does not stop new photos.
+   */
+  private async followRenames(
+    run: GoogleDriveSyncRun,
+    root: DriveItem,
+    folders: DriveItem[],
+    files: DriveItem[],
+  ): Promise<void> {
+    try {
+      const records = await this.files.query<SyncRecord[]>(
+        `SELECT google_file_id AS id, part_number AS "partNumber", asset_id AS "assetId"
+           FROM google_drive_sync_files
+          WHERE status <> 'failed' AND (google_file_id = ANY($1::text[]) OR asset_id IN (
+                SELECT asset_id FROM google_drive_sync_files
+                 WHERE google_file_id = ANY($1::text[]) AND asset_id IS NOT NULL))`,
+        [files.map((file) => file.id)],
+      );
+      const plan = planRenames(root, folders, files, records);
+      if (plan.blocked) {
+        run.renameWarning = `${plan.renames} folder renames in Google Drive at once; none applied. Check that the Drive was not reorganised by mistake.`;
+        this.logger.warn(run.renameWarning);
+        return;
+      }
+      if (!plan.files.length) return;
+      const result = await this.files.manager.transaction((db) =>
+        applyRenames(db, plan.files, (name) =>
+          this.imageDrive.drivePrefix(name),
+        ),
+      );
+      run.renamed = result.photos;
+      this.logger.log(
+        `Google Drive renames: ${result.photos} photos moved, ${result.waiting} waiting`,
+      );
+    } catch (err) {
+      run.renameWarning = `Folder renames could not be applied: ${this.explain(err)}`;
+      this.logger.error(run.renameWarning);
+    }
   }
 
   /** Give the photos already in Image Drive their Google Drive upload time and day. */

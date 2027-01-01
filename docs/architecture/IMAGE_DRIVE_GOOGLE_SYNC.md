@@ -1,6 +1,7 @@
 # Google Drive → Image Drive photo sync
 
-**Last reviewed:** 2026-12-21 · **Status:** live; copying since 2026-12-21 06:20 UTC
+**Last reviewed:** 2027-01-02 · **Status:** live; copying since 2026-12-21 06:20 UTC. Following
+folder renames is built, not yet deployed.
 
 The photo studio saves part photos in a private Google Drive folder ("STUDIO
 IMAGES"), usually as `shift / date / part number / photos`. Every ten minutes the
@@ -28,12 +29,37 @@ backend copies new photos from there into Image Drive, as if someone had used
 - **Duplicates:** the same name and size already in the part's folder counts as the
   same photo and is not downloaded. A different photo with a taken name is kept as
   `name-<8 characters of the Drive id>.jpg`.
-- **Add-only:** nothing changes in Google Drive. Deleting, moving or renaming there
-  does not change photos already copied. A photo deleted in Image Drive does not come
-  back, because its row in `google_drive_sync_files` stays.
+- **Read-only on Drive:** nothing changes in Google Drive. Deleting a photo there does
+  not delete the copy. A photo deleted in Image Drive does not come back, because its
+  row in `google_drive_sync_files` stays. Renaming a part folder, or moving a photo to
+  another part folder, is followed (below).
 - Photos over the 20 MB upload limit are skipped.
 - **Text files:** a `.txt` in a part folder is stored as the folder's notes (used by
   [photo listings](PHOTO_LISTINGS.md)).
+
+## Renamed folders (2027-01-02)
+
+Each run compares, for photos copied before, the part number their Drive folder has now
+with the one recorded at copy time (`planRenames`), and applies the change before copying
+(`applyRenames`, one transaction).
+
+- The folder is renamed when no folder has the new number and all its photos go there.
+  Otherwise the photos move into the folder with that number (made if needed). Sync
+  records follow. When a folder is emptied, its processing job, sticker reading and
+  pipeline sheet rows go with the photos, unless the target has its own.
+- Stored files keep their keys, so links to them keep working. A new upload whose key
+  is held by another folder's photo gets a suffix (`ImageDriveService.freeKey`).
+- A rename in the last two days' photos applies within ten minutes; older ones at the
+  daily full list or on **Sync now**.
+- Only Drive changes count: a folder renamed by hand in Image Drive stays, unless its
+  Drive folder is renamed later.
+- Photos stay where they are when the new name is not a part number, when two Drive
+  copies of one photo disagree, or (until a later run) while a listing is being made
+  from the folder. More than 100 renames in one run applies none and shows a warning.
+- Catalogue records and eBay listings are **not** edited. The page lists catalogue
+  records still under an old number (renames of the last 30 days, up to 20).
+- `image_drive_sync_renames` logs each change: old and new name, whether the folder was
+  renamed or the photos moved, both folder ids, photo ids.
 
 ## How it runs
 

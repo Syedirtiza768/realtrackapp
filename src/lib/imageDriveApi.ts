@@ -375,6 +375,8 @@ export interface GoogleDriveSyncRun {
   remaining: number;
   settling: number;
   loose: number;
+  renamed?: number;
+  renameWarning?: string | null;
   error: string | null;
 }
 
@@ -386,6 +388,7 @@ export interface GoogleDriveSyncStatus {
   running: boolean;
   lastRun: GoogleDriveSyncRun | null;
   totals: { imported: number; existing: number; skipped: number; failed: number };
+  staleCatalogue?: Array<{ sku: string; oldNumber: string; newNumber: string }>;
 }
 
 export async function getGoogleDriveSync(): Promise<GoogleDriveSyncStatus> {

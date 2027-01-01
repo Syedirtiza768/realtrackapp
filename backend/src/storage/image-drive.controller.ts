@@ -136,7 +136,10 @@ export class ImageDriveController {
         continue;
       }
       const mimeType = file.mimetype || 'image/jpeg';
-      const s3Key = `${folder.s3Prefix}${file.originalname}`;
+      const s3Key = await this.imageDriveService.freeKey(
+        folderId,
+        `${folder.s3Prefix}${file.originalname}`,
+      );
 
       await this.storageService.putObject(s3Key, file.buffer, mimeType);
       const cdnUrl = this.storageService.getCdnUrl(s3Key);
@@ -219,7 +222,10 @@ export class ImageDriveController {
         continue;
       }
       const mimeType = file.mimetype || 'image/jpeg';
-      const s3Key = `${folder.s3Prefix}${file.originalname}`;
+      const s3Key = await this.imageDriveService.freeKey(
+        resolvedFolderId,
+        `${folder.s3Prefix}${file.originalname}`,
+      );
 
       await this.storageService.putObject(s3Key, file.buffer, mimeType);
       const cdnUrl = this.storageService.getCdnUrl(s3Key);
