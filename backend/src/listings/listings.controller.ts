@@ -11,6 +11,7 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { BulkUpdateDto } from './dto/bulk-update.dto';
 import { BulkProfilesDto } from './dto/bulk-profiles.dto';
@@ -194,8 +195,16 @@ export class ListingsController {
     return this.listingsService.unsentChanges(id, user);
   }
 
+  // The catalogue opens one listing per row, so a busy user exceeded the
+  // default 10/s, 100/min and 1,000/hour limits (429s on 2026-12-31). Each
+  // throttler has to be named here, or the unnamed default still applies.
   @Get(':id')
   @RequirePermissions('listings.view')
+  @Throttle({
+    short: { limit: 50, ttl: 1_000 },
+    medium: { limit: 600, ttl: 60_000 },
+    long: { limit: 10_000, ttl: 3_600_000 },
+  })
   findOne(@Param('id') id: string, @CurrentUser() user: User) {
     return this.listingsService.findOne(id, user);
   }

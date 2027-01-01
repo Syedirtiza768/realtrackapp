@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01: Listing detail reads no longer hit 429 in the catalogue (live 05:41 UTC)
+
+- **Fixed:** opening many listings in a row (the catalogue product page) returned HTTP 429 from `GET /api/listings/:id` after about 100 a minute or 1,000 an hour per user. The default limits are per route and per user, so that route alone ran out. 65 responses on 31 December 2026, 17:29-18:32 UTC.
+- **Changed:** `ListingsController.findOne` is limited to 50 a second, 600 a minute and 10,000 an hour. Every throttler is named on the route, because an unnamed one falls back to the default.
+- **Not changed:** the default limits for every other route, and the limits on the login and the bulk endpoints.
+
 ## 2027-01-01: Image Drive counts days by the Google Drive day folder (live 04:57 UTC)
 
 - **Changed:** a photo counts on the day of its Google Drive day folder (`28 DEC 2026`), also when it was uploaded after midnight or days later. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos in no day folder keep their upload date.

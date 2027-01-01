@@ -4,6 +4,12 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2027-01-01: Listing detail reads get their own, higher throttle (live 05:41 UTC)
+
+**Decision:** `GET /api/listings/:id` (`ListingsController.findOne`) allows 50/s, 600/min and 10,000/hour per user. The rest of the app keeps 10/s, 100/min and 1,000/hour.
+**Why:** Nest throttler keys limits by controller, handler and user, so each route has its own bucket. The catalogue opens one listing per row and hit the default on 2026-12-31 (65 HTTP 429s).
+**Name every throttler:** an unnamed one falls back to the default, so a route that sets only `medium` still has the 10/s and 1,000/hour limits.
+
 ## 2026-12-31: Image Drive photos are dated by their Google Drive upload, in a column of its own
 
 **Decision:** `image_drive_assets.google_uploaded_at` holds Google Drive's `createdTime`; the page and the pipeline sheet use it, or `created_at` without one. Owner's choice over the studio's day folder.
