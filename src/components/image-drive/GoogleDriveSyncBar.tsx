@@ -17,6 +17,7 @@ function summary(run: GoogleDriveSyncRun, running: boolean): string {
       run.imported ? `${run.imported} new` : 'no new photos',
     );
   }
+  if (run.renamed) parts.push(`${run.renamed} moved to renamed folders`);
   if (run.remaining) parts.push(`${run.remaining.toLocaleString()} left to copy`);
   if (run.settling) parts.push(`${run.settling} waiting for the upload to finish`);
   if (run.loose) parts.push(`${run.loose} not in a part-number folder`);
@@ -53,6 +54,8 @@ export default function GoogleDriveSyncBar() {
     data.setupError ??
     (!running && lastRun?.status === 'failed' ? lastRun.error : null);
 
+  const stale = data.staleCatalogue ?? [];
+
   const syncNow = async () => {
     setStarting(true);
     setStartError(null);
@@ -79,6 +82,27 @@ export default function GoogleDriveSyncBar() {
           {lastRun ? summary(lastRun, running) : 'waiting for the first check'}
           {totals.failed > 0 && ` · ${totals.failed} could not be copied`}
         </span>
+      )}
+      {lastRun?.renameWarning && (
+        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400" role="alert">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          {lastRun.renameWarning}
+        </span>
+      )}
+      {stale.length > 0 && (
+        <details className="w-full text-amber-700 dark:text-amber-400">
+          <summary className="cursor-pointer">
+            Catalogue records still under an old part number: {stale.length}
+            {stale.length === 20 && ' or more'}
+          </summary>
+          <ul className="mt-1">
+            {stale.map((record) => (
+              <li key={record.sku}>
+                {record.sku}: {record.oldNumber} is now {record.newNumber} in Google Drive
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <div className="ml-auto flex items-center gap-3">
         {data.folderUrl && (

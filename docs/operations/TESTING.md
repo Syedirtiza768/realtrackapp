@@ -1,5 +1,11 @@
 # Testing
 
+## Drive folder renames (2027-01-02)
+
+- `npx jest src/image-drive-sync src/storage/image-drive`: 29 pass. `npx jest src/storage` also shows 4 failures that unchanged main has.
+- `applyRenames` and migration `1796900000000` (up, down, up): checked once with a script, not committed, on embedded PostgreSQL (PGlite) with production's column definitions and keys, without foreign keys: folder renamed, photos merged, job and sheet rows moved, folder split, busy folder left, deleted photo.
+- **Not tested:** real PostgreSQL, real Google Drive, the page in a browser, production.
+
 ## Queue of the photo reader (2027-01-01)
 
 - `PIM_IT_DATABASE_URL=… npx jest src/photo-listings/photo-reader.int`: 5 pass on embedded PostgreSQL (PGlite 0.6.4) with every migration; four of them fail with the code before the fix. Covers: a folder processed from a sheet before it was read, photos asked for during the reading, deleted and moved photos, rows on record kept, the eBay lookup due only after new facts. Use a database of its own: the test claims every waiting folder.

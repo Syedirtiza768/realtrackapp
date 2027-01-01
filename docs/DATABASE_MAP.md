@@ -577,6 +577,8 @@ Erasure is gated by feature flag `ebay_account_deletion_erasure` (seeded off) an
 
 `image_drive_assets.google_uploaded_at` (migration `1796700000000`): when the photo was uploaded to Google Drive; null if it is not from there. `google_day` (migration `1796800000000`): the day of its Google Drive day folder (`28 DEC 2026`); null if it is in none. `created_at` is when Omni saved it.
 
+`image_drive_sync_renames` (migration `1796900000000`): one row per Drive folder rename applied to Image Drive: old and new name, `renamed_folder`, from and to folder ids, photo ids, catalogue SKUs under the old number.
+
 `google_drive_sync_files` (migration `1794200000000`): one row per Google Drive photo the Image Drive sync has handled: Drive file id (key), path, part number, status (`imported`/`existing`/`skipped`/`failed`), attempts, error, and the Image Drive asset id without a foreign key, so a deleted photo is not imported again.
 
 `photo_listing_jobs` (one per Image Drive folder: queue status, `held` = on hold, `added_at` for newest first, claim) and `photo_listing_items` (one per SKU found: outcome, reasons, the worker's full answer, links to the catalogue rows), migration `1794400000000`. The same migration adds `image_drive_folders.notes`.

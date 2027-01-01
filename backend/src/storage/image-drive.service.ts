@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import {
   ImageDriveAsset,
   PHOTO_DATE,
@@ -203,8 +203,12 @@ export class ImageDriveService {
           `Moving ${folder.assets.length} S3 objects from ${oldPrefix} → ${newPrefix}`,
         );
         for (const asset of folder.assets) {
+          if (!asset.s3Key.startsWith(oldPrefix)) continue;
           const filenames = asset.s3Key.slice(oldPrefix.length);
-          const newS3Key = `${newPrefix}${filenames}`;
+          const newS3Key = await this.freeKey(
+            folderId,
+            `${newPrefix}${filenames}`,
+          );
 
           try {
             await this.storageService.moveObject(asset.s3Key, newS3Key);
@@ -477,7 +481,10 @@ export class ImageDriveService {
     variantPriority?: number,
     addedAt?: Date,
   ): Promise<AddFileResult> {
-    const s3Key = `${folder.s3Prefix}${assetPath}`;
+    const s3Key = await this.freeKey(
+      folder.id,
+      `${folder.s3Prefix}${assetPath}`,
+    );
     await this.storageService.putObject(s3Key, buffer, mimeType);
     const result = await this.addFileIfMissing(
       folder.id,
@@ -498,6 +505,26 @@ export class ImageDriveService {
       );
     }
     return result;
+  }
+
+  drivePrefix(folderName: string): string {
+    return this.storageService.buildDrivePrefix(folderName);
+  }
+
+  /**
+   * A key for a new file in this folder. Photos moved to another folder keep
+   * their keys, so a key can already hold another folder's photo: writing there
+   * would replace it. The same folder and name give the same answer each time.
+   */
+  async freeKey(folderId: string, s3Key: string): Promise<string> {
+    const taken = await this.assetRepo.findOne({
+      where: { s3Key, folderId: Not(folderId) },
+      select: { id: true },
+    });
+    if (!taken) return s3Key;
+    const dot = s3Key.lastIndexOf('.');
+    const end = dot > s3Key.lastIndexOf('/') ? dot : s3Key.length;
+    return `${s3Key.slice(0, end)}-${folderId.slice(0, 8)}${s3Key.slice(end)}`;
   }
 
   /**
