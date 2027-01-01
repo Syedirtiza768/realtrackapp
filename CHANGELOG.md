@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: SKUs missing from the pipeline sheet although the sticker is in the photos
+## 2027-01-01: SKUs missing from the pipeline sheet although the sticker is in the photos (live)
 
 - **Fixed:** a SKU was left out when the label printer's white line made an 8 look like a B. Only digits follow the hyphen, so it is read as 8.
 - **Fixed:** a unit whose sticker was not clear disappeared from the sheet when its folder also held another unit with a SKU; the row was blank, without title, price or photos.
