@@ -1,6 +1,6 @@
 # Changelog
 
-## 2027-01-01: pipeline photos are also found by the sticker SKU (not live yet)
+## 2027-01-01: pipeline photos are also found by the sticker SKU (live 03:16 UTC)
 
 - **Fixed:** a pipeline row got no photos when its Image Drive folder had a misspelled name (`LO329002` for `L0329002`, a lost leading zero, a mould number). Rows that no folder name matches are now found by the SKU on the sticker in the photos. The part number must agree too; photos of another part are not used.
 - **New:** stickers are often read after the pipeline ran. Once one is read, pipeline listings of that SKU that still have no photo get it, and the "no matching photos" message on the pipeline page drops that part. Listings on eBay and rows of an Image Drive sheet are left alone. The job's downloadable file is not rewritten.
