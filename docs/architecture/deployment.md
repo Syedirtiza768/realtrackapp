@@ -1,6 +1,16 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current backend and frontend
+## The photo reader no longer repeats a folder (2027-01-01 03:07 UTC, PR #242, main `6504a540`) — current backend
+
+Backend image `readerloop-20270101` = `uploaddate-20270101` + `photo-listings/folder-stickers.service`. No migration, no frontend change (the frontend stays `uploaddate-20270101`). Only the image line of the Compose config changed.
+
+- **Before the switch:** the compiled file differed from the live one only in `finish()`; the image loaded the whole app module; the production database planned the new query (read-only, not run).
+- **Switch:** publish queue paused 03:06:10, switching 03:06:16, backend healthy by 03:07:20 UTC, queue resumed 03:07:23.
+- **Checked live:** health 200, no errors in the log since the start, no folder waiting or claimed.
+- **Not checked:** a real folder in the loop's situation; none was waiting.
+- **Release directory:** `/home/ubuntu/realtrackapp-readerloop-20270101/`; `rollback.sh backend` returns to `uploaddate-20270101`. Build the next backend FROM this image.
+
+## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current frontend, backend superseded
 
 Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
 
