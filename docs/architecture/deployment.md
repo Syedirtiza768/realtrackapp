@@ -1,6 +1,18 @@
 > ⚠️ MOVED → [/docs/architecture/DEPLOYMENT.md](DEPLOYMENT.md) (2026-06-06)
 
-## Hourly listing overview in 2 seconds (2026-12-30 16:54 UTC, PR #231, main `6e6d03e8`) — current backend
+## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current backend and frontend
+
+Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
+
+- **Migration:** `1796700000000` ran on start (nullable column `image_drive_assets.google_uploaded_at`).
+- **Before the switch:** the base compile matched the live files apart from source-map comments; the image booted against an empty database.
+- **Switch:** publish queue paused 02:31:46, backend healthy by 02:32:28, website 02:32:45 UTC.
+- **Older photos:** the full list was forced by deleting the Redis key `image-drive:google-sync:full-list-at`. The 02:40 run took 3 min 19 s and dated 68,353 photos. 40 synced photos have no date because they were deleted or trashed in Google Drive since (two checked); they keep `created_at`.
+- **Checked live, read-only:** nine photos have the same time as in Google Drive; 21 December went from 18,491 photos to 1,454; the page and the pipeline sheet give the same folder counts for five days.
+- **Not checked:** the page while signed in.
+- **Release directory:** `/home/ubuntu/realtrackapp-uploaddate-20270101/`; `rollback.sh backend` returns to `stickersku-20270101`, `rollback.sh frontend` to `sheetorder-20261231`. The column can stay. Build the next images FROM these.
+
+## Hourly listing overview in 2 seconds (2026-12-30 16:54 UTC, PR #231, main `6e6d03e8`) — superseded
 
 Backend image `hourly-6e6d03e8-20261230` = `imgdrive-43b9d93c-20261230` + `dashboard/all-verticals-overview.service`. No migration, no frontend change (the frontend stays `imgdrive-43b9d93c-20261230`).
 
@@ -9,7 +21,7 @@ Backend image `hourly-6e6d03e8-20261230` = `imgdrive-43b9d93c-20261230` + `dashb
 - **First real run (17:17 UTC):** 47 rows in 1.8 s, 0 errors.
 - **Release directory:** `/home/ubuntu/realtrackapp-hourly-6e6d03e8-20261230/`; `rollback.sh backend` returns to `imgdrive-43b9d93c-20261230`. Build the next backend FROM this image.
 
-## Image Drive opens without freezing (2026-12-30 16:41 UTC, PR #229, main `43b9d93c`) — current frontend, backend superseded
+## Image Drive opens without freezing (2026-12-30 16:41 UTC, PR #229, main `43b9d93c`) — superseded
 
 Images `imgdrive-43b9d93c-20261230`. Backend = `searchfix-199bed8b-20261230` + `storage/image-drive.service`. Frontend = the live source + `ImageDrivePage.tsx`. No migration. Only the image lines of the Compose config changed.
 

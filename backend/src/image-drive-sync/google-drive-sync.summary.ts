@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { IsISO8601, IsOptional, IsString, MaxLength } from 'class-validator';
+import { PHOTO_DATE } from '../storage/entities/image-drive-asset.entity.js';
 
 /** The times to sum up: `from` included, `to` excluded. */
 export class SyncSummaryQueryDto {
@@ -57,15 +58,15 @@ export function summaryRange(query: SyncSummaryQueryDto): SyncSummaryRange {
 }
 
 /**
- * Photos added to Image Drive in the range, by the sync or by hand; `$1` from,
- * `$2` to. Not the time of the sync row: the first sync (2026-12-21) also
- * recorded 36,905 photos that were in Image Drive long before.
+ * Photos uploaded in the range, to Google Drive or by hand; `$1` from, `$2` to.
+ * Not the time they were copied: the first sync copied months of photos on
+ * 2026-12-21.
  */
 const ADDED = `
-  SELECT a.created_at, a.folder_id,
+  SELECT ${PHOTO_DATE} AS uploaded, a.folder_id,
          (SELECT min(s.drive_path) FROM google_drive_sync_files s WHERE s.asset_id = a.id) AS drive_path
     FROM image_drive_assets a
-   WHERE a.deleted_at IS NULL AND a.created_at >= $1 AND a.created_at < $2`;
+   WHERE a.deleted_at IS NULL AND ${PHOTO_DATE} >= $1 AND ${PHOTO_DATE} < $2`;
 
 /**
  * One row per day and studio shift (`$3` is the time zone), and one with
@@ -73,7 +74,7 @@ const ADDED = `
  */
 export const SUMMARY_BY_DAY_SQL = `
   WITH added AS (${ADDED}), rows AS (
-    SELECT to_char(created_at AT TIME ZONE $3, 'YYYY-MM-DD') AS day,
+    SELECT to_char(uploaded AT TIME ZONE $3, 'YYYY-MM-DD') AS day,
            substring(split_part(drive_path, '/', 2) from '(?i)^.*shift.*$') AS shift,
            folder_id
       FROM added

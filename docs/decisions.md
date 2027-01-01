@@ -4,6 +4,12 @@
 
 Running log of non-obvious decisions, workarounds, and their reasons. Newest first.
 
+## 2026-12-31: Image Drive photos are dated by their Google Drive upload, in a column of its own
+
+**Decision:** `image_drive_assets.google_uploaded_at` holds Google Drive's `createdTime`; the page and the pipeline sheet use it, or `created_at` without one. Owner's choice over the studio's day folder.
+**Why not overwrite `created_at`:** sticker reading compares it with the last reading. A photo uploaded on Monday and copied on Wednesday would count as already read.
+**No one-off script for older photos:** the sync already lists every photo once a day, so it saves the dates too.
+
 ## 2026-12-26 — Warehouse sheets: "reserved" and "sent" are worked out from orders, not stored (live 2026-12-26 19:05 UTC)
 
 **Decision:** an imported sheet gives warehouse, box and pieces. Whether an item is free, reserved or sent is calculated from Omni's orders each time it is read; there is no job or event that changes it.

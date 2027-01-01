@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01: Image Drive uses the Google Drive upload date (live 02:32 UTC)
+
+- **Changed:** a photo on Image Drive is dated by when it was uploaded to Google Drive, not by when the sync copied it. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos that are not from Google Drive keep the day they were uploaded to Image Drive.
+- **Fixed:** 21 December 2026 showed 18,491 photos, most of them taken in the days and months before, because the first sync copied them all that day.
+- **Database:** migration `1796700000000` adds `image_drive_assets.google_uploaded_at`. The sync's first full list after the release (daily, or **Sync now**) fills it for photos already copied.
+
 ## 2027-01-01: SKUs missing from the pipeline sheet although the sticker is in the photos (live)
 
 - **Fixed:** a SKU was left out when the label printer's white line made an 8 look like a B. Only digits follow the hyphen, so it is read as 8.

@@ -7,7 +7,10 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { ImageDriveAsset } from './entities/image-drive-asset.entity.js';
+import {
+  ImageDriveAsset,
+  PHOTO_DATE,
+} from './entities/image-drive-asset.entity.js';
 import { ImageDriveFolder } from './entities/image-drive-folder.entity.js';
 import { StorageService } from './storage.service.js';
 
@@ -46,6 +49,8 @@ export interface DriveFolderEntry {
   totalSizeBytes: number;
   createdAt: Date;
   updatedAt: Date;
+  /** Date of its newest photo (`PHOTO_DATE`); only in the folder list. */
+  newestPhotoAt?: Date | null;
   thumbnailUrls: string[];
 }
 
@@ -99,7 +104,8 @@ export class ImageDriveService {
       `SELECT f.id, f.name, f.s3_prefix AS "s3Prefix",
               f.linked_part_number AS "linkedPartNumber",
               f.file_count AS "fileCount", f.total_size_bytes AS "totalSizeBytes",
-              f.created_at AS "createdAt", f.updated_at AS "updatedAt", t.thumbs
+              f.created_at AS "createdAt", f.updated_at AS "updatedAt",
+              n.newest AS "newestPhotoAt", t.thumbs
        FROM image_drive_folders f
        LEFT JOIN LATERAL (
          SELECT COALESCE(json_agg(json_build_array(a.s3_key_thumb, a.cdn_url) ORDER BY a.created_at), '[]') AS thumbs
@@ -111,6 +117,12 @@ export class ImageDriveService {
            LIMIT 4
          ) a
        ) t ON true
+       LEFT JOIN (
+         SELECT a.folder_id, max(${PHOTO_DATE}) AS newest
+         FROM image_drive_assets a
+         WHERE a.deleted_at IS NULL
+         GROUP BY a.folder_id
+       ) n ON n.folder_id = f.id
        ORDER BY f.name ASC`,
     );
 
@@ -386,6 +398,7 @@ export class ImageDriveService {
       cdnUrl: data.cdnUrl,
       mimeType: data.mimeType,
       fileSizeBytes: data.fileSizeBytes,
+      googleUploadedAt: addedAt ?? null,
     });
 
     const saved = await this.assetRepo.save(asset);

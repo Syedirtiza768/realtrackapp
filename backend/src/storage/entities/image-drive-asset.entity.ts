@@ -10,6 +10,14 @@ import {
 } from 'typeorm';
 import { ImageDriveFolder } from './image-drive-folder.entity.js';
 
+/**
+ * SQL: the day a photo belongs to, for a query that names the photo `a`: when
+ * it was uploaded to Google Drive, or to Image Drive if it did not come from
+ * there. Not for telling new photos from read ones: a photo can be copied days
+ * after its upload, so that needs `created_at`.
+ */
+export const PHOTO_DATE = `coalesce(a.google_uploaded_at, a.created_at)`;
+
 @Entity('image_drive_assets')
 @Index('idx_image_drive_assets_folder', ['folderId'])
 @Index('idx_image_drive_assets_folder_s3key', ['folderId', 's3Key'], {
@@ -59,8 +67,13 @@ export class ImageDriveAsset {
   @Column({ type: 'text', nullable: true })
   blurhash!: string | null;
 
+  /** When it was saved in Image Drive; for a synced photo, when it was copied. */
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
+
+  /** When it was uploaded to Google Drive; null if it is not known from there. */
+  @Column({ name: 'google_uploaded_at', type: 'timestamptz', nullable: true })
+  googleUploadedAt!: Date | null;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt!: Date | null;
