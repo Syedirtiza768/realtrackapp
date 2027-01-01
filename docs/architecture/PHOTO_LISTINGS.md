@@ -125,6 +125,21 @@ at a time, 105 s with 10, about $0.0043 each.
 - **A typed SKU stays with its item:** the next sheet finds it by the photos (`withTypedSkus`) and shows no second,
   blank row.
 
+### Photos by sticker SKU
+
+The pipeline finds photos by folder name or linked part number (`syncPipelineImageDrive`). Folder names are typed by
+hand, so `StickerPhotosService` (`backend/src/storage/sticker-photos.service.ts`) finds the rest by the SKU read from
+the photos: `photo_folder_stickers.facts`, and `photo_listing_items` whose SKU came from a sticker or its QR code.
+
+- **Only for rows without any photo**, after the folder name, and not for rows of an Image Drive sheet.
+- **A part number must agree** (`samePart`, O = 0), because a sticker can be misread and a SKU can be on two parts.
+  When one side has no number, the SKU must have been seen in one folder only.
+- **Only the photos of that item** are taken, not the whole folder.
+- **Stickers read later:** `FolderStickersService.saveFacts` calls `fillMissing`, which gives the photos to pipeline
+  listings of those SKUs that are not on eBay and still have none (listing and catalogue), and corrects the job's
+  `imageDrive.imageCoverage`. The job's output file is not rewritten.
+- It reads nothing itself: a folder whose stickers were never read stays unmatched until they are.
+
 ### Finishing an uploaded sheet
 
 After the import and before the job is `completed`, `SheetFinishService` finishes each row of an automotive US

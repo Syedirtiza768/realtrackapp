@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01: pipeline photos are also found by the sticker SKU (not live yet)
+
+- **Fixed:** a pipeline row got no photos when its Image Drive folder had a misspelled name (`LO329002` for `L0329002`, a lost leading zero, a mould number). Rows that no folder name matches are now found by the SKU on the sticker in the photos. The part number must agree too; photos of another part are not used.
+- **New:** stickers are often read after the pipeline ran. Once one is read, pipeline listings of that SKU that still have no photo get it, and the "no matching photos" message on the pipeline page drops that part. Listings on eBay and rows of an Image Drive sheet are left alone. The job's downloadable file is not rewritten.
+
 ## 2026-12-31: new column order for the pipeline sheet, complete listings in Salvage OS (live 2026-12-30 21:03 UTC)
 
 - **Changed:** the Image Drive pipeline sheet has its columns in the owner's order: SKU, Part Number, Price, Quantity, Vehicle Make, Brand, Title, Weight Major, Description, Part Name, Position, Image URLs, Check and the rest. The headings are the same, and sheets in the older order still upload.

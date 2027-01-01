@@ -7,6 +7,7 @@ import {
   ImageDriveService,
   type ImageDriveFileAdded,
 } from '../storage/image-drive.service.js';
+import { StickerPhotosService } from '../storage/sticker-photos.service.js';
 import type { PhotoFacts } from './photo-facts.js';
 import { cleanSku } from './photo-listings.rules.js';
 import type { SheetDraft } from './sheet-draft.js';
@@ -98,7 +99,10 @@ export interface FolderWork {
 export class FolderStickersService {
   private readonly logger = new Logger(FolderStickersService.name);
 
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly stickerPhotos: StickerPhotosService,
+  ) {}
 
   /** New photos give a folder that could not be read another chance. */
   @OnEvent(IMAGE_DRIVE_FILE_ADDED)
@@ -248,6 +252,7 @@ export class FolderStickersService {
 
   /** All facts of the folder after a look at its new photos; the lookup is due again. */
   async saveFacts(folderId: string, photoIds: string[], facts: PhotoFacts[]) {
+    const skus = facts.map((f) => f.sku).filter((s): s is string => Boolean(s));
     await this.db.query(
       `UPDATE photo_folder_stickers s
           SET facts = $3::jsonb, drafted_at = NULL,
@@ -259,9 +264,13 @@ export class FolderStickersService {
         folderId,
         photoIds,
         JSON.stringify(facts),
-        facts.map((f) => f.sku).filter(Boolean),
+        skus,
       ],
     );
+    // The reading is saved and paid for; a problem here must not repeat it.
+    await this.stickerPhotos
+      .fillMissing(skus)
+      .catch((err: Error) => this.logger.error(`Photos by sticker SKU: ${err.message}`));
   }
 
   /** The finished rows; null when the eBay lookup has to wait for tomorrow. */
