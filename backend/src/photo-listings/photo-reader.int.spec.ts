@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import type { EbayTaxonomyApiService } from '../channels/ebay/ebay-taxonomy-api.service.js';
 import type { AnthropicService } from '../common/anthropic/anthropic.service.js';
 import type { StorageService } from '../storage/storage.service.js';
+import { StickerPhotosService } from '../storage/sticker-photos.service.js';
 import { FolderStickersService } from './folder-stickers.service.js';
 import { PhotoDraftsService } from './photo-drafts.service.js';
 import type { PhotoFacts } from './photo-facts.js';
@@ -71,7 +72,7 @@ suite('The queue of the photo reader with PostgreSQL', () => {
       url,
       poolSize: 1,
     }).initialize();
-    folders = new FolderStickersService(db);
+    folders = new FolderStickersService(db, new StickerPhotosService(db));
   });
   beforeEach(async () => {
     folder = randomUUID();
@@ -106,7 +107,7 @@ suite('The queue of the photo reader with PostgreSQL', () => {
       {} as EbayTaxonomyApiService,
     );
     // A second service, so that a folder claimed without end does not hang the test.
-    const queue = new FolderStickersService(db);
+    const queue = new FolderStickersService(db, new StickerPhotosService(db));
     let claims = 0;
     const spy = jest
       .spyOn(folders, 'claimWork')

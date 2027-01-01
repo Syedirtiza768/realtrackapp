@@ -8,6 +8,7 @@ import { StorageController } from './storage.controller.js';
 import { ImageDriveController } from './image-drive.controller.js';
 import { StorageService } from './storage.service.js';
 import { ImageDriveService } from './image-drive.service.js';
+import { StickerPhotosService } from './sticker-photos.service.js';
 import { ImageProcessorService } from './image-processor.service.js';
 import { ThumbnailProcessor } from './processors/thumbnail.processor.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
@@ -41,6 +42,7 @@ import { CatalogProduct } from '../catalog-import/entities/catalog-product.entit
   providers: [
     StorageService,
     ImageDriveService,
+    StickerPhotosService,
     ImageProcessorService,
     ThumbnailProcessor,
     CleanupProcessor,
@@ -48,6 +50,7 @@ import { CatalogProduct } from '../catalog-import/entities/catalog-product.entit
   exports: [
     StorageService,
     ImageDriveService,
+    StickerPhotosService,
     ImageProcessorService,
     TypeOrmModule,
   ],
