@@ -10,6 +10,7 @@ import {
 } from '../storage/image-drive.service.js';
 import { StickerPhotosService } from '../storage/sticker-photos.service.js';
 import type { PhotoFacts } from './photo-facts.js';
+import type { UsedSku } from './pipeline-sheet.js';
 import { cleanSku } from './photo-listings.rules.js';
 import type { SheetDraft } from './sheet-draft.js';
 
@@ -354,6 +355,22 @@ export class FolderStickersService {
        ON CONFLICT (folder_id) DO UPDATE
           SET issued = s.issued || EXCLUDED.issued, exported = s.exported || EXCLUDED.exported`,
       [JSON.stringify(rows)],
+    );
+  }
+
+  /** Which of these SKUs are in use: on a clear sticker, or in the catalogue. */
+  async usedSkus(skus: string[]): Promise<UsedSku[]> {
+    if (!skus.length) return [];
+    return this.db.query<UsedSku[]>(
+      `SELECT * FROM (
+         SELECT n.sku,
+                ARRAY(SELECT s.folder_id FROM photo_folder_stickers s WHERE n.sku = ANY(s.skus)) AS "folderIds",
+                ARRAY(SELECT x FROM catalog_products p, unnest(ARRAY[p.mpn, p.oem_part_number]) x
+                       WHERE p.sku = n.sku AND x <> '') AS numbers,
+                EXISTS (SELECT 1 FROM catalog_products p WHERE p.sku = n.sku) AS listed
+           FROM (SELECT DISTINCT unnest($1::text[]) AS sku) n) u
+        WHERE u.listed OR cardinality(u."folderIds") > 0`,
+      [skus],
     );
   }
 

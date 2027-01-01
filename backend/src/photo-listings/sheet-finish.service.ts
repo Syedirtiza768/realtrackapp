@@ -218,7 +218,7 @@ export class SheetFinishService {
         Object.fromEntries(Object.entries(sheet.cells).filter(([heading]) => !(heading in person))),
       ),
       partNumber: base.partNumber,
-      facts: facts.map(({ sku: _sku, photoIds: _photos, ...rest }) => rest),
+      facts: facts.map(({ sku: _sku, skuOptions: _options, photoIds: _photos, ...rest }) => rest),
       donor: donorOf(sheet, base),
       settled,
       listings: market.map(({ seller: _seller, ...listing }) => listing),

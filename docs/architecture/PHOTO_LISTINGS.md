@@ -108,6 +108,14 @@ at a time, 105 s with 10, about $0.0043 each.
   price. **Check** says which, and when the listing has another price now.
 - **SKU:** only from stickers, one row each. A SKU that belongs to another part stays blank and Check names it.
   A blank row is added while photos are unread or when no sticker was found.
+- **Stickers that are hard to read** (2026-12-31): the label printer leaves a thin white line through the number, so an
+  8 looks like a B. After the hyphen there are only digits, so a B there is read as 8 (`stickerSku`). When Haiku is
+  still not certain it lists what the sticker may say (`PhotoFacts.skuOptions`), and the sheet settles it (`settleSkus`):
+  a SKU is filled in only when one option is left, because the catalogue has it for this same part, or because no
+  sticker or listing has it and it lies between clear SKUs of the same days (within 3 on both sides). Check always says
+  so. Otherwise the cell stays blank and Check names the options.
+- **A unit without a clear sticker is kept** beside the other units of its folder (`readFacts`, `addFacts`), with its
+  photos and facts. Its Check names the folder's other SKUs, because it can also be more photos of the same item.
 - **Check** lists what a person should look at. `Filled From`, `Already Listed` and `Status` are information.
 - The column order is the owner's (2026-12-31, `DRIVE_SHEET_HEADERS`), SKU first; the pipeline's sample sheet follows it.
   Uploads find columns by name: the first heading that contains it. Sheets in the older order still upload.

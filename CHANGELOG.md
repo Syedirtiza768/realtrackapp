@@ -11,6 +11,13 @@
 - **Fixed:** 21 December 2026 showed 18,491 photos, most of them taken in the days and months before, because the first sync copied them all that day.
 - **Database:** migration `1796700000000` adds `image_drive_assets.google_uploaded_at`. The sync's first full list after the release (daily, or **Sync now**) fills it for photos already copied.
 
+## 2027-01-01: SKUs missing from the pipeline sheet although the sticker is in the photos (live)
+
+- **Fixed:** a SKU was left out when the label printer's white line made an 8 look like a B. Only digits follow the hyphen, so it is read as 8.
+- **Fixed:** a unit whose sticker was not clear disappeared from the sheet when its folder also held another unit with a SKU; the row was blank, without title, price or photos.
+- **Changed:** a blurred sticker gets its SKU when only one possible number is left: the catalogue has it for the same part, or it fills a gap in the SKUs of the same days. Check says so. Otherwise Check names the possible SKUs.
+- 30 December 2026: 11 of the 12 rows without a SKU are read now; the twelfth has no sticker photo. 40 folders that were right before gave the same SKUs.
+
 ## 2026-12-31: new column order for the pipeline sheet, complete listings in Salvage OS (live 2026-12-30 21:03 UTC)
 
 - **Changed:** the Image Drive pipeline sheet has its columns in the owner's order: SKU, Part Number, Price, Quantity, Vehicle Make, Brand, Title, Weight Major, Description, Part Name, Position, Image URLs, Check and the rest. The headings are the same, and sheets in the older order still upload.
