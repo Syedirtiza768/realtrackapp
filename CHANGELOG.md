@@ -6,12 +6,12 @@
 - **Changed:** the evening photo reading also covers the three days before, for photos that come into older day folders.
 - **Database:** migration `1796800000000` adds `image_drive_assets.google_day`. The sync's first full list after the release (daily, or **Sync now**) fills it.
 
-## 2027-01-01: pipeline photos are also found by the sticker SKU (not live yet)
+## 2027-01-01: pipeline photos are also found by the sticker SKU (live 03:16 UTC)
 
 - **Fixed:** a pipeline row got no photos when its Image Drive folder had a misspelled name (`LO329002` for `L0329002`, a lost leading zero, a mould number). Rows that no folder name matches are now found by the SKU on the sticker in the photos. The part number must agree too; photos of another part are not used.
 - **New:** stickers are often read after the pipeline ran. Once one is read, pipeline listings of that SKU that still have no photo get it, and the "no matching photos" message on the pipeline page drops that part. Listings on eBay and rows of an Image Drive sheet are left alone. The job's downloadable file is not rewritten.
 
-## Unreleased: the photo reader no longer repeats a folder without end
+## 2027-01-01: the photo reader no longer repeats a folder without end (live 03:07 UTC)
 
 - **Fixed:** a folder that was waiting to be read, and was processed from an uploaded sheet first, was claimed by the photo reader again and again, and held up the folders after it. The same happened when its waiting photos were moved to another folder. It now leaves the queue after one pass; photos asked for while the folder is being read stay queued.
 - **Fixed:** such a pass could replace the folder's prepared sheet rows with an empty list. They are kept now.

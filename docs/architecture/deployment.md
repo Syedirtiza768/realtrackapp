@@ -13,6 +13,26 @@ Images `dayfolder-20270101`. Backend = `stickermatch-20270101` (PR #241, live si
 - **Not checked:** the page while signed in.
 - **Release directory:** `/home/ubuntu/realtrackapp-dayfolder-20270101/`; `rollback.sh backend` returns to `stickermatch-20270101`, `rollback.sh frontend` to `uploaddate-20270101`. The column can stay. Build the next images FROM these. `listthrottle-stickermatch-20270101` was built before this release and would undo it: rebuild it.
 
+## Backend release 2027-01-01 03:16 UTC: photos by sticker SKU (PR #241) — superseded at 04:57 UTC by `dayfolder-20270101`, built on it
+
+Image `stickermatch-20270101` = `readerloop-20270101` (PR #242, live since 03:07 UTC) + 4 compiled files: `pipeline.processor`, `folder-stickers.service`, `storage.module`, `sticker-photos.service`. The frontend stays `uploaddate-20270101`. No migration, no setting changed; only the image line of the Compose config changed.
+
+- **Checked before:** booted on an empty database; a listing without photo got the photo of the folder whose sticker shows its SKU, once, and a listing without a sticker stayed empty.
+- **Checked after:** healthy, no errors in the log, the 4 files match the build.
+- **Not tested:** a full pipeline job with a misspelled folder on production.
+- **Release directory:** `/home/ubuntu/realtrackapp-stickermatch-20270101/`; `rollback.sh backend` returns to `readerloop-20270101`.
+- **Docker:** run one `docker build` or `docker images` at a time. Several at once held each other up for about 5 minutes (the site stayed up).
+
+## The photo reader no longer repeats a folder (2027-01-01 03:07 UTC, PR #242, main `6504a540`) — superseded at 03:16 UTC by `stickermatch-20270101`, which keeps this fix
+
+Backend image `readerloop-20270101` = `uploaddate-20270101` + `photo-listings/folder-stickers.service`. No migration, no frontend change (the frontend stays `uploaddate-20270101`). Only the image line of the Compose config changed.
+
+- **Before the switch:** the compiled file differed from the live one only in `finish()`; the image loaded the whole app module; the production database planned the new query (read-only, not run).
+- **Switch:** publish queue paused 03:06:10, switching 03:06:16, backend healthy by 03:07:20 UTC, queue resumed 03:07:23.
+- **Checked live:** health 200, no errors in the log since the start, no folder waiting or claimed.
+- **Not checked:** a real folder in the loop's situation; none was waiting.
+- **Release directory:** `/home/ubuntu/realtrackapp-readerloop-20270101/`; `rollback.sh backend` returns to `uploaddate-20270101`. Do not build from this image any more; see the newest release at the top.
+
 ## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — superseded
 
 Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
