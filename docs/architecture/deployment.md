@@ -10,7 +10,7 @@ Image `stickermatch-20270101` = `readerloop-20270101` (PR #242, live since 03:07
 - **Release directory:** `/home/ubuntu/realtrackapp-stickermatch-20270101/`; `rollback.sh backend` returns to `readerloop-20270101`. Build the next backend FROM `stickermatch-20270101`.
 - **Docker:** run one `docker build` or `docker images` at a time. Several at once held each other up for about 5 minutes (the site stayed up).
 
-## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current backend and frontend
+## Image Drive uses the Google Drive upload date (2027-01-01 02:32 UTC, PR #239, main `e631cc0b`) — current frontend; backend superseded
 
 Images `uploaddate-20270101`. Backend = `stickersku-20270101` (PR #238, live since 02:19 UTC) + 6 compiled files. Frontend = the live source `sheetorder-20261231` + `ImageDrivePage`, `SyncDateSummary`, `imageDriveApi`. Only the image lines of the Compose config changed.
 
