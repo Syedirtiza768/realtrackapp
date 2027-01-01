@@ -23,9 +23,11 @@ describe('Google Drive sync summary', () => {
     );
   });
 
-  it('dates a photo by when it was added, not by its sync record', () => {
+  it('dates a photo by its upload, not by its sync record', () => {
     for (const sql of [SUMMARY_BY_DAY_SQL, SUMMARY_FOLDERS_SQL]) {
-      expect(sql).toContain('a.created_at >= $1');
+      expect(sql).toContain(
+        'coalesce(a.google_uploaded_at, a.created_at) >= $1',
+      );
       expect(sql).not.toContain('updated_at');
     }
   });
