@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: Image Drive counts days by the Google Drive day folder
+## 2027-01-01: Image Drive counts days by the Google Drive day folder (live 04:57 UTC)
 
 - **Changed:** a photo counts on the day of its Google Drive day folder (`28 DEC 2026`), also when it was uploaded after midnight or days later. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos in no day folder keep their upload date.
 - **Changed:** the evening photo reading also covers the three days before, for photos that come into older day folders.
