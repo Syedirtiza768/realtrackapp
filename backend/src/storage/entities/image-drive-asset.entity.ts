@@ -10,13 +10,20 @@ import {
 } from 'typeorm';
 import { ImageDriveFolder } from './image-drive-folder.entity.js';
 
+const UPLOADED = `coalesce(a.google_uploaded_at, a.created_at)`;
+
 /**
- * SQL: the day a photo belongs to, for a query that names the photo `a`: when
+ * SQL: the time a photo counts for, for a query that names the photo `a`: when
  * it was uploaded to Google Drive, or to Image Drive if it did not come from
- * there. Not for telling new photos from read ones: a photo can be copied days
- * after its upload, so that needs `created_at`.
+ * there. A photo uploaded on another day than its Google Drive day folder says
+ * counts for that folder's day, at noon so that it is the same day for viewers
+ * in other time zones. Not for telling new photos from read ones: a photo can be
+ * copied days after its upload, so that needs `created_at`.
  */
-export const PHOTO_DATE = `coalesce(a.google_uploaded_at, a.created_at)`;
+export const PHOTO_DATE = `(CASE
+  WHEN a.google_day <> (${UPLOADED} AT TIME ZONE 'Asia/Karachi')::date
+  THEN (a.google_day + time '12:00') AT TIME ZONE 'Asia/Karachi'
+  ELSE ${UPLOADED} END)`;
 
 @Entity('image_drive_assets')
 @Index('idx_image_drive_assets_folder', ['folderId'])
@@ -74,6 +81,10 @@ export class ImageDriveAsset {
   /** When it was uploaded to Google Drive; null if it is not known from there. */
   @Column({ name: 'google_uploaded_at', type: 'timestamptz', nullable: true })
   googleUploadedAt!: Date | null;
+
+  /** The day of its Google Drive day folder (`28 DEC 2026`); null if it is in none. */
+  @Column({ name: 'google_day', type: 'date', nullable: true })
+  googleDay!: string | null;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt!: Date | null;

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { PHOTO_DATE } from '../storage/entities/image-drive-asset.entity.js';
 import { GoogleDriveSyncService } from './google-drive-sync.service.js';
 import { SUMMARY_BY_DAY_SQL, SUMMARY_FOLDERS_SQL, summaryRange } from './google-drive-sync.summary.js';
 
@@ -23,11 +24,9 @@ describe('Google Drive sync summary', () => {
     );
   });
 
-  it('dates a photo by its upload, not by its sync record', () => {
+  it('dates a photo by its day folder, not by its sync record', () => {
     for (const sql of [SUMMARY_BY_DAY_SQL, SUMMARY_FOLDERS_SQL]) {
-      expect(sql).toContain(
-        'coalesce(a.google_uploaded_at, a.created_at) >= $1',
-      );
+      expect(sql).toContain(`${PHOTO_DATE} >= $1`);
       expect(sql).not.toContain('updated_at');
     }
   });

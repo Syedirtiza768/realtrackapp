@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01: Image Drive counts days by the Google Drive day folder (live 04:57 UTC)
+
+- **Changed:** a photo counts on the day of its Google Drive day folder (`28 DEC 2026`), also when it was uploaded after midnight or days later. The date filter, the summary, "sort by date" and the pipeline sheet all use it. Photos in no day folder keep their upload date.
+- **Changed:** the evening photo reading also covers the three days before, for photos that come into older day folders.
+- **Database:** migration `1796800000000` adds `image_drive_assets.google_day`. The sync's first full list after the release (daily, or **Sync now**) fills it.
+
 ## 2027-01-01: pipeline photos are also found by the sticker SKU (live 03:16 UTC)
 
 - **Fixed:** a pipeline row got no photos when its Image Drive folder had a misspelled name (`LO329002` for `L0329002`, a lost leading zero, a mould number). Rows that no folder name matches are now found by the SKU on the sticker in the photos. The part number must agree too; photos of another part are not used.
