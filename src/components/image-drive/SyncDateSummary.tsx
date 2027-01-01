@@ -125,7 +125,7 @@ export default function SyncDateSummary({
                   {summary.byDay.map((row) => (
                     <tr key={`${row.day} ${row.shift}`} className="border-t border-slate-100 dark:border-slate-700">
                       <td className="py-1 pr-6">{dayLabel(row.day)}</td>
-                      <td className="py-1 pr-6">{row.shift ?? 'No shift folder'}</td>
+                      <td className="py-1 pr-6">{row.shift ?? 'Uploaded by hand'}</td>
                       <td className="py-1 pr-6 text-right">{row.photos.toLocaleString()}</td>
                       <td className="py-1 text-right">{row.parts.toLocaleString()}</td>
                     </tr>

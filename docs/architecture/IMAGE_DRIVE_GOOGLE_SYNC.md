@@ -86,7 +86,7 @@ date counted, and before that the time Omni copied the photo.
   Opening one shows all its photos.
 - Summary: photos uploaded, part folders, in / not in the catalogue (folder number
   against `catalog_products.mpn`), waiting for a sheet (`photo_listing_jobs`
-  status `held`), and a table by day and shift.
+  status `held`), and a table by day and shift. Without a shift folder the row names the folder above the day folder (a person’s folder, or the synced root); hand uploads show "Uploaded by hand".
 - Not counted: photos since deleted. Photos that did not come from Google Drive have
   no shift.
 

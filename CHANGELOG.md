@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02: Image Drive table names the parent folder (not released)
+
+- **Changed:** in the day summary, photos outside a shift folder show the Drive folder above their day folder (`ADIL`, `ODI`, `ZISHAN`) instead of "No shift folder". Photos uploaded by hand show "Uploaded by hand".
+
 ## 2027-01-01: Listing detail reads no longer hit 429 in the catalogue (live 05:41 UTC)
 
 - **Fixed:** opening many listings in a row (the catalogue product page) returned HTTP 429 from `GET /api/listings/:id` after about 100 a minute or 1,000 an hour per user. The default limits are per route and per user, so that route alone ran out. 65 responses on 31 December 2026, 17:29-18:32 UTC.
