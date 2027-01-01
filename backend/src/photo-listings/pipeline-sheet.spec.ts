@@ -14,6 +14,7 @@ import {
   buildDriveSheet,
   driveSheetRows,
   onlyDays,
+  settleSkus,
   type DriveSheetFolder,
   type SheetProduct,
 } from './pipeline-sheet.js';
@@ -275,5 +276,54 @@ describe('Image Drive pipeline sheet', () => {
     expect(['$1,250.00', '1.250,00', '95,50', 'USD 95', '', 'ask'].map(amount)).toEqual([1250, 1250, 95.5, 95, 0, 0]);
     expect(typedSku({ sku: null, cells: { SKU: 'avp-7586 -xl' } })).toBe('AVP-7586-XL');
     expect(typedSku({ sku: null, cells: {} })).toBeNull();
+  });
+});
+
+describe('an unclear sticker', () => {
+  const fact = (sku: string | null, skuOptions: string[] = [], id = 'p1') =>
+    ({ sku, skuOptions, photoIds: [id], stickerNumber: null, markedNumber: null, otherNumbers: [], features: [], problems: [] }) as unknown as PhotoFacts;
+  const day = (...clear: number[]) =>
+    clear.map((n) => folder(`clear${n}`, { facts: [fact(`BU1-${n}`, [], `c${n}`)] }));
+  const unclear = (...options: string[]) => folder('8J0609721E', { facts: [{ ...fact(null, options), photoIds: ['p1', 'p2'] }], drafts: [draft(null)] });
+  const settled = (folders: DriveSheetFolder[], used = [] as Parameters<typeof settleSkus>[1]) =>
+    settleSkus(folders, used)[0].facts[0];
+
+  it('gets the one free number in the SKUs of the day, with a note', () => {
+    const folders = [unclear('BU1-22845', 'BU1-22846'), ...day(22844, 22845, 22847)];
+    expect(settled(folders).sku).toBe('BU1-22846');
+    const [row] = driveSheetRows([onlyDays(settleSkus(folders)[0], ['p1', 'p2'])]).map((r) => r.cells);
+    expect(row).toMatchObject({ SKU: 'BU1-22846', 'eBay Category ID': '33563' });
+    expect(row.Check).toContain('BU1-22846 is filled in because it is the free number');
+  });
+
+  it('stays blank when two numbers are free, or none fits the day', () => {
+    const two = [unclear('BU1-22751', 'BU1-22781'), ...day(22750, 22752, 22780, 22782)];
+    expect(settled(two).sku).toBeNull();
+    const [row] = driveSheetRows([onlyDays(settleSkus(two)[0], ['p1', 'p2'])]).map((r) => r.cells);
+    expect(row.SKU).toBe('');
+    expect(row.Check).toContain('maybe BU1-22751 or BU1-22781');
+    expect(row.Check).not.toContain('No SKU sticker found');
+    expect(settled([unclear('BU1-31862'), ...day(22750, 22752)]).sku).toBeNull();
+    expect(settled([unclear('BU1-22753'), ...day(22750, 22752)]).sku).toBeNull();
+  });
+
+  it('is named next to the other SKUs of its folder', () => {
+    const both = folder('8J0609721E', {
+      facts: [fact('BU1-1001'), { ...fact(null), photoIds: ['p3'] }],
+      stickerSkus: ['BU1-1001'],
+    });
+    const [named, open] = driveSheetRows([both]).map((r) => r.cells);
+    expect(named.Check).not.toContain('This folder also has');
+    expect(open.Check).toContain('This folder also has BU1-1001: delete this row if it is the same item');
+  });
+
+  it('is not given to two parts, nor taken from another one', () => {
+    const twins = settleSkus([unclear('BU1-22751'), unclear('BU1-22751'), ...day(22750, 22752)]);
+    expect(twins.slice(0, 2).map((f) => f.facts[0].sku)).toEqual([null, null]);
+    const used = (more: object) => [{ sku: 'BU1-22751', folderIds: [], numbers: [], ...more }];
+    const run = [unclear('BU1-22751'), ...day(22750, 22752)];
+    expect(settled(run, used({ folderIds: ['x'] })).sku).toBeNull();
+    expect(settled(run, used({ numbers: ['51217202143'] })).sku).toBeNull();
+    expect(settled([unclear('BU1-22751')], used({ numbers: ['8J0609721E'] })).sku).toBe('BU1-22751');
   });
 });

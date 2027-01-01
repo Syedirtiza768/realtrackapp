@@ -286,7 +286,7 @@ export class PhotoDraftsService implements OnModuleInit {
             role: 'user',
             content: JSON.stringify({
               partNumber,
-              photos: { ...facts, photoIds: undefined, sku: undefined },
+              photos: { ...facts, photoIds: undefined, sku: undefined, skuOptions: undefined },
               listings: market.map(({ seller: _seller, ...listing }) => listing),
               specifics,
               vehicles: settled.vehicles,

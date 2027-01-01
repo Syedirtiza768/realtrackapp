@@ -2,7 +2,7 @@ import type { EbayAspect } from '../channels/ebay/ebay-api.types.js';
 import { storedItemSpecifics } from '../channels/ebay/ebay-listing-aspects.util.js';
 import { readQuotas } from '../integrations/ebay/services/ebay-quota.service.js';
 import { studioDay } from './photo-drafts.service.js';
-import { addFacts, rowPartNumber, type PhotoFacts } from './photo-facts.js';
+import { addFacts, parseFacts, readFacts, rowPartNumber, stickerSku, type PhotoFacts } from './photo-facts.js';
 import {
   composeTitle,
   ebayPrice,
@@ -257,6 +257,60 @@ describe('photos read in two goes', () => {
     });
     expect(draftOf(read('BU1-1001', ['c']), before as never)).toBeNull();
   });
+});
+
+describe('stickers that are hard to read', () => {
+  it('reads a B among the digits as an 8, and leaves the letters before the hyphen alone', () => {
+    expect(['BU1-22B63', 'bu1-22O7B', 'BLA-06947', 'BU1-22G70', '4H0-953-502B', null].map(stickerSku)).toEqual([
+      'BU1-22863', 'BU1-22078', 'BLA-06947', null, null, null,
+    ]);
+  });
+
+  it('keeps what an unclear one may say, and no SKU', () => {
+    const [unclear, clear] = parseFacts(
+      {
+        items: [
+          { sku: 'BU1-22B45', skuCertain: false, skuOptions: ['BU1-22845', 'BU1-22846'], photos: [1] },
+          { sku: 'BU1-22863', skuCertain: true, skuOptions: ['BU1-22861'], photos: [2] },
+        ],
+      },
+      ['a', 'b'],
+    );
+    expect([unclear.sku, unclear.skuOptions]).toEqual([null, ['BU1-22845', 'BU1-22846']]);
+    expect([clear.sku, clear.skuOptions]).toEqual(['BU1-22863', []]);
+  });
+
+  it('keeps a unit without a clear sticker beside the units of other days', async () => {
+    const photo = (id: string, addedAt: string) => ({ id, filename: `${id}.jpg`, addedAt });
+    const answers = [
+      { items: [{ sku: 'BU1-22446', skuCertain: true, photos: [1] }, { sku: null, photos: [2] }] },
+      { items: [{ sku: 'BU1-22832', skuCertain: false, photos: [1] }] },
+    ];
+    const { items, readIds } = await readFacts(
+      'A046057',
+      [
+        photo('a', '2026-12-29T10:00:00Z'), photo('b', '2026-12-29T10:01:00Z'),
+        photo('c', '2026-12-30T14:40:00Z'),
+      ],
+      (p) => Promise.resolve({ id: p.id, data: '' }),
+      () => Promise.resolve(answers.shift()),
+    );
+    expect(readIds).toEqual(['a', 'b', 'c']);
+    expect(items.map((i) => [i.sku, i.photoIds, i.skuOptions])).toEqual([
+      ['BU1-22446', ['a', 'b'], []],
+      [null, ['c'], ['BU1-22832']],
+    ]);
+  });
+});
+
+it('joins an unclear sticker to the same SKU in the folder, not to another one', () => {
+  const read = (sku: string | null, id: string, skuOptions: string[] = []) =>
+    ({ sku, skuOptions, photoIds: [id], otherNumbers: [], features: [], problems: [] }) as unknown as PhotoFacts;
+  const later = ['2026-12-28T10:00:00Z', '2026-12-29T10:00:00Z'] as const;
+  expect(addFacts([read('BU1-22374', 'a')], [read(null, 'b', ['BU1-22374'])], ...later)).toMatchObject([
+    { sku: 'BU1-22374', photoIds: ['a', 'b'] },
+  ]);
+  expect(addFacts([read('BU1-22374', 'a')], [read(null, 'b', ['BU1-22374', 'BU1-22314'])], ...later)).toHaveLength(2);
 });
 
 describe('the daily run', () => {
