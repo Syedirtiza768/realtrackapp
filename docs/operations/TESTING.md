@@ -1,5 +1,10 @@
 # Testing
 
+## Queue of the photo reader (2027-01-01)
+
+- `PIM_IT_DATABASE_URL=… npx jest src/photo-listings/photo-reader.int`: 5 pass on embedded PostgreSQL (PGlite 0.6.4) with every migration; four of them fail with the code before the fix. Covers: a folder processed from a sheet before it was read, photos asked for during the reading, deleted and moved photos, rows on record kept, the eBay lookup due only after new facts. Use a database of its own: the test claims every waiting folder.
+- **Not tested:** two connections at the same moment (PGlite has one), production.
+
 ## Orders on the warehouse sheets (2026-12-27)
 
 - `npx jest src/store-lists/warehouse-orders.util`: 19 pass, needs nothing. `PIM_IT_DATABASE_URL=… npx jest src/store-lists/warehouse-orders.int`: 13 pass on PostgreSQL 16 with every migration; Google and eBay are stand-ins. Covers: off by default, each order written once also with two runs at a time and after a lost answer, a test run that writes nothing, rows typed by hand, unclear warehouses, tracking only after a yes, a refusal by eBay not repeated, automatic mode, cancelled orders, a broken sheet not stopping the others, rights. Use a database of its own: sheets left switched on in it make "does nothing until a sheet is switched on" fail.
