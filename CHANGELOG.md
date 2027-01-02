@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027-01-02: Catalogue review list (built, not deployed)
+
+- **New:** Catalog has a **Review** view: every part matching the filters in one scrolling list (up to 10,000, one row per SKU), edited in place. It opens by default for a studio-day link.
+- Inline editing of title, price, quantity, condition, brand, part number, OEM number, part type, eBay category and location; Enter, Tab and Esc; a pasted spreadsheet column fills down; undo.
+- Reviewed and Needs follow-up marks; problem flags; bulk changes with a preview; a side panel with previous and next.
+- Edits change Omni only; nothing is sent to eBay.
+- **Fixed:** a date link such as `last_35` was read as the last 90 days. Any number of days now works.
+- **Changed:** `PATCH /listings/:id/product` allows 600 requests a minute, as `GET /listings/:id` does.
+- **Migration:** `1797000000000-ListingReviews` (new table `listing_reviews`).
+
 ## 2027-01-02: Catalogue filter by studio day; correct Image Drive counts
 
 - **New:** the Catalogue has a **Studio Day** filter (today, yesterday, last 7/30/90 days or a date range). It is the day Image Drive shows, taken from the Google Drive day folder, and it follows the SKU read from the sticker, not the part number. `GET /listings/search`, its facets and the CSV export take `studioFrom` and `studioTo`.

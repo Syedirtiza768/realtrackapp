@@ -30,6 +30,7 @@ import {
   toBasePrice,
 } from './utils/marketplace-price.js';
 import type { SaveProductDto } from './dto/save-product.dto.js';
+import type { ReviewMarksDto, ReviewSaveDto } from './dto/review.dto.js';
 
 import { CatalogProduct } from '../catalog-import/entities/catalog-product.entity.js';
 import { ListingActionLog } from '../integrations/ebay/entities/listing-action-log.entity.js';
@@ -808,6 +809,59 @@ export class ListingsService {
 
       return result;
     });
+  }
+
+  /**
+   * Many saveProduct calls in one request, for the review list's bulk changes.
+   * Each part saves or fails on its own, with the same guards as a single save.
+   */
+  async saveProducts(dto: ReviewSaveDto, user: User) {
+    const results: Array<{
+      id: string;
+      ok: boolean;
+      version?: number;
+      error?: string;
+      conflict?: boolean;
+    }> = [];
+    for (const { id, ...edit } of dto.edits) {
+      try {
+        const { listing } = await this.saveProduct(id, edit, user);
+        results.push({ id, ok: true, version: listing.version });
+      } catch (err) {
+        results.push({
+          id,
+          ok: false,
+          error: err instanceof Error ? err.message : 'Unknown error',
+          ...(err instanceof ConflictException ? { conflict: true } : {}),
+        });
+      }
+    }
+    return { results };
+  }
+
+  /** Marks parts reviewed or needing follow-up; `null` clears the mark. */
+  async setReviewMarks(dto: ReviewMarksDto, user: User) {
+    const ids = (await this.findAccessibleListings(dto.ids, user)).map(
+      (l) => l.id,
+    );
+    if (ids.length === 0) return { updated: 0 };
+    if (dto.status === null) {
+      await this.listingRepo.query(
+        'DELETE FROM listing_reviews WHERE listing_id = ANY($1::uuid[])',
+        [ids],
+      );
+    } else {
+      await this.listingRepo.query(
+        `INSERT INTO listing_reviews (listing_id, status, reviewed_by, reviewed_at)
+         SELECT id, $2, $3, now() FROM unnest($1::uuid[]) AS id
+         ON CONFLICT (listing_id) DO UPDATE
+           SET status = EXCLUDED.status,
+               reviewed_by = EXCLUDED.reviewed_by,
+               reviewed_at = EXCLUDED.reviewed_at`,
+        [ids, dto.status, user.id],
+      );
+    }
+    return { updated: ids.length };
   }
 
   async patchStatus(id: string, dto: PatchStatusDto, user?: User) {

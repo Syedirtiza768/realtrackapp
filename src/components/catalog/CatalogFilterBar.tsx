@@ -131,6 +131,13 @@ const DATE_OPTIONS: { value: DateAddedPreset; label: string }[] = [
   { value: 'custom', label: 'Custom Range' },
 ];
 
+/** A link can ask for any number of days, e.g. `last_35`. */
+function dateOptions(preset: DateAddedPreset) {
+  const days = /^last_(\d+)$/.exec(preset)?.[1];
+  if (!days || DATE_OPTIONS.some((o) => o.value === preset)) return DATE_OPTIONS;
+  return [...DATE_OPTIONS, { value: preset, label: `Last ${days} days` }];
+}
+
 function DateFilterDropdown({
   label,
   preset,
@@ -153,11 +160,11 @@ function DateFilterDropdown({
       ? from || to
         ? `${from || '…'} – ${to || '…'}`
         : 'Custom Range'
-      : DATE_OPTIONS.find((o) => o.value === preset)?.label ?? 'All time';
+      : dateOptions(preset).find((o) => o.value === preset)?.label ?? 'All time';
 
   return (
     <FilterDropdown label={label} summary={summary}>
-      {DATE_OPTIONS.map((opt) => (
+      {dateOptions(preset).map((opt) => (
         <CheckboxOption
           key={opt.value}
           checked={preset === opt.value}

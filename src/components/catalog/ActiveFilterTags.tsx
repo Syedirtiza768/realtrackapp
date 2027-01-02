@@ -215,7 +215,9 @@ export default function ActiveFilterTags({ filters, searchQuery, onChange, onCle
     const from = filters[d.from];
     const to = filters[d.to];
     if (preset === 'all' || (preset === 'custom' && !from && !to)) continue;
-    const value = preset === 'custom' ? `${from || '…'} – ${to || '…'}` : presetLabels[preset];
+    const value = preset === 'custom'
+      ? `${from || '…'} – ${to || '…'}`
+      : (presetLabels as Record<string, string>)[preset] ?? `Last ${preset.replace('last_', '')} days`;
     tags.push({
       key: d.key,
       label: `${d.name}: ${value}`,

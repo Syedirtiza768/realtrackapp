@@ -483,3 +483,7 @@ Rows of sheets uploaded in the pipeline: `pipeline_job_id`, `row_no`, `sku`, `pa
 SKUs read from the stickers of Image Drive folders on hold: `folder_id` (PK, cascades with the folder), `skus` text[], `read_through` (newest photo read), `claimed_at`, `attempts`. Reading makes no `photo_listing_items` row.
 
 Migration `1796600100000-PhotoFolderDrafts` adds what fills the pipeline sheet: `facts` (from the photos), `drafts` (the rows, with the eBay listings found), `drafted_at`, `wanted_at` (a sheet was asked for), `wanted` (photos asked for and not read yet), `read_ids` (photos read), `issued` (cells as downloaded, by SKU), `exported` (when, by SKU), `error`; and `photo_sheet_rows.finish` (Sonnet's answer, so a retried job or the same row uploaded again does not pay again) with index `idx_photo_sheet_rows_job`.
+
+## listing_reviews (2027-01-02)
+
+A reviewer's mark on a part in the Catalog review list: `listing_id` (primary key), `status` (`reviewed` or `follow_up`), `reviewed_by`, `reviewed_at`. Kept apart from `listing_records` so marking a part does not change its version or history.
