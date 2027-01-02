@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: Review list photos and edit boxes
+
+- Photos in the Review view load through the app (the files are private, so direct links were refused with 403).
+- Editable values now have a visible box, and the list says "Click any box to edit it".
+- Frontend only.
+
 ## 2027-01-02: Catalogue review list
 
 - **New:** Catalog has a **Review** view: every part matching the filters in one scrolling list (up to 10,000, one row per SKU), edited in place. It opens by default for a studio-day link.
