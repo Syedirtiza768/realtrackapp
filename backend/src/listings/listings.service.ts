@@ -17,6 +17,7 @@ import { BulkProfilesDto } from './dto/bulk-profiles.dto';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListingsQueryDto } from './dto/listings-query.dto';
 import { PatchStatusDto } from './dto/patch-status.dto';
+import { studioDayFilter } from './utils/studio-day-filter.js';
 import { SearchQueryDto } from './dto/search-query.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingRecord, ListingOrigin } from './listing-record.entity';
@@ -1093,6 +1094,8 @@ export class ListingsService {
         maxPrice: query.maxPrice,
       });
     }
+    const studio = studioDayFilter(query.studioFrom, query.studioTo);
+    if (studio) qb.andWhere(studio.sql, studio.params);
 
     const items = await qb.getMany();
 

@@ -37,6 +37,8 @@ export interface SearchQuery {
   importedTo?: string;
   publishedFrom?: string;
   publishedTo?: string;
+  studioFrom?: string;
+  studioTo?: string;
   filterMode?: 'and' | 'or';
   /** '1' = server collapses marketplace/SKU siblings into one row per SKU. */
   groupBySku?: string;
@@ -313,6 +315,9 @@ export interface ActiveFilters {
   datePublishedPreset: DateAddedPreset;
   datePublishedFrom: string; // YYYY-MM-DD, used when preset is 'custom'
   datePublishedTo: string;   // YYYY-MM-DD, used when preset is 'custom'
+  studioDayPreset: DateAddedPreset;
+  studioDayFrom: string;     // YYYY-MM-DD, used when preset is 'custom'
+  studioDayTo: string;       // YYYY-MM-DD, used when preset is 'custom'
   catalogStatuses: CatalogListingStatus[];
 }
 
@@ -345,6 +350,9 @@ export const EMPTY_FILTERS: ActiveFilters = {
   datePublishedPreset: 'all',
   datePublishedFrom: '',
   datePublishedTo: '',
+  studioDayPreset: 'all',
+  studioDayFrom: '',
+  studioDayTo: '',
   catalogStatuses: [],
 };
 
@@ -419,6 +427,7 @@ function dateFilterRange(
 export function filtersToQuery(f: ActiveFilters): Partial<SearchQuery> {
   const added = dateFilterRange(f.dateAddedPreset, f.dateAddedFrom, f.dateAddedTo);
   const published = dateFilterRange(f.datePublishedPreset, f.datePublishedFrom, f.datePublishedTo);
+  const studio = dateFilterRange(f.studioDayPreset, f.studioDayFrom, f.studioDayTo);
   return {
     brands: f.brands.length ? f.brands.join(',') : undefined,
     categories: f.categories.length ? f.categories.join(',') : undefined,
@@ -444,6 +453,8 @@ export function filtersToQuery(f: ActiveFilters): Partial<SearchQuery> {
     importedTo: added.to,
     publishedFrom: published.from,
     publishedTo: published.to,
+    studioFrom: studio.from,
+    studioTo: studio.to,
   };
 }
 
@@ -472,6 +483,8 @@ export function countActiveFilters(f: ActiveFilters): number {
   else if (f.dateAddedPreset !== 'all' && f.dateAddedPreset !== 'custom') count++;
   if (f.datePublishedPreset === 'custom' && (f.datePublishedFrom || f.datePublishedTo)) count++;
   else if (f.datePublishedPreset !== 'all' && f.datePublishedPreset !== 'custom') count++;
+  if (f.studioDayPreset === 'custom' && (f.studioDayFrom || f.studioDayTo)) count++;
+  else if (f.studioDayPreset !== 'all' && f.studioDayPreset !== 'custom') count++;
   count += f.catalogStatuses.length;
   return count;
 }

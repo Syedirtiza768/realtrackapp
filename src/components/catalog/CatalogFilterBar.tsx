@@ -347,6 +347,16 @@ export default function CatalogFilterBar({
       </FilterDropdown>
 
       <DateFilterDropdown
+        label="Studio Day"
+        preset={filters.studioDayPreset}
+        from={filters.studioDayFrom}
+        to={filters.studioDayTo}
+        onPreset={(v) => onChange((prev) => ({ ...prev, studioDayPreset: v }))}
+        onFrom={(v) => onChange((prev) => ({ ...prev, studioDayFrom: v }))}
+        onTo={(v) => onChange((prev) => ({ ...prev, studioDayTo: v }))}
+      />
+
+      <DateFilterDropdown
         label="Date Added"
         preset={filters.dateAddedPreset}
         from={filters.dateAddedFrom}

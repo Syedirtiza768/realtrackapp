@@ -22,7 +22,7 @@ Derived from the route table (`src/App.tsx`), backend modules, and the prior
 | Listings v2 (cached) | — | `listings` (`listings-v2.controller`) | Partial | Redis cache interceptor |
 | Export rules | — | `listings` (`ExportRuleService`) | Partial | HTTP controller (was `/api/api/export-rules`, no callers) removed 2026-12-19; service kept |
 | Catalog manager / search | `/catalog`, `/sku/:id` | `catalog-import` | Implemented | Faceted automotive search. Listing status badges: Published, Ready to Publish, Need Images, Needs Review (any unknown status also shows as Needs Review and never offers Publish) |
-| Catalog manager / search | `/catalog`, `/sku/:id` | `catalog-import` | Implemented | Faceted automotive search; quick **Has Price** filter; every column header sortable (asc/desc) via `GET /listings/search?sort=<col>_<asc\|desc>` |
+| Catalog manager / search | `/catalog`, `/sku/:id` | `catalog-import` | Implemented | Faceted automotive search; quick **Has Price** filter; **Studio Day** filter (the Image Drive day of the unit's photos); every column header sortable (asc/desc) via `GET /listings/search?sort=<col>_<asc\|desc>` |
 | Catalog CSV/bulk import | `/catalog/import` | `catalog-import` | Implemented | BullMQ; memory-heavy |
 | Motors filters view | `/catalog/motors-filters` | `catalog-import` | Implemented | Motors-specific facets |
 | Compliance audits | (catalog) | `catalog-import` (`compliance.controller`) | Partial | `catalog.compliance` |

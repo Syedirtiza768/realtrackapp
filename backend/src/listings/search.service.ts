@@ -8,6 +8,7 @@ import { User } from '../auth/entities/user.entity.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { listingVerticalFilter } from './utils/listing-vertical-filter.js';
+import { studioDayFilter } from './utils/studio-day-filter.js';
 import { looksLikeWholeSku, skuOnlyMatchWhere } from './utils/sku-fast-path.js';
 import { AutomotiveAccessScopeService } from '../auth/automotive-access-scope.service.js';
 import {
@@ -1335,6 +1336,8 @@ export class SearchService {
         facetPublishedTo: dto.publishedTo,
       });
     }
+    const studio = studioDayFilter(dto.studioFrom, dto.studioTo);
+    if (studio) base.andWhere(studio.sql, studio.params);
     const stock = stockLevelSql(splitFilter(dto.stockLevel));
     if (stock) base.andWhere(stock);
     const status = catalogStatusSql(splitFilter(dto.catalogStatus));
@@ -1624,6 +1627,8 @@ export class SearchService {
       });
     }
 
+    const studio = studioDayFilter(dto.studioFrom, dto.studioTo);
+    if (studio) qb.andWhere(studio.sql, studio.params);
     const stock = stockLevelSql(splitFilter(dto.stockLevel));
     if (stock) qb.andWhere(stock);
     const status = catalogStatusSql(splitFilter(dto.catalogStatus));

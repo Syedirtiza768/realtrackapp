@@ -201,6 +201,7 @@ export default function ActiveFilterTags({ filters, searchQuery, onChange, onCle
   const dateTags = [
     { key: 'dateAdded', name: 'Added', preset: 'dateAddedPreset', from: 'dateAddedFrom', to: 'dateAddedTo' },
     { key: 'datePublished', name: 'Published', preset: 'datePublishedPreset', from: 'datePublishedFrom', to: 'datePublishedTo' },
+    { key: 'studioDay', name: 'Studio day', preset: 'studioDayPreset', from: 'studioDayFrom', to: 'studioDayTo' },
   ] as const;
   const presetLabels = {
     today: 'Today',

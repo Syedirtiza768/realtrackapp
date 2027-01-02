@@ -36,7 +36,7 @@ export interface GoogleDriveSyncSummary {
   parts: number;
   inCatalogue: number;
   notInCatalogue: number;
-  /** Folders no uploaded sheet has named yet. */
+  /** Folders with a unit that is in no uploaded sheet and not in the catalogue. */
   waitingForSheet: number;
   byDay: SyncDayRow[];
   folderIds: string[];
@@ -63,7 +63,7 @@ export function summaryRange(query: SyncSummaryQueryDto): SyncSummaryRange {
  * 2026-12-21.
  */
 const ADDED = `
-  SELECT ${PHOTO_DATE} AS uploaded, a.folder_id,
+  SELECT ${PHOTO_DATE} AS uploaded, a.id, a.folder_id,
          (SELECT min(s.drive_path) FROM google_drive_sync_files s WHERE s.asset_id = a.id) AS drive_path
     FROM image_drive_assets a
    WHERE a.deleted_at IS NULL AND ${PHOTO_DATE} >= $1 AND ${PHOTO_DATE} < $2`;
@@ -96,20 +96,46 @@ export const SUMMARY_BY_DAY_SQL = `
    GROUP BY GROUPING SETS ((day, shift), ())
    ORDER BY day DESC NULLS FIRST, shift`;
 
-/** The folders behind those photos, matched to the catalogue by part number. */
+/** Letters and digits only; studio folders often have O for 0 and I for 1. */
+const numberKey = (sql: string) =>
+  `translate(lower(regexp_replace(${sql}, '[^A-Za-z0-9]', '', 'g')), 'oi', '01')`;
+
+/**
+ * The folders behind those photos. In the catalogue: by part number, or by the
+ * SKU read from a sticker, as the number in the catalogue can be a corrected
+ * one. A folder on hold stops waiting when every unit is in the catalogue, also
+ * when that was done without uploading a sheet, and no day of its photos is
+ * unread. Single unread photos do not count: they are extra shots of a unit.
+ */
 export const SUMMARY_FOLDERS_SQL = `
   WITH added AS (${ADDED}), folders AS (
     SELECT f.id,
-           lower(regexp_replace(coalesce(f.linked_part_number, f.name), '[^A-Za-z0-9]', '', 'g')) AS key
+           ${numberKey('coalesce(f.linked_part_number, f.name)')} AS key
       FROM image_drive_folders f
      WHERE f.id IN (SELECT folder_id FROM added)
   ), listed AS (
-    SELECT DISTINCT lower(regexp_replace(p.mpn, '[^A-Za-z0-9]', '', 'g')) AS key
+    SELECT DISTINCT ${numberKey('p.mpn')} AS key
       FROM catalog_products p
      WHERE p.mpn IS NOT NULL
+  ), units AS (
+    SELECT s.folder_id, count(p.id) > 0 AS any_listed, count(p.id) = count(*) AS all_listed
+      FROM photo_folder_stickers s
+     CROSS JOIN LATERAL jsonb_array_elements(s.facts) AS fact
+      LEFT JOIN catalog_products p ON p.sku = fact ->> 'sku'
+     WHERE s.folder_id IN (SELECT id FROM folders)
+     GROUP BY s.folder_id
+  ), unread AS (
+    SELECT a.folder_id
+      FROM added a
+      JOIN photo_folder_stickers s ON s.folder_id = a.folder_id
+     GROUP BY a.folder_id, (a.uploaded AT TIME ZONE 'Asia/Karachi')::date
+    HAVING bool_and(a.id <> ALL (s.read_ids))
   )
-  SELECT fo.id, (l.key IS NOT NULL) AS "inCatalogue",
-         coalesce(j.status = 'held', false) AS "waitingForSheet"
+  SELECT fo.id, (l.key IS NOT NULL OR coalesce(u.any_listed, false)) AS "inCatalogue",
+         coalesce(j.status = 'held', false)
+           AND NOT (coalesce(u.all_listed, false) AND n.folder_id IS NULL) AS "waitingForSheet"
     FROM folders fo
     LEFT JOIN listed l ON l.key = fo.key
+    LEFT JOIN units u ON u.folder_id = fo.id
+    LEFT JOIN unread n ON n.folder_id = fo.id
     LEFT JOIN photo_listing_jobs j ON j.folder_id = fo.id`;
