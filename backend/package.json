@@ -73,7 +73,8 @@
     "sharp": "^0.34.5",
     "socket.io": "^4.8.3",
     "typeorm": "^0.3.28",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

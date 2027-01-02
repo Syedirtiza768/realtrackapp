@@ -93,15 +93,23 @@ A person checks and completes the sheet and uploads it in the pipeline.
 
 1. **Photos** (`photo-facts.ts`): Claude Haiku 5.5, medium effort, reads our stickers (SKU), the part number,
    brand, part, position, condition, color, material and weight. While this is on, the PC worker no longer
-   reads the stickers of folders on hold.
+   reads the stickers of folders on hold. It looks at the picture the public link shows (`getShownImage`), not at the
+   stored file, which an older upload may have replaced. The server also decodes the QR code and barcode of our sticker
+   (`photo-codes.ts`, `zxing-wasm` from `node_modules`, nothing is downloaded at run time). Print and code agree: the
+   SKU is certain (`skuFromCode`). They differ: Haiku reads a close-up of the sticker (`settleDoubts`). If that says
+   what the code says, the print was misread. If it says the same as the first reading, the sticker is faulty: the
+   print is used and Check asks for a new sticker, unless only look-alike digits differ (0 and 8): those are misread
+   twice, so the code is used and Check asks to compare. Otherwise the SKU stays open and Check names the options.
 2. **eBay, one Browse search per number** (`lookUp`): titles, prices with shipping, descriptions, categories and
    the item specifics other sellers filled in come from the same call (`EXTENDED,ASPECT_REFINEMENTS`).
 3. **Row** (`sheet-draft.ts`): Haiku combines both. Vehicles must exist in the MVL, and a vehicle taken from a
    listing needs a listing that shows the number.
 
 **The queue** is `photo_folder_stickers.wanted`: the photos somebody asked for (`want`). `claimWork` hands out only those
-still unread: not in `read_ids`, and newer than the folder's newest listing item, because a sheet that processed the
-folder looked at the older ones. `finish` keeps in `wanted` only photos that pass this same rule (`UNREAD_PHOTOS`), so
+still unread: not in `read_ids`, and either newer than the folder's newest listing item, or of a day of which no photo
+was read or is in a listing with a part name. A folder holds one unit per day it was photographed, so a listing of one
+unit says nothing about the others (until 2027-01-02 their photos counted as read, and the rows stayed blank). One
+reading takes up to 40 photos; the rest stay unread and follow in the next. `finish` keeps in `wanted` only photos that pass this same rule (`UNREAD_PHOTOS`), so
 photos asked for during the reading stay, and a folder processed from a sheet, or whose photos were deleted or moved,
 leaves after one pass. The two must stay in step, or a folder is claimed without end and holds up the others. To have a
 folder read again by hand, filling `wanted` is therefore not enough: its photos must count as unread. Without facts
@@ -112,15 +120,22 @@ the reset at 13:00 Pakistan time. Measured on 40 folders: 65 s with 24
 at a time, 105 s with 10, about $0.0043 each.
 
 - **Price** is the middle price of three or more eBay sellers, else the lowest, shipping included (`ebayPrice`),
-  also when it is below the house price of $93.99. Only when eBay has none: the catalogue's price, then the house
-  price. **Check** says which, and when the listing has another price now.
-- **SKU:** only from stickers, one row each. A SKU that belongs to another part stays blank and Check names it.
+  also when it is below the house price of $93.99. When eBay has none: the house price. **Check** says which, and what
+  the catalogue has now.
+- **The number names the part:** two or more listings of the same number that agree decide the part name; the photos
+  decide only without them (owner, 2027-01-02: part number first, then the photos).
+- **One number, one price:** rows of the same number and condition take the price most sellers stand behind, and fill
+  each other's blank vehicles, brand, weight and category (`alikePerNumber`). Uploaded values stay.
+- **The catalogue fills nothing** (owner, 2027-01-02): the sheet corrects the catalogue, not the other way round. It is
+  asked only whether the SKU is listed, for the quantity of a sold item, and for what an upload would replace.
+- **SKU:** only from stickers, one row each, also when the catalogue has another part under it; Check then names that
+  part, because the upload writes over it.
   A blank row is added while photos are unread or when no sticker was found.
 - **Stickers that are hard to read** (2026-12-31): the label printer leaves a thin white line through the number, so an
   8 looks like a B. After the hyphen there are only digits, so a B there is read as 8 (`stickerSku`). When Haiku is
   still not certain it lists what the sticker may say (`PhotoFacts.skuOptions`), and the sheet settles it (`settleSkus`):
-  a SKU is filled in only when one option is left, because the catalogue has it for this same part, or because no
-  sticker or listing has it and it lies between clear SKUs of the same days (within 3 on both sides). Check always says
+  a SKU is filled in only when one option is left, because no other sticker has it, the catalogue has no other part
+  under it, and it lies between clear SKUs of the same days (within 3 on both sides). Check always says
   so. Otherwise the cell stays blank and Check names the options.
 - **A unit without a clear sticker is kept** beside the other units of its folder (`readFacts`, `addFacts`), with its
   photos and facts. Its Check names the folder's other SKUs, because it can also be more photos of the same item.

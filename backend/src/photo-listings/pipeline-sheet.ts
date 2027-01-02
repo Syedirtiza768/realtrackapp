@@ -6,8 +6,8 @@
 import { DRIVE_SHEET_NOTICE } from '../ingestion/pipeline-gridx-format.js';
 import { rowPartNumber, type PhotoFacts } from './photo-facts.js';
 import type { LastUsed } from './folder-stickers.service.js';
-import { HOUSE_PRICE, anySamePart, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
-import { NO_STICKER, draftItem, draftOf, vehicleText, type SheetDraft } from './sheet-draft.js';
+import { HOUSE_PRICE, anySamePart, composeTitle, partKey, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
+import { NO_STICKER, draftItem, draftOf, parseVehicleText, vehicleText, type SheetDraft } from './sheet-draft.js';
 import { aboutThePart, numberKey } from './sheet.js';
 
 /**
@@ -122,7 +122,13 @@ export function onlyDays(folder: DriveSheetFolder, dayPhotos: string[]): DriveSh
     photoIds: one.photoIds.filter((id) => days.has(id)),
   });
   const facts = folder.facts.filter((fact) => seen(fact).photoIds.length);
-  const items = folder.items.map(seen).filter((item) => item.photoIds.length);
+  // A listing made earlier from the same photos, under a SKU that was misread.
+  const reread = (item: PhotoItem) =>
+    facts.some((f) => f.skuFromCode && f.sku !== item.sku && item.photoIds.some((id) => f.photoIds.includes(id))) &&
+    !facts.some((f) => f.sku === item.sku);
+  const items = folder.items
+    .map(seen)
+    .filter((item) => item.photoIds.length && !reread(item));
   return {
     ...folder,
     facts: facts.map(seen),
@@ -141,9 +147,9 @@ export function onlyDays(folder: DriveSheetFolder, dayPhotos: string[]): DriveSh
 const RUN_GAP = 3;
 
 /**
- * An unclear sticker gets its SKU when only one of the possible ones is left:
- * the catalogue has it for this same part, or nobody has it and it fills a gap
- * between the clear SKUs of these days. Else the row says what it may be.
+ * An unclear sticker gets its SKU when only one of the possible ones is left and
+ * it fills a gap between the clear SKUs of these days. Else the row says what it
+ * may be. The catalogue is not asked: the sheet is what corrects it.
  */
 export function settleSkus(folders: DriveSheetFolder[], used: UsedSku[] = []): DriveSheetFolder[] {
   const usedBy = new Map(used.map((one) => [one.sku, one]));
@@ -161,10 +167,9 @@ export function settleSkus(folders: DriveSheetFolder[], used: UsedSku[] = []): D
     const possible = options.flatMap((sku) => {
       const other = usedBy.get(sku);
       if (clear.has(sku) || other?.folderIds.length) return [];
-      if (other?.numbers.length) {
-        return anySamePart(other.numbers, numbers) ? [{ sku, why: 'the catalogue has it for this part' }] : [];
-      }
-      return other ? [] : [{ sku, why: inRun(sku) ? 'it is the free number in the SKUs of these days' : '' }];
+      // In use for another part: then this reading is the unlikely one.
+      if (other?.numbers.length && !anySamePart(other.numbers, numbers)) return [];
+      return [{ sku, why: inRun(sku) ? 'it is the free number in the SKUs of these days' : '' }];
     });
     return possible.length === 1 && possible[0].why ? possible[0] : null;
   };
@@ -278,6 +283,17 @@ function writtenBefore(last: LastUsed | undefined, partNumber: string): Cells {
   );
 }
 
+/**
+ * The make is one of the vehicles the row names. "Mini Cooper" was uploaded as
+ * the make of 36 rows that fit a "Mini | Cooper", and kept on every later sheet.
+ */
+function makeOfVehicles(make: string, vehicles: string): string {
+  const makes = parseVehicleText(vehicles).map((v) => v.make);
+  return !makes.length || makes.some((m) => m.toLowerCase() === make.trim().toLowerCase())
+    ? make
+    : makes[0];
+}
+
 /** "2012-2018 Audi A6 Front Left Air Duct": the wording the pipeline reads. */
 function shortText(item: PhotoItem): string {
   const [car] = item.vehicles;
@@ -303,8 +319,8 @@ export function driveSheetRows(
       const product = sticker ? products.get(sticker) : undefined;
       const partNumber = item?.partNumber || folder.partNumber;
       const numbers = [partNumber, folder.partNumber, ...(item?.otherPartNumbers ?? [])];
-      // Uploading writes over the listing of a SKU, so one that belongs to
-      // another part is named and not filled in.
+      // The sticker on the part decides (owner, 2027-01-02): the catalogue is
+      // corrected with this sheet. The row only names what the upload replaces.
       const taken = Boolean(
         product && (product.mpn || product.oem) &&
           !anySamePart([product.mpn, product.oem], numbers),
@@ -322,22 +338,27 @@ export function driveSheetRows(
           ? [`This folder also has ${folder.stickerSkus.join(', ')}: delete this row if it is the same item`]
           : []),
         ...(taken
-          ? [`Sticker says ${sticker}, but that SKU is "${product?.title}" (${product?.mpn ?? product?.oem}). Type the SKU to write over it`]
+          ? [`The catalogue has ${sticker} as "${product?.title}" (${product?.mpn ?? product?.oem}). Uploading corrects it to this part`]
           : []),
         ...(soldOut ? ['Quantity is 0 in the catalogue: enter one only if it is in stock'] : []),
         ...(about?.checks ?? []).filter((check) => !(facts?.skuNote && check === NO_STICKER)),
       ];
-      // eBay's price first; every row gets one, and says where it is from.
+      // eBay's price, else the house price; the catalogue's only tells what changes.
       const listed = own?.price && own.price > 0 ? own.price : null;
-      const price = about?.price ?? listed ?? (item ? HOUSE_PRICE : null);
+      const price = about?.price ?? (item ? HOUSE_PRICE : null);
       if (written.Price) {
         checks.push(`Price is the one you uploaded on ${day(last!.uploaded!)}`);
       } else if (item && !about?.price) {
-        checks.push(`No eBay price for this number: Price is the ${listed ? 'one in the catalogue' : 'house price'}`);
+        checks.push(
+          `${about && 'marketAt' in about && !about.marketAt ? 'Not looked up on eBay yet' : 'No eBay price for this number'}: Price is the house price${listed && Math.abs(listed - HOUSE_PRICE) >= 1 ? ` (catalogue: $${listed.toFixed(2)})` : ''}`,
+        );
       } else if (own?.listed && listed && price && Math.abs(listed - price) >= 1) {
         checks.push(`Listed at $${listed.toFixed(2)} now: uploading changes it to the eBay price`);
       } else if (price && price < HOUSE_PRICE) {
         checks.push(`The eBay price is below the house price of $${HOUSE_PRICE}`);
+      }
+      if (!written.Price && about?.price && about.price > 5 * HOUSE_PRICE && / 1 eBay seller /.test(about.priceBasis)) {
+        checks.push('Only one seller has this number, at a high price: check the price');
       }
       const complete = item && shortText(item);
       const machine: Cells = {
@@ -348,9 +369,9 @@ export function driveSheetRows(
           Description: complete || '',
           'Image URLs': (item?.photoIds ?? [])
             .map((id) => photoUrls.get(id)).filter(Boolean).slice(0, 24).join('|'),
-          SKU: taken ? '' : (sticker ?? ''),
+          SKU: sticker ?? '',
           Check: checks.join('; '),
-          Title: about?.title || own?.title || '',
+          Title: about?.title || (item ? composeTitle(item) : ''),
           Brand: item?.brand ?? '',
           'Part Name': item?.partName ?? '',
           Position: item?.position ?? '',
@@ -363,8 +384,8 @@ export function driveSheetRows(
           Material: item?.material ?? '',
           'Country of Origin': item?.countryOfOrigin ?? '',
           Features: item?.features.join(', ') ?? '',
-          'eBay Category': about?.categoryName ?? own?.categoryName ?? '',
-          'eBay Category ID': about?.categoryId ?? own?.categoryId ?? '',
+          'eBay Category': about?.categoryName ?? '',
+          'eBay Category ID': about?.categoryId ?? item?.categoryId ?? '',
           'eBay Prices': [about?.priceRange, about?.priceBasis && `Price is the ${about.priceBasis}`, about?.priceBasis && about.marketAt && `Searched ${day(about.marketAt)}`].filter(Boolean).join('. '),
           'Listing Description': item?.description ?? '',
           'Drive Folder': folder.name,
@@ -376,13 +397,15 @@ export function driveSheetRows(
           ].filter(Boolean).join(', '),
           Status: folder.status,
       };
+      const cells: Cells = {
+        ...machine,
+        ...written,
+        ...(Object.keys(written).length ? { 'Filled From': 'Your last upload' } : {}),
+      };
+      cells['Vehicle Make'] = makeOfVehicles(cells['Vehicle Make'] ?? '', cells['Fits Vehicles'] ?? '');
       return {
         folderIds: [folder.id],
-        cells: {
-          ...machine,
-          ...written,
-          ...(Object.keys(written).length ? { 'Filled From': 'Your last upload' } : {}),
-        },
+        cells,
         machine,
         sure: samePart(facts?.stickerNumber, partNumber),
       };
@@ -407,7 +430,64 @@ export function driveSheetRows(
     }
     return [...rows, open];
   });
-  return onePerSku(all);
+  const rows = onePerSku(all);
+  alikePerNumber(rows);
+  return rows;
+}
+
+/** How many sellers the price of a row comes from; 0 without an eBay price. */
+const sellers = (cells: Cells) =>
+  Number(/^.*Price is the .*? (\d+) eBay sellers?/.exec(cells['eBay Prices'] ?? '')?.[1] ?? 0);
+
+/**
+ * Rows of one number in one condition have one price: the one most sellers
+ * stand behind. A search or an answer that failed for one of them also left its
+ * vehicles, brand, weight or category blank; those come from the others. What a
+ * person uploaded stays.
+ */
+export function alikePerNumber(rows: Array<Pick<DriveSheetRow, 'cells' | 'machine'>>): void {
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = partKey(row.cells['Part Number']);
+    if (key.length < 5) continue;
+    const group = `${key}|${row.cells.Condition ?? ''}`;
+    groups.set(group, [...(groups.get(group) ?? []), row]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const before = group.map((row) => ({ row, cells: { ...row.cells } }));
+    const ranked = [...before].sort((a, b) => sellers(b.cells) - sellers(a.cells));
+    const best = ranked[0].cells;
+    for (const { row, cells } of before) {
+      const give = (values: Cells) => {
+        for (const [heading, value] of Object.entries(values) as Array<[keyof Cells, string]>) {
+          const own = row.cells[heading] === row.machine[heading];
+          row.machine[heading] = value;
+          if (own) row.cells[heading] = value;
+        }
+      };
+      if (sellers(best) && best !== cells && best.Price !== cells.Price && cells.Price === row.machine.Price) {
+        const rest = (row.cells.Check ?? '')
+          .split('; ')
+          .filter((check) => !/^(No eBay price for this number|Not looked up on eBay yet|The eBay price is below|Listed at \$)/.test(check));
+        give({
+          Price: best.Price,
+          'eBay Prices': best['eBay Prices'],
+          Check: [...rest, `Price as for ${best.SKU || 'the other row'}, the same number`].filter(Boolean).join('; '),
+        });
+      }
+      for (const headings of [
+        ['Fits Vehicles'], ['Brand'], ['Vehicle Make'], ['Weight Major'], ['eBay Category ID', 'eBay Category'],
+      ] as Array<Array<keyof Cells>>) {
+        if (cells[headings[0]]) continue;
+        const from = ranked.find((other) => other.cells[headings[0]])?.cells;
+        if (!from) continue;
+        give(Object.fromEntries(headings.map((heading) => [heading, from[heading] ?? ''])));
+        const alike = from['Part Name'] === cells['Part Name'] && from.Position === cells.Position;
+        if (headings[0] === 'Fits Vehicles' && alike) give({ Title: from.Title, Description: from.Description });
+      }
+    }
+  }
 }
 
 /**

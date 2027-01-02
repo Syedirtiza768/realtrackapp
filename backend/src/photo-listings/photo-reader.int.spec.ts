@@ -59,11 +59,12 @@ suite('The queue of the photo reader with PostgreSQL', () => {
       )
     )[0];
   /** An uploaded sheet made a listing of the folder. */
-  const listed = (at: string) =>
+  const listed = (at: string, photoIds: string[] = []) =>
     db.query(
       `WITH j AS (INSERT INTO photo_listing_jobs (folder_id, status) VALUES ($1, 'done') RETURNING id)
-       INSERT INTO photo_listing_items (job_id, outcome, created_at) SELECT id, 'created', $2 FROM j`,
-      [folder, at],
+       INSERT INTO photo_listing_items (job_id, outcome, created_at, data)
+       SELECT id, 'created', $2, $3::jsonb FROM j`,
+      [folder, at, JSON.stringify({ item: { photoIds, partName: 'Mirror' } })],
     );
 
   beforeAll(async () => {
@@ -89,9 +90,9 @@ suite('The queue of the photo reader with PostgreSQL', () => {
   afterAll(() => db?.destroy());
 
   it('lets go of a folder that a sheet processed before it was read', async () => {
-    await photo('2026-03-01T10:00:00Z');
+    const only = await photo('2026-03-01T10:00:00Z');
     await ask();
-    await listed('2026-03-01T12:00:00Z');
+    await listed('2026-03-01T12:00:00Z', [only]);
 
     const create = jest.fn();
     const reader = new PhotoDraftsService(
@@ -191,12 +192,38 @@ suite('The queue of the photo reader with PostgreSQL', () => {
     await folders.finish(folder, rows('BU1-1'));
 
     // Asked for again, then processed from a sheet; eBay cannot be asked today.
-    await photo('2026-03-01T11:00:00Z');
+    const later = await photo('2026-03-01T11:00:00Z');
     await ask();
-    await listed('2026-03-01T12:00:00Z');
+    await listed('2026-03-01T12:00:00Z', [later]);
     expect(ids(await claim(false))).toEqual([]);
     await folders.finish(folder, null);
     expect(await claim(true)).toBeUndefined();
     expect((await row()).drafted_at).not.toBeNull();
+  });
+
+  it('reads an older unit after a listing was made of a newer one', async () => {
+    const older = await photo('2026-03-01T10:00:00Z');
+    const newer = await photo('2026-03-02T10:00:00Z');
+    const same = await photo('2026-03-02T10:01:00Z');
+    await listed('2026-03-02T12:00:00Z', [newer]);
+    await ask();
+    const work = await claim();
+    expect(ids(work)).toEqual([older]);
+    expect(work!.photos[0].day).toBe('2026-03-01');
+    await folders.saveFacts(folder, [older], facts('BU1-1'));
+    await folders.finish(folder, rows('BU1-1'));
+    await ask();
+    expect(await claim()).toBeUndefined();
+    expect(same).toBeDefined();
+  });
+
+  it('hands out again what one reading left out', async () => {
+    const first = await photo('2026-03-01T10:00:00Z');
+    const second = await photo('2026-03-02T10:00:00Z');
+    await ask();
+    expect(ids(await claim())).toEqual([first, second]);
+    await folders.saveFacts(folder, [second], facts('BU1-2'));
+    await folders.finish(folder, rows('BU1-2'));
+    expect(ids(await claim())).toEqual([first]);
   });
 });

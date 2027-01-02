@@ -235,6 +235,26 @@ export class StorageService implements OnModuleDestroy {
   }
 
   /**
+   * The picture that the public link of this key shows: its WebP copy, else the
+   * file itself. They can differ: until 2026-12-20 an upload with a name that
+   * was in use replaced the file of the older photo but not its WebP copy.
+   */
+  async getShownImage(key: string): Promise<Buffer> {
+    if (/\.(?:jpe?g|png|gif|bmp|heic|avif)$/i.test(key)) {
+      try {
+        return await this.getObjectBuffer(key.replace(/\.[^./]+$/, '.webp'));
+      } catch (err) {
+        const { name, $metadata } = err as {
+          name?: string;
+          $metadata?: { httpStatusCode?: number };
+        };
+        if (name !== 'NoSuchKey' && $metadata?.httpStatusCode !== 404) throw err;
+      }
+    }
+    return this.getObjectBuffer(key);
+  }
+
+  /**
    * Stream an object from S3. Returns the response metadata + readable stream.
    * Caller is responsible for piping the stream and destroying on error.
    *
