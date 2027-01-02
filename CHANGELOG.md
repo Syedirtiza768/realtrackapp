@@ -4,7 +4,7 @@
 
 - **Fix:** signed-in requests were limited per IP address, not per user, so a busy run got 429s and everyone on that network shared them.
 - Signed-in reads now allow 30/s, 600/min, 10,000/hour per endpoint (was 10, 100, 1,000). Writes and anonymous requests keep the old numbers.
-- Backend only. Not deployed.
+- Backend only. **Deployed** 2027-01-02 13:52 UTC (PR #255): image `ratelimit-20270102`; roll back with `/home/ubuntu/realtrackapp-ratelimit-20270102/rollback.sh backend`.
 
 ## 2027-01-02: Review list photos and edit boxes
 
