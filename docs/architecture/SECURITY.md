@@ -56,7 +56,7 @@ and rejects redirects and non-image content. It is not a general URL proxy.
 
 ### Rate Limiting
 
-`ThrottlerGuard`: 10/s, 100/min, 1000/hr per client — applied globally.
+`UserThrottlerGuard`, applied globally, per endpoint: 10/s, 100/min, 1000/hr per signed-in user, or per client IP without a valid token. Signed-in GET/HEAD: 30/s, 600/min, 10000/hr. A route's own `@Throttle` wins. The guard runs before `JwtAuthGuard`, so it checks the token signature itself (`common/guards/rate-limit.ts`). Known gap: the IP is the first `X-Forwarded-For` entry, which a client can set, so the per-IP limit can be avoided.
 
 ### Input Validation
 

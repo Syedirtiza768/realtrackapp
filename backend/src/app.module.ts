@@ -9,6 +9,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { UserThrottlerGuard } from './common/guards/user-throttler.guard.js';
+import { THROTTLERS } from './common/guards/rate-limit.js';
 import { AppRedisModule } from './common/redis/app-redis.module.js';
 import { RequestTimingInterceptor } from './common/observability/request-timing.interceptor.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -67,11 +68,7 @@ import { MotoarkModule } from './integrations/motoark/motoark.module.js';
     AppRedisModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
-    ThrottlerModule.forRoot([
-      { name: 'short', ttl: 1000, limit: 10 },
-      { name: 'medium', ttl: 60000, limit: 100 },
-      { name: 'long', ttl: 3600000, limit: 1000 },
-    ]),
+    ThrottlerModule.forRoot(THROTTLERS),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

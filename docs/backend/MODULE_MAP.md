@@ -97,7 +97,7 @@ imports:
   - ConfigModule (global, env vars)
   - EventEmitterModule
   - ScheduleModule
-  - ThrottlerModule (10/s, 100/min, 1000/hr)
+  - ThrottlerModule (10/s, 100/min, 1000/hr per endpoint per signed-in user (per IP otherwise); signed-in GETs 30/s, 600/min, 10000/hr)
   - TypeOrmModule (PostgreSQL connection)
   - BullModule (Redis connection)
   - All feature modules (23 total)

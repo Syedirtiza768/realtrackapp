@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: Rate limit per signed-in user
+
+- **Fix:** signed-in requests were limited per IP address, not per user, so a busy run got 429s and everyone on that network shared them.
+- Signed-in reads now allow 30/s, 600/min, 10,000/hour per endpoint (was 10, 100, 1,000). Writes and anonymous requests keep the old numbers.
+- Backend only. Not deployed.
+
 ## 2027-01-02: Review list photos and edit boxes
 
 - Photos in the Review view load through the app (the files are private, so direct links were refused with 403).
