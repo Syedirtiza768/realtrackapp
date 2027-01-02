@@ -1153,3 +1153,13 @@ Controller `backend/src/pim/pim.controller.ts`. All routes need `pim.view`; the 
 | POST | `/pim/analysis/run` | Starts an analysis in the background unless one is running. `{started, runId}`. Since 2026-12-19 it first syncs new and changed catalogue products into PIM and refreshes sources in slices (as the daily 01:30 UTC run does); with too little free disk the run fails with that message |
 
 There is no HTTP import. Data is loaded with `npm run pim:import`.
+
+## Catalog review list (2027-01-02)
+
+| Route | Permission | What it does |
+|---|---|---|
+| `GET /api/listings/review` | `listings.view` | Takes the `/listings/search` filters and sort; returns `{ total, limit, rows }`, one narrow row per SKU, at most 10,000, without descriptions. |
+| `POST /api/listings/review-save` | `listings.update` | `{ edits: [{ id, version, listing?, product? }] }`, at most 100. Each runs the `PATCH /listings/:id/product` save; returns `{ results }` per id, with `conflict` on a version mismatch. |
+| `PUT /api/listings/review-marks` | `listings.update` | `{ ids, status: 'reviewed' \| 'follow_up' \| null }`, at most 1,000. |
+
+These two writes and `PATCH /listings/:id/product` allow 50 a second, 600 a minute and 10,000 an hour.

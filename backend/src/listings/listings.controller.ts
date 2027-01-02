@@ -20,12 +20,24 @@ import { ListingsQueryDto } from './dto/listings-query.dto';
 import { PatchStatusDto } from './dto/patch-status.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
 import { SaveProductDto } from './dto/save-product.dto.js';
+import { ReviewMarksDto, ReviewSaveDto } from './dto/review.dto.js';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { ListingsService } from './listings.service';
 import { SearchService } from './search.service';
 import { RequirePermissions } from '../rbac/decorators/require-permissions.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { User } from '../auth/entities/user.entity.js';
+
+/**
+ * Reviewing a list means many requests in a row, so the routes it uses get
+ * more room than the default 10/s, 100/min and 1,000/hour. Each throttler has
+ * to be named here, or the unnamed default still applies.
+ */
+const REVIEW_THROTTLE = {
+  short: { limit: 50, ttl: 1_000 },
+  medium: { limit: 600, ttl: 60_000 },
+  long: { limit: 10_000, ttl: 3_600_000 },
+};
 
 @Controller('listings')
 export class ListingsController {
@@ -58,6 +70,28 @@ export class ListingsController {
     return this.searchService.dynamicFacets(query, user);
   }
 
+  /* ── Review list ── */
+
+  @Get('review')
+  @RequirePermissions('listings.view')
+  reviewRows(@Query() query: SearchQueryDto, @CurrentUser() user: User) {
+    return this.searchService.reviewRows(query, user);
+  }
+
+  @Post('review-save')
+  @RequirePermissions('listings.update')
+  @Throttle(REVIEW_THROTTLE)
+  reviewSave(@Body() dto: ReviewSaveDto, @CurrentUser() user: User) {
+    return this.listingsService.saveProducts(dto, user);
+  }
+
+  @Put('review-marks')
+  @RequirePermissions('listings.update')
+  @Throttle(REVIEW_THROTTLE)
+  reviewMarks(@Body() dto: ReviewMarksDto, @CurrentUser() user: User) {
+    return this.listingsService.setReviewMarks(dto, user);
+  }
+
   /* ── CRUD endpoints (Module 1) ── */
 
   @Post()
@@ -83,6 +117,7 @@ export class ListingsController {
    */
   @Patch(':id/product')
   @RequirePermissions('listings.update')
+  @Throttle(REVIEW_THROTTLE)
   saveProduct(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SaveProductDto,
@@ -200,11 +235,7 @@ export class ListingsController {
   // throttler has to be named here, or the unnamed default still applies.
   @Get(':id')
   @RequirePermissions('listings.view')
-  @Throttle({
-    short: { limit: 50, ttl: 1_000 },
-    medium: { limit: 600, ttl: 60_000 },
-    long: { limit: 10_000, ttl: 3_600_000 },
-  })
+  @Throttle(REVIEW_THROTTLE)
   findOne(@Param('id') id: string, @CurrentUser() user: User) {
     return this.listingsService.findOne(id, user);
   }

@@ -123,6 +123,64 @@ export type CatalogListingStatus =
   | 'need_images'
   | 'needs_review';
 
+/** Most parts the review list loads at once. */
+export const REVIEW_ROW_LIMIT = 10_000;
+
+export interface ReviewRow {
+  id: string;
+  version: number;
+  sku: string | null;
+  title: string | null;
+  price: string | null;
+  quantity: string | null;
+  conditionId: string | null;
+  brand: string | null;
+  mpn: string | null;
+  oem: string | null;
+  partType: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  location: string | null;
+  marketplace: string | null;
+  marketplaces: string[] | null;
+  photo: string | null;
+  photoCount: number;
+  hasDescription: boolean;
+  catalogStatus: CatalogListingStatus;
+  reviewStatus: 'reviewed' | 'follow_up' | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+
+export interface ReviewRows {
+  total: number;
+  limit: number;
+  rows: ReviewRow[];
+}
+
+const REVIEW_COLUMNS = [
+  'id',
+  'version',
+  'customLabelSku',
+  'title',
+  'startPrice',
+  'quantity',
+  'conditionId',
+  'cBrand',
+  'cManufacturerPartNumber',
+  'cOeOemPartNumber',
+  'cType',
+  'categoryId',
+  'categoryName',
+  'location',
+  'marketplace',
+  'itemPhotoUrl',
+  'status',
+  'publishedAt',
+  'ebayListingId',
+  'shopifyProductId',
+];
+
 export interface SuggestionResult {
   suggestions: Suggestion[];
   queryTimeMs: number;
@@ -480,62 +538,12 @@ export class SearchService {
     const start = Date.now();
     const limit = Math.min(Number(dto.limit ?? 60), 500);
     const offset = Number(dto.offset ?? 0);
-    const q = dto.q?.trim() || '';
-    const hasQuery = q.length > 0;
-    const sort = dto.sort ?? (hasQuery ? 'relevance' : 'newest');
     const groupBySku = dto.groupBySku === '1';
     const includeIntake = dto.include === 'intake';
-    const text = hasQuery ? textMatchWhere(q, await this.isWholeSku(q)) : null;
-    const needsPipelineJoin =
-      splitFilter(dto.enrichment).length > 0 || sort.startsWith('enrichment_');
-
-    // Access scope is resolved before the (optional) transaction opens.
-    const accessFilter = await this.buildStoreFilterSql(user);
-    const verticalFilter = listingVerticalFilter(dto.vertical);
-    const teamScope = await this.resolveTeamScopeIds(dto, user);
-
-    /** Every WHERE of this search, on a fresh query builder. */
-    const filtered = (repo: Repository<ListingRecord>) => {
-      const qb = repo.createQueryBuilder('r');
-      qb.leftJoin('teams', 'tm', 'tm.id = r.team_id');
-      if (needsPipelineJoin) {
-        qb.leftJoin('pipeline_jobs', 'pj', 'pj.id = r.pipeline_job_id');
-      }
-      qb.where('r."deletedAt" IS NULL');
-      if (text) qb.andWhere(text.sql, text.params);
-      if (dto.exactSku?.trim()) {
-        qb.andWhere('LOWER(r."customLabelSku") = LOWER(:exactSku)', {
-          exactSku: dto.exactSku.trim(),
-        });
-      }
-      this.applyMultiFilters(qb, dto);
-      this.applyExtendedFilters(qb, dto);
-      this.applyIntakeFilters(qb, dto);
-      if (dto.minPrice != null) {
-        qb.andWhere(`${SAFE_PRICE} >= :minPrice`, { minPrice: dto.minPrice });
-      }
-      if (dto.maxPrice != null) {
-        qb.andWhere(`${SAFE_PRICE} <= :maxPrice`, { maxPrice: dto.maxPrice });
-      }
-      if (dto.hasImage === '1') {
-        qb.andWhere(`r."itemPhotoUrl" IS NOT NULL AND r."itemPhotoUrl" != ''`);
-      }
-      if (dto.hasPrice === '1') {
-        qb.andWhere(`r."startPrice" IS NOT NULL AND r."startPrice" != ''`);
-      }
-      // Organization, vertical (Auto Parts sends vertical=automotive) and store access.
-      if (accessFilter) qb.andWhere(accessFilter.sql, accessFilter.params);
-      if (verticalFilter)
-        qb.andWhere(verticalFilter.sql, verticalFilter.params);
-      if (teamScope !== null) {
-        if (teamScope.length === 0) qb.andWhere('1 = 0');
-        else
-          qb.andWhere('r.team_id IN (:...teamScopeIds)', {
-            teamScopeIds: teamScope,
-          });
-      }
-      return qb;
-    };
+    const { q, hasQuery, sort, text, filtered } = await this.prepareFilter(
+      dto,
+      user,
+    );
 
     /** The full item columns plus the per-row status checks. */
     const selectFull = (qb: SelectQueryBuilder<ListingRecord>) => {
@@ -670,36 +678,14 @@ export class SearchService {
        * the default list from ~4.7 s (wide rows sorted on disk) to ~0.9 s.
        * Step 2 loads the full columns for the page's rows only.
        * ----------------------------------------------------- */
-      const inner = filtered(repo);
-      inner.select(['r.id', 'r.importedAt']);
-      this.addSortKeySelects(inner, sort, hasQuery);
-      if (text) inner.setParameters(text.params);
-      inner.addSelect(
-        `ROW_NUMBER() OVER (PARTITION BY ${DEDUP_KEY} ORDER BY ${DEDUP_PREF})`,
-        'rn',
-      );
-      inner.addSelect(
-        `array_agg(r.marketplace) OVER (PARTITION BY ${DEDUP_KEY})`,
-        'skuMarketplaces',
-      );
-      const [innerSql, innerParams] = inner.getQueryAndParameters() as [
-        string,
-        unknown[],
-      ];
-      const orderSql = this.buildDedupOrderSql(sort, hasQuery);
-      const offIdx = innerParams.length + 1;
-      const limIdx = innerParams.length + 2;
-      const pageRows: Array<{
-        id: string;
-        skuMarketplaces: unknown;
-        totalCount: string;
-      }> = await repo.query(
-        `SELECT sub."r_id" AS "id", sub."skuMarketplaces", COUNT(*) OVER() AS "totalCount" ` +
-          `FROM (${innerSql}) sub ` +
-          `WHERE sub."rn" = 1 ` +
-          `ORDER BY ${orderSql} ` +
-          `OFFSET $${offIdx} LIMIT $${limIdx}`,
-        [...innerParams, offset, limit],
+      const pageRows = await this.pageOfSkus(
+        repo,
+        filtered,
+        sort,
+        hasQuery,
+        text,
+        offset,
+        limit,
       );
       if (pageRows.length === 0) {
         return {
@@ -794,6 +780,201 @@ export class SearchService {
       queryTimeMs: Date.now() - start,
       items,
     };
+  }
+
+  /** Every WHERE of a search, ready to apply to a fresh query builder. */
+  private async prepareFilter(dto: SearchQueryDto, user?: User) {
+    const q = dto.q?.trim() || '';
+    const hasQuery = q.length > 0;
+    const sort = dto.sort ?? (hasQuery ? 'relevance' : 'newest');
+    const text = hasQuery ? textMatchWhere(q, await this.isWholeSku(q)) : null;
+    const needsPipelineJoin =
+      splitFilter(dto.enrichment).length > 0 || sort.startsWith('enrichment_');
+
+    // Access scope is resolved before the (optional) transaction opens.
+    const accessFilter = await this.buildStoreFilterSql(user);
+    const verticalFilter = listingVerticalFilter(dto.vertical);
+    const teamScope = await this.resolveTeamScopeIds(dto, user);
+
+    const filtered = (repo: Repository<ListingRecord>) => {
+      const qb = repo.createQueryBuilder('r');
+      qb.leftJoin('teams', 'tm', 'tm.id = r.team_id');
+      if (needsPipelineJoin) {
+        qb.leftJoin('pipeline_jobs', 'pj', 'pj.id = r.pipeline_job_id');
+      }
+      qb.where('r."deletedAt" IS NULL');
+      if (text) qb.andWhere(text.sql, text.params);
+      if (dto.exactSku?.trim()) {
+        qb.andWhere('LOWER(r."customLabelSku") = LOWER(:exactSku)', {
+          exactSku: dto.exactSku.trim(),
+        });
+      }
+      this.applyMultiFilters(qb, dto);
+      this.applyExtendedFilters(qb, dto);
+      this.applyIntakeFilters(qb, dto);
+      if (dto.minPrice != null) {
+        qb.andWhere(`${SAFE_PRICE} >= :minPrice`, { minPrice: dto.minPrice });
+      }
+      if (dto.maxPrice != null) {
+        qb.andWhere(`${SAFE_PRICE} <= :maxPrice`, { maxPrice: dto.maxPrice });
+      }
+      if (dto.hasImage === '1') {
+        qb.andWhere(`r."itemPhotoUrl" IS NOT NULL AND r."itemPhotoUrl" != ''`);
+      }
+      if (dto.hasPrice === '1') {
+        qb.andWhere(`r."startPrice" IS NOT NULL AND r."startPrice" != ''`);
+      }
+      // Organization, vertical (Auto Parts sends vertical=automotive) and store access.
+      if (accessFilter) qb.andWhere(accessFilter.sql, accessFilter.params);
+      if (verticalFilter)
+        qb.andWhere(verticalFilter.sql, verticalFilter.params);
+      if (teamScope !== null) {
+        if (teamScope.length === 0) qb.andWhere('1 = 0');
+        else
+          qb.andWhere('r.team_id IN (:...teamScopeIds)', {
+            teamScopeIds: teamScope,
+          });
+      }
+      return qb;
+    };
+
+    return { q, hasQuery, sort, text, filtered };
+  }
+
+  /* -- SKU-grouped paging (the catalog grid and the review list) ------
+   * Siblings of one SKU collapse into one row, so `total` and paging
+   * count unique SKUs. This picks the page on narrow rows: only the id, the
+   * sort key and the window functions, never descriptions or the per-row
+   * status checks. On prod (48k automotive rows) this took the default list
+   * from ~4.7 s (wide rows sorted on disk) to ~0.9 s.
+   * ------------------------------------------------------------------- */
+  private async pageOfSkus(
+    repo: Repository<ListingRecord>,
+    filtered: (
+      repo: Repository<ListingRecord>,
+    ) => SelectQueryBuilder<ListingRecord>,
+    sort: string,
+    hasQuery: boolean,
+    text: ReturnType<typeof textMatchWhere> | null,
+    offset: number,
+    limit: number,
+  ): Promise<
+    Array<{ id: string; skuMarketplaces: unknown; totalCount: string }>
+  > {
+    const inner = filtered(repo);
+    inner.select(['r.id', 'r.importedAt']);
+    this.addSortKeySelects(inner, sort, hasQuery);
+    if (text) inner.setParameters(text.params);
+    inner.addSelect(
+      `ROW_NUMBER() OVER (PARTITION BY ${DEDUP_KEY} ORDER BY ${DEDUP_PREF})`,
+      'rn',
+    );
+    inner.addSelect(
+      `array_agg(r.marketplace) OVER (PARTITION BY ${DEDUP_KEY})`,
+      'skuMarketplaces',
+    );
+    const [innerSql, innerParams] = inner.getQueryAndParameters() as [
+      string,
+      unknown[],
+    ];
+    const orderSql = this.buildDedupOrderSql(sort, hasQuery);
+    const offIdx = innerParams.length + 1;
+    const limIdx = innerParams.length + 2;
+    return repo.query(
+      `SELECT sub."r_id" AS "id", sub."skuMarketplaces", COUNT(*) OVER() AS "totalCount" ` +
+        `FROM (${innerSql}) sub ` +
+        `WHERE sub."rn" = 1 ` +
+        `ORDER BY ${orderSql} ` +
+        `OFFSET $${offIdx} LIMIT $${limIdx}`,
+      [...innerParams, offset, limit],
+    );
+  }
+
+  /**
+   * Every part matching the filters, one row per SKU, as the narrow rows the
+   * review list edits in place. No descriptions: 10,000 of them would not fit
+   * in one response.
+   */
+  async reviewRows(dto: SearchQueryDto, user?: User): Promise<ReviewRows> {
+    const { hasQuery, sort, text, filtered } = await this.prepareFilter(
+      dto,
+      user,
+    );
+    const picked = await this.pageOfSkus(
+      this.repo,
+      filtered,
+      sort,
+      hasQuery,
+      text,
+      0,
+      REVIEW_ROW_LIMIT,
+    );
+    const total = picked.length ? parseInt(picked[0].totalCount, 10) : 0;
+    if (!picked.length) return { total, limit: REVIEW_ROW_LIMIT, rows: [] };
+
+    const qb = this.repo.createQueryBuilder('r');
+    qb.leftJoin('listing_reviews', 'lr', 'lr.listing_id = r.id');
+    qb.leftJoin('users', 'u', 'u.id = lr.reviewed_by');
+    qb.select(REVIEW_COLUMNS.map((c) => `r.${c}`));
+    qb.addSelect(
+      `(NULLIF(btrim(r.description), '') IS NOT NULL)`,
+      'hasDescription',
+    );
+    qb.addSelect(HAS_CHANNEL_INSTANCE_SQL, 'hasChannelInstance');
+    qb.addSelect(HAS_EBAY_PUBLISHED_SQL, 'hasEbayPublishedListing');
+    qb.addSelect(PUBLISH_BLOCKED_SQL, 'publishBlocked');
+    qb.addSelect('lr.status', 'reviewStatus');
+    qb.addSelect('lr.reviewed_at', 'reviewedAt');
+    qb.addSelect('COALESCE(u.name, u.email)', 'reviewedBy');
+    qb.where('r.id IN (:...ids)', { ids: picked.map((p) => p.id) });
+    const raw: Array<Record<string, unknown>> = await qb.getRawMany();
+    const byId = new Map(raw.map((row) => [String(row.r_id), row]));
+
+    const text_ = (v: unknown) => (v == null ? null : String(v as string));
+    const rows: ReviewRow[] = [];
+    for (const pick of picked) {
+      const row = byId.get(pick.id);
+      if (!row) continue;
+      const photos = parsePhotoUrls(text_(row.r_itemPhotoUrl));
+      rows.push({
+        id: pick.id,
+        version: Number(row.r_version),
+        sku: text_(row.r_customLabelSku),
+        title: text_(row.r_title),
+        price: text_(row.r_startPrice),
+        quantity: text_(row.r_quantity),
+        conditionId: text_(row.r_conditionId),
+        brand: text_(row.r_cBrand),
+        mpn: text_(row.r_cManufacturerPartNumber),
+        oem: text_(row.r_cOeOemPartNumber),
+        partType: text_(row.r_cType),
+        categoryId: text_(row.r_categoryId),
+        categoryName: text_(row.r_categoryName),
+        location: text_(row.r_location),
+        marketplace: text_(row.r_marketplace),
+        marketplaces: parseSkuMarketplaces(pick.skuMarketplaces),
+        photo: photos[0] ?? null,
+        photoCount: photos.length,
+        hasDescription: row.hasDescription === true,
+        catalogStatus: deriveCatalogStatus({
+          status: text_(row.r_status),
+          publishedAt: row.r_publishedAt as Date | null,
+          ebayListingId: text_(row.r_ebayListingId),
+          shopifyProductId: text_(row.r_shopifyProductId),
+          itemPhotoUrl: text_(row.r_itemPhotoUrl),
+          hasChannelInstance: row.hasChannelInstance === true,
+          hasEbayPublishedListing: row.hasEbayPublishedListing === true,
+          publishBlocked: row.publishBlocked === true,
+        }),
+        reviewStatus: text_(row.reviewStatus) as ReviewRow['reviewStatus'],
+        reviewedBy: text_(row.reviewedBy),
+        reviewedAt:
+          row.reviewedAt == null
+            ? null
+            : new Date(row.reviewedAt as string).toISOString(),
+      });
+    }
+    return { total, limit: REVIEW_ROW_LIMIT, rows };
   }
 
   /** Columns step 1 of the grouped path must carry for its ORDER BY. */

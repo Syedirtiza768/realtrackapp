@@ -83,7 +83,7 @@ export type CatalogListingStatus =
 
 export type StockLevelFilter = 'in_stock' | 'out_of_stock' | 'low_stock';
 
-export type DateAddedPreset = 'all' | 'today' | 'yesterday' | 'last_7' | 'last_30' | 'last_90' | 'custom';
+export type DateAddedPreset = 'all' | 'today' | 'yesterday' | 'last_7' | 'last_30' | 'last_90' | 'custom' | `last_${number}`;
 
 export type SortMode =
   | 'relevance'
@@ -383,7 +383,7 @@ function datePresetToRange(preset: DateAddedPreset): { from?: string; to?: strin
 
   // last_N: today's local midnight is the exclusive upper bound,
   // so subtract N days for the inclusive lower bound → N full days.
-  const days = preset === 'last_7' ? 7 : preset === 'last_30' ? 30 : 90;
+  const days = Number(/^last_(\d+)$/.exec(preset)?.[1] ?? 90);
   const fromDate = new Date(now);
   fromDate.setDate(fromDate.getDate() - days);
   return { from: localMidnight(fromDate), to: localMidnightNext(now) };

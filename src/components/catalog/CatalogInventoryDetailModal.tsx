@@ -112,6 +112,8 @@ interface Props {
    * (owner decision D3, 2026-12-19).
    */
   autoEnrichUploads?: boolean;
+  /** Previous / next part, when opened from a list that has an order. */
+  step?: { label: string; onPrevious?: () => void; onNext?: () => void };
 }
 
 const inputClass =
@@ -320,7 +322,7 @@ function SortableImage({ id, url, index, canEdit, onRemove, onZoom }: SortableIm
   );
 }
 
-export default function CatalogInventoryDetailModal({ id, searchItem, onClose, onSaved, autoEnrichUploads = false }: Props) {
+export default function CatalogInventoryDetailModal({ id, searchItem, onClose, onSaved, autoEnrichUploads = false, step }: Props) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { has: hasPermission } = usePermissions();
@@ -770,6 +772,29 @@ export default function CatalogInventoryDetailModal({ id, searchItem, onClose, o
             Part details
           </h3>
           <div className="flex items-center gap-2">
+            {step && (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                {([
+                  ['Previous part', step.onPrevious, '‹ Previous'],
+                  ['Next part', step.onNext, 'Next ›'],
+                ] as const).map(([name, go, text]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-label={name}
+                    disabled={!go}
+                    onClick={() => {
+                      if (editMode && !window.confirm('Leave this part? Unsaved changes in this panel are lost.')) return;
+                      go?.();
+                    }}
+                    className="rounded-lg border border-slate-200 px-2 py-1.5 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    {text}
+                  </button>
+                ))}
+                {step.label}
+              </span>
+            )}
             {canEdit && (
               <button
                 type="button"

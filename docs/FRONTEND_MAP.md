@@ -502,3 +502,7 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 ## PIM Seller Hub export (2026-12-15)
 
 `src/components/pim/PimSellerHubExport.tsx` adds the "Export for eBay Seller Hub" button and settings panel next to Export CSV in `PimProductsTab.tsx`. It downloads `pimApi.sellerHubUrl(...)` with `downloadPimCsv`.
+
+## Catalog review list (2027-01-02)
+
+`/auto-parts/catalog?view=review` (also the default when a studio-day filter is set). Code in `src/components/catalog/review/`: `ReviewDesk.tsx` (the list, which draws only the rows on screen), `useReviewSaves.ts` (loading, saving, conflicts, undo, marks), `reviewModel.ts` (columns, checks, validation), `reviewApi.ts`.

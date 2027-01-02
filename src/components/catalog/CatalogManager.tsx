@@ -29,6 +29,7 @@ import { useAutoPartsWorkspace } from '../store-lists/storeListApi';
 import CatalogFilterBar from './CatalogFilterBar';
 import CatalogBulkBar from './CatalogBulkBar';
 import CatalogBulkEditPanel, { type BulkEditKind, type BulkEditRequest } from './CatalogBulkEditPanel';
+import ReviewDesk from './review/ReviewDesk';
 import CatalogTable from './CatalogTable';
 import { useSearch, useSummary, useDynamicFacets } from '../../lib/searchApi';
 import { bulkUpdateListings, deleteListing } from '../../lib/listingsApi';
@@ -54,7 +55,7 @@ const AUTO_PARTS_VERTICAL = 'automotive';
  * was: parts entered with Add part (origin add_part), with storage location,
  * validation, enrichment and fitment columns and the workbench's filters.
  */
-type CatalogView = 'all' | 'intake';
+type CatalogView = 'all' | 'intake' | 'review';
 
 const ENRICHMENT_FILTERS: { value: EnrichmentStatus; label: string }[] = [
   { value: 'idle', label: 'Needs photos' },
@@ -111,22 +112,21 @@ export default function CatalogManager() {
     pageSize: DEFAULT_PAGE_SIZE,
     sort: 'newest' as string,
     q: '',
-    view: 'all' as string,
+    // Empty: Review for a studio-day link, otherwise All products.
+    view: '' as string,
     // Intake view filters (Phase 3 slice 3f)
     missingPhotos: false as boolean,
     enrichment: '' as string,
     minWeight: '' as string,
     maxWeight: '' as string,
   }, 'catalog-url');
-  const view: CatalogView = urlState.view === 'intake' && canViewIntake ? 'intake' : 'all';
-  const isIntake = view === 'intake';
   const enrichmentFilter = urlState.enrichment ? urlState.enrichment.split(',').filter(Boolean) : [];
   const setView = (next: CatalogView) =>
     setUrlState((prev) => ({
       view: next,
       page: 0,
-      // Intake-only sorts mean nothing in All products.
-      sort: next === 'all' && isIntakeSort(prev.sort as SortMode) ? 'newest' : prev.sort,
+      // Intake-only sorts mean nothing outside Intake.
+      sort: next !== 'intake' && isIntakeSort(prev.sort as SortMode) ? 'newest' : prev.sort,
     }));
   const page = urlState.page;
   const pageSize = urlState.pageSize;
@@ -206,6 +206,16 @@ export default function CatalogManager() {
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishTargetId, setPublishTargetId] = useState<string | null>(null);
   const [publishJob, setPublishJob] = useState<PublishJob | null>(null);
+
+  const view: CatalogView =
+    urlState.view === 'intake' && canViewIntake
+      ? 'intake'
+      : urlState.view === 'review' || (urlState.view === '' && filters.studioDayPreset !== 'all')
+        ? 'review'
+        : 'all';
+  const isIntake = view === 'intake';
+  const isReview = view === 'review';
+  const [reviewReload, setReviewReload] = useState(0);
 
   // Sync filters → URL (on filter change)
   const filtersRef = useRef(filters);
@@ -647,12 +657,12 @@ export default function CatalogManager() {
               ? 'Parts entered with Add part: photos, storage location, identification and enrichment before they are listed.'
               : 'Search, review, assign teams, and manage parts.'}
           </p>
-          {canViewIntake && (
-            <div role="tablist" aria-label="Catalog view" className="mt-3 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+          <div role="tablist" aria-label="Catalog view" className="mt-3 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900">
               {([
                 ['all', 'All products', 'Every product: search, edit in bulk, set policies and publish.'],
+                ['review', 'Review', 'Every matching part in one list, edited in place.'],
                 ['intake', 'Intake', 'Parts entered with Add part, with storage location, validation, enrichment and fitments (was the Workbench tab).'],
-              ] as const).map(([key, label, hint]) => (
+              ] as const).filter(([key]) => key !== 'intake' || canViewIntake).map(([key, label, hint]) => (
                 <button
                   key={key}
                   type="button"
@@ -670,7 +680,6 @@ export default function CatalogManager() {
                 </button>
               ))}
             </div>
-          )}
           {summary && (
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {summary.totalRecords.toLocaleString()} listings ·{' '}
@@ -681,7 +690,7 @@ export default function CatalogManager() {
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => refetch()}
+            onClick={() => (isReview ? setReviewReload((n) => n + 1) : void refetch())}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             title="Refresh"
@@ -945,6 +954,14 @@ export default function CatalogManager() {
           </div>
         )}
 
+        {isReview ? (
+          <ReviewDesk
+            query={apiQuery}
+            reloadKey={reviewReload}
+            canEdit={canUpdateListings}
+            canEditShared={has('catalog.update')}
+          />
+        ) : (
         <CatalogTable
           items={dedupedItems}
           total={total}
@@ -964,6 +981,7 @@ export default function CatalogManager() {
           intake={isIntake}
           onSaveLocation={canUpdateListings ? handleSaveLocation : undefined}
         />
+        )}
       </div>
 
       {/* Advanced filter drawer (all breakpoints) */}
