@@ -153,6 +153,8 @@ All endpoints require authentication unless marked with `@Public()` decorator.
 
 ### Catalog search status
 
+`GET /api/listings/search`, `/search/facets` and `/listings/export` accept `studioFrom` (included) and `studioTo` (excluded), ISO-8601: units whose studio photos are from those days, by the Image Drive day.
+
 `GET /api/listings/search` accepts comma-separated `catalogStatus` values:
 `published`, `ready_to_publish`, `needs_review`, and `need_images`. Search rows
 include `catalogStatus` and `publishBlocked`; manual-review and protected

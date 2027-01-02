@@ -31,6 +31,10 @@ describe('Google Drive sync summary', () => {
     }
   });
 
+  it('reads O as 0 and I as 1 in part numbers, on both sides', () => {
+    expect(SUMMARY_FOLDERS_SQL.match(/'oi', '01'/g)).toHaveLength(2);
+  });
+
   it('separates the totals from the days and counts the folders', async () => {
     const day = { day: '2026-12-28', shift: 'MORNING SHIFT' };
     const files = {

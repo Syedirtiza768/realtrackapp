@@ -178,6 +178,12 @@ export default function CatalogManager() {
     if (datePublishedPreset) { result.datePublishedPreset = datePublishedPreset as DateAddedPreset; hasAny = true; }
     if (datePublishedFrom) { result.datePublishedFrom = datePublishedFrom; hasAny = true; }
     if (datePublishedTo) { result.datePublishedTo = datePublishedTo; hasAny = true; }
+    const studioDayPreset = sp.get('studioDayPreset');
+    const studioDayFrom = sp.get('studioDayFrom');
+    const studioDayTo = sp.get('studioDayTo');
+    if (studioDayPreset) { result.studioDayPreset = studioDayPreset as DateAddedPreset; hasAny = true; }
+    if (studioDayFrom) { result.studioDayFrom = studioDayFrom; hasAny = true; }
+    if (studioDayTo) { result.studioDayTo = studioDayTo; hasAny = true; }
     return hasAny ? result : null;
   }, []);
 
@@ -246,6 +252,9 @@ export default function CatalogManager() {
     setOrDel('datePublishedPreset', f.datePublishedPreset, 'all');
     setOrDel('datePublishedFrom', f.datePublishedFrom);
     setOrDel('datePublishedTo', f.datePublishedTo);
+    setOrDel('studioDayPreset', f.studioDayPreset, 'all');
+    setOrDel('studioDayFrom', f.studioDayFrom);
+    setOrDel('studioDayTo', f.studioDayTo);
     window.history.replaceState(null, '', url.toString());
   }, [filters]);
 

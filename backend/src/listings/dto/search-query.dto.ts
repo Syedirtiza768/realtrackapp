@@ -196,6 +196,15 @@ export class SearchQueryDto {
   @IsISO8601()
   publishedTo?: string;
 
+  /** Photographed in the studio (ISO-8601). `from` is inclusive, `to` exclusive. */
+  @IsOptional()
+  @IsISO8601()
+  studioFrom?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  studioTo?: string;
+
   /* -- Filter logic --------------------------------------- */
   @IsOptional()
   @IsIn(['and', 'or'])
