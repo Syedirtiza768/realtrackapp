@@ -506,3 +506,5 @@ refreshes every 5 minutes while open. With `fashion.import` it shows the 3Dselle
 ## Catalog review list (2027-01-02)
 
 `/auto-parts/catalog?view=review` (also the default when a studio-day filter is set). Code in `src/components/catalog/review/`: `ReviewDesk.tsx` (the list, which draws only the rows on screen), `useReviewSaves.ts` (loading, saving, conflicts, undo, marks), `reviewModel.ts` (columns, checks, validation), `reviewApi.ts`.
+
+Review view photos are private S3 files: render them with `OptimizedImage` (app proxy), never the stored URL.

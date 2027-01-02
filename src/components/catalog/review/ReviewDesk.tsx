@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Flag as FlagIcon, ImageOff, Loader2, PanelRightOpen, Undo2 } from 'lucide-react';
 import type { SearchItem, SearchQuery } from '../../../types/search';
 import CatalogInventoryDetailModal from '../CatalogInventoryDetailModal';
+import OptimizedImage from '../../ui/OptimizedImage';
 import { reviewQueryString } from './reviewApi';
 import {
   COLUMNS,
@@ -284,7 +285,7 @@ export default function ReviewDesk({ query, reloadKey, canEdit, canEditShared }:
         <button type="button" className={button} disabled={!list.canUndo || !!list.progress} onClick={list.undo}>
           <Undo2 size={12} /> Undo
         </button>
-        <span className="text-slate-400">Enter saves and moves down · Tab moves right · Esc cancels · changes are not sent to eBay</span>
+        <span className="text-slate-500 dark:text-slate-400"><strong>Click any box to edit it.</strong> Enter saves and moves down · Tab moves right · Esc cancels · changes are not sent to eBay</span>
       </div>
 
       {selected.size > 0 && canEdit && (
@@ -420,7 +421,7 @@ export default function ReviewDesk({ query, reloadKey, canEdit, canEditShared }:
                     <PanelRightOpen size={15} />
                   </button>
                   <button type="button" aria-label={`Photos of ${row.sku ?? 'part'}`} onClick={() => setOpenId(row.id)} className="mx-auto flex h-9 w-9 items-center justify-center overflow-hidden rounded bg-slate-100 dark:bg-slate-800">
-                    {row.photo ? <img src={row.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageOff size={14} className="text-slate-400" />}
+                    <OptimizedImage src={row.photo} alt="" variant="thumb" className="h-9 w-9" fallback={<ImageOff size={14} className="text-slate-400" />} />
                   </button>
                   <span className="min-w-0 px-1.5">
                     <span className="block truncate font-mono text-slate-700 dark:text-slate-200" title={row.sku ?? ''}>
@@ -457,7 +458,7 @@ export default function ReviewDesk({ query, reloadKey, canEdit, canEditShared }:
                         disabled={!editable}
                         onClick={() => setEditing({ id: row.id, field })}
                         title={state?.error ?? (field === 'categoryId' ? (row.categoryName ?? value) : value)}
-                        className={`mx-0.5 h-8 truncate rounded px-1 text-left ${editable ? 'hover:bg-blue-50 hover:ring-1 hover:ring-blue-200 dark:hover:bg-blue-950/40' : 'cursor-default text-slate-400'} ${
+                        className={`mx-0.5 h-8 truncate rounded border px-1 text-left ${editable ? 'cursor-text border-slate-200 hover:border-blue-500 hover:bg-blue-50 dark:border-slate-700 dark:hover:bg-blue-950/40' : 'cursor-default border-transparent text-slate-400'} ${
                           state?.status === 'failed'
                             ? 'bg-red-50 text-red-700 ring-1 ring-red-400 dark:bg-red-950/40 dark:text-red-300'
                             : state?.status === 'saving'
