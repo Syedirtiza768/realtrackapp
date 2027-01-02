@@ -8,7 +8,7 @@
 
 ## Skipped photos and QR codes in Image Drive sheets (2027-01-02)
 
-- `PIM_IT_DATABASE_URL=… npx jest src/photo-listings`: 114 pass on PostgreSQL with every migration. New: an older unit is read after a listing of a newer one, photos one reading left out are handed out again, print against QR code (agree, misread, faulty sticker, unclear), days copied in one go, no value from the catalogue, drafts never searched on eBay, failed searches, make against vehicles.
+- `PIM_IT_DATABASE_URL=… npx jest src/photo-listings`: 116 pass on PostgreSQL with every migration. New: an older unit is read after a listing of a newer one, photos one reading left out are handed out again, print against QR code (agree, misread, faulty sticker, unclear), days copied in one go, no value from the catalogue, drafts never searched on eBay, failed searches, make against vehicles.
 - Production, read-only: the new rule for unread photos over 4,407 folders takes 1.5 s (0.5 s before).
 
 ## Queue of the photo reader (2027-01-01)

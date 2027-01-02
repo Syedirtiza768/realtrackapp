@@ -240,6 +240,35 @@ describe('Image Drive pipeline sheet', () => {
     expect(make({ 'Fits Vehicles': 'any car', 'Vehicle Make': 'Mini Cooper' })).toBe('Mini Cooper');
   });
 
+  it('gives rows of one number one price, and fills what one of them lacks', () => {
+    const basis = (n: number) => `middle price of ${n} eBay sellers of this used part, shipping included`;
+    const bare = draft('BU1-1003', null);
+    bare.item = item('BU1-1003', { vehicles: [], brand: null, packedWeightKg: null });
+    const rows = () => driveSheetRows([
+      folder('8J0609721E', {
+        stickerSkus: ['BU1-1001', 'BU1-1002', 'BU1-1003', 'BU1-1004'],
+        drafts: [
+          { ...draft('BU1-1001', 50.99), priceBasis: basis(3) },
+          { ...draft('BU1-1002', 29.99), priceBasis: basis(9) },
+          bare,
+          { ...draft('BU1-1004', 77.99), item: item('BU1-1004', { condition: 'for_parts' }) },
+        ],
+      }),
+    ], new Map(), new Map(), new Map([['BU1-1001', {
+      uploaded: '2026-12-29T20:00:00Z', cells: { 'Part Number': '8J0609721E', Price: '60' },
+    }]])).map((r) => r.cells);
+    const [uploaded, best, blank, broken] = rows();
+    expect([uploaded, best, blank, broken].map((c) => c.Price)).toEqual(['60', '29.99', '29.99', '77.99']);
+    expect(blank).toMatchObject({ Brand: 'Audi', 'Vehicle Make': 'Audi', 'Weight Major': '3', 'Fits Vehicles': 'Audi | TT | 2008-2014' });
+    expect(blank.Check).toContain('Price as for BU1-1002, the same number');
+    expect(blank.Check).not.toContain('No eBay price');
+  });
+
+  it('asks to check a high price only one seller asks', () => {
+    const one = { ...draft('BU1-1001', 3157.99), priceBasis: 'lowest price of 1 eBay seller of this used part, shipping included' };
+    expect(cells(folder('8J0609721E', { stickerSkus: ['BU1-1001'], drafts: [one] }))[0].Check).toContain('Only one seller');
+  });
+
   it('refuses a SKU that is in the sheet twice', () => {
     const header = ['Part Number', 'Price', 'Quantity', 'Vehicle Make', 'Description', 'Image URLs', 'SKU'];
     const rows = [

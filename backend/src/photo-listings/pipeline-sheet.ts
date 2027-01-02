@@ -6,7 +6,7 @@
 import { DRIVE_SHEET_NOTICE } from '../ingestion/pipeline-gridx-format.js';
 import { rowPartNumber, type PhotoFacts } from './photo-facts.js';
 import type { LastUsed } from './folder-stickers.service.js';
-import { HOUSE_PRICE, anySamePart, composeTitle, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
+import { HOUSE_PRICE, anySamePart, composeTitle, partKey, samePart, yearRange, type PhotoItem } from './photo-listings.rules.js';
 import { NO_STICKER, draftItem, draftOf, parseVehicleText, vehicleText, type SheetDraft } from './sheet-draft.js';
 import { aboutThePart, numberKey } from './sheet.js';
 
@@ -357,6 +357,9 @@ export function driveSheetRows(
       } else if (price && price < HOUSE_PRICE) {
         checks.push(`The eBay price is below the house price of $${HOUSE_PRICE}`);
       }
+      if (!written.Price && about?.price && about.price > 5 * HOUSE_PRICE && / 1 eBay seller /.test(about.priceBasis)) {
+        checks.push('Only one seller has this number, at a high price: check the price');
+      }
       const complete = item && shortText(item);
       const machine: Cells = {
           'Part Number': partNumber,
@@ -427,7 +430,64 @@ export function driveSheetRows(
     }
     return [...rows, open];
   });
-  return onePerSku(all);
+  const rows = onePerSku(all);
+  alikePerNumber(rows);
+  return rows;
+}
+
+/** How many sellers the price of a row comes from; 0 without an eBay price. */
+const sellers = (cells: Cells) =>
+  Number(/^.*Price is the .*? (\d+) eBay sellers?/.exec(cells['eBay Prices'] ?? '')?.[1] ?? 0);
+
+/**
+ * Rows of one number in one condition have one price: the one most sellers
+ * stand behind. A search or an answer that failed for one of them also left its
+ * vehicles, brand, weight or category blank; those come from the others. What a
+ * person uploaded stays.
+ */
+export function alikePerNumber(rows: Array<Pick<DriveSheetRow, 'cells' | 'machine'>>): void {
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = partKey(row.cells['Part Number']);
+    if (key.length < 5) continue;
+    const group = `${key}|${row.cells.Condition ?? ''}`;
+    groups.set(group, [...(groups.get(group) ?? []), row]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const before = group.map((row) => ({ row, cells: { ...row.cells } }));
+    const ranked = [...before].sort((a, b) => sellers(b.cells) - sellers(a.cells));
+    const best = ranked[0].cells;
+    for (const { row, cells } of before) {
+      const give = (values: Cells) => {
+        for (const [heading, value] of Object.entries(values) as Array<[keyof Cells, string]>) {
+          const own = row.cells[heading] === row.machine[heading];
+          row.machine[heading] = value;
+          if (own) row.cells[heading] = value;
+        }
+      };
+      if (sellers(best) && best !== cells && best.Price !== cells.Price && cells.Price === row.machine.Price) {
+        const rest = (row.cells.Check ?? '')
+          .split('; ')
+          .filter((check) => !/^(No eBay price for this number|Not looked up on eBay yet|The eBay price is below|Listed at \$)/.test(check));
+        give({
+          Price: best.Price,
+          'eBay Prices': best['eBay Prices'],
+          Check: [...rest, `Price as for ${best.SKU || 'the other row'}, the same number`].filter(Boolean).join('; '),
+        });
+      }
+      for (const headings of [
+        ['Fits Vehicles'], ['Brand'], ['Vehicle Make'], ['Weight Major'], ['eBay Category ID', 'eBay Category'],
+      ] as Array<Array<keyof Cells>>) {
+        if (cells[headings[0]]) continue;
+        const from = ranked.find((other) => other.cells[headings[0]])?.cells;
+        if (!from) continue;
+        give(Object.fromEntries(headings.map((heading) => [heading, from[heading] ?? ''])));
+        const alike = from['Part Name'] === cells['Part Name'] && from.Position === cells.Position;
+        if (headings[0] === 'Fits Vehicles' && alike) give({ Title: from.Title, Description: from.Description });
+      }
+    }
+  }
 }
 
 /**

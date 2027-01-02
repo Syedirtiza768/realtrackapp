@@ -441,10 +441,13 @@ const plainKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, ''
  * wins when the part itself agrees with it, or when only O/0 or I/1 differ.
  */
 export function rowPartNumber(
-  folderNumber: string,
+  folderName: string,
   facts: Pick<PhotoFacts, 'stickerNumber' | 'markedNumber'>,
 ): { partNumber: string; note: string | null } {
-  const { stickerNumber: sticker, markedNumber: marked } = facts;
+  // "4L0 857 818" and 4L0857818 are one number: written without spaces.
+  const whole = (value: string | null) => value?.replace(/\s+/g, '') || null;
+  const folderNumber = whole(folderName) ?? '';
+  const [sticker, marked] = [whole(facts.stickerNumber), whole(facts.markedNumber)];
   // No number, or the name of our sticker ("OOBU1-18639"): the part says it.
   if (!/\d/.test(folderNumber) || /BU1-?\d{4,}$/i.test(folderNumber)) {
     return { partNumber: sticker ?? marked ?? '', note: null };

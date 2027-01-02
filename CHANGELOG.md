@@ -11,6 +11,8 @@
 - **Fixed:** 2,204 drafts had never been searched on eBay, and Check still said "No eBay price for this number". A draft is now kept only when it was searched; until then Check says "Not looked up on eBay yet".
 - **Fixed:** a failed eBay search counted as "no listings". It is now tried again, and the folder waits when the day's searches are used up.
 - **Fixed:** Vehicle Make is one of the makes in Fits Vehicles. "Mini Cooper" from an old upload came back on every sheet.
+- **New:** rows of one part number in one condition have one price, the one most sellers stand behind, and fill each other's blank vehicles, brand, weight and category (`alikePerNumber`). A high price only one seller asks is named in Check.
+- **Fixed:** "4L0 857 818" is written 4L0857818, and a folder named after our sticker ("OOBU1-18639") is no part number.
 - **Dependency:** `zxing-wasm` in the backend (the photo worker already uses it).
 
 ## 2027-01-02: the Drive sync follows renamed folders (not deployed)
