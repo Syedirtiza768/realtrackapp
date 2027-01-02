@@ -1,11 +1,11 @@
 # Changelog
 
-## 2027-01-02: Catalogue filter by studio day; correct Image Drive counts (not deployed)
+## 2027-01-02: Catalogue filter by studio day; correct Image Drive counts
 
 - **New:** the Catalogue has a **Studio Day** filter (today, yesterday, last 7/30/90 days or a date range). It is the day Image Drive shows, taken from the Google Drive day folder, and it follows the SKU read from the sticker, not the part number. `GET /listings/search`, its facets and the CSV export take `studioFrom` and `studioTo`.
 - **Fixed:** "Not in catalogue" counted folders whose name has the letter O or I where the part number has 0 or 1, or whose part number was corrected. For December 2026: 455 before, 3 now.
 - **Fixed:** "Waiting for a sheet" counted folders whose units are all in the catalogue already, because no sheet was uploaded for them. For December 2026: 1,808 before, 9 now.
-- **Release:** backend before frontend; an older backend refuses the new parameters. No migration.
+- **Deployed** 2027-01-02 00:48 UTC, backend then frontend (PR #251): images `studioday-20270102`; no migration. An older backend refuses the new parameters, so roll the frontend back first (`rollback.sh frontend`, then `backend`).
 
 ## 2027-01-02: Image Drive sheets: no skipped photos, SKUs checked against the QR code
 
