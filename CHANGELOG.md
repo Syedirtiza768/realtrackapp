@@ -4,7 +4,7 @@
 
 - Photos in the Review view load through the app (the files are private, so direct links were refused with 403).
 - Editable values now have a visible box, and the list says "Click any box to edit it".
-- Frontend only.
+- Frontend only. **Deployed** 2027-01-02 03:11 UTC (PR #254): image `reviewphotos-20270102`; roll back with `/home/ubuntu/realtrackapp-reviewphotos-20270102/rollback.sh`.
 
 ## 2027-01-02: Catalogue review list
 
