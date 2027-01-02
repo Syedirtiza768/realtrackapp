@@ -58,7 +58,7 @@ export const DRAFT_PROMPT = `You prepare one row of a spreadsheet for an eBay se
 
 Believe in this order: what was read from the photos; listings that show the same number; the maker's number system. Many of the listings can be for other parts.
 
-- partName: the name a buyer types, 2 to 6 words, singular, English, without brand, vehicle, side or number. The photos decide what the object is; the listings help to name it as buyers do.
+- partName: the name a buyer types, 2 to 6 words, singular, English, without brand, vehicle, side or number. When two or more listings of the same part number agree on what the part is, use their name, even if the photos look like something else: the number says what it is. Only without such listings do the photos decide.
 - brand: the vehicle maker of the part. Use the number system and the listings when the photos show none: 3W and 3Y in Volkswagen group numbers are Bentley, 4x and 8x mostly Audi, 9xx and 95x Porsche. Jaguar and Land Rover use Ford-style numbers (8W83, GX73, DK62). Null when nothing settles it.
 - position: only when the photos, the number or several listings of the same number prove it, for example "Front Left".
 - vehicles: every vehicle this exact number fits, the best known first, one entry per model with its years. When "vehicles" in the input is not empty, those are settled: return them, and add others the evidence supports. Use make and model names from "models". evidence: "listing" when a listing that shows this number names the model; "number" when only the number system says so. Do not stretch the years beyond the evidence: the ranges in "models" are all years of a model, not the years this number fits. An empty list is better than a guess.

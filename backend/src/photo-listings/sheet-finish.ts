@@ -49,7 +49,7 @@ A buyer finds a part by the car, so name every vehicle this part number fits, th
 - Say nothing about warranty, testing or certificates.
 
 # text
-- partName: the name a buyer types, 2 to 6 words, singular, without brand, vehicle, side or number. It must name the object in the photos.
+- partName: the name a buyer types, 2 to 6 words, singular, without brand, vehicle, side or number. When two or more listings of the same part number agree on what the part is, use their name; otherwise name the object in the photos.
 - brand: the vehicle maker for original parts.
 - position: "Front Left", "Rear", "Driver Side"; null when nothing proves it.
 - overview: 2 to 4 sentences on what the part is, what it does in the car and which cars it is for. Concrete and specific to this part, no phrases such as "high quality" or "perfect fit".

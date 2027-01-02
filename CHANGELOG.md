@@ -12,6 +12,7 @@
 - **Fixed:** a failed eBay search counted as "no listings". It is now tried again, and the folder waits when the day's searches are used up.
 - **Fixed:** Vehicle Make is one of the makes in Fits Vehicles. "Mini Cooper" from an old upload came back on every sheet.
 - **New:** rows of one part number in one condition have one price, the one most sellers stand behind, and fill each other's blank vehicles, brand, weight and category (`alikePerNumber`). A high price only one seller asks is named in Check.
+- **Fixed:** the part name follows the part number: when two or more listings of the number agree, their name wins over what the photos look like. On the December sheets 400 numbers had conflicting names.
 - **Fixed:** "4L0 857 818" is written 4L0857818, and a folder named after our sticker ("OOBU1-18639") is no part number.
 - **Dependency:** `zxing-wasm` in the backend (the photo worker already uses it).
 

@@ -122,6 +122,8 @@ at a time, 105 s with 10, about $0.0043 each.
 - **Price** is the middle price of three or more eBay sellers, else the lowest, shipping included (`ebayPrice`),
   also when it is below the house price of $93.99. When eBay has none: the house price. **Check** says which, and what
   the catalogue has now.
+- **The number names the part:** two or more listings of the same number that agree decide the part name; the photos
+  decide only without them (owner, 2027-01-02: part number first, then the photos).
 - **One number, one price:** rows of the same number and condition take the price most sellers stand behind, and fill
   each other's blank vehicles, brand, weight and category (`alikePerNumber`). Uploaded values stay.
 - **The catalogue fills nothing** (owner, 2027-01-02): the sheet corrects the catalogue, not the other way round. It is
