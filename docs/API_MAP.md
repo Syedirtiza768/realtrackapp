@@ -12,7 +12,7 @@
 
 - **Global Prefix**: `/api` (set in `main.ts`)
 - **Auth**: JWT Bearer token in `Authorization` header
-- **Rate Limiting**: 10/s, 100/min, 1000/hr via `ThrottlerGuard`
+- **Rate Limiting**: 10/s, 100/min, 1000/hr per endpoint per signed-in user (per IP otherwise); signed-in GETs 30/s, 600/min, 10000/hr via `ThrottlerGuard`
 - **Validation**: Global `ValidationPipe` with `forbidNonWhitelisted: true`
 - **CORS**: Configured in `main.ts` from `CORS_ORIGIN` env var
 

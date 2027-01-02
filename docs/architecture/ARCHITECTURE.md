@@ -258,7 +258,7 @@ Per-module details: [/docs/backend/MODULE_MAP.md](../backend/MODULE_MAP.md).
 ## Cross-Cutting Concerns
 
 **Global guards** (order matters), declared in `app.module.ts`:
-1. `ThrottlerGuard` (rate limiting: 10/s, 100/min, 1000/hr)
+1. `ThrottlerGuard` (rate limiting: 10/s, 100/min, 1000/hr per endpoint per signed-in user (per IP otherwise); signed-in GETs 30/s, 600/min, 10000/hr)
 2. `JwtAuthGuard` (authentication; `@Public()` opts out)
 3. `PermissionsGuard` (RBAC; `@RequirePermissions('module.action')`)
 

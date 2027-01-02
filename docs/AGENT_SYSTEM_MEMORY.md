@@ -145,7 +145,7 @@ Upload/CSV/Image
 - **Base URL**: `/api` (global prefix in `main.ts`)
 - **Swagger**: `/api/docs` (non-production only)
 - **Auth Header**: `Authorization: Bearer <jwt>`
-- **Rate Limiting**: 10/s, 100/min, 1000/hr via `ThrottlerGuard`
+- **Rate Limiting**: 10/s, 100/min, 1000/hr per endpoint per signed-in user (per IP otherwise); signed-in GETs 30/s, 600/min, 10000/hr via `ThrottlerGuard`
 
 ### Key Controllers (see `/docs/architecture/api-map.md` for full list)
 | Path | Purpose |
