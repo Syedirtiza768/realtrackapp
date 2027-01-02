@@ -1,7 +1,8 @@
 # Changelog
 
-## 2027-01-02: Image Drive sheets: no skipped photos, SKUs checked against the QR code (not deployed)
+## 2027-01-02: Image Drive sheets: no skipped photos, SKUs checked against the QR code
 
+- **Deployed** 2027-01-02 00:29 UTC, backend only (PR #249): image `realtrackapp-backend:sheetaccuracy-20270102`; no migration. Roll back with `rollback.sh` in the release folder on the server.
 - **Fixed:** once one unit of a folder was a listing, the older photos of its other units counted as read. Their rows stayed blank ("no sticker found"); 132 rows in December 2026.
 - **Fixed:** of more than 40 waiting photos only the newest 40 were read, and the others were marked as read too. They now follow in the next pass.
 - **Fixed:** photos of different days that were copied in one go were read as one unit.
